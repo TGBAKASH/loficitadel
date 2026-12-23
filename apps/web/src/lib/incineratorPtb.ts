@@ -81,6 +81,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
     return { ok: false, error: 'Select at least one coin or object to clean.' };
   }
 
+  const seenIds = new Set<string>();
   const tx = new Transaction();
   let commandCount = 0;
   let deletedEstimate = 0;
@@ -89,6 +90,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
   // 1. Fragmented SUI coins — pin largest SUI object as gas payment, merge extras into tx.gas
   const suiGroup = plan.mergeGroups.find((g) => g.isSui);
   if (suiGroup && suiGroup.extraToMerge.length > 0) {
+    seenIds.add(suiGroup.primaryKeep.objectId.toLowerCase());
     if (suiGroup.primaryKeep.digest && suiGroup.primaryKeep.version > 0) {
       tx.setGasPayment([
         {
@@ -98,7 +100,13 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
         },
       ]);
     }
-    for (const batch of chunkIds(suiGroup.extraToMerge, MAX_MERGE_CHUNK)) {
+    const dedupedExtras = suiGroup.extraToMerge.filter((m) => {
+      const k = m.objectId.toLowerCase();
+      if (seenIds.has(k)) return false;
+      seenIds.add(k);
+      return true;
+    });
+    for (const batch of chunkIds(dedupedExtras, MAX_MERGE_CHUNK)) {
       tx.mergeCoins(
         tx.gas,
         batch.map((m) => tx.object(m.objectId)),
@@ -106,13 +114,25 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
       commandCount += 1;
       deletedEstimate += batch.length;
     }
-    expectedGrossRebateMist += BigInt(suiGroup.estimatedRefundMist);
+    if (dedupedExtras.length > 0) {
+      expectedGrossRebateMist += BigInt(suiGroup.estimatedRefundMist);
+    }
   }
 
   // 2. Fragmented non-SUI Coin<T> groups
   for (const group of plan.mergeGroups) {
     if (group.isSui || group.extraToMerge.length === 0) continue;
-    for (const batch of chunkIds(group.extraToMerge, MAX_MERGE_CHUNK)) {
+    const keepKey = group.primaryKeep.objectId.toLowerCase();
+    if (seenIds.has(keepKey)) continue;
+    seenIds.add(keepKey);
+    const dedupedExtras = group.extraToMerge.filter((m) => {
+      const k = m.objectId.toLowerCase();
+      if (seenIds.has(k)) return false;
+      seenIds.add(k);
+      return true;
+    });
+    if (dedupedExtras.length === 0) continue;
+    for (const batch of chunkIds(dedupedExtras, MAX_MERGE_CHUNK)) {
       tx.mergeCoins(
         tx.object(group.primaryKeep.objectId),
         batch.map((m) => tx.object(m.objectId)),
@@ -125,6 +145,9 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
 
   // 3. Empty zero-balance Coin<T> -> 0x2::coin::destroy_zero<T> (true deletion & 99.99% rebate)
   for (const z of plan.zeroCoins) {
+    const k = z.objectId.toLowerCase();
+    if (seenIds.has(k)) continue;
+    seenIds.add(k);
     tx.moveCall({
       target: '0x2::coin::destroy_zero',
       typeArguments: [z.coinType],
@@ -136,8 +159,14 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
   }
 
   // 4. Optional spam / junk quarantine to 0x0 (explicitly disclosed: 0 SUI rebate!)
-  if (plan.quarantineObjectIds.length > 0) {
-    for (const batch of chunkIds(plan.quarantineObjectIds, MAX_MERGE_CHUNK)) {
+  const dedupedQuarantine = plan.quarantineObjectIds.filter((id) => {
+    const k = id.toLowerCase();
+    if (seenIds.has(k)) return false;
+    seenIds.add(k);
+    return true;
+  });
+  if (dedupedQuarantine.length > 0) {
+    for (const batch of chunkIds(dedupedQuarantine, MAX_MERGE_CHUNK)) {
       tx.transferObjects(
         batch.map((id) => tx.object(id)),
         DEAD_ADDRESS,

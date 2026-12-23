@@ -56,6 +56,10 @@ export const OpsConsolePanel: React.FC = () => {
   };
 
   const exportDiagJson = () => {
+    const safeEvents = citadelBus.getHistory(30).map((ev) => ({
+      type: ev.event.type,
+      at: new Date(ev.timestampMs).toISOString(),
+    }));
     const payload = {
       timestampIso: new Date().toISOString(),
       fps,
@@ -63,7 +67,7 @@ export const OpsConsolePanel: React.FC = () => {
       backendMode,
       backendLatencyMs,
       paused,
-      recentBusEvents: citadelBus.getHistory(30),
+      recentBusEvents: safeEvents,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -96,18 +100,18 @@ export const OpsConsolePanel: React.FC = () => {
           <TelemetryMetric label="Posture" value={pqcPosture.toUpperCase()} accent="aqua" caption="Client crypto active" />
         </div>
 
-        <div className="mt-3 flex gap-1.5">
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
             onClick={() => void refreshHealth()}
-            className="flex-1 rounded-xl border border-[#4D7EAF]/35 bg-[#4D7EAF]/12 py-2 text-[11px] font-semibold text-[#4D7EAF]"
+            className="btn-primary flex-1 rounded-[4px] py-2 text-[11px] font-medium"
           >
             Probe Gateway
           </button>
           <button
             type="button"
             onClick={exportDiagJson}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D4CFC2] py-2 text-[11px] text-[#1B2430]"
+            className="btn-secondary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2 text-[11px] font-medium"
           >
             <Download className="h-3.5 w-3.5" /> Diag JSON
           </button>
