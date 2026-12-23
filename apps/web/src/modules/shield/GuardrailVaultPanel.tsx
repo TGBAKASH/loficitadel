@@ -87,17 +87,17 @@ export const GuardrailVaultPanel: React.FC = () => {
     <div className="space-y-4 text-xs">
       {/* Live Published Contracts Header */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3.5">
+        <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-              <Lock className="h-3.5 w-3.5 text-[#4D7EAF]" /> aegis_vault (Live Testnet)
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <Lock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> aegis_vault (Live Testnet)
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>
-          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#43505C]">
+          <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-secondary)' }}>
             pkg: {VAULT_META.packageId}
           </p>
-          <p className="tabular-mono mt-0.5 break-all text-[10px] text-[#5E6A75]">
+          <p className="tabular-mono mt-0.5 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             vault: {VAULT_META.demoPolicyVaultId}
           </p>
           <div className="mt-2 flex flex-wrap gap-3 text-[10px]">
@@ -105,7 +105,8 @@ export const GuardrailVaultPanel: React.FC = () => {
               href={`https://suiscan.xyz/testnet/object/${VAULT_META.packageId}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[#4D7EAF] hover:underline"
+              className="inline-flex items-center gap-1 hover:underline"
+              style={{ color: 'var(--accent)' }}
             >
               Inspect Package <ExternalLink className="h-2.5 w-2.5" />
             </a>
@@ -113,31 +114,33 @@ export const GuardrailVaultPanel: React.FC = () => {
               href={`https://suiscan.xyz/testnet/tx/${VAULT_META.txDigest}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[#3D7672] hover:underline"
+              className="inline-flex items-center gap-1 hover:underline"
+              style={{ color: 'var(--ok)' }}
             >
               Publish Tx <ExternalLink className="h-2.5 w-2.5" />
             </a>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
+        <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#3D7672]" /> citadel_core (Live Testnet)
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> citadel_core (Live Testnet)
             </span>
-            <span className="tabular-mono text-[10px] text-[#43505C]">Epoch {CITADEL_TESTNET_DEPLOYMENTS.epoch}</span>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Epoch {CITADEL_TESTNET_DEPLOYMENTS.epoch}</span>
           </div>
-          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#43505C]">
+          <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-secondary)' }}>
             pkg: {CORE_META.packageId}
           </p>
-          <p className="mt-1 text-[10px] text-[#43505C]">
-            Shared ThreatRegistry: <span className="tabular-mono text-[#1B2430]">{VAULT_META.threatRegistryId.slice(0, 14)}…</span>
+          <p className="mt-1 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+            Shared ThreatRegistry: <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>{VAULT_META.threatRegistryId.slice(0, 14)}…</span>
           </p>
           <a
             href={`https://suiscan.xyz/testnet/object/${CORE_META.packageId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[#3D7672] hover:underline"
+            className="mt-1.5 inline-flex items-center gap-1 text-[10px] hover:underline"
+            style={{ color: 'var(--ok)' }}
           >
             Inspect citadel_core <ExternalLink className="h-2.5 w-2.5" />
           </a>
@@ -145,11 +148,11 @@ export const GuardrailVaultPanel: React.FC = () => {
       </div>
 
       {/* Live Vault Parameters */}
-      <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-4">
+      <div className="rounded-[4px] border p-4" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-semibold text-[#1B2430]">On-Chain Guardrail Policy (Enforced by Sui Move VM)</p>
-            <p className="text-[11px] text-[#43505C]">
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>On-Chain Guardrail Policy (Enforced by Sui Move VM)</p>
+            <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
               Even if an AI agent is tricked or hijacked, Sui validators mathematically abort unauthorized transactions before funds move.
             </p>
           </div>
@@ -157,34 +160,34 @@ export const GuardrailVaultPanel: React.FC = () => {
             type="button"
             disabled={loadingState}
             onClick={() => void loadVault()}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-1 text-[10px] text-[#43505C] hover:text-[#1B2430]"
+            className="btn-secondary inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 text-[10px]"
           >
             <RefreshCw className={`h-3 w-3 ${loadingState ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-lg bg-[#FFFDF7] p-2.5">
-            <p className="text-[10px] text-[#43505C]">24h Spend Cap</p>
-            <p className="tabular-mono mt-0.5 font-semibold text-[#4D7EAF]">
+          <div className="rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>24h Spend Cap</p>
+            <p className="tabular-mono mt-0.5 font-medium" style={{ color: 'var(--accent)' }}>
               {(Number(vaultState?.dailySpendCapMist ?? VAULT_META.demoDailyCapMist) / 1e9).toFixed(2)} SUI
             </p>
           </div>
-          <div className="rounded-lg bg-[#FFFDF7] p-2.5">
-            <p className="text-[10px] text-[#43505C]">Max Slippage Cap</p>
-            <p className="tabular-mono mt-0.5 font-semibold text-[#3D7672]">
+          <div className="rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Max Slippage Cap</p>
+            <p className="tabular-mono mt-0.5 font-medium" style={{ color: 'var(--ok)' }}>
               {((vaultState?.maxSlippageBps ?? VAULT_META.demoMaxSlippageBps) / 100).toFixed(2)}%
             </p>
           </div>
-          <div className="rounded-lg bg-[#FFFDF7] p-2.5">
-            <p className="text-[10px] text-[#43505C]">Spent Today</p>
-            <p className="tabular-mono mt-0.5 font-semibold text-[#1B2430]">
+          <div className="rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Spent Today</p>
+            <p className="tabular-mono mt-0.5 font-medium" style={{ color: 'var(--text-primary)' }}>
               {(Number(vaultState?.spentTodayMist ?? '0') / 1e9).toFixed(2)} SUI
             </p>
           </div>
-          <div className="rounded-lg bg-[#FFFDF7] p-2.5">
-            <p className="text-[10px] text-[#43505C]">Vault Status</p>
-            <p className={`mt-0.5 font-semibold ${vaultState?.paused ? 'text-[#8B3850]' : 'text-[#3D7672]'}`}>
+          <div className="rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Vault Status</p>
+            <p className="mt-0.5 font-medium" style={{ color: vaultState?.paused ? 'var(--danger)' : 'var(--ok)' }}>
               {vaultState?.paused ? 'PAUSED' : 'ACTIVE'}
             </p>
           </div>
@@ -197,7 +200,7 @@ export const GuardrailVaultPanel: React.FC = () => {
           type="button"
           disabled={simBusy}
           onClick={() => void runProof('valid_spend')}
-          className="gold-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[11px] font-semibold disabled:opacity-50"
+          className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-3 py-2.5 text-[11px] font-medium disabled:opacity-50"
         >
           <CheckCircle2 className="h-3.5 w-3.5" /> Test Valid (0.10 SUI)
         </button>
@@ -205,7 +208,8 @@ export const GuardrailVaultPanel: React.FC = () => {
           type="button"
           disabled={simBusy}
           onClick={() => void runProof('rogue_spend')}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#B05C74] bg-[#F6ECEE] px-3 py-2.5 text-[11px] font-semibold text-[#8B3850] transition hover:bg-[#F2E3E7] disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-[4px] border px-3 py-2.5 text-[11px] font-medium transition disabled:opacity-50"
+          style={{ borderColor: 'var(--danger)', background: 'transparent', color: 'var(--danger)' }}
         >
           <ShieldAlert className="h-3.5 w-3.5" /> Try Rogue AI (5.00 SUI)
         </button>
@@ -213,9 +217,9 @@ export const GuardrailVaultPanel: React.FC = () => {
           type="button"
           disabled={simBusy}
           onClick={() => void runProof('stranger_pause')}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#8D959C] bg-[#FFFDF7] px-3 py-2.5 text-[11px] font-semibold text-[#1B2430] transition hover:border-[#4D7EAF]/45 disabled:opacity-50"
+          className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-3 py-2.5 text-[11px] font-medium disabled:opacity-50"
         >
-          <ShieldOff className="h-3.5 w-3.5 text-[#7A5E2A]" /> Test Stranger Pause
+          <ShieldOff className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Test Stranger Pause
         </button>
       </div>
 
@@ -226,20 +230,16 @@ export const GuardrailVaultPanel: React.FC = () => {
             const blockedAsExpected =
               Boolean(r.blockedByOwnershipGuard) ||
               (r.expectedAbortCode !== undefined && !r.passed && r.abortCodeDetected === r.expectedAbortCode);
+            const borderColor = r.passed ? 'var(--ok)' : blockedAsExpected ? 'var(--accent)' : 'var(--danger)';
             return (
               <div
                 key={`${r.actionLabel}-${i}`}
-                className={`rounded-xl border p-3 ${
-                  r.passed
-                    ? 'border-[#3D7672]/45 bg-[#EDE8DC]'
-                    : blockedAsExpected
-                      ? 'border-[#4D7EAF]/45 bg-[#EDE8DC]'
-                      : 'border-[#B05C74] bg-[#F6ECEE]'
-                }`}
+                className="rounded-[4px] border p-3"
+                style={{ borderColor, background: 'var(--bg)' }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#1B2430]">{r.actionLabel}</span>
-                  <span className="tabular-mono rounded-full bg-[#F7F4EC] px-2.5 py-0.5 text-[10px] font-semibold text-[#1B2430]">
+                  <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{r.actionLabel}</span>
+                  <span className="tabular-mono rounded-[4px] border px-2 py-0.5 text-[10px] font-medium" style={{ borderColor: 'var(--line)', color: borderColor }}>
                     {r.passed
                       ? 'VALIDATOR: SUCCESS'
                       : r.blockedByOwnershipGuard
@@ -252,7 +252,7 @@ export const GuardrailVaultPanel: React.FC = () => {
                   </span>
                 </div>
                 {r.rawError && (
-                  <p className="tabular-mono mt-1 break-words text-[10px] text-[#43505C]">{r.rawError}</p>
+                  <p className="tabular-mono mt-1 break-words text-[10px]" style={{ color: 'var(--text-secondary)' }}>{r.rawError}</p>
                 )}
               </div>
             );
@@ -261,11 +261,11 @@ export const GuardrailVaultPanel: React.FC = () => {
       )}
 
       {/* Honest Self-Audit: Verify Our Own Testnet Deployer UpgradeCaps */}
-      <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
+      <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-semibold text-[#1B2430]">Don&apos;t Just Trust Us — Audit Our Own Deployer Caps</p>
-            <p className="text-[10px] text-[#43505C]">
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Don&apos;t Just Trust Us — Audit Our Own Deployer Caps</p>
+            <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
               Checks whether LOFI CITADEL&apos;s Testnet deployer still holds mutable UpgradeCap or AdminCap objects (honest transparency).
             </p>
           </div>
@@ -273,19 +273,19 @@ export const GuardrailVaultPanel: React.FC = () => {
             type="button"
             disabled={capAuditBusy}
             onClick={() => void runSelfCapCheck()}
-            className="rounded-lg border border-[#8D959C] bg-[#FFFDF7] px-3 py-1.5 text-[10px] font-semibold text-[#3D7672] transition hover:border-[#4D7EAF]/50 disabled:opacity-50"
+            className="btn-secondary rounded-[4px] px-3 py-1.5 text-[10px] font-medium disabled:opacity-50"
           >
             {capAuditBusy ? 'Checking GraphQL…' : 'Verify Our Deployer Caps'}
           </button>
         </div>
         {selfCapAudit && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-[#FFFDF7] px-3 py-2 text-[10px]">
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-[4px] border px-3 py-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
             <TruthBadge origin="LIVE_TESTNET" />
-            <span className="tabular-mono font-semibold text-[#1B2430]">
+            <span className="tabular-mono font-medium" style={{ color: 'var(--text-primary)' }}>
               Found {selfCapAudit.hotCaps.filter((c) => c.capKind === 'UpgradeCap').length} UpgradeCap(s) &amp;{' '}
               {selfCapAudit.hotCaps.filter((c) => c.capKind === 'AdminCap').length} AdminCap(s) across {selfCapAudit.totalObjectsSampled} objects.
             </span>
-            <span className="text-[#43505C]">
+            <span style={{ color: 'var(--text-muted)' }}>
               (Testnet demo only — for Mainnet production, move UpgradeCaps to multisig/timelock!)
             </span>
           </div>

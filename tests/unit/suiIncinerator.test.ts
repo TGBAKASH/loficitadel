@@ -82,6 +82,41 @@ describe('Sui Incinerator & Storage-Rebate Reclaimer Engine', () => {
     }
   });
 
+  it('deduplicates object IDs reused across gas merge, destroy_zero, and 0x0 quarantine', () => {
+    const primaryId = '0x0000000000000000000000000000000000000000000000000000000000000001';
+    const extraId = '0x0000000000000000000000000000000000000000000000000000000000000002';
+    const built = buildIncineratorPtb({
+      zeroCoins: [
+        { objectId: primaryId, coinType: '0x2::sui::SUI', symbol: 'SUI', storageRebateMist: '1000000', estimatedRefundMist: '999900', version: 1 },
+        { objectId: extraId, coinType: '0x2::sui::SUI', symbol: 'SUI', storageRebateMist: '1000000', estimatedRefundMist: '999900', version: 1 },
+      ],
+      mergeGroups: [
+        {
+          coinType: '0x2::sui::SUI',
+          symbol: 'SUI',
+          decimals: 9,
+          isSui: true,
+          suspicious: false,
+          coinCount: 2,
+          mergeCount: 1,
+          totalBalanceRaw: '1000000000',
+          totalBalanceFormatted: 1,
+          estimatedRefundMist: '999900',
+          primaryKeep: { objectId: primaryId, version: 1, digest: '1111', balanceRaw: '1000000000', storageRebateMist: '1000000' },
+          extraToMerge: [{ objectId: extraId, version: 1, digest: '2222', balanceRaw: '0', storageRebateMist: '1000000' }],
+        },
+      ],
+      quarantineObjectIds: [primaryId, extraId],
+      waterLegacyPct: 0,
+    });
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      // Only the 1 SUI mergeCoins command should be emitted; colliding zeroCoins & quarantine IDs are skipped!
+      expect(built.commandCount).toBe(1);
+      expect(built.deletedEstimate).toBe(1);
+    }
+  });
+
   it('rejects empty selection plans before building a transaction', () => {
     const built = buildIncineratorPtb({
       zeroCoins: [],
