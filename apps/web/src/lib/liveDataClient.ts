@@ -14,6 +14,8 @@ import {
   auditNormalizedMovePackage,
   fetchAddressExposureLive,
   fetchDeepBookOrderbookLive,
+  fetchDeepBookPoolsLive,
+  fetchDexScreenerTokenLive,
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
@@ -22,7 +24,10 @@ import {
   scanWalletHotCapsLive,
   scanWalletRebatesLive,
   scanWebsiteUrlSafety,
+  searchDexScreenerSuiTokens,
   type DeepCoinSecurityReport,
+  type DexScreenerPoolInfo,
+  type DexScreenerTokenSummary,
   type DexTokenSpec,
   type LiveAddressExposure,
   type LiveDexQuote,
@@ -206,6 +211,7 @@ export async function fetchMultiDexDirect(params: {
   from: DexTokenSpec;
   to: DexTokenSpec;
   amountIn: number;
+  signal?: AbortSignal;
   onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   return fetchMultiDexRoutesLive({
@@ -213,8 +219,41 @@ export async function fetchMultiDexDirect(params: {
     to: params.to,
     amountIn: params.amountIn,
     timeoutMs: 9000,
+    signal: params.signal,
     onQuote: params.onQuote,
   });
+}
+
+export async function fetchDexScreenerTokenDirect(
+  coinType: string,
+  options?: { signal?: AbortSignal },
+): Promise<DexScreenerTokenSummary | null> {
+  try {
+    return await fetchDexScreenerTokenLive(coinType, options);
+  } catch {
+    return null;
+  }
+}
+
+export async function searchDexScreenerDirect(
+  query: string,
+  options?: { signal?: AbortSignal },
+): Promise<DexScreenerPoolInfo[]> {
+  try {
+    return await searchDexScreenerSuiTokens(query, options);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchDeepBookPoolsDirect(
+  network: SuiNetwork = 'mainnet',
+): Promise<Array<{ pool_name: string; pool_id: string }>> {
+  try {
+    return await fetchDeepBookPoolsLive(network, 6500);
+  } catch {
+    return [];
+  }
 }
 
 export async function publishWalrusBlobDirect(

@@ -4,6 +4,7 @@ import {
   SUI_COIN_TYPE,
   USDC_MAINNET_TYPE,
 } from '@lofi-citadel/shared-types';
+import { OFFICIAL_DEX_URLS } from './protocolRegistry.js';
 
 /**
  * Live Multi-DEX Meta-Router Engine (`multiDexRouter.ts`).
@@ -31,23 +32,55 @@ export const CETUS_MAINNET_TYPE =
   '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS';
 export const BLUE_MAINNET_TYPE =
   '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE';
+export const BLUB_MAINNET_TYPE =
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB';
+export const SUDENG_MAINNET_TYPE =
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG';
+export const FUD_MAINNET_TYPE =
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::FUD';
+export const NS_MAINNET_TYPE =
+  '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS';
+export const SCA_MAINNET_TYPE =
+  '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::SCA';
+export const SEND_MAINNET_TYPE =
+  '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::SEND';
+export const BUCK_MAINNET_TYPE =
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0de376aa07bc::buck::BUCK';
+export const AFSUI_MAINNET_TYPE =
+  '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::AFSUI';
+export const HASUI_MAINNET_TYPE =
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c25f47d::hasui::HASUI';
 
 export interface DexTokenSpec {
   readonly symbol: string;
   readonly coinType: string;
   readonly decimals: number;
+  readonly category?: 'bluechip' | 'stable' | 'meme' | 'defi' | 'lst';
 }
 
 export const SUPPORTED_SWAP_TOKENS: readonly DexTokenSpec[] = [
-  { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 },
-  { symbol: 'USDC', coinType: USDC_MAINNET_TYPE, decimals: 6 },
-  { symbol: 'USDT', coinType: USDT_MAINNET_TYPE, decimals: 6 },
-  { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, decimals: 9 },
-  { symbol: 'DEEP', coinType: DEEP_MAINNET_TYPE, decimals: 6 },
-  { symbol: 'WAL', coinType: WAL_MAINNET_TYPE, decimals: 9 },
-  { symbol: 'CETUS', coinType: CETUS_MAINNET_TYPE, decimals: 9 },
-  { symbol: 'BLUE', coinType: BLUE_MAINNET_TYPE, decimals: 9 },
+  { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9, category: 'bluechip' },
+  { symbol: 'USDC', coinType: USDC_MAINNET_TYPE, decimals: 6, category: 'stable' },
+  { symbol: 'USDT', coinType: USDT_MAINNET_TYPE, decimals: 6, category: 'stable' },
+  { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, decimals: 9, category: 'meme' },
+  { symbol: 'DEEP', coinType: DEEP_MAINNET_TYPE, decimals: 6, category: 'defi' },
+  { symbol: 'WAL', coinType: WAL_MAINNET_TYPE, decimals: 9, category: 'bluechip' },
+  { symbol: 'CETUS', coinType: CETUS_MAINNET_TYPE, decimals: 9, category: 'defi' },
+  { symbol: 'BLUE', coinType: BLUE_MAINNET_TYPE, decimals: 9, category: 'defi' },
+  { symbol: 'BLUB', coinType: BLUB_MAINNET_TYPE, decimals: 2, category: 'meme' },
+  { symbol: 'HIPPO', coinType: SUDENG_MAINNET_TYPE, decimals: 9, category: 'meme' },
+  { symbol: 'FUD', coinType: FUD_MAINNET_TYPE, decimals: 5, category: 'meme' },
+  { symbol: 'NS', coinType: NS_MAINNET_TYPE, decimals: 6, category: 'bluechip' },
+  { symbol: 'SCA', coinType: SCA_MAINNET_TYPE, decimals: 9, category: 'defi' },
+  { symbol: 'SEND', coinType: SEND_MAINNET_TYPE, decimals: 6, category: 'defi' },
+  { symbol: 'BUCK', coinType: BUCK_MAINNET_TYPE, decimals: 9, category: 'stable' },
+  { symbol: 'AFSUI', coinType: AFSUI_MAINNET_TYPE, decimals: 9, category: 'lst' },
+  { symbol: 'HASUI', coinType: HASUI_MAINNET_TYPE, decimals: 9, category: 'lst' },
 ] as const;
+
+export function getOfficialDexUrl(venueId: string): string | undefined {
+  return OFFICIAL_DEX_URLS[venueId];
+}
 
 export interface SwapRoutePair {
   readonly id: string;
@@ -447,9 +480,19 @@ const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; provider
 const quoteCache = new Map<string, { at: number; result: MultiDexComparisonResult }>();
 const QUOTE_CACHE_TTL_MS = 15_000;
 
-async function fetchJsonTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
+async function fetchJsonTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  userSignal?: AbortSignal,
+): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+  const onAbort = () => controller.abort(userSignal?.reason ?? new Error('Aborted'));
+  if (userSignal) {
+    if (userSignal.aborted) controller.abort(userSignal.reason ?? new Error('Aborted'));
+    else userSignal.addEventListener('abort', onAbort, { once: true });
+  }
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -462,19 +505,21 @@ async function fetchJsonTimeout(url: string, init: RequestInit, timeoutMs: numbe
     throw err;
   } finally {
     clearTimeout(timer);
+    userSignal?.removeEventListener('abort', onAbort);
   }
 }
 
 /**
  * Fetches live head-to-head swap routes across Cetus Aggregator v3 (Meta-Split + Cetus,
  * Turbos, Bluefin, DeepBook v3, FlowX) AND Aftermath Finance SOR in parallel.
- * Supports progressive `onQuote` updates and 15s in-memory caching for snappy UX.
+ * Supports progressive `onQuote` updates, `AbortSignal`, and 15s in-memory caching.
  */
 export async function fetchMultiDexRoutesLive(params: {
   from: DexTokenSpec;
   to: DexTokenSpec;
   amountIn: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
   onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   const amountInRaw = toRawUnits(params.amountIn, params.from.decimals);
@@ -530,6 +575,7 @@ export async function fetchMultiDexRoutesLive(params: {
           `${CETUS_ROUTER_V3_URL}?${qs.toString()}`,
           { method: 'GET' },
           timeoutMs,
+          params.signal,
         );
         quote = parseCetusV3Response({
           venueId: v.venueId,
@@ -582,6 +628,7 @@ export async function fetchMultiDexRoutesLive(params: {
             }),
           },
           aftermathTimeoutMs,
+          params.signal,
         );
         quote = parseAftermathSorResponse({
           payload,

@@ -1,372 +1,425 @@
 import React from 'react';
 import {
   AlertTriangle,
+  Box,
   CheckCircle2,
-  Download,
-  Globe,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  KeyRound,
   Link2,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import type {
-  DeepCoinSecurityReport,
-  TxForensicReport,
-  UrlSafetyReport,
-  WalletRebateReport,
+import {
+  formatUsdCompact,
+  type DeepCoinSecurityReport,
 } from '@lofi-citadel/sui-engine';
-import { TruthBadge } from '../../components/GlobalOverlays';
+import { buildShareableScanUrl, readInitialScanParam } from '../../lib/universalInput';
 import {
-  inspectTxDigestDirect,
-  runDeepCoinScanDirect,
-  scanWalletRebatesDirect,
-  scanWebsiteUrlDirect,
-} from '../../lib/liveDataClient';
-import {
-  buildShareableScanUrl,
-  classifyUniversalInput,
-  readInitialScanParam,
-} from '../../lib/universalInput';
-import { downloadShareCardPng } from '../../lib/shareCardPng';
+  runSwarmInvestigation,
+  type UnifiedInvestigationReport,
+} from '../../lib/swarmController';
 import { useCitadelStore } from '../../stores/useCitadelStore';
-import { acousticDirector } from '../../engine';
 
 const QUICK_EXAMPLES: ReadonlyArray<{ label: string; value: string; net?: 'mainnet' | 'testnet' }> = [
-  { label: 'Fake Cetus Phish URL', value: 'https://cetus.zone.claim-airdrop.xyz/connect-wallet' },
+  { label: 'LOFI', value: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI', net: 'mainnet' },
+  { label: 'BLUB (Meme)', value: 'BLUB', net: 'mainnet' },
   { label: 'Official Lofi URL', value: 'https://www.lofitheyeti.com' },
-  { label: 'Live Testnet Tx', value: '77uUh65vAmKvEggRPAmJquu1SXcCdwiK3pj9mUS8qYn', net: 'testnet' },
+  { label: 'Fake Phish URL', value: 'https://cetus.zone.claim-airdrop.xyz/connect-wallet' },
 ];
 
-type UnifiedResult =
-  | { kind: 'url'; report: UrlSafetyReport }
-  | { kind: 'tx'; report: TxForensicReport }
-  | { kind: 'coin'; report: DeepCoinSecurityReport }
-  | { kind: 'wallet'; report: WalletRebateReport };
+function dedupeCoinName(rep: DeepCoinSecurityReport): string {
+  if (!rep.metadata) return `Move Package (${rep.packageInfo.moduleCount} modules)`;
+  const s = rep.metadata.symbol.trim();
+  const n = rep.metadata.name.trim();
+  if (!n || s.toLowerCase() === n.toLowerCase()) return s;
+  return `${s} (${n})`;
+}
 
 /**
- * Unified "Check Before You Click / Sign" Inspector (`UniversalCheckBar.tsx`).
+ * Single Unified Inspector (`UniversalCheckBar.tsx`).
  *
- * Accepts ANY website URL, Coin Type, Package ID, Wallet Address, OR Sui Tx Digest
- * in ONE calm box — with instant Share PNG Card & `?scan=` deep-link copy!
+ * - Zero grades (`A+`, `100/100`, `F 0`). Only factual on-chain signals.
+ * - Brief 3-line summary by default + collapsible structured proof (no raw JSON).
+ * - Synced directly to Zustand `swarmInvestigation` so pasting a new CA/wallet
+ *   immediately clears old info and animates the 5-Yeti 3D Swarm.
  */
-export const UniversalCheckBar: React.FC = () => {
+export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ onLaunch3DSwarm }) => {
   const pushToast = useCitadelStore((s) => s.pushToast);
-  const [input, setInput] = React.useState('');
-  const [net, setNet] = React.useState<'mainnet' | 'testnet'>('mainnet');
+  const activeScanTarget = useCitadelStore((s) => s.activeScanTarget);
+  const activeScanNetwork = useCitadelStore((s) => s.activeScanNetwork);
+  const swarm = useCitadelStore((s) => s.swarmInvestigation);
+
+  const [input, setInput] = React.useState(activeScanTarget);
+  const [net, setNet] = React.useState<'mainnet' | 'testnet'>(activeScanNetwork);
   const [busy, setBusy] = React.useState(false);
-  const [result, setResult] = React.useState<UnifiedResult | null>(null);
+  const [result, setResult] = React.useState<UnifiedInvestigationReport | null>(null);
+  const [showDetails, setShowDetails] = React.useState(false);
 
-  const runUniversal = React.useCallback(async (raw: string, overrideNet?: 'mainnet' | 'testnet') => {
-    const clean = raw.trim();
-    const useNet = overrideNet ?? net;
-    if (!clean) return;
-    const kind = classifyUniversalInput(clean);
-    setBusy(true);
-    try {
-      if (kind === 'url') {
-        const rep = scanWebsiteUrlDirect(clean);
-        setResult({ kind: 'url', report: rep });
-        acousticDirector.playUiClick(rep.verdict === 'PHISHING_RISK' ? 'warn' : 'confirm');
-        return;
+  const runCheck = React.useCallback(
+    async (raw: string, overrideNet?: 'mainnet' | 'testnet') => {
+      const clean = raw.trim();
+      if (!clean) return;
+      const useNet = overrideNet ?? net;
+      setInput(clean);
+      setNet(useNet);
+      setBusy(true);
+      setResult(null);
+      setShowDetails(false);
+      try {
+        const res = await runSwarmInvestigation(clean, useNet);
+        if (res) setResult(res);
+      } finally {
+        setBusy(false);
       }
-      if (kind === 'tx_digest') {
-        const res = await inspectTxDigestDirect(clean, useNet);
-        if (res.report.status === 'NOT_FOUND' && !overrideNet) {
-          const otherNet = useNet === 'mainnet' ? 'testnet' : 'mainnet';
-          const retry = await inspectTxDigestDirect(clean, otherNet);
-          if (retry.report.status !== 'NOT_FOUND') {
-            setNet(otherNet);
-            setResult({ kind: 'tx', report: retry.report });
-            return;
-          }
-        }
-        setResult({ kind: 'tx', report: res.report });
-        acousticDirector.playUiClick(res.report.status === 'SUCCESS' ? 'confirm' : 'warn');
-        return;
-      }
-      if (kind === 'coin_type') {
-        const res = await runDeepCoinScanDirect(clean, useNet);
-        setResult({ kind: 'coin', report: res.report });
-        return;
-      }
-      if (kind === 'hex_id') {
-        // Try package audit first; if no Move modules, treat as wallet rebate check!
-        const pkgRes = await runDeepCoinScanDirect(clean, useNet);
-        if (pkgRes.live && pkgRes.report.packageInfo.moduleCount > 0) {
-          setResult({ kind: 'coin', report: pkgRes.report });
-          return;
-        }
-        const walRes = await scanWalletRebatesDirect(clean, useNet);
-        setResult({ kind: 'wallet', report: walRes.report });
-        return;
-      }
-      pushToast({ tone: 'info', title: 'Paste a URL, 0x Address, Coin CA, or Tx Digest', message: 'Example: https://cetus.zone or 0x...::LOFI::LOFI' });
-    } finally {
-      setBusy(false);
-    }
-  }, [net, pushToast]);
+    },
+    [net],
+  );
 
-  const initParamRef = React.useRef(false);
+  // Sync when launched from Overview or ⌘K
+  const lastTargetRef = React.useRef<string>('');
   React.useEffect(() => {
-    if (initParamRef.current) return;
-    initParamRef.current = true;
     const param = readInitialScanParam();
-    if (param) {
-      setInput(param);
-      void runUniversal(param);
+    const seed = activeScanTarget || param || '';
+    if (seed && seed !== lastTargetRef.current) {
+      lastTargetRef.current = seed;
+      void runCheck(seed, activeScanNetwork);
     }
-  }, [runUniversal]);
+  }, [activeScanTarget, activeScanNetwork, runCheck]);
 
   const handleCopyLink = () => {
     const clean = input.trim();
     if (!clean) return;
-    const url = buildShareableScanUrl(clean);
-    void navigator.clipboard?.writeText(url);
-    pushToast({ tone: 'success', title: 'Shareable Scan Link Copied', message: 'Drop it into X, Telegram, or Discord — zero login needed.' });
-  };
-
-  const handleExportPng = async () => {
-    if (!result) return;
-    let ok = false;
-    if (result.kind === 'url') {
-      const r = result.report;
-      ok = await downloadShareCardPng({
-        eyebrow: 'Website Phishing Check',
-        headline: r.verdict === 'OFFICIAL' ? 'Official Sui Domain' : r.verdict === 'PHISHING_RISK' ? 'Phishing Risk Blocked' : 'Review Carefully',
-        gradeOrBadge: r.grade,
-        accentTone: r.verdict === 'OFFICIAL' ? 'lime' : r.verdict === 'PHISHING_RISK' ? 'rose' : 'amber',
-        targetSnippet: r.hostname,
-        provenanceLabel: 'LOCAL CHECK',
-        metrics: [
-          { label: 'Score', value: `${r.score}/100` },
-          { label: 'Root', value: r.registeredDomain.slice(0, 16) },
-          { label: 'Trusted', value: r.isOfficialTrusted ? 'YES' : 'NO' },
-        ],
-        bullets: [r.recommendation, ...r.findings.slice(0, 2).map((f) => `${f.title}: ${f.detail}`)],
-        footerNote: 'Verified locally — never fetched untrusted URL · loficitadel.tgbakash64.workers.dev',
-      }, `url-check-${r.registeredDomain || 'site'}.png`);
-    } else if (result.kind === 'coin') {
-      const r = result.report;
-      const tCap = r.capOwnership.find((c) => c.capType === 'TreasuryCap');
-      ok = await downloadShareCardPng({
-        eyebrow: 'AEGIS v2 Deep Coin Scan',
-        headline: r.metadata ? `${r.metadata.symbol} · ${r.metadata.name}` : 'Move Package Audit',
-        gradeOrBadge: r.grade,
-        accentTone: r.score >= 85 ? 'lime' : r.score >= 60 ? 'amber' : 'rose',
-        targetSnippet: r.coinType ?? r.packageId,
-        provenanceLabel: r.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
-        metrics: [
-          { label: 'Score', value: `${r.score}/100` },
-          { label: 'TreasuryCap', value: tCap ? tCap.ownerKind : 'Burned' },
-          { label: 'Exit Sim', value: r.honeypot.tested ? `${r.honeypot.retentionPct}%` : 'N/A' },
-          { label: 'Age', value: r.packageInfo.deployAgeDays !== null ? `${Math.floor(r.packageInfo.deployAgeDays)}d` : '—' },
-        ],
-        bullets: r.checks.slice(0, 3).map((c) => `[${c.status.toUpperCase()}] ${c.title}`),
-        footerNote: 'Live Sui GraphQL + Cetus v3 + Aftermath SOR · loficitadel.tgbakash64.workers.dev',
-      }, `aegis-v2-${r.metadata?.symbol?.toLowerCase() ?? 'pkg'}.png`);
-    } else if (result.kind === 'tx') {
-      const r = result.report;
-      ok = await downloadShareCardPng({
-        eyebrow: 'Sui Transaction Forensics',
-        headline: r.status === 'SUCCESS' ? 'Transaction Executed' : r.status === 'FAILURE' ? 'Transaction Reverted' : 'Not Found',
-        gradeOrBadge: r.status === 'SUCCESS' ? 'OK' : r.status === 'FAILURE' ? 'FAIL' : '?',
-        accentTone: r.status === 'SUCCESS' ? 'teal' : 'rose',
-        targetSnippet: r.digest,
-        provenanceLabel: r.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
-        metrics: [
-          { label: 'Net Gas', value: `${r.netGasSui.toFixed(5)} SUI` },
-          { label: 'Rebate', value: `${(Number(r.storageRebateMist) / 1e9).toFixed(5)}` },
-          { label: 'Move Calls', value: String(r.moveCalls.length) },
-        ],
-        bullets: r.plainEnglish.slice(0, 3),
-        footerNote: 'Live Sui GraphQL Forensic Decode · loficitadel.tgbakash64.workers.dev',
-      }, `tx-${r.digest.slice(0, 10)}.png`);
-    } else {
-      const r = result.report;
-      ok = await downloadShareCardPng({
-        eyebrow: 'Sui Storage-Rebate Scan',
-        headline: `${r.reclaimableRebateSui.toFixed(5)} SUI Reclaimable`,
-        gradeOrBadge: r.reclaimableRebateSui > 0 ? 'CLAIM' : 'CLEAN',
-        accentTone: r.reclaimableRebateSui > 0 ? 'lime' : 'teal',
-        targetSnippet: r.address,
-        provenanceLabel: r.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
-        metrics: [
-          { label: 'Objects', value: String(r.totalObjectsSampled) },
-          { label: 'Empty Coins', value: String(r.zeroBalanceCoins.length) },
-          { label: 'Protected', value: String(r.protectedObjects.length) },
-        ],
-        bullets: [r.summary],
-        footerNote: '0% fee · Direct 0x2::coin PTB · loficitadel.tgbakash64.workers.dev',
-      }, `rebate-${r.address.slice(0, 10)}.png`);
-    }
-    if (ok) pushToast({ tone: 'success', title: 'Security Card PNG Downloaded', message: 'Ready to share on X, Discord, or Telegram.' });
+    void navigator.clipboard?.writeText(buildShareableScanUrl(clean));
+    pushToast({ tone: 'success', title: 'Scan link copied', message: 'Shareable direct link with zero login required.' });
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1B2430]">
-          <Globe className="h-3.5 w-3.5 text-[#4D7EAF]" />
-          Quick Safety Check: Paste Website URL, Coin CA, Wallet, or Tx Digest
-        </span>
-        <div className="flex flex-wrap gap-1">
-          {QUICK_EXAMPLES.map((ex) => (
-            <button
-              key={ex.label}
-              type="button"
-              onClick={() => {
-                setInput(ex.value);
-                if (ex.net) setNet(ex.net);
-                void runUniversal(ex.value, ex.net);
-              }}
-              className="rounded-full border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-0.5 text-[9px] font-medium text-[#43505C] transition hover:border-[#4D7EAF]/45 hover:text-[#1B2430]"
-            >
-              {ex.label}
-            </button>
-          ))}
+    <div className="space-y-4 text-xs">
+      {/* Unified Search Form */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Paste any Sui coin CA, memecoin ticker, wallet address, URL, or tx digest
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_EXAMPLES.map((ex) => (
+              <button
+                key={ex.label}
+                type="button"
+                onClick={() => void runCheck(ex.value, ex.net)}
+                className="btn-secondary rounded-full px-2.5 py-1 text-[10px] font-medium"
+              >
+                {ex.label}
+              </button>
+            ))}
+          </div>
         </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            lastTargetRef.current = input.trim();
+            void runCheck(input);
+          }}
+          className="flex flex-col gap-2 sm:flex-row"
+        >
+          <select
+            value={net}
+            onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
+            className="rounded-xl px-3 py-2.5 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            aria-label="Network"
+          >
+            <option value="mainnet">Mainnet</option>
+            <option value="testnet">Testnet</option>
+          </select>
+          <div
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3.5 py-2.5"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+          >
+            <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="0x...::mod::COIN, wallet address, BLUB, https://..., or tx digest"
+              aria-label="Paste Sui coin CA, memecoin, wallet, URL, or transaction digest"
+              className="tabular-mono min-w-0 flex-1 bg-transparent text-xs outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="btn-primary inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            {busy ? 'Checking…' : 'Check Live'}
+          </button>
+        </form>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void runUniversal(input);
-        }}
-        className="flex flex-col gap-2 sm:flex-row"
-      >
-        <select
-          value={net}
-          onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-          className="rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-2 text-[11px] text-[#1B2430]"
-          aria-label="Universal check network"
+      {/* Live Brief Summary Card (zero grades/scores!) */}
+      {(busy || swarm.status === 'done') && (
+        <div
+          className="space-y-3 rounded-2xl p-4 sm:p-5"
+          style={{
+            background: 'var(--glass-inset)',
+            border: `1px solid ${
+              swarm.verdict === 'risk'
+                ? 'var(--danger)'
+                : swarm.verdict === 'verified' || swarm.verdict === 'tradeable'
+                  ? 'var(--ok)'
+                  : 'var(--glass-border)'
+            }`,
+          }}
         >
-          <option value="mainnet">Mainnet</option>
-          <option value="testnet">Testnet</option>
-        </select>
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 focus-within:border-[#4D7EAF]/60">
-          <Search className="h-3.5 w-3.5 shrink-0 text-[#43505C]" />
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="URL, 0x... CA, wallet, or tx"
-            className="tabular-mono w-full bg-transparent text-[11px] text-[#1B2430] placeholder:text-[#5E6A75] outline-none"
-            aria-label="Universal URL, CA, wallet, or transaction checker"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="gold-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-          {busy ? 'Checking…' : 'Check'}
-        </button>
-      </form>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                {swarm.verdict === 'risk' ? (
+                  <ShieldAlert className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
+                ) : swarm.verdict === 'verified' || swarm.verdict === 'tradeable' ? (
+                  <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warn)' }} />
+                )}
+                <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {swarm.title}
+                </h3>
+                <span className="tabular-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                  Live {swarm.network}
+                </span>
+              </div>
 
-      {result && (
-        <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {result.kind === 'url' && (
-                <>
-                  {result.report.verdict === 'OFFICIAL' ? (
-                    <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
-                  ) : result.report.verdict === 'PHISHING_RISK' ? (
-                    <ShieldAlert className="h-4 w-4 text-[#8B3850]" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 text-[#7A5E2A]" />
-                  )}
-                  <span className="font-semibold text-[#1B2430]">
-                    URL {result.report.grade} ({result.report.score}/100) · {result.report.verdict.replace('_', ' ')}
-                  </span>
-                </>
-              )}
-              {result.kind === 'tx' && (
-                <>
-                  {result.report.status === 'SUCCESS' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#3D7672]" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 text-[#8B3850]" />
-                  )}
-                  <span className="font-semibold text-[#1B2430]">
-                    Tx {result.report.status} · Net Gas {result.report.netGasSui.toFixed(6)} SUI
-                  </span>
-                  <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
-                </>
-              )}
-              {result.kind === 'coin' && (
-                <>
-                  <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
-                  <span className="font-semibold text-[#1B2430]">
-                    Coin {result.report.grade} ({result.report.score}/100) · {result.report.riskVerdict}
-                  </span>
-                  <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
-                </>
-              )}
-              {result.kind === 'wallet' && (
-                <>
-                  <ShieldCheck className="h-4 w-4 text-[#3D7672]" />
-                  <span className="font-semibold text-[#1B2430]">
-                    Wallet: {result.report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable
-                  </span>
-                  <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
-                </>
-              )}
+              <ul className="mt-2.5 space-y-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {swarm.summaryLines.map((line, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: swarm.verdict === 'risk' && i === 0 ? 'var(--danger)' : 'var(--accent)' }} />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="flex gap-1.5">
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {onLaunch3DSwarm && (
+                <button
+                  type="button"
+                  onClick={onLaunch3DSwarm}
+                  className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+                >
+                  <Box className="h-3.5 w-3.5" /> 3D Swarm View
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[10px] text-[#43505C] hover:text-[#1B2430]"
+                className="btn-secondary inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px]"
               >
-                <Link2 className="h-3 w-3" /> Link
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExportPng()}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#4D7EAF]/40 bg-[#EDE8DC] px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
-              >
-                <Download className="h-3 w-3" /> Share PNG
+                <Link2 className="h-3 w-3" /> Copy Link
               </button>
             </div>
           </div>
 
-          {result.kind === 'url' && (
-            <div className="space-y-1.5 text-[11px]">
-              <p className={result.report.verdict === 'PHISHING_RISK' ? 'font-medium text-[#8B3850]' : 'text-[#1B2430]'}>
-                {result.report.recommendation}
-              </p>
-              {result.report.findings.map((f) => (
-                <p key={f.id} className="tabular-mono text-[10px] text-[#43505C]">
-                  [{f.severity.toUpperCase()}] <strong className="text-[#1B2430]">{f.title}:</strong> {f.detail}
-                </p>
+          {/* Live Event-Driven 5-Yeti Timeline */}
+          {swarm.events.length > 0 && (
+            <div className="space-y-1.5 pt-2.5" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              {swarm.events.slice(-5).map((ev) => (
+                <div key={ev.id} className="flex items-center gap-2 text-[11px]">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${ev.status === 'working' ? 'animate-pulse' : ''}`}
+                    style={{
+                      background:
+                        ev.status === 'risk'
+                          ? 'var(--danger)'
+                          : ev.status === 'warn'
+                            ? 'var(--warn)'
+                            : ev.status === 'ok'
+                              ? 'var(--ok)'
+                              : 'var(--accent)',
+                    }}
+                  />
+                  <span className="tabular-mono w-20 shrink-0 text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                    {ev.agent}
+                  </span>
+                  <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{ev.line}</span>
+                </div>
               ))}
             </div>
           )}
 
-          {result.kind === 'tx' && (
-            <div className="space-y-1 text-[11px] text-[#1B2430]">
-              {result.report.plainEnglish.map((line, i) => (
-                <p key={i}>• {line}</p>
-              ))}
-              {result.report.riskFlags.map((fl, i) => (
-                <p key={i} className="tabular-mono text-[10px] text-[#7A5E2A]">
-                  [{fl.severity.toUpperCase()}] {fl.title}: {fl.detail}
+          {/* Live Market Snapshot Row for Coins */}
+          {result?.kind === 'coin' && result.market?.found && (
+            <div
+              className="grid grid-cols-2 gap-3 pt-3 sm:grid-cols-4"
+              style={{ borderTop: '1px solid var(--glass-border)' }}
+            >
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>Price</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {formatUsdCompact(result.market.priceUsd)}
                 </p>
-              ))}
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>Liquidity</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--ok)' }}>
+                  {formatUsdCompact(result.market.totalLiquidityUsd)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>24h Volume</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {formatUsdCompact(result.market.totalVolume24hUsd)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>FDV</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  {formatUsdCompact(result.market.fdvUsd)}
+                </p>
+              </div>
             </div>
           )}
 
-          {result.kind === 'coin' && (
-            <p className="text-[11px] text-[#43505C]">
-              {result.report.metadata ? `${result.report.metadata.symbol} (${result.report.metadata.name})` : result.report.packageId.slice(0, 14) + '…'} ·{' '}
-              {result.report.honeypot.tested ? `Round-trip exit ${result.report.honeypot.retentionPct}% (${result.report.honeypot.verdict})` : 'Move package checked'}
-            </p>
+          {/* Plain-English Wallet Permissions (replaces confusing Hot-Cap Shield F 0) */}
+          {result?.kind === 'wallet' && result.permissions && (
+            <div className="space-y-2 pt-3" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              <div className="flex items-center gap-2 text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                <KeyRound className="h-3.5 w-3.5" style={{ color: result.permissions.hotCaps.length > 0 ? 'var(--warn)' : 'var(--ok)' }} />
+                Wallet Permissions (Admin Keys in Hot Wallet)
+              </div>
+              {result.permissions.hotCaps.length === 0 ? (
+                <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  No exposed UpgradeCap, TreasuryCap, DenyCap, or AdminCap objects found in sampled objects.
+                </p>
+              ) : (
+                <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
+                  {result.permissions.hotCaps.slice(0, 6).map((c) => (
+                    <div key={c.objectId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{c.capKind}</span>
+                        <span className="tabular-mono ml-2" style={{ color: 'var(--text-muted)' }}>
+                          {c.objectId.slice(0, 10)}…{c.objectId.slice(-6)}
+                        </span>
+                      </div>
+                      <span style={{ color: 'var(--text-secondary)' }}>{c.recommendation}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
-          {result.kind === 'wallet' && (
-            <p className="text-[11px] text-[#43505C]">{result.report.summary}</p>
+          {/* Collapsible Structured Details (no raw JSON dumps!) */}
+          {result && (result.kind === 'coin' || result.kind === 'url' || result.kind === 'tx') && (
+            <div className="pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              <button
+                type="button"
+                onClick={() => setShowDetails((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                style={{ color: 'var(--accent)' }}
+              >
+                {showDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showDetails ? 'Hide technical proof' : 'Show technical proof & links'}
+              </button>
+
+              {showDetails && result.kind === 'coin' && (
+                <div className="mt-3 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                      {dedupeCoinName(result.report)} · v{result.report.packageInfo.version}
+                    </span>
+                    <a
+                      href={`https://suiscan.xyz/${result.report.network}/object/${result.report.packageId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      SuiScan Package <ExternalLink className="h-3 w-3" />
+                    </a>
+                    {result.authenticity.officialUrl && (
+                      <a
+                        href={result.authenticity.officialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 hover:underline"
+                        style={{ color: 'var(--ok)' }}
+                      >
+                        Official {result.authenticity.protocolName} <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {result.market?.topPairUrl && (
+                      <a
+                        href={result.market.topPairUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Top DEX Pool ({result.market.topDex}) <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
+                    {result.report.checks.map((ch) => (
+                      <div key={ch.id} className="grid grid-cols-[1fr_auto] gap-3 py-2">
+                        <div>
+                          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>{ch.title}</p>
+                          <p style={{ color: 'var(--text-secondary)' }}>{ch.evidence}</p>
+                        </div>
+                        <span
+                          className="tabular-mono text-[10px] font-semibold uppercase"
+                          style={{
+                            color:
+                              ch.status === 'pass'
+                                ? 'var(--ok)'
+                                : ch.status === 'fail'
+                                  ? 'var(--danger)'
+                                  : 'var(--warn)',
+                          }}
+                        >
+                          {ch.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showDetails && result.kind === 'url' && (
+                <div className="mt-2 space-y-1.5 text-[11px]">
+                  {result.report.findings.map((f, i) => (
+                    <div key={i} className="flex justify-between gap-3 py-1" style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                      <span style={{ color: 'var(--text-primary)' }}>{f.title}</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>{f.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showDetails && result.kind === 'tx' && (
+                <div className="mt-2 space-y-1.5 text-[11px]">
+                  {result.report.plainEnglish.map((line, i) => (
+                    <p key={i} style={{ color: 'var(--text-secondary)' }}>• {line}</p>
+                  ))}
+                  <a
+                    href={`https://suiscan.xyz/${result.report.network}/tx/${result.report.digest}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 pt-1 hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Open on SuiScan <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

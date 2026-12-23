@@ -52,6 +52,15 @@ function loadSpecialistGlb(url: string): Promise<GLTF | null> {
   return p;
 }
 
+export function preloadTribunalSpecialists(): void {
+  SQUAD_AGENTS.forEach((a) => {
+    void loadSpecialistGlb(`/models/tribunal_agent_${a.id}_lod0.glb`);
+  });
+}
+
+// Kick off eager decode as soon as the 3D War Table chunk loads
+preloadTribunalSpecialists();
+
 /**
  * Astra 6 Canonical Yeti Specialist Actor (`CanonicalYetiActor`):
  *  - Applies unified inverted-hull comic ink outline (#1B2430, clamp(0.0015*d, 0.001, 0.004))
@@ -237,7 +246,23 @@ const CanonicalYetiActor: React.FC<{
     }
   });
 
-  if (!built) return null;
+  if (!built) {
+    return (
+      <group>
+        <mesh position={[0, 0.55, 0]}>
+          <cylinderGeometry args={[0.26, 0.34, 0.9, 12]} />
+          <meshStandardMaterial
+            color={AGENT_RIM_HEX[agentId]}
+            emissive={AGENT_RIM_HEX[agentId]}
+            emissiveIntensity={0.75}
+            transparent
+            opacity={0.42}
+            wireframe
+          />
+        </mesh>
+      </group>
+    );
+  }
   return (
     <group ref={rootRef}>
       <primitive object={built.obj} />
@@ -251,12 +276,70 @@ const CanonicalYetiActor: React.FC<{
  *  - Lighting rig: warm key #FFE8C7 (3200K), cool fill #6F8FB5, practical #B05C74
  *  - Sentinel Veto: 70ms hit-stop, 0.18s camera shake (decay 8), 0.25s recoil
  */
+/**
+ * Animated 3D Liquidity & Volume Pool Pillar (`PoolLiquidityPillar`).
+ * Smoothly lerps its height from 0 to target height, glows by 24h turnover ratio,
+ * and syncs click selection directly with the 2D Swarm HUD card.
+ */
+const PoolLiquidityPillar: React.FC<{
+  x: number;
+  z: number;
+  targetHeight: number;
+  volRatio: number;
+  dexId: string;
+  liquidityUsd: number;
+  selected: boolean;
+  isTop: boolean;
+  showLabel: boolean;
+  onSelect: () => void;
+}> = ({ x, z, targetHeight, volRatio, dexId, liquidityUsd, selected, isTop, showLabel, onSelect }) => {
+  const meshRef = React.useRef<THREE.Mesh>(null);
+  const currentScaleY = React.useRef(0.05);
+
+  useFrame((_, delta) => {
+    currentScaleY.current = THREE.MathUtils.lerp(currentScaleY.current, 1.0, Math.min(1, delta * 5.2));
+    if (meshRef.current) {
+      const h = Math.max(0.08, targetHeight * currentScaleY.current);
+      meshRef.current.scale.y = currentScaleY.current;
+      meshRef.current.position.y = h / 2;
+    }
+  });
+
+  const color = selected ? '#F5B955' : isTop ? '#5CE1E6' : '#4D7EAF';
+  const emissive = selected ? '#F5B955' : isTop ? '#22D3EE' : '#3B82F6';
+
+  return (
+    <group position={[x, 0.08, z]} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
+      <mesh ref={meshRef} position={[0, targetHeight / 2, 0]} castShadow>
+        <boxGeometry args={[selected ? 0.46 : 0.38, targetHeight, selected ? 0.46 : 0.38]} />
+        <meshStandardMaterial
+          color={color}
+          emissive={emissive}
+          emissiveIntensity={selected ? 1.35 : 0.42 + volRatio * 0.65}
+          roughness={0.2}
+          metalness={0.55}
+          transparent
+          opacity={selected ? 0.96 : 0.85}
+        />
+      </mesh>
+      <WorldAnchorCallout
+        position={[0, targetHeight + 0.5, 0]}
+        label={dexId.toUpperCase()}
+        value={`$${liquidityUsd >= 1e6 ? `${(liquidityUsd / 1e6).toFixed(1)}M` : `${(liquidityUsd / 1e3).toFixed(0)}K`}`}
+        color={color}
+        visible={showLabel}
+      />
+    </group>
+  );
+};
+
 export const SquadWarTableWorld: React.FC = () => {
   const mission = useCitadelStore((s) => s.squadMission);
   const playbackIdx = useCitadelStore((s) => s.squadPlaybackIndex);
   const showCallouts = useCitadelStore((s) => s.showWorldCallouts);
   const cinemaMode = useCitadelStore((s) => s.cinemaMode);
   const tamperIndex = useCitadelStore((s) => s.squadTamperIndex);
+  const swarm = useCitadelStore((s) => s.swarmInvestigation);
   const { camera } = useThree();
 
   const coreRef = React.useRef<THREE.Mesh>(null);
@@ -265,15 +348,25 @@ export const SquadWarTableWorld: React.FC = () => {
   const shakeRef = React.useRef({ t: 0, active: false });
   const camBasePosRef = React.useRef(new THREE.Vector3());
 
+  const swarmActive = swarm.status === 'running' || swarm.status === 'done';
   const visiblePosts = mission ? mission.posts.slice(0, playbackIdx + 1) : [];
   const activePost = visiblePosts[visiblePosts.length - 1];
   const isTampered = tamperIndex !== null || mission?.integrityValid === false;
   const isVetoNow = Boolean(
     isTampered ||
-      activePost?.kind === 'veto' ||
-      (mission?.vetoed && playbackIdx === (mission?.posts.length ?? 1) - 1),
+      (swarmActive && swarm.verdict === 'risk') ||
+      (!swarmActive && activePost?.kind === 'veto') ||
+      (!swarmActive && mission?.vetoed && playbackIdx === (mission?.posts.length ?? 1) - 1),
   );
-  const coreColor = isVetoNow ? '#B05C74' : mission?.verdict === 'SAFE' ? '#4B8E8A' : '#4D7EAF';
+  const coreColor = isVetoNow
+    ? '#B05C74'
+    : swarmActive && (swarm.verdict === 'verified' || swarm.verdict === 'tradeable')
+      ? '#3DD68C'
+      : swarmActive && swarm.verdict === 'caution'
+        ? '#F5B955'
+        : mission?.verdict === 'SAFE'
+          ? '#4B8E8A'
+          : '#4D7EAF';
 
   // Trigger Astra 6 Sentinel Veto hit-stop (70ms) + camera shake (0.18s, decay 8)
   const prevVetoRef = React.useRef(false);
@@ -322,6 +415,20 @@ export const SquadWarTableWorld: React.FC = () => {
       archivist: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
       ripple: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
     };
+    if (swarmActive) {
+      for (const ev of swarm.events) {
+        if (ev.status === 'risk') status[ev.agent] = { label: 'RISK', color: '#B05C74', action: 'shield_alert', combat: true };
+        else if (ev.status === 'warn') status[ev.agent] = { label: 'WARN', color: '#F5B955', action: 'meditate_think', combat: false };
+        else if (ev.status === 'ok') status[ev.agent] = { label: 'OK', color: '#3DD68C', action: 'grillz_flex', combat: false };
+        else status[ev.agent] = { label: 'SCAN', color: '#5CE1E6', action: 'strike_combo', combat: true };
+      }
+      if (swarm.status === 'running' && swarm.activeAgent) {
+        status[swarm.activeAgent] = { label: 'SCAN', color: '#5CE1E6', action: 'strike_combo', combat: true };
+      } else if (swarm.status === 'done' && status.glacier.label === 'SCAN') {
+        status.glacier = { label: 'OK', color: '#3DD68C', action: 'grillz_flex', combat: false };
+      }
+      return status;
+    }
     for (const p of visiblePosts) {
       if (p.kind === 'veto') status[p.from] = { label: 'VETO', color: '#B05C74', action: 'shield_alert', combat: true };
       else if (p.status === 'verified') status[p.from] = { label: 'DONE', color: '#4B8E8A', action: 'grillz_flex', combat: false };
@@ -329,7 +436,7 @@ export const SquadWarTableWorld: React.FC = () => {
       else status[p.from] = { label: 'WORK', color: '#4D7EAF', action: 'strike_combo', combat: true };
     }
     return status;
-  }, [visiblePosts]);
+  }, [swarmActive, swarm.events, swarm.status, swarm.activeAgent, visiblePosts]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -369,7 +476,25 @@ export const SquadWarTableWorld: React.FC = () => {
   });
 
   const beams: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
-  if (activePost) {
+  if (swarmActive && swarm.activeAgent) {
+    const fromP = agentCoords[swarm.activeAgent];
+    beams.push({
+      key: `swarm-${swarm.activeAgent}-core`,
+      from: fromP,
+      to: [0, 1.95, 0],
+      color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
+    });
+    if (swarm.status === 'running') {
+      SQUAD_AGENTS.filter((a) => a.id !== swarm.activeAgent).forEach((t) => {
+        beams.push({
+          key: `swarm-sync-${t.id}`,
+          from: [0, 1.95, 0],
+          to: agentCoords[t.id],
+          color: AGENT_RIM_HEX[t.id],
+        });
+      });
+    }
+  } else if (activePost) {
     const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from)!;
     const fromP = agentCoords[activePost.from];
     if (activePost.to === 'all') {
@@ -387,6 +512,25 @@ export const SquadWarTableWorld: React.FC = () => {
       });
     }
   }
+
+  // Live 3D log(liquidity) & volume pillars around the central crystal (max 6 pools)
+  const poolPillars = React.useMemo(() => {
+    const list = swarm.pools.slice(0, 6);
+    if (list.length === 0) return [];
+    const maxLog = Math.max(...list.map((p) => Math.log10(Math.max(10, p.liquidityUsd))), 1);
+    return list.map((p, idx) => {
+      const angle = (idx / list.length) * Math.PI * 2 + Math.PI / 6;
+      const radius = 2.65;
+      const h = Math.max(0.45, (Math.log10(Math.max(10, p.liquidityUsd)) / maxLog) * 2.25);
+      return {
+        ...p,
+        x: Math.cos(angle) * radius,
+        z: Math.sin(angle) * radius,
+        height: h,
+        volRatio: Math.min(1, p.volume24hUsd / Math.max(1, p.liquidityUsd)),
+      };
+    });
+  }, [swarm.pools]);
 
   return (
     <group>
@@ -425,7 +569,44 @@ export const SquadWarTableWorld: React.FC = () => {
         <sphereGeometry args={[1.05, 28, 20]} />
       </mesh>
 
-      <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={70} trigger={playbackIdx + (isVetoNow ? 50 : 1)} speed={4.2} />
+      <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={70} trigger={playbackIdx + swarm.events.length + (isVetoNow ? 50 : 1)} speed={4.2} />
+
+      {/* Live 3D Animated Liquidity & Volume Pillars around War Table */}
+      {poolPillars.map((pp, i) => (
+        <PoolLiquidityPillar
+          key={`${pp.dexId}-${pp.pairLabel}-${i}`}
+          x={pp.x}
+          z={pp.z}
+          targetHeight={pp.height}
+          volRatio={pp.volRatio}
+          dexId={pp.dexId}
+          liquidityUsd={pp.liquidityUsd}
+          selected={swarm.selectedPoolIndex === i}
+          isTop={i === 0}
+          showLabel={showCallouts && !cinemaMode && (i === 0 || swarm.selectedPoolIndex === i)}
+          onSelect={() => {
+            useCitadelStore.getState().setSwarmSelectedPool(
+              swarm.selectedPoolIndex === i ? null : i,
+            );
+          }}
+        />
+      ))}
+      {swarm.selectedPoolIndex !== null && poolPillars[swarm.selectedPoolIndex] && (
+        <FlowBeam
+          key={`router-to-pool-${swarm.selectedPoolIndex}`}
+          from={agentCoords.router}
+          to={[
+            poolPillars[swarm.selectedPoolIndex]!.x,
+            poolPillars[swarm.selectedPoolIndex]!.height + 0.1,
+            poolPillars[swarm.selectedPoolIndex]!.z,
+          ]}
+          arcHeight={1.1}
+          color="#F5B955"
+          radius={0.045}
+          speed={1.8}
+          opacity={0.95}
+        />
+      )}
 
       {SQUAD_AGENTS.map((a) => (
         <FlowBeam key={`idle-${a.id}`} from={agentCoords[a.id]} to={[0, 1.55, 0]} arcHeight={0.35} color={AGENT_RIM_HEX[a.id]} radius={0.015} speed={0.4} opacity={0.3} />
@@ -435,7 +616,7 @@ export const SquadWarTableWorld: React.FC = () => {
       ))}
 
       {SQUAD_AGENTS.map((a) => {
-        const isActive = activePost?.from === a.id || activePost?.to === a.id;
+        const isActive = swarmActive ? swarm.activeAgent === a.id : activePost?.from === a.id || activePost?.to === a.id;
         const st = agentStatus[a.id];
         return (
           <group

@@ -1,0 +1,235 @@
+import {
+  DEEP_MAINNET_TYPE,
+  LOFI_COIN_TYPE,
+  LOFI_PACKAGE_ID,
+  SUI_COIN_TYPE,
+  USDC_MAINNET_TYPE,
+} from '@lofi-citadel/shared-types';
+
+/**
+ * Verified Official Sui Protocol & Contract Registry (`protocolRegistry.ts`).
+ *
+ * Prevents false-positive scam flags on legitimate Walrus, Lofi, SuiNS, DeepBook,
+ * and DEX objects/vouchers by matching **normalized original package IDs** — NEVER
+ * flagging an object solely because its name contains words like "voucher" or "airdrop"!
+ *
+ * Per Sui Move rules, object type strings (`0x<pkg>::module::Struct`) remain pinned to
+ * the package's **original** ID even after upgrades, so normalizing to lowercase
+ * 64-hex padded form guarantees accurate matching across all upgrades.
+ */
+
+export interface OfficialProtocolEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly category: 'token' | 'storage' | 'dex' | 'defi' | 'naming' | 'infra';
+  readonly officialUrl: string;
+  readonly packageIds: readonly string[];
+  readonly keywords: readonly string[];
+}
+
+export function padSuiHex64(raw: string): string {
+  const m = /^0x([0-9a-fA-F]+)/.exec(raw.trim());
+  if (!m) return raw.trim().toLowerCase();
+  return `0x${m[1]!.toLowerCase().padStart(64, '0')}`;
+}
+
+export function extractPackageIdFromTypeOrId(raw: string): string {
+  const trimmed = raw.trim();
+  const base = trimmed.split('<')[0] ?? trimmed;
+  const pkg = base.split('::')[0] ?? base;
+  return padSuiHex64(pkg);
+}
+
+export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
+  {
+    id: 'sui',
+    name: 'Sui Native',
+    category: 'infra',
+    officialUrl: 'https://sui.io',
+    packageIds: [padSuiHex64(SUI_COIN_TYPE.split('::')[0]!)],
+    keywords: ['sui'],
+  },
+  {
+    id: 'lofi',
+    name: 'Lofi The Yeti',
+    category: 'token',
+    officialUrl: 'https://www.lofitheyeti.com',
+    packageIds: [
+      padSuiHex64(LOFI_PACKAGE_ID),
+      padSuiHex64(LOFI_COIN_TYPE.split('::')[0]!),
+    ],
+    keywords: ['lofi'],
+  },
+  {
+    id: 'walrus',
+    name: 'Walrus Protocol',
+    category: 'storage',
+    officialUrl: 'https://www.walrus.xyz',
+    packageIds: [
+      padSuiHex64('0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59'),
+      padSuiHex64('0xfdc88f7d7cf30afab2f82e8380d11ee8f70efb90e863d1de8616fae1bb09ea77'),
+      padSuiHex64('0xd84704c17fc870b8764832c535aa6b11f21a95cd6f5bb38a9b07d2cf42220c66'),
+    ],
+    keywords: ['walrus', 'walrus_names', 'wal'],
+  },
+  {
+    id: 'deepbook',
+    name: 'DeepBook v3',
+    category: 'dex',
+    officialUrl: 'https://deepbook.tech',
+    packageIds: [
+      padSuiHex64(DEEP_MAINNET_TYPE.split('::')[0]!),
+      padSuiHex64('0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809'),
+    ],
+    keywords: ['deepbook', 'deep'],
+  },
+  {
+    id: 'usdc',
+    name: 'Circle USDC',
+    category: 'token',
+    officialUrl: 'https://www.circle.com/usdc',
+    packageIds: [padSuiHex64(USDC_MAINNET_TYPE.split('::')[0]!)],
+    keywords: ['usdc'],
+  },
+  {
+    id: 'cetus',
+    name: 'Cetus Protocol',
+    category: 'dex',
+    officialUrl: 'https://app.cetus.zone',
+    packageIds: [
+      padSuiHex64('0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b'),
+      padSuiHex64('0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb'),
+    ],
+    keywords: ['cetus'],
+  },
+  {
+    id: 'bluefin',
+    name: 'Bluefin',
+    category: 'dex',
+    officialUrl: 'https://trade.bluefin.io',
+    packageIds: [
+      padSuiHex64('0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca'),
+      padSuiHex64('0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267'),
+    ],
+    keywords: ['bluefin', 'blue'],
+  },
+  {
+    id: 'turbos',
+    name: 'Turbos Finance',
+    category: 'dex',
+    officialUrl: 'https://app.turbos.finance',
+    packageIds: [
+      padSuiHex64('0x5d1f47ea69bb0de31c313d7acf89b890db8991ea8f17c6c4553e4a696827c8e5'),
+      padSuiHex64('0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1'),
+    ],
+    keywords: ['turbos'],
+  },
+  {
+    id: 'aftermath',
+    name: 'Aftermath Finance',
+    category: 'dex',
+    officialUrl: 'https://aftermath.finance/trade',
+    packageIds: [
+      padSuiHex64('0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc'),
+    ],
+    keywords: ['aftermath', 'afsui'],
+  },
+  {
+    id: 'flowx',
+    name: 'FlowX Finance',
+    category: 'dex',
+    officialUrl: 'https://flowx.finance/swap',
+    packageIds: [
+      padSuiHex64('0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0'),
+    ],
+    keywords: ['flowx'],
+  },
+  {
+    id: 'suins',
+    name: 'SuiNS',
+    category: 'naming',
+    officialUrl: 'https://suins.io',
+    packageIds: [
+      padSuiHex64('0xd22b24490e0bae52676651b4f56660a5ff8022a2576e0089f79b3c88d44e08f0'),
+      padSuiHex64('0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178'),
+    ],
+    keywords: ['suins', 'name_service'],
+  },
+] as const;
+
+export const OFFICIAL_DEX_URLS: Record<string, string> = {
+  cetus_meta: 'https://app.cetus.zone/swap',
+  cetus: 'https://app.cetus.zone/swap',
+  turbos: 'https://app.turbos.finance',
+  bluefin: 'https://trade.bluefin.io/swap',
+  deepbook: 'https://deepbook.tech',
+  flowx: 'https://flowx.finance/swap',
+  aftermath_sor: 'https://aftermath.finance/trade',
+  momentum: 'https://app.mmt.finance/swap',
+};
+
+export interface ContractAuthenticityResult {
+  readonly status: 'verified_official' | 'impersonator_suspect' | 'unverified';
+  readonly protocolName?: string;
+  readonly officialUrl?: string;
+  readonly packageId: string;
+  readonly reason: string;
+}
+
+const HOMOGLYPH_ONLY_RE = /[\u0400-\u04FF\u0370-\u03FF\u200B-\u200F\uFEFF]/;
+
+/**
+ * Verifies a Sui object type or package ID against the Official Protocol Registry.
+ * - Exact original-package-ID match → `verified_official` (even if name says "voucher" or "airdrop").
+ * - Homoglyph Unicode spoofing → `impersonator_suspect`.
+ * - Claims a protected brand name (e.g. `walrus`, `lofi`, `suins`) from a DIFFERENT package ID
+ *   AND carries lure phrasing → `impersonator_suspect`.
+ * - Everything else → `unverified` (neutral, inspect on SuiScan).
+ */
+export function verifyContractAuthenticity(
+  typeOrPackageId: string,
+  displayText = '',
+): ContractAuthenticityResult {
+  const pkgId = extractPackageIdFromTypeOrId(typeOrPackageId);
+
+  for (const proto of OFFICIAL_SUI_PROTOCOLS) {
+    if (proto.packageIds.includes(pkgId)) {
+      return {
+        status: 'verified_official',
+        protocolName: proto.name,
+        officialUrl: proto.officialUrl,
+        packageId: pkgId,
+        reason: `Matches official ${proto.name} package ID on Sui.`,
+      };
+    }
+  }
+
+  // Known SuiNS / Walrus module path check from untrusted package
+  if (HOMOGLYPH_ONLY_RE.test(displayText) || HOMOGLYPH_ONLY_RE.test(typeOrPackageId)) {
+    return {
+      status: 'impersonator_suspect',
+      packageId: pkgId,
+      reason: 'Contains look-alike Unicode / homoglyph characters.',
+    };
+  }
+
+  const combined = `${typeOrPackageId} ${displayText}`.toLowerCase();
+  for (const proto of OFFICIAL_SUI_PROTOCOLS) {
+    const mentionsBrand = proto.keywords.some((kw) => kw.length >= 3 && combined.includes(kw));
+    if (mentionsBrand && /(voucher|airdrop|claim|reward|free|gift)/i.test(combined)) {
+      return {
+        status: 'impersonator_suspect',
+        protocolName: proto.name,
+        officialUrl: proto.officialUrl,
+        packageId: pkgId,
+        reason: `References "${proto.name}" with claim/voucher text, but package ${pkgId.slice(0, 10)}… does NOT match the official contract.`,
+      };
+    }
+  }
+
+  return {
+    status: 'unverified',
+    packageId: pkgId,
+    reason: 'Not in the built-in official protocol list — verify contract on SuiScan before interacting.',
+  };
+}

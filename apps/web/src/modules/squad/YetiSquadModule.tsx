@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Radio,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -17,7 +18,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
+import { LOFI_COIN_TYPE, SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
+import { runSwarmInvestigation } from '../../lib/swarmController';
 import { acousticDirector } from '../../engine';
 import { SWAP_ROUTE_PAIRS } from '@lofi-citadel/sui-engine';
 import {
@@ -80,9 +82,11 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const opponentHistory = useCitadelStore((s) => s.opponentHistory);
   const waterSplitBps = useCitadelStore((s) => s.waterSplitBps);
+  const swarm = useCitadelStore((s) => s.swarmInvestigation);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [swarmPaste, setSwarmPaste] = React.useState('');
   const [query, setQuery] = React.useState(SQUAD_PRESETS[0]!.defaultQuery);
   const [targetId, setTargetId] = React.useState(SQUAD_PRESETS[0]!.sampleTarget);
   const [tab, setTab] = React.useState<'board' | 'tribunal' | 'custom'>('board');
@@ -94,7 +98,11 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   const [liveStreamPosts, setLiveStreamPosts] = React.useState<NonNullable<typeof mission>['posts']>([]);
   const abortRef = React.useRef<AbortController | null>(null);
 
+  // Eagerly prefetch the 5 canonical Yeti GLBs on mount so 3D War Table feels instant
   React.useEffect(() => {
+    SQUAD_AGENTS.forEach((a) => {
+      void fetch(`/models/tribunal_agent_${a.id}_lod0.glb`, { cache: 'force-cache' }).catch(() => {});
+    });
     void fetchAiProviderStatus().then((st) => {
       if (st?.liveLlmAvailable) setLlmBadge(`Live · ${st.activeProvider.toUpperCase()}`);
       else setLlmBadge('Deterministic');
@@ -660,14 +668,101 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   if (is3DOverlay) {
     return (
       <div className="pointer-events-none relative h-full w-full">
-        {/* Bare top-left editorial purpose line (zero container box!) */}
-        <div className="pointer-events-none absolute left-5 top-5 z-20 max-w-[380px] sm:left-7 sm:top-6">
+        {/* Bare top-left editorial purpose line + live Swarm summary card */}
+        <div className="pointer-events-none absolute left-5 top-5 z-20 flex max-w-[390px] flex-col gap-3 sm:left-7 sm:top-6">
           <p
             className="text-[15px] font-medium leading-snug"
             style={{ color: 'rgba(244, 246, 248, 0.92)', textShadow: '0 2px 16px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9)' }}
           >
             Five agents watch the chain, route your trades, and hold receipts, so you don&apos;t have to.
           </p>
+
+          {(swarm.status === 'running' || swarm.status === 'done') && (
+            <div
+              className="pointer-events-auto rounded-2xl p-3.5 text-xs"
+              style={{
+                background: 'rgba(11, 13, 16, 0.78)',
+                backdropFilter: 'blur(20px)',
+                WebkitBackdropFilter: 'blur(20px)',
+                border: `1px solid ${swarm.verdict === 'risk' ? 'var(--danger)' : swarm.verdict === 'verified' || swarm.verdict === 'tradeable' ? 'var(--ok)' : 'var(--glass-border-strong)'}`,
+                color: 'var(--text-primary)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-semibold">{swarm.title}</span>
+                <span className="tabular-mono shrink-0 text-[10px] uppercase" style={{ color: swarm.status === 'running' ? 'var(--accent)' : swarm.verdict === 'risk' ? 'var(--danger)' : 'var(--ok)' }}>
+                  {swarm.status === 'running' ? `Scanning · ${swarm.activeAgent ?? ''}` : swarm.verdict}
+                </span>
+              </div>
+              <ul className="mt-2 space-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                {swarm.summaryLines.slice(0, 3).map((l, i) => (
+                  <li key={i} className="truncate">• {l}</li>
+                ))}
+              </ul>
+              {swarm.pools.length > 0 && (
+                <div className="mt-2.5 space-y-2 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+                  <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>
+                    {Math.min(6, swarm.pools.length)} live 3D pool pillar{swarm.pools.length === 1 ? '' : 's'} · click a pillar to inspect
+                  </p>
+                  {swarm.selectedPoolIndex !== null && swarm.pools[swarm.selectedPoolIndex] && (() => {
+                    const sp = swarm.pools[swarm.selectedPoolIndex]!;
+                    return (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[11px]"
+                        style={{ background: 'rgba(245, 185, 85, 0.12)', border: '1px solid rgba(245, 185, 85, 0.45)' }}
+                      >
+                        <div>
+                          <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                            {sp.dexId.toUpperCase()} · {sp.pairLabel}
+                          </p>
+                          <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                            Liq ${(sp.liquidityUsd >= 1e6 ? `${(sp.liquidityUsd / 1e6).toFixed(2)}M` : `${(sp.liquidityUsd / 1e3).toFixed(1)}K`)} · 24h Vol ${(sp.volume24hUsd >= 1e6 ? `${(sp.volume24hUsd / 1e6).toFixed(2)}M` : `${(sp.volume24hUsd / 1e3).toFixed(1)}K`)}
+                          </p>
+                        </div>
+                        {sp.url && (
+                          <a
+                            href={sp.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                            style={{ background: 'var(--warn)', color: '#101418' }}
+                          >
+                            Open Pool ↗
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {swarm.events.length > 0 && (
+                <div className="mt-2.5 space-y-1 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+                  {swarm.events.slice(-4).map((ev) => (
+                    <div key={ev.id} className="flex items-center gap-2 text-[10px]">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${ev.status === 'working' ? 'animate-pulse' : ''}`}
+                        style={{
+                          background:
+                            ev.status === 'risk'
+                              ? 'var(--danger)'
+                              : ev.status === 'warn'
+                                ? 'var(--warn)'
+                                : ev.status === 'ok'
+                                  ? 'var(--ok)'
+                                  : 'var(--accent)',
+                        }}
+                      />
+                      <span className="tabular-mono shrink-0 uppercase" style={{ color: 'var(--text-muted)' }}>
+                        {ev.agent}
+                      </span>
+                      <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{ev.line}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Slim vertical toggle tab pinned right-center when drawer is closed */}
@@ -707,6 +802,70 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
             Editorial View
           </button>
         )}
+
+        {/* Floating Live 3D Swarm Paste Bar & 1-Click Triggers */}
+        <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[540px] -translate-x-1/2 flex-col items-center gap-2 px-4 md:flex">
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {([
+              ['Investigate LOFI', LOFI_COIN_TYPE],
+              ['BLUB (Meme)', 'BLUB'],
+              ['HIPPO (Meme)', 'HIPPO'],
+              ['Test Phish URL', 'https://cetus.zone.claim-airdrop.xyz/connect'],
+            ] as const).map(([label, value]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  setSwarmPaste(label === 'Investigate LOFI' ? LOFI_COIN_TYPE : value);
+                  void runSwarmInvestigation(value, 'mainnet');
+                }}
+                className="rounded-full px-3 py-1 text-[10px] font-medium backdrop-blur-md transition hover:opacity-100"
+                style={{
+                  background: 'rgba(11, 13, 16, 0.72)',
+                  border: '1px solid var(--glass-border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = swarmPaste.trim();
+              if (!clean) return;
+              const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+              void runSwarmInvestigation(clean, net);
+            }}
+            className="flex w-full items-center gap-2 rounded-full p-1.5 pl-4"
+            style={{
+              background: 'rgba(11, 13, 16, 0.84)',
+              backdropFilter: 'blur(22px)',
+              WebkitBackdropFilter: 'blur(22px)',
+              border: '1px solid var(--glass-border-strong)',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.45)',
+            }}
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+            <input
+              value={swarmPaste}
+              onChange={(e) => setSwarmPaste(e.target.value)}
+              placeholder="Paste any coin CA, memecoin, wallet, URL, or tx digest…"
+              aria-label="Live 3D Swarm input"
+              className="tabular-mono min-w-0 flex-1 bg-transparent text-xs outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+            <button
+              type="submit"
+              disabled={swarm.status === 'running'}
+              className="btn-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-4 text-[11px] font-semibold disabled:opacity-50"
+            >
+              <Radio className="h-3 w-3" />
+              {swarm.status === 'running' ? 'Scanning…' : 'Run Swarm'}
+            </button>
+          </form>
+        </div>
 
         {/* Collapsible Right Frosted Drawer (zero scrim, guaranteed composite over WebGL2!) */}
         {drawerOpen && (

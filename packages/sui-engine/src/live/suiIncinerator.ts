@@ -1,5 +1,6 @@
 import { SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
+import { verifyContractAuthenticity } from './protocolRegistry.js';
 
 /**
  * Sui Incinerator & Storage-Rebate Reclaimer Engine (`suiIncinerator.ts`).
@@ -186,9 +187,14 @@ export function refundMist9999(rebateMist: bigint): bigint {
   return (rebateMist * REBATE_REFUND_BPS) / BPS_DENOM;
 }
 
-function detectSuspicious(text: string): string | null {
-  if (HOMOGLYPH_RE.test(text)) return 'Contains hidden or look-alike Unicode (homoglyph phishing).';
-  if (BAIT_WORDS_RE.test(text)) return 'Matches airdrop / voucher / phishing lure keywords.';
+function detectSuspicious(typeRepr: string, displayText: string): string | null {
+  const auth = verifyContractAuthenticity(typeRepr, displayText);
+  if (auth.status === 'verified_official') return null;
+  if (auth.status === 'impersonator_suspect') return auth.reason;
+  if (HOMOGLYPH_RE.test(displayText)) return 'Contains hidden or look-alike Unicode (homoglyph phishing).';
+  if (BAIT_WORDS_RE.test(displayText) && /(https?:\/\/|\.xyz|\.top|\.vip|\.click)/i.test(displayText)) {
+    return 'Contains phishing URL or lure domain from an unverified contract.';
+  }
   return null;
 }
 
@@ -245,7 +251,7 @@ export function classifyWalletObjectsForRebate(input: {
       }
 
       const susText = `${symbol} ${meta?.name ?? ''} ${meta?.description ?? ''} ${coinType}`;
-      const susReason = isSuiType(coinType) ? null : detectSuspicious(susText);
+      const susReason = isSuiType(coinType) ? null : detectSuspicious(coinType, susText);
       if (susReason) {
         suspiciousJunk.push({
           objectId: obj.objectId,
@@ -288,7 +294,7 @@ export function classifyWalletObjectsForRebate(input: {
       continue;
     }
 
-    const objSus = detectSuspicious(obj.typeRepr);
+    const objSus = detectSuspicious(obj.typeRepr, shortTypeName(obj.typeRepr));
     if (objSus) {
       suspiciousJunk.push({
         objectId: obj.objectId,
@@ -332,7 +338,7 @@ export function classifyWalletObjectsForRebate(input: {
     const symbol = isSuiType(coinType) ? 'SUI' : (meta?.symbol ?? coinType.split('::').pop() ?? 'COIN');
     const susReason = isSuiType(coinType)
       ? null
-      : detectSuspicious(`${symbol} ${meta?.name ?? ''} ${meta?.description ?? ''}`);
+      : detectSuspicious(coinType, `${symbol} ${meta?.name ?? ''} ${meta?.description ?? ''}`);
 
     fragmentedCoins.push({
       coinType,

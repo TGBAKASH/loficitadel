@@ -68,6 +68,67 @@ export interface FlurryLightingState {
   showSurvivorBadge: boolean;
 }
 
+export interface SwarmPoolMetric {
+  readonly dexId: string;
+  readonly pairLabel: string;
+  readonly liquidityUsd: number;
+  readonly volume24hUsd: number;
+  readonly priceUsd: number;
+  readonly url: string;
+}
+
+export interface SwarmInvestigationEvent {
+  readonly id: string;
+  readonly agent: 'glacier' | 'sentinel' | 'router' | 'archivist' | 'ripple';
+  readonly status: 'working' | 'ok' | 'warn' | 'risk';
+  readonly line: string;
+  readonly atMs: number;
+}
+
+export interface SwarmInvestigationState {
+  readonly target: string;
+  readonly kind: 'idle' | 'coin_type' | 'hex_id' | 'url' | 'tx_digest' | 'ticker';
+  readonly network: 'mainnet' | 'testnet';
+  readonly status: 'idle' | 'running' | 'done' | 'error';
+  readonly activeAgent: 'glacier' | 'sentinel' | 'router' | 'archivist' | 'ripple' | null;
+  readonly verdict: 'neutral' | 'verified' | 'tradeable' | 'caution' | 'risk';
+  readonly title: string;
+  readonly summaryLines: string[];
+  readonly totalLiquidityUsd: number;
+  readonly totalVolume24hUsd: number;
+  readonly priceUsd: number;
+  readonly priceChange24h: number;
+  readonly fdvUsd: number;
+  readonly exitRetentionPct: number | null;
+  readonly bestDexUrl?: string;
+  readonly pools: SwarmPoolMetric[];
+  readonly events: SwarmInvestigationEvent[];
+  readonly officialContract?: { status: 'verified_official' | 'impersonator_suspect' | 'unverified'; protocolName?: string; officialUrl?: string; reason: string };
+  readonly selectedPoolIndex: number | null;
+  readonly updatedAtMs: number;
+}
+
+export const IDLE_SWARM_STATE: SwarmInvestigationState = {
+  target: '',
+  kind: 'idle',
+  network: 'mainnet',
+  status: 'idle',
+  activeAgent: null,
+  verdict: 'neutral',
+  title: 'Ready to investigate',
+  summaryLines: ['Paste any Sui coin CA, memecoin ticker, wallet address, URL, or tx digest.'],
+  totalLiquidityUsd: 0,
+  totalVolume24hUsd: 0,
+  priceUsd: 0,
+  priceChange24h: 0,
+  fdvUsd: 0,
+  exitRetentionPct: null,
+  pools: [],
+  events: [],
+  selectedPoolIndex: null,
+  updatedAtMs: 0,
+};
+
 export interface CitadelStoreState {
   activeDistrict: CitadelDistrictId;
   mode: 'simple' | 'pro';
@@ -163,6 +224,12 @@ export interface CitadelStoreState {
   squadSpeed: 0.5 | 1 | 2;
   squadPresetDraft: SquadMissionPresetId;
 
+  // Unified Scan & Event-Driven 5-Yeti Swarm State (zero stale results!)
+  activeScanTarget: string;
+  activeScanNetwork: 'mainnet' | 'testnet';
+  scanRunId: number;
+  swarmInvestigation: SwarmInvestigationState;
+
   // Actions
   setDistrict: (district: CitadelDistrictId) => void;
   setMode: (mode: 'simple' | 'pro') => void;
@@ -248,6 +315,13 @@ export interface CitadelStoreState {
   setSquadPlaying: (playing: boolean) => void;
   setSquadSpeed: (speed: 0.5 | 1 | 2) => void;
   pinActiveMissionCrystal: () => void;
+
+  // Unified Scan & Swarm Actions
+  beginScanRun: (target: string, network: 'mainnet' | 'testnet', kind: SwarmInvestigationState['kind']) => number;
+  patchSwarmInvestigation: (runId: number, patch: Partial<SwarmInvestigationState>) => void;
+  pushSwarmEvent: (runId: number, event: Omit<SwarmInvestigationEvent, 'id' | 'atMs'>) => void;
+  setSwarmSelectedPool: (index: number | null) => void;
+  clearSwarmInvestigation: () => void;
 }
 
 const initialFrames = generate24hDepthReplay('LOFI_SUI', 24);
@@ -399,6 +473,10 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   squadPlaying: false,
   squadSpeed: 1,
   squadPresetDraft: 'check_before_ape',
+  activeScanTarget: '',
+  activeScanNetwork: 'mainnet',
+  scanRunId: 0,
+  swarmInvestigation: IDLE_SWARM_STATE,
 
   setDistrict: (activeDistrict) => {
     set({ activeDistrict, tourActive: false });
@@ -808,5 +886,74 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       entropyScore: 0.74,
     });
     get().pushToast({ tone: 'success', title: 'Mission Crystal Pinned', message: `${m.walrusBlobId.slice(0, 18)}… added to Walrus DAG.` });
+  },
+  beginScanRun: (target, network, kind) => {
+    const nextId = get().scanRunId + 1;
+    set({
+      activeScanTarget: target,
+      activeScanNetwork: network,
+      scanRunId: nextId,
+      swarmInvestigation: {
+        ...IDLE_SWARM_STATE,
+        target,
+        network,
+        kind,
+        status: 'running',
+        activeAgent: 'glacier',
+        title: `Investigating ${target.length > 28 ? `${target.slice(0, 12)}…${target.slice(-8)}` : target}`,
+        summaryLines: ['Running live checks across Sui GraphQL, DexScreener & DEX routers…'],
+        events: [
+          {
+            id: `ev-${nextId}-start`,
+            agent: 'glacier',
+            status: 'working',
+            line: `Dispatched ${kind.replace('_', ' ')} check on Sui ${network}.`,
+            atMs: Date.now(),
+          },
+        ],
+        updatedAtMs: Date.now(),
+      },
+    });
+    return nextId;
+  },
+  patchSwarmInvestigation: (runId, patch) => {
+    if (get().scanRunId !== runId) return;
+    set((s) => ({
+      swarmInvestigation: {
+        ...s.swarmInvestigation,
+        ...patch,
+        updatedAtMs: Date.now(),
+      },
+    }));
+  },
+  pushSwarmEvent: (runId, event) => {
+    if (get().scanRunId !== runId) return;
+    set((s) => ({
+      swarmInvestigation: {
+        ...s.swarmInvestigation,
+        activeAgent: event.agent,
+        events: [
+          ...s.swarmInvestigation.events.slice(-11),
+          {
+            ...event,
+            id: `ev-${runId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            atMs: Date.now(),
+          },
+        ],
+        updatedAtMs: Date.now(),
+      },
+    }));
+  },
+  setSwarmSelectedPool: (selectedPoolIndex) => {
+    set((s) => ({
+      swarmInvestigation: { ...s.swarmInvestigation, selectedPoolIndex },
+    }));
+  },
+  clearSwarmInvestigation: () => {
+    set((s) => ({
+      activeScanTarget: '',
+      scanRunId: s.scanRunId + 1,
+      swarmInvestigation: IDLE_SWARM_STATE,
+    }));
   },
 }));

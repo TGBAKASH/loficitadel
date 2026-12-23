@@ -182,19 +182,19 @@ export const SanctuaryWorld: React.FC<{
         <sphereGeometry args={[8.1, 40, 28, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
       </mesh>
 
-      {/* Hero Canonical Lofi Yeti mirroring live Vault Archetype, Face Pad & Grillz */}
+      {/* Hero Canonical Lofi Yeti grounded cleanly on central plinth clear of dome ribs */}
       <CanonicalYetiAvatar
-        position={[0, 0.65, 2.8]}
-        rotation={[0, 0.12, 0]}
-        scale={1.34}
+        position={[0, 0.0, 2.25]}
+        rotation={[0, 0.0, 0]}
+        scale={1.22}
         loadout={yetiLoadout}
         props={equippedProps}
       />
 
-      {/* Ambient Lofi Merch Crowd Guardians (Blue / Pink / Purple pads — low-poly lod2!) */}
+      {/* Ambient Lofi Guardians symmetrically grounded along inner floor ring */}
       <CanonicalYetiAvatar
-        position={[-5.4, 0.0, 4.6]}
-        rotation={[0, 0.55, 0]}
+        position={[-4.2, 0.0, 3.6]}
+        rotation={[0, 0.58, 0]}
         scale={0.86}
         lod="lod2"
         showAura={false}
@@ -211,7 +211,7 @@ export const SanctuaryWorld: React.FC<{
         }}
       />
       <CanonicalYetiAvatar
-        position={[5.6, 0.0, 4.4]}
+        position={[4.2, 0.0, 3.6]}
         rotation={[0, -0.58, 0]}
         scale={0.86}
         lod="lod2"
@@ -229,9 +229,9 @@ export const SanctuaryWorld: React.FC<{
         }}
       />
       <CanonicalYetiAvatar
-        position={[-3.6, 0.0, -3.9]}
-        rotation={[0, 0.35, 0]}
-        scale={0.78}
+        position={[0, 0.0, -3.4]}
+        rotation={[0, 0, 0]}
+        scale={0.82}
         lod="lod2"
         showAura={false}
         loadout={{

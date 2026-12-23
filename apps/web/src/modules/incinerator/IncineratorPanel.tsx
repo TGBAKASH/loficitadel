@@ -448,6 +448,83 @@ export const IncineratorPanel: React.FC = () => {
             </button>
           </div>
 
+          {/* Animated Net-Profit Ratio Bar & 1-Click Safe Selection Presets */}
+          {(() => {
+            const estGasSui = selectedActionCount > 0 ? 0.0012 + selectedActionCount * 0.00015 : 0;
+            const grossSui = mistToSui(selectedGrossMist);
+            const netSui = grossSui - estGasSui;
+            const gasSharePct = grossSui > 0 ? Math.min(100, (estGasSui / grossSui) * 100) : 0;
+            return (
+              <div
+                className="space-y-2 rounded-xl p-3 text-[11px]"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
+                    Est. Net Refund:{' '}
+                    <strong style={{ color: netSui >= 0 ? 'var(--ok)' : 'var(--warn)' }}>
+                      {netSui >= 0 ? '+' : ''}{netSui.toFixed(5)} SUI
+                    </strong>{' '}
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      (gross {grossSui.toFixed(5)} − est. gas {estGasSui.toFixed(5)})
+                    </span>
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDryRunReceipt(null);
+                        setSelectedZeroIds(new Set(report.zeroBalanceCoins.map((z) => z.objectId)));
+                        setSelectedMergeTypes(new Set(report.fragmentedCoins.filter((g) => !g.suspicious).map((g) => g.coinType)));
+                        setSelectedSpamIds(new Set());
+                        setSelectedOtherIds(new Set());
+                      }}
+                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
+                    >
+                      Safe Rebate Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDryRunReceipt(null);
+                        setSelectedZeroIds(new Set(report.zeroBalanceCoins.map((z) => z.objectId)));
+                        setSelectedMergeTypes(new Set());
+                        setSelectedSpamIds(new Set());
+                        setSelectedOtherIds(new Set());
+                      }}
+                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
+                    >
+                      Empty Coins Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDryRunReceipt(null);
+                        setSelectedZeroIds(new Set());
+                        setSelectedMergeTypes(new Set());
+                        setSelectedSpamIds(new Set());
+                        setSelectedOtherIds(new Set());
+                      }}
+                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(61, 214, 140, 0.25)' }}>
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{ width: `${Math.max(0, 100 - gasSharePct)}%`, background: netSui >= 0 ? 'var(--ok)' : 'var(--warn)' }}
+                  />
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{ width: `${gasSharePct}%`, background: 'var(--danger)' }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
           {/* 1. Zero-Balance Empty Coins (destroy_zero — real 99.99% rebate) */}
           <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">

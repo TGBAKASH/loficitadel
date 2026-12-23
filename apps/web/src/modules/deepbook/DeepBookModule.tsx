@@ -1,84 +1,245 @@
 import React from 'react';
 import {
-  Play,
-  Pause,
-  Droplets,
-  ShieldCheck,
-  RefreshCw,
-  AlertTriangle,
   ArrowRightLeft,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  X,
 } from 'lucide-react';
-import type { DustCoin } from '@lofi-citadel/shared-types';
 import {
   SUPPORTED_SWAP_TOKENS,
-  analyzeMultiDexRouteSafety,
-  simulateDustForgePtb,
-  type DeepCoinSecurityReport,
+  formatUsdCompact,
+  getOfficialDexUrl,
+  simulateOrderbookFill,
+  type DexScreenerPoolInfo,
+  type DexScreenerTokenSummary,
   type DexTokenSpec,
   type MultiDexComparisonResult,
 } from '@lofi-citadel/sui-engine';
-import { FrostPanel, TelemetryMetric, DepthTable2D } from '../../design-system';
+import { FrostPanel } from '../../design-system';
 import {
   fetchDeepBookDirect,
+  fetchDeepBookPoolsDirect,
+  fetchDexScreenerTokenDirect,
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
-  runDeepCoinScanDirect,
+  searchDexScreenerDirect,
 } from '../../lib/liveDataClient';
-import { downloadShareCardPng } from '../../lib/shareCardPng';
 import { TruthBadge } from '../../components/GlobalOverlays';
-import { translate } from '../../i18n';
-import { citadelBus } from '../../stores/citadelBus';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
-const SAMPLE_DUST: DustCoin[] = [
-  { coinObjectId: '0x0001', coinType: '0x1::meme::MEME', symbol: 'MEME', decimals: 9, rawBalance: '500000000', formattedBalance: 0.5, estimatedUsdValue: 1.4, estimatedLofiOut: 22.8, isSuspicious: false, selected: true },
-  { coinObjectId: '0x0002', coinType: '0x2::airdrop::BAIT', symbol: 'L\u041eFI-FREE', decimals: 9, rawBalance: '1200000000', formattedBalance: 1.2, estimatedUsdValue: 0.85, estimatedLofiOut: 13.8, isSuspicious: true, selected: false },
-  { coinObjectId: '0x0003', coinType: '0x3::small::PBL', symbol: 'PBL', decimals: 6, rawBalance: '4500000', formattedBalance: 4.5, estimatedUsdValue: 2.3, estimatedLofiOut: 37.5, isSuspicious: false, selected: true },
+const QUICK_DEEPBOOK_POOLS = [
+  'SUI_USDC',
+  'DEEP_SUI',
+  'DEEP_USDC',
+  'WAL_SUI',
+  'WAL_USDC',
+  'NS_USDC',
+  'SEND_USDC',
+  'IKA_USDC',
 ];
 
+const TokenPickerModal: React.FC<{
+  open: boolean;
+  title: string;
+  onSelect: (tok: DexTokenSpec) => void;
+  onClose: () => void;
+}> = ({ open, title, onSelect, onClose }) => {
+  const [q, setQ] = React.useState('');
+  const [results, setResults] = React.useState<DexScreenerPoolInfo[]>([]);
+  const [searching, setSearching] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) {
+      setQ('');
+      setResults([]);
+      return;
+    }
+    const clean = q.trim();
+    if (clean.length < 2) {
+      setResults([]);
+      return;
+    }
+    const ac = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void searchDexScreenerDirect(clean, { signal: ac.signal })
+        .then((list) => {
+          if (!ac.signal.aborted) setResults(list);
+        })
+        .finally(() => {
+          if (!ac.signal.aborted) setSearching(false);
+        });
+    }, 280);
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [open, q]);
+
+  if (!open) return null;
+
+  const filteredCurated = SUPPORTED_SWAP_TOKENS.filter((t) =>
+    !q.trim() || t.symbol.toLowerCase().includes(q.trim().toLowerCase()),
+  );
+
+  const handlePasteCustom = () => {
+    const raw = q.trim();
+    if (/^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
+      const sym = (raw.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
+      onSelect({ symbol: sym, coinType: raw, decimals: 9 });
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[130] flex items-center justify-center p-4"
+      style={{ background: 'rgba(5, 8, 12, 0.72)', backdropFilter: 'blur(8px)' }}
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className="w-full max-w-md overflow-hidden rounded-2xl"
+        style={{ background: 'var(--bg)', border: '1px solid var(--glass-border-strong)', color: 'var(--text-primary)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--glass-border)' }}>
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Close token picker" style={{ color: 'var(--text-secondary)' }}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="p-3">
+          <div
+            className="flex items-center gap-2 rounded-xl px-3 py-2"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+          >
+            <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handlePasteCustom();
+              }}
+              placeholder="Search any Sui coin, memecoin (BLUB, FUD…) or paste 0x…"
+              className="w-full bg-transparent text-xs outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
+        </div>
+
+        <div className="max-h-80 overflow-y-auto px-3 pb-3">
+          {filteredCurated.length > 0 && (
+            <div className="mb-3">
+              <p className="mb-1.5 px-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+                Bluechips &amp; Popular Memecoins
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {filteredCurated.map((t) => (
+                  <button
+                    key={t.coinType}
+                    type="button"
+                    onClick={() => { onSelect(t); onClose(); }}
+                    className="flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition hover:opacity-90"
+                    style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+                  >
+                    <span className="font-medium">{t.symbol}</span>
+                    {t.category === 'meme' && (
+                      <span className="text-[9px] uppercase" style={{ color: 'var(--accent)' }}>meme</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {q.trim().length >= 2 && (
+            <div>
+              <p className="mb-1.5 px-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+                {searching ? 'Searching live Sui pools…' : `Live DexScreener Sui Matches (${results.length})`}
+              </p>
+              {results.map((r) => (
+                <button
+                  key={`${r.baseAddress}-${r.pairAddress}`}
+                  type="button"
+                  onClick={() => {
+                    onSelect({ symbol: r.baseSymbol, coinType: r.baseAddress, decimals: 9 });
+                    onClose();
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition hover:opacity-90"
+                  style={{ borderBottom: '1px solid var(--glass-border)' }}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">
+                      {r.baseSymbol} <span className="font-normal" style={{ color: 'var(--text-muted)' }}>· {r.dexId}</span>
+                    </p>
+                    <p className="tabular-mono truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      {r.baseAddress.slice(0, 14)}…
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-mono">
+                    <p className="text-[11px]" style={{ color: 'var(--ok)' }}>{formatUsdCompact(r.liquidityUsd)}</p>
+                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>liq</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const DeepBookPanel: React.FC = () => {
-  const locale = useCitadelStore((s) => s.locale);
-  const mode = useCitadelStore((s) => s.mode);
   const poolKey = useCitadelStore((s) => s.selectedPoolKey);
   const setPoolKey = useCitadelStore((s) => s.setPoolKey);
   const book = useCitadelStore((s) => s.bookSnapshot);
-  const replayIdx = useCitadelStore((s) => s.replayHourIndex);
-  const setReplayIdx = useCitadelStore((s) => s.setReplayHourIndex);
-  const replayPlaying = useCitadelStore((s) => s.replayPlaying);
-  const setReplayPlaying = useCitadelStore((s) => s.setReplayPlaying);
-  const waterSplitBps = useCitadelStore((s) => s.waterSplitBps);
-  const setWaterSplitBps = useCitadelStore((s) => s.setWaterSplitBps);
-  const setDryRunReceipt = useCitadelStore((s) => s.setDryRunReceipt);
-  const setDistrict = useCitadelStore((s) => s.setDistrict);
   const deepbookOrigin = useCitadelStore((s) => s.dataOriginMap.deepbook ?? 'LOCAL_SANDBOX');
   const setBookSnapshotDirect = useCitadelStore((s) => s.setBookSnapshotDirect);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [tab, setTab] = React.useState<'router' | 'canyon' | 'forge'>('router');
+  const [tab, setTab] = React.useState<'router' | 'canyon'>('router');
   const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
   const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
-  const [customCoinDraft, setCustomCoinDraft] = React.useState<string>('');
-  const [showCustomCoin, setShowCustomCoin] = React.useState<boolean>(false);
+  const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | null>(null);
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
   const [liveRoute, setLiveRoute] = React.useState<MultiDexComparisonResult | null>(null);
-  const [targetTokenAudit, setTargetTokenAudit] = React.useState<DeepCoinSecurityReport | null>(null);
+  const [marketInfo, setMarketInfo] = React.useState<DexScreenerTokenSummary | null>(null);
   const [expandedVenue, setExpandedVenue] = React.useState<string | null>(null);
-  const [liveSuiUsd, setLiveSuiUsd] = React.useState<number>(0.56);
-  const [liveSuiUsdConfirmed, setLiveSuiUsdConfirmed] = React.useState(false);
-  const [excludeSpam, setExcludeSpam] = React.useState(true);
-  const [anomalyNote, setAnomalyNote] = React.useState<string | null>(null);
-  const [curveBusy, setCurveBusy] = React.useState(false);
-  const [slippageCurve, setSlippageCurve] = React.useState<Array<{
-    multiplier: string;
+  const [liveSuiUsd, setLiveSuiUsd] = React.useState<number>(0);
+
+  // Live Swap Size Impact Ladder (0.5x / 1x / 5x / 10x)
+  const [ladderBusy, setLadderBusy] = React.useState(false);
+  const [impactLadder, setImpactLadder] = React.useState<Array<{
+    label: string;
     amountIn: number;
-    bestOut: number;
-    effectiveRate: number;
+    amountOut: number;
     impactPct: number;
-    bestVenue: string;
+    venue: string;
   }> | null>(null);
 
+  // Live DeepBook v3 pools (all 27!) + L2 Fill & Slippage Simulator
+  const [allPools, setAllPools] = React.useState<string[]>(QUICK_DEEPBOOK_POOLS);
+  const [poolSearch, setPoolSearch] = React.useState('');
+  const [bookBusy, setBookBusy] = React.useState(false);
+  const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
+  const [simSizeDraft, setSimSizeDraft] = React.useState<string>('5000');
+
+  const fillSim = React.useMemo(
+    () => simulateOrderbookFill(book, simSide, Number(simSizeDraft) || 0),
+    [book, simSide, simSizeDraft],
+  );
+
   const runCounterRef = React.useRef(0);
+  const abortRef = React.useRef<AbortController | null>(null);
+
   const runLiveMultiDex = React.useCallback(async (from: DexTokenSpec, to: DexTokenSpec, amountStr: string) => {
     const parsed = Number(amountStr);
     if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -86,34 +247,32 @@ export const DeepBookPanel: React.FC = () => {
       return;
     }
     if (from.coinType === to.coinType) {
-      pushToast({ tone: 'warning', title: 'Same Token Selected', message: 'Choose two different coins to compare routes.' });
+      pushToast({ tone: 'warning', title: 'Same Token Selected', message: 'Choose two different coins.' });
       return;
     }
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     const runId = ++runCounterRef.current;
+
     setRoutingBusy(true);
-    setTargetTokenAudit(null);
     setLiveRoute(null);
+    setMarketInfo(null);
+    setImpactLadder(null);
     try {
-      // Non-blocking side queries so DEX quotes stream in immediately!
       void fetchLiveSuiUsdPrice().then((suiUsd) => {
-        if (runCounterRef.current !== runId) return;
-        setLiveSuiUsd(suiUsd.price);
-        setLiveSuiUsdConfirmed(suiUsd.live);
+        if (runCounterRef.current === runId && suiUsd.live) setLiveSuiUsd(suiUsd.price);
       });
-      const scanTarget = to.symbol !== 'SUI' ? to.coinType : from.coinType;
-      if (scanTarget !== '0x2::sui::SUI') {
-        void runDeepCoinScanDirect(scanTarget, 'mainnet')
-          .then((safetyRes) => {
-            if (runCounterRef.current !== runId) return;
-            if (safetyRes.live) setTargetTokenAudit(safetyRes.report);
-          })
-          .catch(() => null);
-      }
+      const focusCoin = to.symbol !== 'SUI' && to.symbol !== 'USDC' ? to.coinType : from.coinType;
+      void fetchDexScreenerTokenDirect(focusCoin, { signal: ac.signal }).then((info) => {
+        if (runCounterRef.current === runId && info?.found) setMarketInfo(info);
+      });
 
       const res = await fetchMultiDexDirect({
         from,
         to,
         amountIn: parsed,
+        signal: ac.signal,
         onQuote: (_q, partial) => {
           if (runCounterRef.current !== runId) return;
           setLiveRoute(partial);
@@ -124,17 +283,6 @@ export const DeepBookPanel: React.FC = () => {
       if (res.live) {
         const best = res.quotes.find((q) => q.isBest);
         setExpandedVenue(best?.venueId ?? null);
-        pushToast({
-          tone: res.anomalyWarning ? 'warning' : 'success',
-          title: `Live Best Route: ${res.bestVenue}`,
-          message: `${parsed} ${from.symbol} → ${res.bestAmountOut.toLocaleString()} ${to.symbol}${res.spreadSavingsPct > 0 ? ` (+${res.spreadSavingsPct}% vs worst)` : ''}`,
-        });
-      } else {
-        pushToast({
-          tone: 'warning',
-          title: 'Live Routers Unreachable',
-          message: 'Public DEX APIs did not respond — nothing faked.',
-        });
       }
     } finally {
       if (runCounterRef.current === runId) setRoutingBusy(false);
@@ -146,39 +294,19 @@ export const DeepBookPanel: React.FC = () => {
     const nextTo = fromToken;
     setFromToken(nextFrom);
     setToToken(nextTo);
-    setSlippageCurve(null);
     void runLiveMultiDex(nextFrom, nextTo, amountDraft);
   };
 
-  const handleApplyCustomCoin = (slot: 'from' | 'to') => {
-    const raw = customCoinDraft.trim();
-    if (!/^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
-      pushToast({ tone: 'warning', title: 'Invalid Coin Type', message: 'Use format 0x...::module::SYMBOL' });
-      return;
-    }
-    const parts = raw.split('::');
-    const symbol = (parts[2] ?? 'COIN').toUpperCase().slice(0, 10);
-    const custom: DexTokenSpec = { symbol, coinType: raw, decimals: 9 };
-    const nextFrom = slot === 'from' ? custom : fromToken;
-    const nextTo = slot === 'to' ? custom : toToken;
-    if (slot === 'from') setFromToken(custom);
-    else setToToken(custom);
-    setShowCustomCoin(false);
-    setCustomCoinDraft('');
-    setSlippageCurve(null);
-    void runLiveMultiDex(nextFrom, nextTo, amountDraft);
-  };
-
-  const runSlippageCurve = async () => {
+  const runImpactLadder = async () => {
     const baseAmt = Number(amountDraft);
-    if (!Number.isFinite(baseAmt) || baseAmt <= 0) return;
-    setCurveBusy(true);
+    if (!Number.isFinite(baseAmt) || baseAmt <= 0 || fromToken.coinType === toToken.coinType) return;
+    setLadderBusy(true);
     try {
       const steps = [
-        { label: '0.2×', amt: Math.max(0.1, Number((baseAmt * 0.2).toFixed(4))) },
+        { label: '0.5×', amt: Math.max(0.1, Number((baseAmt * 0.5).toFixed(4))) },
         { label: '1×', amt: baseAmt },
         { label: '5×', amt: Number((baseAmt * 5).toFixed(4)) },
-        { label: '25×', amt: Number((baseAmt * 25).toFixed(4)) },
+        { label: '10×', amt: Number((baseAmt * 10).toFixed(4)) },
       ];
       const quotes = await Promise.all(
         steps.map((s) => fetchMultiDexDirect({ from: fromToken, to: toToken, amountIn: s.amt })),
@@ -187,114 +315,113 @@ export const DeepBookPanel: React.FC = () => {
         .map((q, i) => ({ q, s: steps[i]! }))
         .filter((x) => x.q.live && x.q.bestAmountOut > 0);
       if (valid.length === 0) {
-        setSlippageCurve(null);
-        pushToast({ tone: 'warning', title: 'Curve Unavailable', message: 'Live DEX routers did not return curve quotes.' });
+        pushToast({ tone: 'warning', title: 'Impact Ladder Unavailable', message: 'Live DEX routers did not respond.' });
         return;
       }
-      const baselineRate = valid[0]!.q.bestAmountOut / valid[0]!.s.amt;
-      const rows = valid.map(({ q, s }) => {
-        const eff = q.bestAmountOut / s.amt;
-        const impact = baselineRate > 0 ? Math.max(0, ((baselineRate - eff) / baselineRate) * 100) : 0;
-        return {
-          multiplier: s.label,
-          amountIn: s.amt,
-          bestOut: q.bestAmountOut,
-          effectiveRate: eff,
-          impactPct: Number(impact.toFixed(3)),
-          bestVenue: q.bestVenue.replace(' (Cetus v3)', ''),
-        };
-      });
-      setSlippageCurve(rows);
-      pushToast({ tone: 'info', title: 'Live Slippage Curve Ready', message: `Measured price impact across ${rows.length} trade sizes.` });
+      const baseRate = valid[0]!.q.bestAmountOut / valid[0]!.s.amt;
+      setImpactLadder(
+        valid.map(({ q, s }) => {
+          const eff = q.bestAmountOut / s.amt;
+          const impact = baseRate > 0 ? Math.max(0, ((baseRate - eff) / baseRate) * 100) : 0;
+          return {
+            label: s.label,
+            amountIn: s.amt,
+            amountOut: q.bestAmountOut,
+            impactPct: Number(impact.toFixed(3)),
+            venue: q.bestVenue.replace(' (Cetus v3)', ''),
+          };
+        }),
+      );
     } finally {
-      setCurveBusy(false);
+      setLadderBusy(false);
     }
   };
 
-  // Auto-fetch live multi-DEX comparison on first open
-  const autoFetchedRef = React.useRef(false);
+  const handleRefreshLiveBook = React.useCallback(async (overridePool?: string) => {
+    const targetPool = overridePool ?? poolKey;
+    setBookBusy(true);
+    try {
+      const res = await fetchDeepBookDirect(targetPool, 'mainnet');
+      if (res.live && res.book) {
+        setBookSnapshotDirect(res.book, res.dataOrigin);
+      } else {
+        pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
+      }
+    } finally {
+      setBookBusy(false);
+    }
+  }, [poolKey, setBookSnapshotDirect, pushToast]);
+
+  const initRef = React.useRef(false);
   React.useEffect(() => {
-    if (autoFetchedRef.current) return;
-    autoFetchedRef.current = true;
+    if (initRef.current) return;
+    initRef.current = true;
     void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, SUPPORTED_SWAP_TOKENS[3]!, '10');
+    void fetchDeepBookPoolsDirect('mainnet').then((list) => {
+      if (list.length > 0) setAllPools(list.map((p) => p.pool_name).sort());
+    });
+    return () => abortRef.current?.abort();
   }, [runLiveMultiDex]);
 
-  const handleRefreshLiveBook = async (overridePool?: string) => {
-    const targetPool = overridePool ?? poolKey;
-    const res = await fetchDeepBookDirect(targetPool, 'mainnet');
-    if (res.live && res.book) {
-      setBookSnapshotDirect(res.book, res.dataOrigin);
-      setAnomalyNote(
-        `${res.anomalyDetected ? 'ANOMALY' : 'HEALTHY'} · imbalance=${res.imbalanceRatio} · whaleWalls=${res.whaleWalls} · spread=${res.book.spreadBps} bps`,
-      );
-      pushToast({
-        tone: res.anomalyDetected ? 'warning' : 'success',
-        title: `Live DeepBook v3 (${targetPool})`,
-        message: `Mid ${res.book.midPrice.toFixed(5)} ${res.book.quoteSymbol} · ${res.book.spreadBps} bps.`,
-      });
-    } else {
-      setAnomalyNote(`No live DeepBook pool for ${targetPool} (${res.error ?? 'offline'}) — try SUI/USDC or DEEP/SUI.`);
-      pushToast({
-        tone: 'info',
-        title: 'Indexer Unavailable',
-        message: res.error ?? 'Showing deterministic 24h canyon snapshot.',
-      });
-    }
-  };
-
-  React.useEffect(() => {
-    if (!replayPlaying) return;
-    const id = window.setInterval(() => {
-      setReplayIdx((replayIdx + 1) % 24);
-    }, 650);
-    return () => window.clearInterval(id);
-  }, [replayPlaying, replayIdx, setReplayIdx]);
-
-  const selectedCoins = SAMPLE_DUST.filter((c) => !(excludeSpam && c.isSuspicious));
-  const routeAdvisory = React.useMemo(
-    () =>
-      liveRoute
-        ? analyzeMultiDexRouteSafety(liveRoute, {
-            isRegulatedDenyCap: targetTokenAudit?.isRegulated,
-            honeypotRetentionPct: targetTokenAudit?.honeypot.tested
-              ? targetTokenAudit.honeypot.retentionPct
-              : undefined,
-          })
-        : null,
-    [liveRoute, targetTokenAudit],
+  const filteredPools = allPools.filter((p) =>
+    !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_')),
   );
+
+  const totalDepth = Math.max(1, book.bidDepthNotional + book.askDepthNotional);
+  const bidSharePct = Math.round((book.bidDepthNotional / totalDepth) * 100);
+  const maxBidQty = Math.max(1, ...book.bids.slice(0, 10).map((b) => b.cumulativeQty));
+  const maxAskQty = Math.max(1, ...book.asks.slice(0, 10).map((a) => a.cumulativeQty));
 
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-3">
+      <TokenPickerModal
+        open={pickerSlot !== null}
+        title={pickerSlot === 'from' ? 'Select From Token' : 'Select To Token'}
+        onSelect={(tok) => {
+          const nextFrom = pickerSlot === 'from' ? tok : fromToken;
+          const nextTo = pickerSlot === 'to' ? tok : toToken;
+          if (pickerSlot === 'from') setFromToken(tok);
+          else setToToken(tok);
+          void runLiveMultiDex(nextFrom, nextTo, amountDraft);
+        }}
+        onClose={() => setPickerSlot(null)}
+      />
+
       <FrostPanel
-        eyebrow="MULTI-DEX META-ROUTER · DEEPBOOK V3 CLOB"
-        title="Live Sui Swap Router & DeepBook Terminal"
-        subtitle="Compares real Mainnet quotes head-to-head across Cetus, Turbos, Bluefin, DeepBook v3, FlowX, and Aftermath SOR — zero API keys."
+        eyebrow={`LIVE MAINNET · ${allPools.length} DEEPBOOK POOLS`}
+        title="Sui Swap Router & DeepBook Orderbook"
+        subtitle="Compare live quotes across Cetus, Turbos, Bluefin, DeepBook v3, FlowX, and Aftermath — with official DEX links and full memecoin search."
         variant="elevated"
         action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
       >
-        <div className="mb-3 flex gap-1 rounded-xl bg-[#F7F4EC] p-1">
-          {([
-            ['router', 'Live Multi-DEX Router'],
-            ['canyon', 'DeepBook Orderbook'],
-            ['forge', 'Dust → Water Split'],
-          ] as const).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={`flex-1 rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                tab === k ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div
+          className="mb-4 flex gap-1 rounded-full p-1"
+          style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setTab('router')}
+            className="flex-1 rounded-full py-1.5 text-xs font-medium transition"
+            style={tab === 'router' ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : { color: 'var(--text-secondary)' }}
+          >
+            Swap Router
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('canyon');
+              if (book.source !== 'deepbook_v3_live') void handleRefreshLiveBook('SUI_USDC');
+            }}
+            className="flex-1 rounded-full py-1.5 text-xs font-medium transition"
+            style={tab === 'canyon' ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : { color: 'var(--text-secondary)' }}
+          >
+            DeepBook Orderbook ({allPools.length})
+          </button>
         </div>
 
         {tab === 'router' && (
           <div className="space-y-4">
-            {/* Astra 6.3 Coin-A -> Coin-B Pair Bar with Flip + Custom Coin */}
+            {/* Coin A -> Coin B Bar with Searchable Memecoin Picker */}
             <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_36px_1fr_auto]">
               <div
                 className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5"
@@ -302,7 +429,7 @@ export const DeepBookPanel: React.FC = () => {
               >
                 <input
                   type="number"
-                  min="0.01"
+                  min="0.0001"
                   step="any"
                   value={amountDraft}
                   onChange={(e) => setAmountDraft(e.target.value)}
@@ -310,34 +437,19 @@ export const DeepBookPanel: React.FC = () => {
                   className="tabular-mono w-full bg-transparent text-sm font-medium outline-none"
                   style={{ color: 'var(--text-primary)' }}
                 />
-                <select
-                  aria-label="From coin"
-                  value={fromToken.coinType}
-                  onChange={(e) => {
-                    const found = SUPPORTED_SWAP_TOKENS.find((t) => t.coinType === e.target.value);
-                    if (found) {
-                      setFromToken(found);
-                      setSlippageCurve(null);
-                      void runLiveMultiDex(found, toToken, amountDraft);
-                    }
-                  }}
-                  className="tabular-mono shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold outline-none"
-                  style={{ background: 'var(--glass-bg-strong)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                <button
+                  type="button"
+                  onClick={() => setPickerSlot('from')}
+                  className="btn-secondary shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
                 >
-                  {SUPPORTED_SWAP_TOKENS.map((t) => (
-                    <option key={t.coinType} value={t.coinType}>{t.symbol}</option>
-                  ))}
-                  {!SUPPORTED_SWAP_TOKENS.some((t) => t.coinType === fromToken.coinType) && (
-                    <option value={fromToken.coinType}>{fromToken.symbol}</option>
-                  )}
-                </select>
+                  {fromToken.symbol} ▾
+                </button>
               </div>
 
               <button
                 type="button"
                 onClick={handleFlipPair}
                 aria-label="Flip swap pair"
-                title="Swap direction"
                 className="btn-secondary mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full"
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
@@ -352,27 +464,13 @@ export const DeepBookPanel: React.FC = () => {
                     ? liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })
                     : routingBusy ? 'Quoting…' : '—'}
                 </span>
-                <select
-                  aria-label="To coin"
-                  value={toToken.coinType}
-                  onChange={(e) => {
-                    const found = SUPPORTED_SWAP_TOKENS.find((t) => t.coinType === e.target.value);
-                    if (found) {
-                      setToToken(found);
-                      setSlippageCurve(null);
-                      void runLiveMultiDex(fromToken, found, amountDraft);
-                    }
-                  }}
-                  className="tabular-mono shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold outline-none"
-                  style={{ background: 'var(--glass-bg-strong)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                <button
+                  type="button"
+                  onClick={() => setPickerSlot('to')}
+                  className="btn-secondary shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
                 >
-                  {SUPPORTED_SWAP_TOKENS.map((t) => (
-                    <option key={t.coinType} value={t.coinType}>{t.symbol}</option>
-                  ))}
-                  {!SUPPORTED_SWAP_TOKENS.some((t) => t.coinType === toToken.coinType) && (
-                    <option value={toToken.coinType}>{toToken.symbol}</option>
-                  )}
-                </select>
+                  {toToken.symbol} ▾
+                </button>
               </div>
 
               <button
@@ -382,240 +480,140 @@ export const DeepBookPanel: React.FC = () => {
                 className="btn-primary inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${routingBusy ? 'animate-spin' : ''}`} />
-                {routingBusy ? 'Quoting…' : 'Compare'}
+                Compare
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setShowCustomCoin((v) => !v)}
-                className="transition hover:opacity-80"
-                style={{ color: 'var(--accent)' }}
-              >
-                {showCustomCoin ? 'Cancel custom coin' : '+ Paste any 0x... coin type'}
-              </button>
-              <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
-                {liveSuiUsdConfirmed ? `SUI ≈ $${liveSuiUsd}` : 'Live Mainnet · zero API keys'}
-              </span>
-            </div>
-
-            {showCustomCoin && (
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={customCoinDraft}
-                  onChange={(e) => setCustomCoinDraft(e.target.value)}
-                  placeholder="0x...::module::SYMBOL"
-                  aria-label="Custom Sui coin type"
-                  className="tabular-mono flex-1 rounded-xl px-3 py-2 text-xs outline-none"
-                  style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
-                />
-                <button type="button" onClick={() => handleApplyCustomCoin('from')} className="btn-secondary rounded-full px-3 py-1.5 text-[11px] font-medium">Set From</button>
-                <button type="button" onClick={() => handleApplyCustomCoin('to')} className="btn-primary rounded-full px-3 py-1.5 text-[11px] font-semibold">Set To</button>
-              </div>
-            )}
-
-            {/* Compact Single-Line Summary Strip (replaces 4 giant KPI boxes!) */}
-            {liveRoute && liveRoute.live && (
+            {/* Live DexScreener Market Metrics Row (zero scores/grades!) */}
+            {marketInfo?.found && (
               <div
                 className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5 text-xs"
                 style={{ borderTop: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }}
               >
-                <span>
-                  <span style={{ color: 'var(--text-muted)' }}>Best </span>
-                  <strong className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {liveRoute.bestVenue.replace(' (Cetus v3)', '')}
-                  </strong>
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>Price </span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{formatUsdCompact(marketInfo.priceUsd)}</strong>
+                  {marketInfo.priceChange24h !== 0 && (
+                    <span className="ml-1.5 text-[11px]" style={{ color: marketInfo.priceChange24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                      {marketInfo.priceChange24h >= 0 ? '+' : ''}{marketInfo.priceChange24h.toFixed(1)}%
+                    </span>
+                  )}
                 </span>
                 <span className="tabular-mono">
-                  <span style={{ color: 'var(--text-muted)' }}>Out </span>
-                  <strong style={{ color: 'var(--ok)' }}>
-                    {liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
-                  </strong>
+                  <span style={{ color: 'var(--text-muted)' }}>Liquidity </span>
+                  <strong style={{ color: 'var(--ok)' }}>{formatUsdCompact(marketInfo.totalLiquidityUsd)}</strong>
                 </span>
-                <span className="tabular-mono" style={{ color: 'var(--text-secondary)' }}>
-                  +{liveRoute.spreadSavingsPct}% vs worst
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>24h Vol </span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{formatUsdCompact(marketInfo.totalVolume24hUsd)}</strong>
                 </span>
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>FDV </span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{formatUsdCompact(marketInfo.fdvUsd)}</span>
+                </span>
+                {marketInfo.topPairUrl && (
+                  <a
+                    href={marketInfo.topPairUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Chart <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
               </div>
             )}
 
-            {liveRoute?.anomalyWarning && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#B05C74]/40 bg-[#B05C74]/12 px-3 py-2 text-[11px] text-[#1B2430]">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B05C74]" />
-                <span>{liveRoute.anomalyWarning}</span>
-              </div>
-            )}
-
-            {/* CoW-Style Surplus Proof, Slippage & MEV Risk Advisor */}
-            {liveRoute && routeAdvisory && liveRoute.live && (
-              <div className="space-y-2.5 rounded-xl border border-[#3D7672]/35 bg-[#F7F4EC] p-3.5 text-[11px]">
+            {/* Animated Swap Size Impact Ladder */}
+            {liveRoute?.live && (
+              <div className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#3D7672]" />
-                    <span className="font-semibold text-[#1B2430]">
-                      Surplus Proof &amp; MEV / Slippage Advisor
-                    </span>
-                    <span
-                      className={`tabular-mono rounded-full px-2 py-0.5 text-[9px] font-bold ${
-                        routeAdvisory.mevRisk === 'LOW'
-                          ? 'bg-[#3D7672]/20 text-[#3D7672]'
-                          : routeAdvisory.mevRisk === 'MEDIUM'
-                            ? 'bg-[#A5844A]/20 text-[#A5844A]'
-                            : 'bg-[#B05C74]/20 text-[#B05C74]'
-                      }`}
-                    >
-                      MEV {routeAdvisory.mevRisk} ({routeAdvisory.mevScore}/100)
-                    </span>
-                  </div>
+                  <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    Check real price impact before sizing up your swap:
+                  </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      void downloadShareCardPng({
-                        eyebrow: 'Surplus Proof & MEV Receipt',
-                        headline: `${routeAdvisory.recommendedVenue} Won`,
-                        gradeOrBadge: `+${routeAdvisory.surplusVsWorstPct}%`,
-                        accentTone: 'lime',
-                        targetSnippet: `${amountDraft} ${fromToken.symbol} → ${liveRoute.bestAmountOut.toLocaleString()} ${toToken.symbol}`,
-                        provenanceLabel: 'LIVE MAINNET',
-                        metrics: [
-                          { label: 'Rec. Slippage', value: `${routeAdvisory.recommendedSlippagePct}%` },
-                          { label: 'Min Out', value: String(routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 3 })) },
-                          { label: 'MEV Risk', value: routeAdvisory.mevRisk },
-                          { label: 'Strategy', value: routeAdvisory.strategy === 'SINGLE_SHOT' ? '1-Shot' : `${routeAdvisory.recommendedChunks}x Split` },
-                        ],
-                        bullets: [
-                          routeAdvisory.actionAdvice,
-                          `Surplus vs worst pool: +${routeAdvisory.surplusVsWorst.toLocaleString()} ${toToken.symbol}`,
-                          ...(targetTokenAudit ? [`AEGIS v2 Token Check: Grade ${targetTokenAudit.grade} (${targetTokenAudit.score}/100)`] : []),
-                        ],
-                        footerNote: 'Cetus v3 + Aftermath SOR · Zero batch wait · loficitadel.tgbakash64.workers.dev',
-                      }, `surplus-proof-${fromToken.symbol.toLowerCase()}-${toToken.symbol.toLowerCase()}.png`)
-                    }
-                    className="rounded-lg border border-[#4D7EAF]/40 bg-[#4D7EAF]/15 px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
+                    disabled={ladderBusy}
+                    onClick={() => void runImpactLadder()}
+                    className="btn-secondary rounded-full px-3 py-1 text-[11px] font-medium disabled:opacity-50"
                   >
-                    Share Proof PNG
+                    {ladderBusy ? 'Measuring 4 Sizes…' : 'Run Size Impact Ladder'}
                   </button>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4">
-                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
-                    <p className="text-[#43505C]">Recommended Slippage</p>
-                    <p className="tabular-mono font-semibold text-[#4D7EAF]">{routeAdvisory.recommendedSlippagePct}% ({routeAdvisory.recommendedSlippageBps} bps)</p>
-                  </div>
-                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
-                    <p className="text-[#43505C]">Min Guaranteed Out</p>
-                    <p className="tabular-mono font-semibold text-[#1B2430]">
-                      {routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
-                    <p className="text-[#43505C]">Surplus vs Median</p>
-                    <p className="tabular-mono font-semibold text-[#3D7672]">
-                      +{routeAdvisory.surplusVsMedian.toLocaleString(undefined, { maximumFractionDigits: 3 })} ({routeAdvisory.surplusVsMedianPct}%)
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
-                    <p className="text-[#43505C]">Execution Mode</p>
-                    <p className="tabular-mono font-semibold text-[#1B2430]">
-                      {routeAdvisory.strategy === 'SINGLE_SHOT' ? 'Single Swap' : `${routeAdvisory.recommendedChunks}x Split`}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="leading-relaxed text-[#1B2430]">{routeAdvisory.actionAdvice}</p>
-                {targetTokenAudit && (
-                  <p className="tabular-mono text-[10px] text-[#43505C]">
-                    AEGIS v2 token check ({targetTokenAudit.metadata?.symbol ?? toToken.symbol}):{' '}
-                    <strong className={targetTokenAudit.score >= 85 ? 'text-[#3D7672]' : targetTokenAudit.score >= 60 ? 'text-[#A5844A]' : 'text-[#B05C74]'}>
-                      Grade {targetTokenAudit.grade} ({targetTokenAudit.score}/100)
-                    </strong>
-                    {targetTokenAudit.isRegulated ? ' · REGULATED DenyCap active!' : ' · Zero DenyCap freeze authority'}
-                  </p>
-                )}
-                {routeAdvisory && liveRoute.live && (
-                  <div className="space-y-2 border-t border-[#D4CFC2] pt-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] text-[#43505C]">
-                        Price impact changes sharply with order size — test live Mainnet depth across 4 sizes:
-                      </span>
-                      <button
-                        type="button"
-                        disabled={curveBusy}
-                        onClick={() => void runSlippageCurve()}
-                        className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[10px] font-semibold text-[#1B2430] hover:border-[#4D7EAF]/50 disabled:opacity-50"
-                      >
-                        {curveBusy ? 'Measuring 4 Sizes…' : 'Measure Slippage Curve'}
-                      </button>
-                    </div>
-                    {slippageCurve && slippageCurve.length > 0 && (
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {slippageCurve.map((pt) => {
-                          const barPct = Math.min(100, Math.max(8, pt.impactPct * 12));
-                          const tone = pt.impactPct >= 2 ? 'bg-[#B05C74]' : pt.impactPct >= 0.6 ? 'bg-[#A5844A]' : 'bg-[#3D7672]';
-                          return (
-                            <div key={pt.multiplier} className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[10px]">
-                              <div className="flex items-center justify-between tabular-mono">
-                                <span className="font-semibold text-[#1B2430]">{pt.multiplier} ({pt.amountIn} {fromToken.symbol})</span>
-                                <span className={pt.impactPct >= 2 ? 'text-[#B05C74]' : pt.impactPct >= 0.6 ? 'text-[#A5844A]' : 'text-[#3D7672]'}>
-                                  -{pt.impactPct}%
-                                </span>
-                              </div>
-                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#FFFDF7]">
-                                <div className={`h-full rounded-full ${tone}`} style={{ width: `${barPct}%` }} />
-                              </div>
-                              <p className="tabular-mono mt-1 text-[9px] text-[#43505C]">
-                                {pt.bestOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {toToken.symbol} · {pt.bestVenue}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                {impactLadder && impactLadder.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {impactLadder.map((pt) => {
+                      const barPct = Math.min(100, Math.max(8, pt.impactPct * 14));
+                      const barColor = pt.impactPct >= 2 ? 'var(--danger)' : pt.impactPct >= 0.6 ? 'var(--warn)' : 'var(--ok)';
+                      return (
+                        <div
+                          key={pt.label}
+                          className="rounded-xl p-2.5 text-[11px]"
+                          style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+                        >
+                          <div className="tabular-mono flex items-center justify-between">
+                            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{pt.label}</span>
+                            <span style={{ color: barColor }}>-{pt.impactPct}%</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{ width: `${barPct}%`, background: barColor }}
+                            />
+                          </div>
+                          <p className="tabular-mono mt-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                            {pt.amountOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {toToken.symbol} · {pt.venue}
+                          </p>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Astra 6.3 Borderless Quote Comparison Table */}
+            {/* Borderless Quote Comparison Table + Official DEX Links */}
             <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
               <div
-                className="tabular-mono grid grid-cols-[2fr_1.1fr_0.8fr_0.8fr] gap-2 pb-2 text-[10px] uppercase tracking-[0.08em]"
+                className="tabular-mono grid grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] gap-2 pb-2 text-[10px] uppercase tracking-[0.08em]"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <span>DEX Venue</span>
+                <span>Venue</span>
                 <span className="text-right">Output ({toToken.symbol})</span>
                 <span className="text-right">Fee</span>
-                <span className="text-right">Latency</span>
+                <span className="text-right">Time</span>
+                <span className="text-right">DEX</span>
               </div>
+
               {routingBusy && !liveRoute && (
                 <p className="py-6 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Streaming live quotes from Cetus v3, Turbos, Bluefin, DeepBook v3, FlowX &amp; Aftermath SOR…
+                  Streaming live quotes from Sui DEXes…
                 </p>
               )}
+
               {(liveRoute?.quotes ?? []).map((q) => {
                 const isExpanded = expandedVenue === q.venueId;
+                const dexUrl = getOfficialDexUrl(q.venueId);
                 return (
                   <div
                     key={q.venueId}
-                    className="transition-colors"
                     style={{
-                      background: q.isBest ? 'rgba(125, 249, 255, 0.06)' : 'transparent',
+                      background: q.isBest ? 'rgba(92, 225, 230, 0.07)' : 'transparent',
                       borderColor: 'var(--glass-border)',
                     }}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
-                      className="grid h-11 w-full grid-cols-[2fr_1.1fr_0.8fr_0.8fr] items-center gap-2 px-2 text-left text-xs"
-                    >
-                      <span className="flex min-w-0 items-center gap-2 truncate">
+                    <div className="grid h-11 grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] items-center gap-2 px-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
+                        className="flex min-w-0 items-center gap-2 text-left"
+                      >
                         <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{q.venueLabel}</span>
                         {q.isBest && (
-                          <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>
-                            BEST
-                          </span>
+                          <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
                         )}
-                      </span>
+                      </button>
                       <span className="tabular-mono text-right font-medium" style={{ color: q.ok ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                         {q.ok ? q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—'}
                       </span>
@@ -625,22 +623,33 @@ export const DeepBookPanel: React.FC = () => {
                       <span className="tabular-mono text-right text-[11px]" style={{ color: q.ok ? 'var(--text-muted)' : 'var(--danger)' }}>
                         {q.ok ? `${q.latencyMs}ms` : q.error?.includes('Timed out') ? 'timeout' : 'offline'}
                       </span>
-                    </button>
+                      <div className="text-right">
+                        {dexUrl ? (
+                          <a
+                            href={dexUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium transition hover:opacity-80"
+                            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--accent)' }}
+                          >
+                            Open <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        ) : (
+                          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </div>
+                    </div>
 
                     {isExpanded && q.ok && q.hops.length > 0 && (
-                      <div className="space-y-1 px-2 pb-2.5 pt-1" style={{ borderTop: '1px solid var(--glass-border)' }}>
+                      <div className="space-y-1 px-2 pb-2.5 pt-1 text-[10px]" style={{ borderTop: '1px solid var(--glass-border)' }}>
                         {q.hops.map((h, i) => (
-                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                            <span>
-                              {h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong style={{ color: 'var(--text-primary)' }}>{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})
-                            </span>
-                            <span>
-                              pool {h.poolId.slice(0, 10)}… · fee {h.feeBps}bps
-                            </span>
+                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap justify-between gap-2" style={{ color: 'var(--text-secondary)' }}>
+                            <span>{h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong style={{ color: 'var(--text-primary)' }}>{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})</span>
+                            <span>fee {h.feeBps}bps</span>
                           </div>
                         ))}
-                        <p className="tabular-mono pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          Rate: 1 {fromToken.symbol} = {q.effectivePrice} {toToken.symbol} · Gas ≈ {q.gasEstimateSui} SUI
+                        <p className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                          1 {fromToken.symbol} = {q.effectivePrice} {toToken.symbol} · Est. gas {q.gasEstimateSui} SUI{liveSuiUsd > 0 ? ` · SUI $${liveSuiUsd}` : ''}
                         </p>
                       </div>
                     )}
@@ -652,109 +661,213 @@ export const DeepBookPanel: React.FC = () => {
         )}
 
         {tab === 'canyon' && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="tabular-mono text-[10px] text-[#43505C]">
-                {anomalyNote ?? 'Click Fetch Live to read real DeepBook v3 L2 depth on Mainnet'}
-              </span>
+          <div className="space-y-4">
+            {/* Search & Select across ALL 27 Live DeepBook Pools */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div
+                className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+              >
+                <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                <input
+                  value={poolSearch}
+                  onChange={(e) => setPoolSearch(e.target.value)}
+                  placeholder={`Search ${allPools.length} live DeepBook pairs (WAL, NS, IKA, SEND, XBTC…)`}
+                  aria-label="Search DeepBook pools"
+                  className="w-full bg-transparent text-xs outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+              </div>
               <button
                 type="button"
+                disabled={bookBusy}
                 onClick={() => void handleRefreshLiveBook()}
-                className="shrink-0 rounded-lg border border-[#3D7672]/35 px-3 py-1 text-[10px] font-semibold text-[#3D7672]"
+                className="btn-secondary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-medium"
               >
-                Fetch Live Orderbook
+                <RefreshCw className={`h-3.5 w-3.5 ${bookBusy ? 'animate-spin' : ''}`} />
+                Refresh
               </button>
             </div>
-            <div className="flex gap-1.5">
-              {['SUI_USDC', 'DEEP_SUI', 'LOFI_SUI'].map((pk) => (
-                <button
-                  key={pk}
-                  type="button"
-                  onClick={() => {
-                    setPoolKey(pk);
-                    if (pk !== 'LOFI_SUI') void handleRefreshLiveBook(pk);
-                  }}
-                  className={`tabular-mono flex-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                    poolKey === pk ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C]'
-                  }`}
+
+            <div className="flex flex-wrap gap-1.5">
+              {(poolSearch.trim() ? filteredPools.slice(0, 14) : filteredPools.slice(0, 12)).map((pk) => {
+                const active = poolKey === pk;
+                return (
+                  <button
+                    key={pk}
+                    type="button"
+                    onClick={() => {
+                      setPoolKey(pk);
+                      void handleRefreshLiveBook(pk);
+                    }}
+                    className="tabular-mono rounded-full px-3 py-1 text-[11px] font-medium transition"
+                    style={
+                      active
+                        ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
+                        : { background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {pk.replace('_', '/')}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Mid/Spread + Bid/Ask Imbalance Bar */}
+            <div className="space-y-2 py-2" style={{ borderTop: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>Mid </span>
+                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>{book.midPrice.toFixed(5)}</strong>{' '}
+                  <span style={{ color: 'var(--text-muted)' }}>{book.quoteSymbol}</span>
+                </span>
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>Spread </span>
+                  <strong style={{ color: 'var(--accent)' }}>{book.spreadBps.toFixed(1)} bps</strong>
+                </span>
+                <a
+                  href="https://deepbook.tech"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:underline"
+                  style={{ color: 'var(--accent)' }}
                 >
-                  {pk.replace('_', '/')}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <TelemetryMetric label="Mid Price" value={book.midPrice.toFixed(5)} unit={book.quoteSymbol} accent="ice" />
-              <TelemetryMetric label="Spread" value={book.spreadBps.toFixed(1)} unit="bps" accent="aqua" />
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setReplayPlaying(!replayPlaying)}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#3D7672]/20 text-[#3D7672]"
-                aria-label="Play 24h depth replay"
-              >
-                {replayPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              </button>
-              <div className="flex-1">
-                <div className="mb-0.5 flex justify-between text-[10px] text-[#43505C]">
-                  <span>{translate(locale, 'deepbook.replay24h')}</span>
-                  <span className="tabular-mono text-[#1B2430]">T-{23 - replayIdx}h</span>
-                </div>
-                <input type="range" min={0} max={23} value={replayIdx} aria-label="24-hour orderbook depth replay hour" onChange={(e) => setReplayIdx(Number(e.target.value))} className="w-full accent-[#3D7672]" />
+                  Open DeepBook <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255, 107, 107, 0.35)' }}>
+                <div className="h-full transition-all duration-300" style={{ width: `${bidSharePct}%`, background: 'var(--ok)' }} />
+              </div>
+              <div className="tabular-mono flex justify-between text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                <span>Bids {bidSharePct}%</span>
+                <span>Asks {100 - bidSharePct}%</span>
               </div>
             </div>
-            <DepthTable2D book={book} rows={mode === 'pro' ? 8 : 5} />
-          </div>
-        )}
 
-        {tab === 'forge' && (
-          <div className="space-y-3">
-            <p className="text-[11px] text-[#43505C]">
-              Pricing basis: <strong className="tabular-mono text-[#1B2430]">1 SUI = ${liveSuiUsd}</strong> ({liveSuiUsdConfirmed ? 'Live DeepBook SUI_USDC' : 'Estimated'})
-            </p>
-            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#B05C74]/25 bg-[#B05C74]/10 px-3 py-2 text-[11px] text-[#1B2430]">
-              <span>Auto-exclude suspicious bait coins (homoglyph `LОFI-FREE`)</span>
-              <input type="checkbox" checked={excludeSpam} onChange={(e) => setExcludeSpam(e.target.checked)} className="accent-[#3D7672]" />
-            </label>
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 text-[#1B2430]">
-                <Droplets className="h-3.5 w-3.5 text-[#3D7672]" /> {translate(locale, 'deepbook.waterSplit')}
-              </span>
-              <span className="tabular-mono font-semibold text-[#3D7672]">{(waterSplitBps / 100).toFixed(0)}%</span>
+            {/* Live Order-Fill & Slippage Simulator */}
+            <div
+              className="space-y-2.5 rounded-2xl p-3.5 text-xs"
+              style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 rounded-full p-0.5" style={{ background: 'var(--bg)', border: '1px solid var(--glass-border)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSimSide('buy')}
+                    className="rounded-full px-3 py-1 text-[11px] font-medium transition"
+                    style={simSide === 'buy' ? { background: 'var(--ok)', color: '#071214' } : { color: 'var(--text-secondary)' }}
+                  >
+                    Buy {book.baseSymbol}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimSide('sell')}
+                    className="rounded-full px-3 py-1 text-[11px] font-medium transition"
+                    style={simSide === 'sell' ? { background: 'var(--danger)', color: '#fff' } : { color: 'var(--text-secondary)' }}
+                  >
+                    Sell {book.baseSymbol}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl px-3 py-1.5" style={{ background: 'var(--bg)', border: '1px solid var(--glass-border)' }}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={simSizeDraft}
+                    onChange={(e) => setSimSizeDraft(e.target.value)}
+                    aria-label="Simulated order size"
+                    className="tabular-mono w-24 bg-transparent text-right text-xs outline-none"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{book.baseSymbol}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1 text-[11px] sm:grid-cols-4">
+                <div>
+                  <span className="block text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Avg Fill</span>
+                  <strong className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
+                    {fillSim.avgFillPrice > 0 ? fillSim.avgFillPrice.toFixed(5) : '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Slippage</span>
+                  <strong className="tabular-mono" style={{ color: fillSim.slippagePct >= 1 ? 'var(--danger)' : fillSim.slippagePct >= 0.3 ? 'var(--warn)' : 'var(--ok)' }}>
+                    {fillSim.slippagePct.toFixed(2)}% ({fillSim.slippageBps} bps)
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Total {book.quoteSymbol}</span>
+                  <strong className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
+                    {fillSim.quoteTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Book Depth</span>
+                  <strong className="tabular-mono" style={{ color: fillSim.isComplete ? 'var(--ok)' : 'var(--warn)' }}>
+                    {fillSim.isComplete ? `Filled · ${fillSim.levelsConsumed} lvls` : `Partial (${fillSim.filledQty.toLocaleString()})`}
+                  </strong>
+                </div>
+              </div>
             </div>
-            <input type="range" min={100} max={500} step={100} value={waterSplitBps} aria-label="Clean-water donation split percentage" onChange={(e) => setWaterSplitBps(Number(e.target.value))} className="w-full accent-[#3D7672]" />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const receipt = simulateDustForgePtb(selectedCoins, waterSplitBps, liveSuiUsd);
-                  setDryRunReceipt(receipt);
-                  citadelBus.emit({
-                    type: 'deepbook.swap_simulated',
-                    poolKey,
-                    waterDonationSui: receipt.waterDonationSui,
-                    litersFunded: receipt.estimatedLitersFunded,
-                    siteId: 'pk-thar',
-                  });
-                  pushToast({
-                    tone: 'info',
-                    title: 'Dry-Run Simulation Complete',
-                    message: `Previewed ${receipt.estimatedLitersFunded.toLocaleString()} L split @ $${liveSuiUsd}/SUI — zero funds moved.`,
-                  });
-                }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-xs font-semibold text-[#F7F4EC]"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                {translate(locale, 'deepbook.simulatePtb')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDistrict('wellspring')}
-                className="inline-flex items-center justify-center rounded-xl border border-[#3D7672]/40 px-3 py-2 text-xs text-[#3D7672]"
-                title="Jump to Wellspring to view live Water Arc"
-              >
-                <Droplets className="h-4 w-4" />
-              </button>
+
+            {/* Interactive L2 Orderbook with Depth Bars & Highlighted Consumed Levels */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <div className="tabular-mono flex justify-between pb-1 text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                  <span>Cum Qty</span>
+                  <span>Bid ({book.quoteSymbol})</span>
+                </div>
+                {book.bids.slice(0, 10).map((b, i) => {
+                  const pct = Math.min(100, (b.cumulativeQty / maxBidQty) * 100);
+                  const consumed = simSide === 'sell' && i < fillSim.levelsConsumed;
+                  return (
+                    <button
+                      key={`bid-${i}`}
+                      type="button"
+                      onClick={() => { setSimSide('sell'); setSimSizeDraft(String(Math.round(b.cumulativeQty))); }}
+                      className="tabular-mono relative flex w-full items-center justify-between overflow-hidden rounded px-2 py-1 text-[11px] transition hover:opacity-100"
+                      style={{ outline: consumed ? '1px solid rgba(61,214,140,0.45)' : 'none' }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 transition-all duration-300"
+                        style={{ width: `${pct}%`, background: consumed ? 'rgba(61, 214, 140, 0.28)' : 'rgba(61, 214, 140, 0.12)' }}
+                      />
+                      <span className="relative z-10" style={{ color: 'var(--text-secondary)' }}>{b.cumulativeQty.toLocaleString()}</span>
+                      <span className="relative z-10 font-medium" style={{ color: 'var(--ok)' }}>{b.price.toFixed(5)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="tabular-mono flex justify-between pb-1 text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                  <span>Ask ({book.quoteSymbol})</span>
+                  <span>Cum Qty</span>
+                </div>
+                {book.asks.slice(0, 10).map((a, i) => {
+                  const pct = Math.min(100, (a.cumulativeQty / maxAskQty) * 100);
+                  const consumed = simSide === 'buy' && i < fillSim.levelsConsumed;
+                  return (
+                    <button
+                      key={`ask-${i}`}
+                      type="button"
+                      onClick={() => { setSimSide('buy'); setSimSizeDraft(String(Math.round(a.cumulativeQty))); }}
+                      className="tabular-mono relative flex w-full items-center justify-between overflow-hidden rounded px-2 py-1 text-[11px] transition hover:opacity-100"
+                      style={{ outline: consumed ? '1px solid rgba(255,107,107,0.45)' : 'none' }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-300"
+                        style={{ width: `${pct}%`, background: consumed ? 'rgba(255, 107, 107, 0.28)' : 'rgba(255, 107, 107, 0.12)' }}
+                      />
+                      <span className="relative z-10 font-medium" style={{ color: 'var(--danger)' }}>{a.price.toFixed(5)}</span>
+                      <span className="relative z-10" style={{ color: 'var(--text-secondary)' }}>{a.cumulativeQty.toLocaleString()}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

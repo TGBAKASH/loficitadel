@@ -10,6 +10,14 @@ import {
   Search,
   Shield,
 } from 'lucide-react';
+import { LOFI_COIN_TYPE } from '@lofi-citadel/shared-types';
+import { formatUsdCompact } from '@lofi-citadel/sui-engine';
+import {
+  fetchDeepBookPoolsDirect,
+  fetchDexScreenerTokenDirect,
+  fetchLiveSuiUsdPrice,
+} from '../../lib/liveDataClient';
+import { runSwarmInvestigation } from '../../lib/swarmController';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { useGlassTilt } from '../../design-system/useGlassTilt';
 
@@ -45,6 +53,9 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
 
   const [query, setQuery] = React.useState('');
   const [lookIdx, setLookIdx] = React.useState(0);
+  const [liveSuiUsd, setLiveSuiUsd] = React.useState<number | null>(null);
+  const [lofiStats, setLofiStats] = React.useState<{ priceUsd: number; liqUsd: number; vol24hUsd: number; change24h: number } | null>(null);
+  const [poolCount, setPoolCount] = React.useState<number | null>(null);
   const tilt = useGlassTilt(3.5);
   const activeLook = HERO_LOOKS[lookIdx]!;
 
@@ -52,6 +63,28 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
   React.useEffect(() => {
     document.documentElement.style.setProperty('--ambient-accent', activeLook.orb);
   }, [activeLook.orb]);
+
+  // Fetch REAL live Sui / LOFI / DeepBook market pulse on Overview load
+  React.useEffect(() => {
+    let alive = true;
+    void fetchLiveSuiUsdPrice().then((r) => {
+      if (alive && r.live) setLiveSuiUsd(r.price);
+    });
+    void fetchDexScreenerTokenDirect(LOFI_COIN_TYPE).then((m) => {
+      if (alive && m?.found) {
+        setLofiStats({
+          priceUsd: m.priceUsd,
+          liqUsd: m.totalLiquidityUsd,
+          vol24hUsd: m.totalVolume24hUsd,
+          change24h: m.priceChange24h,
+        });
+      }
+    });
+    void fetchDeepBookPoolsDirect('mainnet').then((list) => {
+      if (alive && list.length > 0) setPoolCount(list.length);
+    });
+    return () => { alive = false; };
+  }, []);
 
   const squadTampered = squadTamperIndex !== null || squadMission?.integrityValid === false;
   const squadVetoed = Boolean(squadMission?.vetoed);
@@ -69,14 +102,14 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
   const handleInspect = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = query.trim();
-    if (cleaned.startsWith('0x') && !cleaned.includes('::')) setScannedAddress(cleaned);
-    if (cleaned) {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.set('scan', cleaned);
-      window.history.replaceState(null, '', nextUrl.toString());
+    if (!cleaned) {
+      setShieldTab('deep');
+      setDistrict('shield');
+      return;
     }
-    setShieldTab('deep');
-    setDistrict('shield');
+    if (cleaned.startsWith('0x') && !cleaned.includes('::')) setScannedAddress(cleaned);
+    void runSwarmInvestigation(cleaned, networkMode === 'testnet' ? 'testnet' : 'mainnet');
+    setDistrict('squad');
   };
 
   return (
@@ -238,17 +271,72 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
           </button>
         </form>
 
-        {/* Astra 6.3: 3 crisp stacked editorial rows inside the single frosted deck */}
+        {/* 3 crisp live editorial rows inside the single frosted deck */}
         <div className="mt-5">
           <div
             className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
             style={{ borderTop: '1px solid var(--glass-border)' }}
           >
             <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
-              Vault Posture
+              Live Market
             </span>
-            <p className="text-[15px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
-              Sui {networkLabel} · <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>yeti_tribunal live (fail-closed PCRs)</span>
+            <p className="text-[14px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+              {liveSuiUsd !== null ? `SUI $${liveSuiUsd.toFixed(3)}` : 'SUI live…'}
+              <span className="mx-2" style={{ color: 'var(--text-muted)' }}>·</span>
+              {lofiStats
+                ? `LOFI ${formatUsdCompact(lofiStats.priceUsd)} (${formatUsdCompact(lofiStats.liqUsd)} liq · ${formatUsdCompact(lofiStats.vol24hUsd)} 24h vol)`
+                : 'Fetching live LOFI pool…'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDistrict('deepbook')}
+              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
+              style={{ color: 'var(--accent)' }}
+            >
+              {poolCount ? `${poolCount} Pools` : 'Markets'} <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div
+            className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
+            style={{ borderTop: '1px solid var(--glass-border)' }}
+          >
+            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              Swarm Status
+            </span>
+            <p className="truncate text-[14px]" style={{ color: 'var(--text-primary)' }}>
+              {squadMission?.posts?.at(-1)
+                ? `${squadMission.posts.at(-1)!.from.toUpperCase()} — ${squadMission.posts.at(-1)!.headline}`
+                : 'Paste any coin CA, memecoin, wallet, or URL above to trigger the live 5-Yeti 3D Swarm.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDistrict('squad')}
+              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
+              style={{ color: 'var(--accent)' }}
+            >
+              Open 3D Swarm <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div
+            className="grid grid-cols-1 gap-1 pt-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
+            style={{ borderTop: '1px solid var(--glass-border)' }}
+          >
+            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              On-Chain Core
+            </span>
+            <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="font-medium"
+                style={{ color: squadTampered || squadVetoed || circuitBreakerPaused ? 'var(--danger)' : 'var(--ok)' }}
+              >
+                {circuitBreakerPaused ? 'Paused' : 'Active'}
+              </span>
+              <span className="mx-2" style={{ color: 'var(--text-muted)' }}>·</span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                yeti_tribunal live on Sui Testnet · {artifacts.length} Walrus proof{artifacts.length === 1 ? '' : 's'}
+              </span>
             </p>
             <a
               href={DEPLOYED_EXPLORER}
@@ -259,63 +347,6 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
             >
               0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
             </a>
-          </div>
-
-          <div
-            className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
-            style={{ borderTop: '1px solid var(--glass-border)' }}
-          >
-            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
-              Agent Activity
-            </span>
-            <p className="truncate text-[14px]" style={{ color: 'var(--text-primary)' }}>
-              {squadMission?.posts?.at(-1)
-                ? `${squadMission.posts.at(-1)!.from.toUpperCase()} — ${squadMission.posts.at(-1)!.headline}`
-                : '5 specialist Yetis standing by to audit tokens, route DEX trades, and seal ML-DSA-65 proofs.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setDistrict('squad')}
-              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
-              style={{ color: 'var(--accent)' }}
-            >
-              Open 3D Squad <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div
-            className="grid grid-cols-1 gap-1 pt-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
-            style={{ borderTop: '1px solid var(--glass-border)' }}
-          >
-            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
-              Risk Signal
-            </span>
-            <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
-              <span
-                className="font-medium"
-                style={{ color: squadTampered || squadVetoed || circuitBreakerPaused ? 'var(--danger)' : 'var(--ok)' }}
-              >
-                {circuitBreakerPaused ? 'Paused' : squadTampered ? 'Tamper Caught' : squadVetoed ? 'Veto Active' : 'Nominal'}
-              </span>
-              <span className="mx-2" style={{ color: 'var(--text-muted)' }}>·</span>
-              <span style={{ color: 'var(--text-secondary)' }}>
-                {circuitBreakerPaused
-                  ? 'Circuit breaker halted signing'
-                  : squadTampered
-                    ? 'ML-DSA-65 integrity alert triggered'
-                    : squadVetoed
-                      ? 'Sentinel blocked a high-risk action'
-                      : `${artifacts.length} verified Walrus proof${artifacts.length === 1 ? '' : 's'} · 0 pending approvals`}
-              </span>
-            </p>
-            <button
-              type="button"
-              onClick={() => { setShieldTab('cleaner'); setDistrict('shield'); }}
-              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              Security <ArrowRight className="h-3 w-3" />
-            </button>
           </div>
         </div>
       </section>

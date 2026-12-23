@@ -4,7 +4,6 @@ import {
   BarChart3,
   Bot,
   Box,
-  Camera,
   Code2,
   Crown,
   Database,
@@ -20,7 +19,6 @@ import {
   Shield,
   SlidersHorizontal,
   Sun,
-  Swords,
   Trophy,
   Volume2,
   VolumeX,
@@ -52,6 +50,7 @@ import {
   WalletConnectModal,
 } from './components/GlobalOverlays';
 import { readInitialScanParam } from './lib/universalInput';
+import { runSwarmInvestigation } from './lib/swarmController';
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
@@ -73,12 +72,6 @@ const YetiShieldPanel = React.lazy(() =>
 );
 const WellspringPanel = React.lazy(() =>
   import('./modules/wellspring/WellspringModule').then((m) => ({ default: m.WellspringPanel })),
-);
-const FlurryStudioPanel = React.lazy(() =>
-  import('./modules/flurry/FlurryStudioModule').then((m) => ({ default: m.FlurryStudioPanel })),
-);
-const GlacialTrialsPanel = React.lazy(() =>
-  import('./modules/trials/GlacialTrialsModule').then((m) => ({ default: m.GlacialTrialsPanel })),
 );
 const SdkHubPanel = React.lazy(() =>
   import('./modules/sdk/SdkHubModule').then((m) => ({ default: m.SdkHubPanel })),
@@ -110,14 +103,12 @@ interface NavEntry {
 }
 
 const NAV_ITEMS: NavEntry[] = [
-  { id: 'sanctuary', label: 'Overview', desc: 'Cinematic glass home & inspect launcher', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
-  { id: 'squad', label: 'Agents', desc: 'AI Squad, Yeti Tribunal & Yeti Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
-  { id: 'shield', label: 'Security', desc: 'Incinerator, Guardrail Vault & Deep Scan', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Markets', desc: 'Multi-DEX router & DeepBook V3', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
+  { id: 'sanctuary', label: 'Overview', desc: 'Live market pulse & 5-Yeti swarm launcher', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
+  { id: 'squad', label: 'Agents', desc: 'Live 5-Yeti 3D Swarm & Yeti Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
+  { id: 'shield', label: 'Security', desc: 'Universal Inspector & Sui Rent Reclaimer', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
+  { id: 'deepbook', label: 'Markets', desc: 'Live Swap Router & 27 DeepBook Pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
   { id: 'walrus', label: 'Archive', desc: 'Walrus blobs & SHA-256 proofs', icon: Database, group: 'Ecosystem', shortcut: '3' },
   { id: 'wellspring', label: 'Impact', desc: 'Clean water boreholes & ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
-  { id: 'flurry', label: 'Creative Studio', desc: 'Lighting stage & portrait export', icon: Camera, group: 'Studio', shortcut: '8' },
-  { id: 'trials', label: 'Arena', desc: 'Commit-reveal Yeti boss duels', icon: Swords, group: 'Studio', shortcut: '9' },
   { id: 'sdk', label: 'SDK Hub', desc: 'Developer snippets & API docs', icon: Code2, group: 'Developer', shortcut: '0' },
   { id: 'ops', label: 'Operations', desc: 'Telemetry, isolation & circuit breaker', icon: Activity, group: 'Developer', shortcut: '-' },
 ];
@@ -301,8 +292,7 @@ export const App: React.FC = () => {
         action: () => setDistrict(item.id),
       })),
       { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => setDistrict('vault') },
-      { id: 'nav-incinerator', label: 'Incinerator (Reclaim SUI Rent)', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); setDistrict('shield'); } },
-      { id: 'nav-guardrail', label: 'Guardrail Vault (Testnet Policy)', category: 'Security', district: 'shield', action: () => { setShieldTab('vault'); setDistrict('shield'); } },
+      { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); setDistrict('shield'); } },
       { id: 'cmd-theme', label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
       { id: 'cmd-toggle-3d', label: view3D ? 'Close 3D World View' : 'Launch Interactive 3D World', category: 'View', action: () => setView3D((v) => !v) },
       { id: 'cmd-copilot', label: 'Toggle AI Copilot Dock', category: 'Assistant', action: () => setCopilotOpen(!copilotOpen) },
@@ -705,10 +695,12 @@ export const App: React.FC = () => {
                   )}
                   {district === 'walrus' && <WalrusArchivePanel />}
                   {district === 'deepbook' && <DeepBookPanel />}
-                  {district === 'shield' && <YetiShieldPanel />}
+                  {district === 'shield' && (
+                    <YetiShieldPanel
+                      onOpenSwarm3D={() => { setDistrict('squad'); setView3D(true); }}
+                    />
+                  )}
                   {district === 'wellspring' && <WellspringPanel />}
-                  {district === 'flurry' && <FlurryStudioPanel />}
-                  {district === 'trials' && <GlacialTrialsPanel />}
                 </React.Suspense>
               </div>
             </div>
@@ -723,21 +715,14 @@ export const App: React.FC = () => {
                   {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(true)} />}
                   {district === 'walrus' && <div className="mx-auto max-w-[1060px]"><WalrusArchivePanel /></div>}
                   {district === 'deepbook' && <div className="mx-auto max-w-[1060px]"><DeepBookPanel /></div>}
-                  {district === 'shield' && <div className="mx-auto max-w-[1080px]"><YetiShieldPanel /></div>}
-                  {district === 'wellspring' && <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>}
-                  {district === 'flurry' && (
-                    <div className="mx-auto max-w-[1060px]">
-                      <div className="glass-deck mb-5 flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Open the 3D stage to light and capture live WebGL Yeti portraits.</p>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button type="button" onClick={() => setDistrict('vault')} className="btn-secondary rounded-full px-4 py-2 text-xs font-medium">Yeti Runway</button>
-                          <button type="button" onClick={() => setView3D(true)} className="btn-primary rounded-full px-4 py-2 text-xs font-semibold">Open 3D Stage</button>
-                        </div>
-                      </div>
-                      <FlurryStudioPanel />
+                  {district === 'shield' && (
+                    <div className="mx-auto max-w-[1080px]">
+                      <YetiShieldPanel
+                        onOpenSwarm3D={() => { setDistrict('squad'); setView3D(true); }}
+                      />
                     </div>
                   )}
-                  {district === 'trials' && <div className="mx-auto max-w-[1060px]"><GlacialTrialsPanel /></div>}
+                  {district === 'wellspring' && <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>}
                   {district === 'sdk' && <div className="mx-auto max-w-[1060px]"><SdkHubPanel /></div>}
                   {district === 'ops' && <div className="mx-auto max-w-[1060px]"><OpsConsolePanel /></div>}
                 </div>
@@ -757,8 +742,14 @@ export const App: React.FC = () => {
         <CommandPalette
           open={commandOpen}
           items={commands}
-          placeholder={translate(locale, 'command.placeholder')}
+          placeholder="Jump to a page, or paste any 0x CA / wallet / URL / ticker…"
           emptyLabel={translate(locale, 'command.empty')}
+          onInspectQuery={(raw) => {
+            const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+            void runSwarmInvestigation(raw, net);
+            setDistrict('squad');
+            setView3D(true);
+          }}
           onClose={() => setCommandOpen(false)}
         />
         <TxDryRunDrawer

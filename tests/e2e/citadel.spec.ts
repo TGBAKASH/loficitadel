@@ -93,8 +93,16 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     // Agents -> AI Squad opens on unobstructed 3D War Table with collapsed right drawer
     await openNav(page, isMobile, 'Agents');
     await expect(page.getByText(/Five agents watch the chain/i).first()).toBeVisible();
-    await page.waitForTimeout(1100);
+    await page.waitForTimeout(1800);
     await page.screenshot({ path: `test-results/${prefix}03-squad-3d.png` });
+
+    // On desktop, trigger the live 3D Swarm right from the floating bottom bar!
+    if (!isMobile) {
+      await page.getByRole('button', { name: 'Investigate LOFI' }).click();
+      await expect(page.getByText(/live 3D pool pillar/i)).toBeVisible({ timeout: 15000 });
+      await page.waitForTimeout(1400);
+      await page.screenshot({ path: 'test-results/03-squad-3d-live.png' });
+    }
 
     // Open collapsible right drawer
     await page.getByRole('button', { name: 'Open Agents drawer' }).click();
@@ -155,48 +163,47 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
     await openNav(page, isMobile, 'Security');
-    await expect(page.getByText(/Sui Incinerator & Storage-Rebate Reclaimer/i)).toBeVisible();
-    await page.waitForTimeout(2600);
+    await expect(page.getByRole('button', { name: 'Universal Inspector' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sui Rent Reclaimer' })).toBeVisible();
+
+    // Test Command Palette portal (no overlap!)
+    await page.getByRole('button', { name: 'Search commands' }).click();
+    await expect(page.getByRole('dialog', { name: 'Command Palette' })).toBeVisible();
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: `test-results/${prefix}01c-command-palette.png` });
+    await page.keyboard.press('Escape');
+
+    // Test Universal Inspector (Phish URL + LOFI CA — zero grades!)
+    await page.getByRole('button', { name: 'Universal Inspector' }).click();
+    await page.getByRole('button', { name: 'Fake Phish URL' }).click();
+    await expect(page.getByText(/Phishing Warning/i)).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'LOFI', exact: true }).click();
+    await expect(page.getByText(/round-trip exit|Fixed supply|Liquidity/i).first()).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: `test-results/${prefix}05a-inspector.png` });
+
+    // Confirm Sui Rent Reclaimer tab works
+    await page.getByRole('button', { name: 'Sui Rent Reclaimer' }).click();
+    await page.waitForTimeout(2000);
     await expect(page.getByText(/Empty Zero-Balance Coins/i)).toBeVisible();
-    await page.screenshot({ path: `test-results/${prefix}05a-rebate-cleaner.png` });
+    await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
-    await page.getByRole('button', { name: 'Fake Cetus Phish URL' }).click();
-    await expect(page.getByText(/PHISHING RISK/i)).toBeVisible();
-
-    await page.getByRole('button', { name: 'Guardrail Vault' }).click();
-    await expect(page.getByText(/On-Chain Guardrail Policy/i)).toBeVisible();
-    await page.getByRole('button', { name: /Test Valid \(0\.10 SUI\)/i }).click();
-    await expect(page.getByText(/VALIDATOR: SUCCESS/i)).toBeVisible({ timeout: 15000 });
-    await page.getByRole('button', { name: /Try Rogue AI \(5\.00 SUI\)/i }).click();
-    await expect(page.getByText(/ESpendCapExceeded/i)).toBeVisible({ timeout: 15000 });
-
-    await page.getByRole('button', { name: 'Deep Scan v2' }).click();
-    await expect(page.getByText(/AEGIS v2 — Deep Coin & Honeypot Scanner/i)).toBeVisible();
-    await page.waitForTimeout(2500);
-    await expect(page.getByText(/Live Round-Trip Honeypot Simulator/i)).toBeVisible();
-
-    await page.getByRole('button', { name: /Advanced/i }).click();
-    await page.getByRole('button', { name: 'Tx Firewall' }).click();
-    await page.getByRole('button', { name: /Test Spoofed Drainer/i }).click();
-    await expect(page.getByText(/DENY · Risk/i)).toBeVisible();
-
+    // Markets: searchable memecoin picker, official DEX links & 27 live DeepBook pools
     await openNav(page, isMobile, 'Markets');
-    await expect(page.getByText('Live Sui Swap Router & DeepBook Terminal')).toBeVisible();
-    await expect(page.getByText(/Surplus Proof & MEV \/ Slippage Advisor/i)).toBeVisible({ timeout: 15000 });
-    await page.getByRole('button', { name: /Measure Slippage Curve/i }).click();
-    await expect(page.getByText(/0\.2×/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Sui Swap Router & DeepBook Orderbook')).toBeVisible();
+    await page.waitForTimeout(3500);
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
+
+    await page.getByRole('button', { name: /DeepBook Orderbook/i }).click();
+    await page.waitForTimeout(1800);
+    await expect(page.getByText(/Bids /i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}06b-deepbook-book.png` });
 
     await openNav(page, isMobile, 'Impact');
     await expect(page.getByText('The Wellspring')).toBeVisible();
 
     if (!isMobile) {
-      await openNav(page, isMobile, 'Creative Studio');
-      await expect(page.getByText(/Flurry/i).first()).toBeVisible();
-      await openNav(page, isMobile, 'Arena');
-      await expect(page.getByText('Glacial Trials 3D Arena')).toBeVisible();
       await openNav(page, isMobile, 'SDK Hub');
-      await expect(page.getByText(/YETI SHIELD A\+/i)).toBeVisible();
+      await expect(page.getByText(/SDK|Embed/i).first()).toBeVisible();
       await openNav(page, isMobile, 'Operations');
       await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/08-ops.png' });

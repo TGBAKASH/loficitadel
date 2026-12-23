@@ -1,4 +1,6 @@
 export * from './clients/dualNetwork.js';
+export * from './live/protocolRegistry.js';
+export * from './live/dexScreenerClient.js';
 export * from './live/suiMainnetClient.js';
 export * from './live/deepbookLiveClient.js';
 export * from './live/multiDexRouter.js';
