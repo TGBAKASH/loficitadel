@@ -1,0 +1,35 @@
+{
+  "asset": "shield_scanner_ring",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/shield_scanner_ring_lod0.glb",
+  "triangles": 4032,
+  "vertices": 2016,
+  "file_bytes": 810404,
+  "bounds_min": [
+    -4.94,
+    -3.87078,
+    -4.94
+  ],
+  "bounds_max": [
+    4.94,
+    3.87078,
+    4.94
+  ],
+  "size": [
+    9.88,
+    7.74156,
+    9.88
+  ],
+  "materials": [
+    "shield_scanner_ring_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_thickness.png"
+  }
+}

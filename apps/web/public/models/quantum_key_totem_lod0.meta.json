@@ -1,0 +1,35 @@
+{
+  "asset": "quantum_key_totem",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/quantum_key_totem_lod0.glb",
+  "triangles": 2996,
+  "vertices": 1500,
+  "file_bytes": 1501320,
+  "bounds_min": [
+    -1.51343,
+    -1.33488,
+    0.0
+  ],
+  "bounds_max": [
+    1.51343,
+    1.33488,
+    3.64
+  ],
+  "size": [
+    3.02686,
+    2.66976,
+    3.64
+  ],
+  "materials": [
+    "quantum_key_totem_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\quantum_key_totem\\quantum_key_totem_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\quantum_key_totem\\quantum_key_totem_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\quantum_key_totem\\quantum_key_totem_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\quantum_key_totem\\quantum_key_totem_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\quantum_key_totem\\quantum_key_totem_thickness.png"
+  }
+}

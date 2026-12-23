@@ -1,0 +1,35 @@
+{
+  "asset": "arena_shrine_cryo",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_cryo_lod0.glb",
+  "triangles": 1024,
+  "vertices": 520,
+  "file_bytes": 1888420,
+  "bounds_min": [
+    -0.80623,
+    -0.93095,
+    0.0
+  ],
+  "bounds_max": [
+    0.80623,
+    0.93095,
+    4.825
+  ],
+  "size": [
+    1.61246,
+    1.8619,
+    4.825
+  ],
+  "materials": [
+    "arena_shrine_cryo_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_thickness.png"
+  }
+}

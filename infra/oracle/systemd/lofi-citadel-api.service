@@ -1,0 +1,89 @@
+# ==============================================================================
+# LOFI CITADEL — API Gateway (Fastify + SQLite 3 WAL, 127.0.0.1:8010)
+# Target hardening score: systemd-analyze security <= 1.5 (SAFE)
+# ==============================================================================
+[Unit]
+Description=Lofi Citadel API Gateway (isolated, loopback 127.0.0.1:8010)
+Documentation=file:///opt/apps/lofi-citadel/release/current/infra/README.md
+After=network-online.target local-fs.target lofi-isolation-nftables.service lofi-citadel-ai.service
+Wants=network-online.target lofi-isolation-nftables.service lofi-citadel-ai.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=lofi_citadel
+Group=lofi_citadel
+WorkingDirectory=/opt/apps/lofi-citadel/release/current/services/api-gateway
+Environment=NODE_ENV=production
+Environment=LOFI_API_HOST=127.0.0.1
+Environment=LOFI_API_PORT=8010
+Environment=LOFI_AI_SOCKET=/run/lofi-citadel/ai.sock
+Environment=LOFI_DATA_DIR=/opt/apps/lofi-citadel/data
+Environment=LOFI_SQLITE_PATH=/opt/apps/lofi-citadel/data/citadel.sqlite
+EnvironmentFile=-/opt/apps/lofi-citadel/secrets/api.env
+ExecStart=/usr/bin/node /opt/apps/lofi-citadel/release/current/services/api-gateway/dist/index.js
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+OOMScoreAdjust=300
+
+# --- Runtime & Logging ---
+RuntimeDirectory=lofi-citadel
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lofi-citadel-api
+UMask=0077
+
+# --- Filesystem Mount Namespace Sandbox ---
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateMounts=yes
+ReadOnlyPaths=/opt/apps/lofi-citadel/release
+ReadWritePaths=/opt/apps/lofi-citadel/data
+InaccessiblePaths=/opt/bots /opt/apps/slugterra /home/ubuntu /var/lib/mongodb /etc/caddy /root /opt/apps/lofi-citadel/backups /opt/apps/lofi-citadel/secrets
+
+# --- Kernel, Process & Privilege Confinement ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+KeyringMode=private
+RemoveIPC=yes
+DevicePolicy=closed
+
+# --- Network & Syscall Filtering ---
+# Note: MemoryDenyWriteExecute is intentionally omitted because Node.js V8 requires W+X JIT.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.169.254/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @raw-io @reboot @swap @obsolete @cpu-emulation @module
+SystemCallErrorNumber=EPERM
+
+# --- Cgroup Resource Caps (Zero Neighbor Starvation) ---
+MemoryMax=1024M
+MemoryHigh=896M
+CPUQuota=60%
+TasksMax=128
+LimitNOFILE=16384
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

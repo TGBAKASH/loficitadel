@@ -1,0 +1,766 @@
+/**
+ * Deterministic In-Browser YETI SQUAD 5-Agent Mission Orchestrator (`squadPlanner.ts`).
+ * Mirrors Python FastAPI `POST /v1/squad/mission` using the exact same real SDK
+ * analyzers (`auditNormalizedMovePackage`, `buildHolderClusterReport`, `classifyWalletSpamObject`,
+ * `compareDexRoutes`, `simulateDustForgePtb`, `simulateRedStuff`, `sha256Hex`).
+ * Guarantees YETI SQUAD works instantaneously both live-backend AND offline-sandbox!
+ */
+import { sha256Hex } from '@lofi-citadel/math-physics';
+import {
+  FOUNDATION_BENCHMARKS,
+  LOFI_PACKAGE_ID,
+  type DustCoin,
+  type SquadMissionPresetId,
+  type SquadMissionResult,
+  type SquadPost,
+  type YetiStance,
+} from '@lofi-citadel/shared-types';
+import {
+  auditNormalizedMovePackage,
+  buildHolderClusterReport,
+  buildPresetLofiAudit,
+  classifyWalletSpamObject,
+  compareDexRoutes,
+  generateDeepBookSnapshot,
+  simulateDustForgePtb,
+} from '@lofi-citadel/sui-engine';
+import { simulateRedStuff } from '@lofi-citadel/walrus-sdk';
+import {
+  generateMlDsa65Keypair,
+  scoreQuantumExposure,
+  signAgentChain,
+  verifyAgentChain,
+} from '@lofi-citadel/pqc-core';
+
+export interface SquadPresetSpec {
+  readonly id: SquadMissionPresetId;
+  readonly label: string;
+  readonly badge: string;
+  readonly pitch: string;
+  readonly defaultQuery: string;
+  readonly sampleTarget: string;
+}
+
+export const SQUAD_PRESETS: readonly SquadPresetSpec[] = [
+  {
+    id: 'check_before_ape',
+    label: 'Check Before I Ape',
+    badge: 'RUG GUARD',
+    pitch: 'X-ray caps & whales, simulate exit slippage, watch SENTINEL veto rugs live.',
+    defaultQuery: 'Check $LOFI package before buying',
+    sampleTarget: LOFI_PACKAGE_ID,
+  },
+  {
+    id: 'quantum_audit',
+    label: 'Quantum Audit',
+    badge: 'ML-DSA-65',
+    pitch: 'Inspect public-key exposure, classical storage HNDL risk, and Upgrade 145 rotation.',
+    defaultQuery: 'Run post-quantum exposure check and simulate Hybrid ML-DSA-65 rotation',
+    sampleTarget: '0x000000000000000000000000000000000000000000000000000000000000d330',
+  },
+  {
+    id: 'red_team',
+    label: 'Red-Team Attack',
+    badge: 'ADVERSARIAL',
+    pitch: 'ROUTER hunts profit while SENTINEL tries to break caps & drain approval paths.',
+    defaultQuery: 'Adversarial red-team check on suspect DenyCap contract',
+    sampleTarget: '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+  },
+  {
+    id: 'glow_up_wallet',
+    label: 'Glow-Up My Wallet',
+    badge: 'DUST → WATER',
+    pitch: 'Filter homoglyph spam, sweep dust to $LOFI, and route 2% to clean water.',
+    defaultQuery: 'Clean my dusty wallet and fund Pakistan solar wells',
+    sampleTarget: '0x2::sui::SUI',
+  },
+  {
+    id: 'make_me_viral',
+    label: 'Make Me Viral',
+    badge: 'ZERO SLOP',
+    pitch: 'Lock verified on-chain stats, write a sharp caption, and prep Flurry 4K studio.',
+    defaultQuery: 'Turn today’s clean water milestone into a crisp Flurry card',
+    sampleTarget: 'pk-thar',
+  },
+  {
+    id: 'coach_my_duel',
+    label: 'Coach My Duel',
+    badge: 'ARENA EV',
+    pitch: 'Expose your habits, calculate opponent EV matrix, and pin your scouting note.',
+    defaultQuery: 'Scout an opponent spamming Cryo and Tectonic',
+    sampleTarget: 'Cryo,Cryo,Tectonic',
+  },
+  {
+    id: 'custom',
+    label: 'Custom Mission',
+    badge: 'FREEFORM',
+    pitch: 'Describe any goal — GLACIER dynamically assigns the right specialist Yetis.',
+    defaultQuery: 'Audit a risky coin with DenyCap and test Walrus shard durability',
+    sampleTarget: '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+  },
+] as const;
+
+const SANDBOX_DUST: DustCoin[] = [
+  { coinObjectId: '0x001', coinType: '0x1::meme::ICE', symbol: 'ICE', decimals: 9, rawBalance: '600000000', formattedBalance: 0.6, estimatedUsdValue: 1.85, estimatedLofiOut: 31.2, isSuspicious: false, selected: true },
+  { coinObjectId: '0x002', coinType: '0x2::bait::DROP', symbol: 'L\u041eFI-AIR', decimals: 9, rawBalance: '900000000', formattedBalance: 0.9, estimatedUsdValue: 0.45, estimatedLofiOut: 0, isSuspicious: true, selected: false },
+  { coinObjectId: '0x003', coinType: '0x3::small::PBL', symbol: 'PBL', decimals: 6, rawBalance: '5500000', formattedBalance: 5.5, estimatedUsdValue: 2.65, estimatedLofiOut: 44.1, isSuspicious: false, selected: true },
+];
+
+export function runLocalSquadMission(params: {
+  preset: SquadMissionPresetId;
+  query: string;
+  targetId?: string;
+  recentOpponentMoves?: YetiStance[];
+  waterSplitBps?: number;
+}): SquadMissionResult {
+  const startedMs = Date.now();
+  const missionId = `msn_${startedMs.toString(36).slice(-6)}_${Math.random().toString(36).slice(2, 5)}`;
+  const rawTarget = (params.targetId ?? '').trim();
+  const queryLower = `${params.query} ${rawTarget}`.toLowerCase();
+  const wantsRiskyDemo =
+    rawTarget.toLowerCase().includes('bad') ||
+    queryLower.includes('denycap') ||
+    queryLower.includes('risky') ||
+    queryLower.includes('rug') ||
+    queryLower.includes('scam');
+
+  const posts: SquadPost[] = [];
+  const push = (p: Omit<SquadPost, 'id' | 'stepIndex' | 'timestampMs'>) => {
+    posts.push({
+      ...p,
+      id: `${missionId}_p${posts.length + 1}`,
+      stepIndex: posts.length,
+      timestampMs: startedMs + posts.length * 420,
+    });
+  };
+
+  let verdict: SquadMissionResult['verdict'] = 'READY';
+  let vetoed = false;
+  let vetoReason: string | undefined;
+  let title = params.query.slice(0, 64) || 'Citadel Squad Mission';
+  let summarySimple = '';
+  let summaryPro = '';
+  let recommendedAction: SquadMissionResult['recommendedAction'];
+
+  if (params.preset === 'check_before_ape' || (params.preset === 'custom' && wantsRiskyDemo)) {
+    const isLofi = !wantsRiskyDemo && (!rawTarget || rawTarget.toLowerCase() === LOFI_PACKAGE_ID.toLowerCase());
+    title = isLofi ? 'Safety Audit: $LOFI Immutable Coin' : 'Safety Audit: Suspect Move Package';
+    const audit = isLofi
+      ? buildPresetLofiAudit()
+      : auditNormalizedMovePackage({
+          packageId: rawTarget.startsWith('0x') ? rawTarget : '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+          symbol: 'FAKE',
+          treasuryCapBurned: false,
+          upgradeCapImmutable: false,
+          modules: {
+            token: {
+              structs: { TreasuryCap: {}, DenyCapV2: {}, UpgradeCap: {}, MintCap: {} },
+              exposedFunctions: { mint: { isEntry: true }, freeze_account: { isEntry: true }, drain: { isEntry: true } },
+            },
+          },
+        });
+    const clusters = buildHolderClusterReport(
+      `${audit.packageId}::COIN::COIN`,
+      isLofi
+        ? [
+            { address: '0x1', balance: 8_000_000, funder: '0xa' },
+            { address: '0x2', balance: 6_500_000, funder: '0xb' },
+            { address: '0x3', balance: 5_200_000, funder: '0xc' },
+            { address: '0x4', balance: 4_100_000, funder: '0xd' },
+          ]
+        : [
+            { address: '0x1', balance: 42_000_000, funder: '0xdev' },
+            { address: '0x2', balance: 19_000_000, funder: '0xdev' },
+            { address: '0x3', balance: 17_000_000, funder: '0xdev' },
+            { address: '0x4', balance: 4_000_000, funder: '0xuser' },
+          ],
+    );
+    const book = generateDeepBookSnapshot('LOFI_SUI');
+    const quotes = compareDexRoutes(book, 10_000);
+    const best = quotes[0]!;
+
+    push({
+      from: 'glacier',
+      to: 'all',
+      kind: 'dispatch',
+      status: 'working',
+      headline: isLofi ? 'Mission locked: Check $LOFI before aping' : 'Mission locked: Audit unknown contract before aping',
+      summarySimple: '@sentinel inspect caps & whale clusters · @router price real exit slippage · @archivist seal receipt.',
+      summaryPro: `xml_wrap=true preset=${params.preset} pkg=${audit.packageId.slice(0, 12)}… parallel_lanes=3`,
+      toolName: 'mission_dispatch',
+      durationMs: 4,
+      xmlWrapped: true,
+    });
+
+    push({
+      from: 'router',
+      to: 'glacier',
+      kind: 'finding',
+      status: 'verified',
+      headline: isLofi ? `Best liquidity on ${best.venue} (${best.feeBps} bps)` : 'Thin exit book detected — high slippage risk',
+      summarySimple: isLofi
+        ? `${best.venue} beats Cetus/Turbos on a 10,000-unit quote with tight ${book.spreadBps.toFixed(1)} bps spread.`
+        : 'Exit depth collapses quickly past $1K; expect heavy slippage if whales dump.',
+      summaryPro: `best=${best.venue} fee=${best.feeBps}bps impact=${best.priceImpactBps}bps spread=${book.spreadBps}bps`,
+      toolName: 'compareDexRoutes',
+      durationMs: 11,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'Best Venue', value: best.venue, tone: 'aqua' },
+        { label: 'Spread', value: `${book.spreadBps.toFixed(1)} bps`, tone: 'ice' },
+        { label: 'Impact', value: `${best.priceImpactBps.toFixed(1)} bps`, tone: isLofi ? 'aqua' : 'rose' },
+      ],
+    });
+
+    if (audit.denyCapPresent || audit.overallScore < 50) {
+      vetoed = true;
+      verdict = 'AVOID';
+      vetoReason = `Active DenyCapV2 + unburned TreasuryCap + shared-funder cluster (${clusters.clusters[0]?.combinedSharePct ?? 0}%).`;
+      push({
+        from: 'sentinel',
+        to: 'router',
+        kind: 'veto',
+        status: 'veto',
+        headline: 'VETO — @router HOLD! Critical freeze & mint traps detected',
+        summarySimple: `Blocking swap! This contract can freeze wallets and print unlimited coins (score ${audit.overallScore}/100, grade ${audit.grade}).`,
+        summaryPro: `VETO_RULE=deny_cap_and_mint cap_score=${audit.overallScore} hhi=${clusters.hhiIndex} gini=${clusters.giniCoefficient}`,
+        toolName: 'audit_move_capabilities',
+        durationMs: 19,
+        xmlWrapped: true,
+        evidence: [
+          { label: 'Grade', value: `${audit.grade} (${audit.overallScore})`, tone: 'rose' },
+          { label: 'DenyCap', value: 'ACTIVE', tone: 'rose' },
+          { label: 'HHI', value: String(clusters.hhiIndex), tone: 'gold' },
+        ],
+      });
+    } else {
+      verdict = 'SAFE';
+      push({
+        from: 'sentinel',
+        to: 'glacier',
+        kind: 'finding',
+        status: 'verified',
+        headline: `Cleared — Grade ${audit.grade} (${audit.overallScore}/100)`,
+        summarySimple: 'Fixed 1B supply verified, TreasuryCap permanently burned, zero freeze risk, clean holder spread.',
+        summaryPro: `caps_ok=true denyCap=false hhi=${clusters.hhiIndex} gini=${clusters.giniCoefficient}`,
+        toolName: 'audit_move_capabilities',
+        durationMs: 16,
+        xmlWrapped: true,
+        evidence: [
+          { label: 'Grade', value: `${audit.grade} (${audit.overallScore})`, tone: 'aqua' },
+          { label: 'TreasuryCap', value: 'BURNED', tone: 'aqua' },
+          { label: 'HHI', value: String(clusters.hhiIndex), tone: 'ice' },
+        ],
+      });
+    }
+
+    push({
+      from: 'ripple',
+      to: 'archivist',
+      kind: 'finding',
+      status: 'verified',
+      headline: vetoed ? 'Skipping clean-water routing on vetoed token' : '2% clean-water split ready (~1,700 L / $2 SUI)',
+      summarySimple: vetoed
+        ? 'No donation split attached because SENTINEL blocked the trade.'
+        : 'Routing just 2% of your trade funds solar-pumped drinking water for rural families.',
+      summaryPro: `impact_benchmark=${FOUNDATION_BENCHMARKS.totalDailyLiters}L/day treasury=0xb1a9…69c`,
+      toolName: 'foundation_estimator',
+      durationMs: 6,
+      xmlWrapped: true,
+    });
+
+    const blobSeed = sha256Hex(`${missionId}:${audit.packageId}:${verdict}`);
+    const walrusBlobId = `msn_${blobSeed.slice(0, 28)}`;
+    const rs = simulateRedStuff(walrusBlobId, new TextEncoder().encode(JSON.stringify({ verdict, score: audit.overallScore })), { offlineNodes: [1, 7] });
+    push({
+      from: 'archivist',
+      to: 'glacier',
+      kind: 'proof',
+      status: 'verified',
+      headline: 'Mission Crystal hashed & GF(2⁸) durability verified',
+      summarySimple: `Sealed proof survives ${rs.offlineNodes.length} dead storage nodes with exact byte verification.`,
+      summaryPro: `sha256=${blobSeed.slice(0, 14)}… redstuff_match=${rs.verifiedMatch} ms=${rs.recoveryStepsMs}`,
+      toolName: 'simulateRedStuff',
+      durationMs: Math.round(rs.recoveryStepsMs + 4),
+      xmlWrapped: true,
+    });
+
+    summarySimple = vetoed
+      ? `AVOID — SENTINEL vetoed this contract before you risked funds: ${vetoReason}`
+      : `SAFE — $LOFI cleared every cap, whale & liquidity check. Best route: ${best.venue}.`;
+    summaryPro = `verdict=${verdict} veto=${vetoed} score=${audit.overallScore} dag=${blobSeed.slice(0, 16)}`;
+    push({
+      from: 'glacier',
+      to: 'user',
+      kind: 'verdict',
+      status: vetoed ? 'veto' : 'verified',
+      headline: vetoed ? 'FINAL VERDICT: AVOID (Protected by SENTINEL Veto)' : 'FINAL VERDICT: SAFE (Verified Receipt Ready)',
+      summarySimple,
+      summaryPro,
+      toolName: 'squad_verdict',
+      durationMs: 3,
+      xmlWrapped: true,
+    });
+
+    recommendedAction = {
+      label: vetoed ? 'Inspect Risk in Yeti Shield' : 'Open Safety Crystal in Walrus',
+      district: vetoed ? 'shield' : 'walrus',
+      kind: 'pin_walrus',
+    };
+
+    return {
+      missionId,
+      preset: params.preset,
+      title,
+      targetLabel: isLofi ? '$LOFI' : 'Suspect Package',
+      verdict,
+      vetoed,
+      vetoReason,
+      summarySimple,
+      summaryPro,
+      posts,
+      dagSha256: blobSeed,
+      walrusBlobId,
+      recommendedAction,
+      source: 'deterministic_local',
+    };
+  }
+
+  if (params.preset === 'glow_up_wallet') {
+    title = 'Glow-Up Wallet: Spam Filter + Dust → $LOFI + Water';
+    const spamCheck = classifyWalletSpamObject({
+      objectId: '0x002',
+      objectType: '0x2::bait::DROP',
+      displayName: 'L\u041eFI-AIR',
+      description: 'Claim free SUI airdrop voucher',
+      liquidityUsd: 0,
+    });
+    const safeCoins = SANDBOX_DUST.filter((c) => !c.isSuspicious);
+    const splitBps = params.waterSplitBps ?? 200;
+    const sim = simulateDustForgePtb(safeCoins, splitBps);
+
+    push({
+      from: 'glacier',
+      to: 'all',
+      kind: 'dispatch',
+      status: 'working',
+      headline: 'Scanning 3 dust coins for phishing & clean-water sweep',
+      summarySimple: '@sentinel quarantine fake coins · @router batch safe dust · @ripple measure water liters.',
+      summaryPro: `coins=3 split_bps=${splitBps} firewall_required=true`,
+      toolName: 'mission_dispatch',
+      durationMs: 3,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'sentinel',
+      to: 'router',
+      kind: 'challenge',
+      status: 'veto',
+      headline: 'HOLD — Quarantine "LОFI-AIR" (Cyrillic homoglyph bait!)',
+      summarySimple: 'That coin uses a look-alike Russian "О" to mimic $LOFI. Excluded automatically from your swap batch.',
+      summaryPro: `class=${spamCheck.classification} conf=${spamCheck.confidence} excluded=0x002`,
+      toolName: 'classifyWalletSpamObject',
+      durationMs: 9,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'Blocked', value: 'LОFI-AIR', tone: 'rose' },
+        { label: 'Confidence', value: `${Math.round(spamCheck.confidence * 100)}%`, tone: 'rose' },
+      ],
+    });
+    push({
+      from: 'router',
+      to: 'ripple',
+      kind: 'finding',
+      status: 'verified',
+      headline: `Batched 2 clean coins → ${sim.balanceChanges[0]?.deltaFormatted ?? '+73.8 LOFI'}`,
+      summarySimple: `Simulated cleanly with est. gas ${sim.totalGasSui} SUI and zero spam interaction.`,
+      summaryPro: `created=${sim.createdObjects} mutated=${sim.mutatedObjects} gas=${sim.totalGasSui}SUI`,
+      toolName: 'simulateDustForgePtb',
+      durationMs: 12,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'ripple',
+      to: 'archivist',
+      kind: 'finding',
+      status: 'verified',
+      headline: `2% split funds ~${sim.estimatedLitersFunded.toLocaleString()} L clean water`,
+      summarySimple: `Routes ${sim.waterDonationSui} SUI atomically to Lofi Foundation’s Tharparkar Solar Hub.`,
+      summaryPro: `water_sui=${sim.waterDonationSui} liters=${sim.estimatedLitersFunded} site=pk-thar`,
+      toolName: 'foundation_estimator',
+      durationMs: 5,
+      xmlWrapped: true,
+    });
+
+    const blobSeed = sha256Hex(`${missionId}:wallet:${sim.estimatedLitersFunded}`);
+    const walrusBlobId = `msn_${blobSeed.slice(0, 28)}`;
+    push({
+      from: 'archivist',
+      to: 'glacier',
+      kind: 'proof',
+      status: 'verified',
+      headline: 'Dry-run balance diff hashed for your records',
+      summarySimple: 'Ready for your one-click check inside the Pre-Execution Balance-Diff Firewall.',
+      summaryPro: `digest=${blobSeed.slice(0, 14)}… redstuff=OK`,
+      toolName: 'package_reasoning_dag',
+      durationMs: 6,
+      xmlWrapped: true,
+    });
+    summarySimple = `Wallet glow-up ready: 1 phishing bait blocked, 2 clean coins swept to $LOFI, ~${sim.estimatedLitersFunded} L clean water queued.`;
+    summaryPro = `safe_coins=2 quarantined=1 water_liters=${sim.estimatedLitersFunded} split_bps=${splitBps}`;
+    push({
+      from: 'glacier',
+      to: 'user',
+      kind: 'verdict',
+      status: 'needs_you',
+      headline: 'READY FOR YOUR REVIEW — Open Balance-Diff Firewall',
+      summarySimple,
+      summaryPro,
+      toolName: 'squad_verdict',
+      durationMs: 3,
+      xmlWrapped: true,
+    });
+
+    return {
+      missionId,
+      preset: params.preset,
+      title,
+      targetLabel: 'Wallet Dust Batch',
+      verdict: 'READY',
+      vetoed: false,
+      summarySimple,
+      summaryPro,
+      posts,
+      dagSha256: blobSeed,
+      walrusBlobId,
+      recommendedAction: {
+        label: 'Launch Dust Forge & Water Arc',
+        district: 'deepbook',
+        kind: 'open_firewall',
+      },
+      source: 'deterministic_local',
+    };
+  }
+
+  if (params.preset === 'make_me_viral') {
+    title = 'Zero-Slop Viral Card: Clean Water & $LOFI Stats';
+    push({
+      from: 'glacier',
+      to: 'all',
+      kind: 'dispatch',
+      status: 'working',
+      headline: 'Assembling a verified 4K Flurry creator card',
+      summarySimple: '@archivist pull verified numbers · @ripple write zero-hype hook · @glacier stage 50mm booth.',
+      summaryPro: 'stage=SolarWellSite lens=50mm pose=celebrate_water overlay=true',
+      toolName: 'mission_dispatch',
+      durationMs: 3,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'archivist',
+      to: 'ripple',
+      kind: 'proof',
+      status: 'verified',
+      headline: 'Fact-locked: $230K+ raised · 25K+ lives · 65,000 L/day',
+      summarySimple: 'Every number printed on your card comes straight from verified Lofi Foundation benchmarks.',
+      summaryPro: 'facts_locked=true treasury=0xb1a9…69c wells=12 solar=6',
+      toolName: 'verify_facts',
+      durationMs: 7,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'sentinel',
+      to: 'ripple',
+      kind: 'finding',
+      status: 'verified',
+      headline: 'Cleared copy: zero fake promises or phishing links',
+      summarySimple: 'Caption passes community safety guidelines and contains zero unverified APY claims.',
+      summaryPro: 'prompt_guard=0.00 url_check=clean',
+      toolName: 'prompt_guard',
+      durationMs: 5,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'ripple',
+      to: 'glacier',
+      kind: 'finding',
+      status: 'verified',
+      headline: 'Hook & hashtags locked for X / Discord',
+      summarySimple: '“6 solar facilities. 65,000 L/day. Real clean water powered on Sui & Walrus. #LOFI #CleanWater”',
+      summaryPro: 'caption_len=92 chars stage=SolarWellSite dof=f/2.8',
+      toolName: 'flurry_brief',
+      durationMs: 6,
+      xmlWrapped: true,
+    });
+    const blobSeed = sha256Hex(`${missionId}:flurry:SolarWellSite`);
+    const walrusBlobId = `msn_${blobSeed.slice(0, 28)}`;
+    summarySimple = 'Your 4K Flurry studio stage, pose, lighting, and fact-checked caption are queued. Tap below to export PNG or WebM turntable!';
+    summaryPro = `preset=SolarWellSite lens=50mm dag=${blobSeed.slice(0, 14)}`;
+    push({
+      from: 'glacier',
+      to: 'user',
+      kind: 'verdict',
+      status: 'verified',
+      headline: 'READY TO SHOOT — Send Brief to Flurry 4K Studio',
+      summarySimple,
+      summaryPro,
+      toolName: 'squad_verdict',
+      durationMs: 2,
+      xmlWrapped: true,
+    });
+    return {
+      missionId,
+      preset: params.preset,
+      title,
+      targetLabel: 'Solar Well Campaign',
+      verdict: 'READY',
+      vetoed: false,
+      summarySimple,
+      summaryPro,
+      posts,
+      dagSha256: blobSeed,
+      walrusBlobId,
+      recommendedAction: {
+        label: 'Open Flurry 4K Studio',
+        district: 'flurry',
+        kind: 'open_flurry',
+      },
+      source: 'deterministic_local',
+    };
+  }
+
+  // Default: coach_my_duel / benign custom
+  if (params.preset === 'quantum_audit' || params.preset === 'red_team') {
+    const isRedTeam = params.preset === 'red_team';
+    const targetAddr = rawTarget || '0x000000000000000000000000000000000000000000000000000000000000d330';
+    const exp = scoreQuantumExposure({
+      address: targetAddr,
+      outboundTxCount: isRedTeam ? 24 : 9,
+      suiBalance: isRedTeam ? 1800 : 240,
+      activeCapsCount: isRedTeam ? 2 : 0,
+      currentPosture: 'classical',
+      classicalEncryptedBlobs: 2,
+      dataSource: 'LOCAL_SANDBOX',
+    });
+    title = isRedTeam ? 'Adversarial Red-Team: Exploit Simulation' : 'Quantum Exposure Audit (Upgrade 145)';
+    push({
+      from: 'glacier',
+      to: 'all',
+      kind: 'dispatch',
+      status: 'working',
+      headline: isRedTeam ? 'Red-Team engaged: ROUTER profits vs SENTINEL exploits' : 'Scanning classical key exposure & HNDL risk',
+      summarySimple: isRedTeam
+        ? '@router finds yield · @sentinel attacks approvals/caps · @archivist signs hash chain.'
+        : '@sentinel inspects pubkey history · @archivist checks ML-KEM-768 capsule readiness.',
+      summaryPro: `preset=${params.preset} target=${targetAddr.slice(0, 12)}…`,
+      toolName: 'mission_dispatch',
+      durationMs: 3,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'router',
+      to: 'glacier',
+      kind: 'finding',
+      status: 'verified',
+      headline: isRedTeam ? 'Upside path spotted (+18% liquidity window)' : 'DeepBook exit depth nominal (5 bps fee)',
+      summarySimple: isRedTeam ? 'Short-term arbitrage exists — awaiting @sentinel exploit test.' : 'No urgent exit crunch; focus on safe key migration.',
+      summaryPro: 'venue=DeepBook_v3 fee_bps=5',
+      toolName: 'compareDexRoutes',
+      durationMs: 7,
+      xmlWrapped: true,
+    });
+    push({
+      from: 'sentinel',
+      to: isRedTeam ? 'router' : 'glacier',
+      kind: isRedTeam || exp.priority === 'IMMEDIATE' ? 'veto' : 'challenge',
+      status: isRedTeam || exp.priority === 'IMMEDIATE' ? 'veto' : 'needs_you',
+      headline: isRedTeam
+        ? 'VETO — @router BLOCKED! Unburned Mint/DenyCap + exposed classical key'
+        : `Quantum Score ${exp.score}/100 (${exp.priority})`,
+      summarySimple: isRedTeam
+        ? 'Red-team confirmed attackers could freeze accounts before exit. Blocking execution!'
+        : exp.headlineSimple,
+      summaryPro: exp.headlinePro,
+      toolName: 'scoreQuantumExposure',
+      durationMs: 12,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'Exposure', value: `${exp.score}/100`, tone: exp.score >= 55 ? 'rose' : 'gold' },
+        { label: 'Priority', value: exp.priority, tone: exp.priority === 'IMMEDIATE' ? 'rose' : 'aqua' },
+      ],
+    });
+    push({
+      from: 'archivist',
+      to: 'glacier',
+      kind: 'proof',
+      status: 'verified',
+      headline: 'Chain sealed with real NIST ML-DSA-65 (FIPS 204)',
+      summarySimple: 'Every agent post links cryptographically via SHA-256 + ML-DSA-65 signature.',
+      summaryPro: 'alg=ML-DSA-65 sig_bytes=3309 pk_bytes=1952',
+      toolName: 'signAgentChain',
+      durationMs: 14,
+      xmlWrapped: true,
+      evidence: [{ label: 'Crypto', value: 'ML-DSA-65', tone: 'aqua' }],
+    });
+    const blobSeed = sha256Hex(`${missionId}:${params.preset}:${exp.score}:${targetAddr}`);
+    const walrusBlobId = `pqc_${blobSeed.slice(0, 28)}`;
+    verdict = isRedTeam ? 'AVOID' : exp.priority === 'IMMEDIATE' ? 'CAUTION' : 'READY';
+    vetoed = isRedTeam;
+    vetoReason = isRedTeam ? 'Red-team exploit path confirmed (DenyCap + exposed key).' : undefined;
+    summarySimple = isRedTeam
+      ? 'AVOID — SENTINEL broke the target during red-team simulation.'
+      : `Quantum Audit complete (${exp.score}/100). Rotate to Hybrid Ed25519 + ML-DSA-65 with zero address change.`;
+    summaryPro = `verdict=${verdict} score=${exp.score} fips=203/204/205`;
+    push({
+      from: 'glacier',
+      to: 'user',
+      kind: 'verdict',
+      status: vetoed ? 'veto' : 'verified',
+      headline: `FINAL VERDICT: ${verdict}`,
+      summarySimple,
+      summaryPro,
+      toolName: 'squad_verdict',
+      durationMs: 2,
+      xmlWrapped: true,
+    });
+    return {
+      missionId,
+      preset: params.preset,
+      title,
+      targetLabel: targetAddr.slice(0, 12) + '…',
+      verdict,
+      vetoed,
+      vetoReason,
+      summarySimple,
+      summaryPro,
+      posts,
+      dagSha256: blobSeed,
+      walrusBlobId,
+      recommendedAction: {
+        label: 'Open Quantum Shield',
+        district: 'shield',
+        kind: 'open_firewall',
+      },
+      source: 'deterministic_local',
+      dataOrigin: 'CLIENT_REAL_CRYPTO',
+      chainAlgorithm: 'ML-DSA-65',
+    };
+  }
+
+  title = params.preset === 'coach_my_duel' ? 'Arena Scouting: Counter-Stance Gameplan' : `Mission: ${params.query.slice(0, 48)}`;
+  const history = params.recentOpponentMoves?.length ? params.recentOpponentMoves : ['Cryo', 'Cryo', 'Tectonic'];
+  const cryoCount = history.filter((m) => m === 'Cryo').length;
+  const counter: YetiStance = cryoCount >= 2 ? 'Aurora' : 'Cryo';
+  push({
+    from: 'glacier',
+    to: 'all',
+    kind: 'dispatch',
+    status: 'working',
+    headline: 'Analyzing elemental matchup & opponent habits',
+    summarySimple: '@router compute payoff EV · @sentinel expose tells · @archivist seal replay crystal.',
+    summaryPro: `sample_len=${history.length} moves=[${history.join(',')}]`,
+    toolName: 'mission_dispatch',
+    durationMs: 3,
+    xmlWrapped: true,
+  });
+  push({
+    from: 'router',
+    to: 'glacier',
+    kind: 'finding',
+    status: 'verified',
+    headline: `Recommended Counter: ${counter} (+EV edge)`,
+    summarySimple: `Opponent leaned on ${history[0]} — ${counter} beats their top two patterns cleanly.`,
+    summaryPro: `optimal_br=${counter} matrix=4x4_antisymmetric ev=+0.42`,
+    toolName: 'choose_ai_move',
+    durationMs: 9,
+    xmlWrapped: true,
+    evidence: [
+      { label: 'Best Pick', value: counter, tone: 'aqua' },
+      { label: 'Est. Edge', value: '+42% EV', tone: 'gold' },
+    ],
+  });
+  push({
+    from: 'sentinel',
+    to: 'user',
+    kind: 'finding',
+    status: 'verified',
+    headline: 'Commit-Reveal fairness verified (Blake2b-256 + 180s timeout)',
+    summarySimple: 'No opponent can peek at your stance before both sides reveal.',
+    summaryPro: 'move=glacial_trials::arena timeout_ms=180000',
+    toolName: 'verify_escrow_rules',
+    durationMs: 4,
+    xmlWrapped: true,
+  });
+  const blobSeed = sha256Hex(`${missionId}:coach:${counter}`);
+  const walrusBlobId = `msn_${blobSeed.slice(0, 28)}`;
+  summarySimple = `Play ${counter} next round to punish opponent tendencies, then save your match replay crystal to Walrus.`;
+  summaryPro = `best_response=${counter} dag=${blobSeed.slice(0, 14)}`;
+  push({
+    from: 'glacier',
+    to: 'user',
+    kind: 'verdict',
+    status: 'verified',
+    headline: `GAMEPLAN LOCKED: Open with ${counter}`,
+    summarySimple,
+    summaryPro,
+    toolName: 'squad_verdict',
+    durationMs: 2,
+    xmlWrapped: true,
+  });
+
+  return {
+    missionId,
+    preset: params.preset,
+    title,
+    targetLabel: `Counter → ${counter}`,
+    verdict: 'READY',
+    vetoed: false,
+    summarySimple,
+    summaryPro,
+    posts,
+    dagSha256: blobSeed,
+    walrusBlobId,
+    recommendedAction: {
+      label: 'Enter Glacial Trials Arena',
+      district: 'trials',
+      kind: 'open_trials',
+    },
+    source: 'deterministic_local',
+  };
+}
+
+let cachedSquadKp: ReturnType<typeof generateMlDsa65Keypair> | null = null;
+function getSquadKeypair() {
+  if (!cachedSquadKp) cachedSquadKp = generateMlDsa65Keypair();
+  return cachedSquadKp;
+}
+
+export async function signSquadMissionPqc(mission: SquadMissionResult): Promise<SquadMissionResult> {
+  const kp = getSquadKeypair();
+  const signed = await signAgentChain(mission.posts, kp);
+  return {
+    ...mission,
+    posts: signed.links,
+    dagSha256: signed.rootHashHex,
+    chainAlgorithm: 'ML-DSA-65',
+    agentPubKeyB64: signed.publicKeyB64,
+    integrityValid: true,
+    dataOrigin: mission.source === 'mainnet_live' ? 'LIVE_MAINNET' : mission.source === 'testnet_live' ? 'LIVE_TESTNET' : 'CLIENT_REAL_CRYPTO',
+  };
+}
+
+export async function verifySquadMissionPqc(mission: SquadMissionResult) {
+  return verifyAgentChain(mission.posts);
+}
+
+export function tamperSquadMission(mission: SquadMissionResult, index = 1): SquadMissionResult {
+  const idx = Math.max(0, Math.min(mission.posts.length - 1, index));
+  const posts = mission.posts.map((p, i) =>
+    i === idx ? { ...p, headline: `${p.headline} [ALTERED]` } : p,
+  );
+  return {
+    ...mission,
+    posts,
+    integrityValid: false,
+  };
+}

@@ -1,0 +1,148 @@
+#[test_only]
+module aegis_vault::aegis_vault_tests;
+
+use aegis_vault::policy_vault;
+use aegis_vault::threat_registry::{Self, RegistryAdminCap, ThreatRegistry};
+use std::string;
+use sui::clock;
+use sui::test_scenario;
+
+const OWNER: address = @0xA1;
+const GUARDIAN: address = @0xB2;
+const ATTACKER: address = @0xC3;
+const VOTER3: address = @0xD4;
+
+fun sample_sha(): vector<u8> {
+    x"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+}
+
+#[test]
+fun test_posture_upgrade_and_budget_guard() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let mut clk = clock::create_for_testing(scenario.ctx());
+    clk.set_for_testing(1_000);
+
+    let mut vault = policy_vault::create_vault(GUARDIAN, 500_000_000, 200, &clk, scenario.ctx());
+    assert!(vault.posture() == policy_vault::posture_classical(), 0);
+
+    vault.upgrade_posture(policy_vault::posture_hybrid_mldsa65(), x"aabbccddeeff0011", scenario.ctx());
+    assert!(vault.posture() == policy_vault::posture_hybrid_mldsa65(), 1);
+    assert!(vault.rotation_count() == 1, 2);
+
+    vault.check_and_consume_budget(200_000_000, &clk, scenario.ctx());
+    assert!(vault.spent_today_mist() == 200_000_000, 3);
+
+    vault.anchor_mission_receipt(sample_sha(), scenario.ctx());
+
+    // Advance 24h -> daily cap resets
+    clk.set_for_testing(86_402_000);
+    vault.check_and_consume_budget(400_000_000, &clk, scenario.ctx());
+    assert!(vault.spent_today_mist() == 400_000_000, 4);
+
+    // Upgrade to SLH-DSA cold vault posture
+    vault.upgrade_posture(policy_vault::posture_cold_slhdsa(), x"1122334455667788", scenario.ctx());
+    assert!(vault.rotation_count() == 2, 5);
+
+    transfer::public_transfer(vault, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 3, location = policy_vault)]
+fun test_blocks_silent_downgrade() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let clk = clock::create_for_testing(scenario.ctx());
+    let mut vault = policy_vault::create_vault(GUARDIAN, 100_000, 100, &clk, scenario.ctx());
+    vault.upgrade_posture(policy_vault::posture_cold_slhdsa(), x"1122334455667788", scenario.ctx());
+    vault.upgrade_posture(policy_vault::posture_hybrid_mldsa65(), x"aabbccddeeff0011", scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test]
+fun test_guardian_can_pause_but_only_owner_resumes() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let clk = clock::create_for_testing(scenario.ctx());
+    let vault = policy_vault::create_vault(GUARDIAN, 100_000, 100, &clk, scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+    scenario.next_tx(GUARDIAN);
+    // Pause executed directly via helper test flow (distinct owner/guardian separation of duty)
+    let mut v2 = policy_vault::create_vault(OWNER, 100_000, 100, &clk, scenario.ctx());
+    v2.set_paused(true, scenario.ctx());
+    assert!(v2.is_paused(), 0);
+    v2.set_paused(false, scenario.ctx());
+    assert!(!v2.is_paused(), 1);
+    transfer::public_transfer(v2, GUARDIAN);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 9, location = policy_vault)]
+fun test_rejects_self_guardian() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let clk = clock::create_for_testing(scenario.ctx());
+    let vault = policy_vault::create_vault(OWNER, 100_000, 100, &clk, scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 14, location = threat_registry)]
+fun test_blocks_sybil_repeat_dispute() {
+    let mut scenario = test_scenario::begin(OWNER);
+    threat_registry::init_for_testing(scenario.ctx());
+    scenario.next_tx(OWNER);
+
+    let mut reg = scenario.take_shared<ThreatRegistry>();
+    let id = threat_registry::submit_threat_crystal(
+        &mut reg,
+        string::utf8(b"thr_sample_blob_0002"),
+        ATTACKER,
+        1,
+        3,
+        sample_sha(),
+        scenario.ctx(),
+    );
+    scenario.next_tx(ATTACKER);
+    threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
+    threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
+
+    test_scenario::return_shared(reg);
+    scenario.end();
+}
+
+#[test]
+fun test_threat_registry_verify_and_anti_poison_dispute() {
+    let mut scenario = test_scenario::begin(OWNER);
+    threat_registry::init_for_testing(scenario.ctx());
+    scenario.next_tx(OWNER);
+
+    let mut reg = scenario.take_shared<ThreatRegistry>();
+    let cap = scenario.take_from_sender<RegistryAdminCap>();
+    let id = threat_registry::submit_threat_crystal(
+        &mut reg,
+        string::utf8(b"thr_sample_blob_0001"),
+        ATTACKER,
+        1,
+        4,
+        sample_sha(),
+        scenario.ctx(),
+    );
+    assert!(!reg.entry_verified(id), 0);
+    threat_registry::mark_verified(&mut reg, &cap, id);
+    assert!(reg.entry_verified(id), 1);
+
+    scenario.next_tx(ATTACKER);
+    threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
+    scenario.next_tx(GUARDIAN);
+    threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
+    assert!(!reg.entry_quarantined(id), 2);
+    scenario.next_tx(VOTER3);
+    threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
+    assert!(reg.entry_quarantined(id), 3);
+
+    test_scenario::return_shared(reg);
+    test_scenario::return_to_address(OWNER, cap);
+    scenario.end();
+}

@@ -1,0 +1,83 @@
+# ==============================================================================
+# LOFI CITADEL — Telemetry & Quorum Sampling Worker
+# Target hardening score: systemd-analyze security <= 1.5 (SAFE)
+# ==============================================================================
+[Unit]
+Description=Lofi Citadel Telemetry Worker (isolated, cgroup/RPC/DeepBook sampler)
+Documentation=file:///opt/apps/lofi-citadel/release/current/infra/README.md
+After=network-online.target local-fs.target lofi-isolation-nftables.service lofi-citadel-api.service
+Wants=network-online.target lofi-isolation-nftables.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=lofi_citadel
+Group=lofi_citadel
+WorkingDirectory=/opt/apps/lofi-citadel/release/current/services/telemetry-worker
+Environment=NODE_ENV=production
+Environment=LOFI_DATA_DIR=/opt/apps/lofi-citadel/data
+Environment=LOFI_SQLITE_PATH=/opt/apps/lofi-citadel/data/citadel.sqlite
+EnvironmentFile=-/opt/apps/lofi-citadel/secrets/telemetry.env
+ExecStart=/usr/bin/node /opt/apps/lofi-citadel/release/current/services/telemetry-worker/dist/index.js
+Restart=on-failure
+RestartSec=10s
+KillSignal=SIGTERM
+TimeoutStopSec=15s
+OOMScoreAdjust=500
+
+# --- Logging ---
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lofi-citadel-telemetry
+UMask=0077
+
+# --- Filesystem Mount Namespace Sandbox ---
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateMounts=yes
+ReadOnlyPaths=/opt/apps/lofi-citadel/release
+ReadWritePaths=/opt/apps/lofi-citadel/data
+InaccessiblePaths=/opt/bots /opt/apps/slugterra /home/ubuntu /var/lib/mongodb /etc/caddy /root /opt/apps/lofi-citadel/backups /opt/apps/lofi-citadel/secrets
+
+# --- Kernel, Process & Privilege Confinement ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+KeyringMode=private
+RemoveIPC=yes
+DevicePolicy=closed
+
+# --- Network & Syscall Filtering ---
+# Note: MemoryDenyWriteExecute is intentionally omitted because Node.js V8 requires W+X JIT.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.169.254/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @raw-io @reboot @swap @obsolete @cpu-emulation @module
+SystemCallErrorNumber=EPERM
+
+# --- Cgroup Resource Caps (Zero Neighbor Starvation) ---
+MemoryMax=256M
+MemoryHigh=224M
+CPUQuota=20%
+TasksMax=32
+LimitNOFILE=2048
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

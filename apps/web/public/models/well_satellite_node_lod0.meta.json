@@ -1,0 +1,35 @@
+{
+  "asset": "well_satellite_node",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/well_satellite_node_lod0.glb",
+  "triangles": 288,
+  "vertices": 152,
+  "file_bytes": 1105060,
+  "bounds_min": [
+    -0.77,
+    -0.25,
+    -0.14
+  ],
+  "bounds_max": [
+    0.77,
+    0.14,
+    0.14
+  ],
+  "size": [
+    1.54,
+    0.39,
+    0.28
+  ],
+  "materials": [
+    "well_satellite_node_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_thickness.png"
+  }
+}

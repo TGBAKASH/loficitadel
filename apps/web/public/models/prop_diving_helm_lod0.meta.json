@@ -1,0 +1,31 @@
+{
+  "asset": "prop_diving_helm",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_diving_helm_lod0.glb",
+  "triangles": 2244,
+  "vertices": 1130,
+  "file_bytes": 82484,
+  "bounds_min": [
+    -0.48,
+    -0.48,
+    -0.38
+  ],
+  "bounds_max": [
+    0.48,
+    0.48,
+    0.5
+  ],
+  "size": [
+    0.96,
+    0.96,
+    0.88
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "brass_fittings",
+    "clean_water"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

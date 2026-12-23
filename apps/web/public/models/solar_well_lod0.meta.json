@@ -1,0 +1,35 @@
+{
+  "asset": "solar_well",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/solar_well_lod0.glb",
+  "triangles": 8316,
+  "vertices": 4240,
+  "file_bytes": 3348216,
+  "bounds_min": [
+    -4.1,
+    -3.1,
+    -2.51
+  ],
+  "bounds_max": [
+    4.1,
+    3.1,
+    4.825
+  ],
+  "size": [
+    8.2,
+    6.2,
+    7.335
+  ],
+  "materials": [
+    "solar_well_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\solar_well\\solar_well_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\solar_well\\solar_well_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\solar_well\\solar_well_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\solar_well\\solar_well_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\solar_well\\solar_well_thickness.png"
+  }
+}

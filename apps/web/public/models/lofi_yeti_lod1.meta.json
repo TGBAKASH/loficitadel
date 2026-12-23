@@ -1,0 +1,73 @@
+{
+  "asset": "lofi_yeti",
+  "lod": "lod1",
+  "path": "apps/web/public/models/lofi_yeti_lod1.glb",
+  "triangles": 7314,
+  "vertices": 4012,
+  "file_bytes": 794592,
+  "bounds_min": [
+    -0.74484,
+    -0.94116,
+    0.0
+  ],
+  "bounds_max": [
+    0.55371,
+    0.35689,
+    2.9197
+  ],
+  "size": [
+    1.29855,
+    1.29805,
+    2.9197
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "arctic_emission_cobalt",
+    "arctic_emission_gold",
+    "arctic_emission_rose",
+    "bone_ivory",
+    "brushed_solar_aluminum",
+    "glacial_ice",
+    "honed_obsidian",
+    "lofi_yeti_fur",
+    "lofi_yeti_grillz",
+    "lofi_yeti_lips",
+    "lofi_yeti_sclera",
+    "lofi_yeti_skin",
+    "packed_snow"
+  ],
+  "bones": [
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
+  ],
+  "actions": [
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
+  ],
+  "baked_textures": {}
+}

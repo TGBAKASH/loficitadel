@@ -1,0 +1,88 @@
+# ==============================================================================
+# LOFI CITADEL — AI Orchestrator (Python 3.12 FastAPI over Unix Domain Socket)
+# Exposes NO TCP port — listens strictly on /run/lofi-citadel/ai.sock.
+# Target hardening score: systemd-analyze security <= 1.5 (SAFE)
+# ==============================================================================
+[Unit]
+Description=Lofi Citadel AI Orchestrator (isolated, Unix socket /run/lofi-citadel/ai.sock)
+Documentation=file:///opt/apps/lofi-citadel/release/current/infra/README.md
+After=network-online.target local-fs.target systemd-tmpfiles-setup.service lofi-isolation-nftables.service
+Wants=network-online.target lofi-isolation-nftables.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=lofi_ai
+Group=lofi_ai
+WorkingDirectory=/opt/apps/lofi-citadel/release/current/services/ai-orchestrator
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=LOFI_AI_SOCKET=/run/lofi-citadel/ai.sock
+EnvironmentFile=-/opt/apps/lofi-citadel/secrets/ai.env
+ExecStart=/opt/apps/lofi-citadel/release/current/services/ai-orchestrator/.venv/bin/uvicorn app.main:app --uds /run/lofi-citadel/ai.sock --no-access-log --workers 1
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+OOMScoreAdjust=400
+
+# --- Logging & Socket UMask ---
+# Default POSIX ACL on /run/lofi-citadel grants lofi_citadel rw- on ai.sock; UMask 0007 blocks `other`.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lofi-citadel-ai
+UMask=0007
+
+# --- Filesystem Mount Namespace Sandbox ---
+# lofi_ai has ZERO access to SQLite data, secrets on disk, backups, or neighbor paths.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateMounts=yes
+ReadOnlyPaths=/opt/apps/lofi-citadel/release
+ReadWritePaths=/run/lofi-citadel
+InaccessiblePaths=/opt/bots /opt/apps/slugterra /home/ubuntu /var/lib/mongodb /etc/caddy /root /opt/apps/lofi-citadel/data /opt/apps/lofi-citadel/secrets /opt/apps/lofi-citadel/backups
+
+# --- Kernel, Process & Privilege Confinement ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryDenyWriteExecute=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+KeyringMode=private
+RemoveIPC=yes
+DevicePolicy=closed
+
+# --- Network & Syscall Filtering ---
+# Outbound HTTPS is allowed for optional LLM providers; loopback neighbors & IMDS are blocked by both BPF & nftables.
+# If strictly running AI_PROVIDER=local_deterministic, a drop-in override may add PrivateNetwork=yes and RestrictAddressFamilies=AF_UNIX.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.169.254/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @raw-io @reboot @swap @obsolete @cpu-emulation @module
+SystemCallErrorNumber=EPERM
+
+# --- Cgroup Resource Caps (Zero Neighbor Starvation) ---
+MemoryMax=1024M
+MemoryHigh=896M
+CPUQuota=60%
+TasksMax=64
+LimitNOFILE=4096
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

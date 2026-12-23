@@ -1,0 +1,566 @@
+{
+  "mode": "full-bake",
+  "elapsedSeconds": 309.53,
+  "exports": [
+    {
+      "asset": "walrus_vault",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_vault_lod0.glb",
+      "triangles": 31296,
+      "vertices": 15778,
+      "file_bytes": 2917108,
+      "bounds_min": [
+        -6.36567,
+        -6.36567,
+        0.0
+      ],
+      "bounds_max": [
+        6.36567,
+        6.36567,
+        7.13804
+      ],
+      "size": [
+        12.73134,
+        12.73134,
+        7.13804
+      ],
+      "materials": [
+        "walrus_vault_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_thickness.png"
+      }
+    },
+    {
+      "asset": "deepbook_terminal_dais",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/deepbook_terminal_dais_lod0.glb",
+      "triangles": 540,
+      "vertices": 280,
+      "file_bytes": 2611576,
+      "bounds_min": [
+        -8.775,
+        -6.875,
+        -0.22
+      ],
+      "bounds_max": [
+        8.775,
+        6.875,
+        0.31
+      ],
+      "size": [
+        17.55,
+        13.75,
+        0.53
+      ],
+      "materials": [
+        "deepbook_terminal_dais_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_thickness.png"
+      }
+    },
+    {
+      "asset": "deepbook_whale_monolith",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/deepbook_whale_monolith_lod0.glb",
+      "triangles": 636,
+      "vertices": 324,
+      "file_bytes": 1308564,
+      "bounds_min": [
+        -0.46713,
+        -0.53939,
+        0.005
+      ],
+      "bounds_max": [
+        0.46713,
+        0.53939,
+        5.775
+      ],
+      "size": [
+        0.93426,
+        1.07878,
+        5.77
+      ],
+      "materials": [
+        "deepbook_whale_monolith_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_thickness.png"
+      }
+    },
+    {
+      "asset": "shield_scanner_ring",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/shield_scanner_ring_lod0.glb",
+      "triangles": 4032,
+      "vertices": 2016,
+      "file_bytes": 810404,
+      "bounds_min": [
+        -4.94,
+        -3.87078,
+        -4.94
+      ],
+      "bounds_max": [
+        4.94,
+        3.87078,
+        4.94
+      ],
+      "size": [
+        9.88,
+        7.74156,
+        9.88
+      ],
+      "materials": [
+        "shield_scanner_ring_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_scanner_ring\\shield_scanner_ring_thickness.png"
+      }
+    },
+    {
+      "asset": "shield_sentinel_drone",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/shield_sentinel_drone_lod0.glb",
+      "triangles": 320,
+      "vertices": 168,
+      "file_bytes": 2188744,
+      "bounds_min": [
+        -0.73948,
+        -0.44,
+        -0.16
+      ],
+      "bounds_max": [
+        0.73948,
+        0.36,
+        0.16
+      ],
+      "size": [
+        1.47896,
+        0.8,
+        0.32
+      ],
+      "materials": [
+        "shield_sentinel_drone_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_thickness.png"
+      }
+    },
+    {
+      "asset": "walrus_node_rack",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_node_rack_lod0.glb",
+      "triangles": 544,
+      "vertices": 288,
+      "file_bytes": 2183544,
+      "bounds_min": [
+        -0.34,
+        -0.26,
+        0.0
+      ],
+      "bounds_max": [
+        0.34,
+        0.26,
+        1.56
+      ],
+      "size": [
+        0.68,
+        0.52,
+        1.56
+      ],
+      "materials": [
+        "walrus_node_rack_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_thickness.png"
+      }
+    },
+    {
+      "asset": "walrus_quilt_cube",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_quilt_cube_lod0.glb",
+      "triangles": 972,
+      "vertices": 504,
+      "file_bytes": 1890588,
+      "bounds_min": [
+        -0.62,
+        -0.62,
+        0.0
+      ],
+      "bounds_max": [
+        0.62,
+        0.62,
+        1.24
+      ],
+      "size": [
+        1.24,
+        1.24,
+        1.24
+      ],
+      "materials": [
+        "walrus_quilt_cube_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_thickness.png"
+      }
+    },
+    {
+      "asset": "well_village_jug",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/well_village_jug_lod0.glb",
+      "triangles": 848,
+      "vertices": 432,
+      "file_bytes": 1534000,
+      "bounds_min": [
+        -0.53145,
+        -0.25533,
+        0.0
+      ],
+      "bounds_max": [
+        0.49178,
+        0.33505,
+        0.55
+      ],
+      "size": [
+        1.02323,
+        0.59038,
+        0.55
+      ],
+      "materials": [
+        "well_village_jug_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_thickness.png"
+      }
+    },
+    {
+      "asset": "well_satellite_node",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/well_satellite_node_lod0.glb",
+      "triangles": 288,
+      "vertices": 152,
+      "file_bytes": 1105060,
+      "bounds_min": [
+        -0.77,
+        -0.25,
+        -0.14
+      ],
+      "bounds_max": [
+        0.77,
+        0.14,
+        0.14
+      ],
+      "size": [
+        1.54,
+        0.39,
+        0.28
+      ],
+      "materials": [
+        "well_satellite_node_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_satellite_node\\well_satellite_node_thickness.png"
+      }
+    },
+    {
+      "asset": "squad_war_table",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/squad_war_table_lod0.glb",
+      "triangles": 6236,
+      "vertices": 3126,
+      "file_bytes": 1730708,
+      "bounds_min": [
+        -4.385,
+        -4.385,
+        0.0
+      ],
+      "bounds_max": [
+        4.385,
+        4.385,
+        1.548
+      ],
+      "size": [
+        8.77,
+        8.77,
+        1.548
+      ],
+      "materials": [
+        "squad_war_table_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_thickness.png"
+      }
+    },
+    {
+      "asset": "squad_drone_avatar",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/squad_drone_avatar_lod0.glb",
+      "triangles": 1448,
+      "vertices": 736,
+      "file_bytes": 1529700,
+      "bounds_min": [
+        -0.62551,
+        -0.562,
+        -0.1
+      ],
+      "bounds_max": [
+        0.62551,
+        0.562,
+        0.83
+      ],
+      "size": [
+        1.25102,
+        1.124,
+        0.93
+      ],
+      "materials": [
+        "squad_drone_avatar_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_thickness.png"
+      }
+    },
+    {
+      "asset": "arena_shrine_cryo",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_cryo_lod0.glb",
+      "triangles": 1024,
+      "vertices": 520,
+      "file_bytes": 1888420,
+      "bounds_min": [
+        -0.80623,
+        -0.93095,
+        0.0
+      ],
+      "bounds_max": [
+        0.80623,
+        0.93095,
+        4.825
+      ],
+      "size": [
+        1.61246,
+        1.8619,
+        4.825
+      ],
+      "materials": [
+        "arena_shrine_cryo_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_cryo\\arena_shrine_cryo_thickness.png"
+      }
+    },
+    {
+      "asset": "arena_shrine_gale",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_gale_lod0.glb",
+      "triangles": 1096,
+      "vertices": 556,
+      "file_bytes": 1650324,
+      "bounds_min": [
+        -0.9318,
+        -0.9318,
+        0.0
+      ],
+      "bounds_max": [
+        0.9318,
+        0.9318,
+        4.825
+      ],
+      "size": [
+        1.8636,
+        1.8636,
+        4.825
+      ],
+      "materials": [
+        "arena_shrine_gale_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_gale\\arena_shrine_gale_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_gale\\arena_shrine_gale_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_gale\\arena_shrine_gale_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_gale\\arena_shrine_gale_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_gale\\arena_shrine_gale_thickness.png"
+      }
+    },
+    {
+      "asset": "arena_shrine_tectonic",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_tectonic_lod0.glb",
+      "triangles": 952,
+      "vertices": 484,
+      "file_bytes": 1923600,
+      "bounds_min": [
+        -0.93039,
+        -0.93039,
+        0.0
+      ],
+      "bounds_max": [
+        0.93039,
+        0.93039,
+        4.825
+      ],
+      "size": [
+        1.86078,
+        1.86078,
+        4.825
+      ],
+      "materials": [
+        "arena_shrine_tectonic_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_thickness.png"
+      }
+    },
+    {
+      "asset": "arena_shrine_aurora",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_aurora_lod0.glb",
+      "triangles": 1168,
+      "vertices": 592,
+      "file_bytes": 1983380,
+      "bounds_min": [
+        -0.88657,
+        -0.9322,
+        0.0
+      ],
+      "bounds_max": [
+        0.88657,
+        0.9322,
+        4.825
+      ],
+      "size": [
+        1.77314,
+        1.8644,
+        4.825
+      ],
+      "materials": [
+        "arena_shrine_aurora_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_thickness.png"
+      }
+    },
+    {
+      "asset": "arena_tile",
+      "lod": "lod0",
+      "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_tile_lod0.glb",
+      "triangles": 136,
+      "vertices": 72,
+      "file_bytes": 2333908,
+      "bounds_min": [
+        -0.99182,
+        -1.14526,
+        0.0
+      ],
+      "bounds_max": [
+        0.99182,
+        1.14526,
+        0.27
+      ],
+      "size": [
+        1.98364,
+        2.29052,
+        0.27
+      ],
+      "materials": [
+        "arena_tile_BakedPBR"
+      ],
+      "bones": [],
+      "actions": [],
+      "baked_textures": {
+        "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_basecolor.png",
+        "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_normal.png",
+        "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_orm.png",
+        "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_emissive.png",
+        "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_thickness.png"
+      }
+    }
+  ]
+}

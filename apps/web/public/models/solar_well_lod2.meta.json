@@ -1,0 +1,37 @@
+{
+  "asset": "solar_well",
+  "lod": "lod2",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/solar_well_lod2.glb",
+  "triangles": 1481,
+  "vertices": 1546,
+  "file_bytes": 93132,
+  "bounds_min": [
+    -4.08416,
+    -3.08381,
+    -2.39
+  ],
+  "bounds_max": [
+    4.08416,
+    3.08381,
+    4.81666
+  ],
+  "size": [
+    8.16832,
+    6.16762,
+    7.20666
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "brass_fittings",
+    "brushed_solar_aluminum",
+    "clean_water",
+    "dark_basalt",
+    "honed_obsidian",
+    "solar_pv_glass",
+    "stainless_steel_tank"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

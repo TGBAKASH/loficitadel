@@ -1,0 +1,31 @@
+{
+  "asset": "prop_snow_goggles",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_snow_goggles_lod0.glb",
+  "triangles": 776,
+  "vertices": 392,
+  "file_bytes": 37840,
+  "bounds_min": [
+    -0.385,
+    -0.42976,
+    -0.08599
+  ],
+  "bounds_max": [
+    0.385,
+    0.38801,
+    0.31134
+  ],
+  "size": [
+    0.77,
+    0.81777,
+    0.39733
+  ],
+  "materials": [
+    "arctic_emission_cobalt",
+    "brushed_solar_aluminum",
+    "honed_obsidian"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

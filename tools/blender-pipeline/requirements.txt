@@ -1,0 +1,4 @@
+# LOFI CITADEL Blender 4.2 Pipeline optional helper packages
+# Core modeling/export relies purely on Blender 4.2 LTS bundled Python + bpy.
+numpy>=1.24.0
+Pillow>=10.0.0

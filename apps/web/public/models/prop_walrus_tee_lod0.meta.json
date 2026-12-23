@@ -1,0 +1,31 @@
+{
+  "asset": "prop_walrus_tee",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_walrus_tee_lod0.glb",
+  "triangles": 536,
+  "vertices": 272,
+  "file_bytes": 35604,
+  "bounds_min": [
+    -0.43,
+    -0.35,
+    -0.4
+  ],
+  "bounds_max": [
+    0.43,
+    0.32,
+    0.38
+  ],
+  "size": [
+    0.86,
+    0.67,
+    0.78
+  ],
+  "materials": [
+    "arctic_emission_aqua",
+    "packed_snow",
+    "walrus_teal"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

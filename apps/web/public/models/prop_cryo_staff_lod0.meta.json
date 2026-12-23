@@ -1,0 +1,32 @@
+{
+  "asset": "prop_cryo_staff",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_cryo_staff_lod0.glb",
+  "triangles": 944,
+  "vertices": 474,
+  "file_bytes": 41496,
+  "bounds_min": [
+    -0.212,
+    -0.10869,
+    -0.005
+  ],
+  "bounds_max": [
+    0.212,
+    0.10869,
+    2.21
+  ],
+  "size": [
+    0.424,
+    0.21738,
+    2.215
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_cobalt",
+    "glacial_ice",
+    "honed_obsidian"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

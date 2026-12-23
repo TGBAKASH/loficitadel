@@ -1,0 +1,29 @@
+{
+  "asset": "prop_crescent_moon",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_crescent_moon_lod0.glb",
+  "triangles": 260,
+  "vertices": 156,
+  "file_bytes": 18200,
+  "bounds_min": [
+    -0.60726,
+    0.19747,
+    -0.35702
+  ],
+  "bounds_max": [
+    0.6093,
+    0.30253,
+    0.65491
+  ],
+  "size": [
+    1.21656,
+    0.10506,
+    1.01193
+  ],
+  "materials": [
+    "arctic_emission_aqua"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

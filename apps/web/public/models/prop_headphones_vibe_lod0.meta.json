@@ -1,0 +1,30 @@
+{
+  "asset": "prop_headphones_vibe",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_headphones_vibe_lod0.glb",
+  "triangles": 1720,
+  "vertices": 864,
+  "file_bytes": 64400,
+  "bounds_min": [
+    -0.501,
+    -0.155,
+    -0.358
+  ],
+  "bounds_max": [
+    0.501,
+    0.115,
+    0.558
+  ],
+  "size": [
+    1.002,
+    0.27,
+    0.916
+  ],
+  "materials": [
+    "arctic_emission_cobalt",
+    "honed_obsidian"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

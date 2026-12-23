@@ -1,0 +1,32 @@
+{
+  "asset": "prop_lofi_snowboard",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_lofi_snowboard_lod0.glb",
+  "triangles": 456,
+  "vertices": 240,
+  "file_bytes": 32996,
+  "bounds_min": [
+    -0.55714,
+    -0.12059,
+    -1.29686
+  ],
+  "bounds_max": [
+    0.55714,
+    0.031,
+    1.29686
+  ],
+  "size": [
+    1.11428,
+    0.15159,
+    2.59372
+  ],
+  "materials": [
+    "arctic_emission_cobalt",
+    "honed_obsidian",
+    "lofi_scarf_cobalt",
+    "packed_snow"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

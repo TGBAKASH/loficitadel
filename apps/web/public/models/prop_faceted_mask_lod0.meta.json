@@ -1,0 +1,31 @@
+{
+  "asset": "prop_faceted_mask",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_faceted_mask_lod0.glb",
+  "triangles": 220,
+  "vertices": 120,
+  "file_bytes": 22972,
+  "bounds_min": [
+    -0.26386,
+    -0.51797,
+    -0.29449
+  ],
+  "bounds_max": [
+    0.31519,
+    -0.14837,
+    0.19989
+  ],
+  "size": [
+    0.57905,
+    0.3696,
+    0.49438
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_cobalt",
+    "brushed_solar_aluminum"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

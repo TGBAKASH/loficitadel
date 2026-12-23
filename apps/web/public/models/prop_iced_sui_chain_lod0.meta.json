@@ -1,0 +1,31 @@
+{
+  "asset": "prop_iced_sui_chain",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_iced_sui_chain_lod0.glb",
+  "triangles": 976,
+  "vertices": 492,
+  "file_bytes": 39564,
+  "bounds_min": [
+    -0.328,
+    -0.47348,
+    -0.26061
+  ],
+  "bounds_max": [
+    0.328,
+    0.09701,
+    0.5769
+  ],
+  "size": [
+    0.656,
+    0.57049,
+    0.83751
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_cobalt",
+    "glacial_ice"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

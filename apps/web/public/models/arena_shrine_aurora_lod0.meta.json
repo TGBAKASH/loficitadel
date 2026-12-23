@@ -1,0 +1,35 @@
+{
+  "asset": "arena_shrine_aurora",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_aurora_lod0.glb",
+  "triangles": 1168,
+  "vertices": 592,
+  "file_bytes": 1983380,
+  "bounds_min": [
+    -0.88657,
+    -0.9322,
+    0.0
+  ],
+  "bounds_max": [
+    0.88657,
+    0.9322,
+    4.825
+  ],
+  "size": [
+    1.77314,
+    1.8644,
+    4.825
+  ],
+  "materials": [
+    "arena_shrine_aurora_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_aurora\\arena_shrine_aurora_thickness.png"
+  }
+}

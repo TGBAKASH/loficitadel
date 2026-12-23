@@ -1,0 +1,31 @@
+{
+  "asset": "prop_solar_vest",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_solar_vest_lod0.glb",
+  "triangles": 320,
+  "vertices": 168,
+  "file_bytes": 17052,
+  "bounds_min": [
+    -0.36,
+    -0.265,
+    -0.28
+  ],
+  "bounds_max": [
+    0.36,
+    0.22,
+    0.28
+  ],
+  "size": [
+    0.72,
+    0.485,
+    0.56
+  ],
+  "materials": [
+    "arctic_emission_aqua",
+    "brushed_solar_aluminum",
+    "solar_pv_glass"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

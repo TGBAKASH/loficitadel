@@ -1,0 +1,35 @@
+{
+  "asset": "arena_shrine_tectonic",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_shrine_tectonic_lod0.glb",
+  "triangles": 952,
+  "vertices": 484,
+  "file_bytes": 1923600,
+  "bounds_min": [
+    -0.93039,
+    -0.93039,
+    0.0
+  ],
+  "bounds_max": [
+    0.93039,
+    0.93039,
+    4.825
+  ],
+  "size": [
+    1.86078,
+    1.86078,
+    4.825
+  ],
+  "materials": [
+    "arena_shrine_tectonic_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_shrine_tectonic\\arena_shrine_tectonic_thickness.png"
+  }
+}

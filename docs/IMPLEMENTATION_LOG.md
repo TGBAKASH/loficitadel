@@ -1,0 +1,109 @@
+# LOFI CITADEL — Transformation Implementation Log
+
+All entries record **actual executed changes and exact verification results**. No unexecuted work is marked complete.
+
+## Baseline Capture (2026-12-23T09:45+05:30)
+- `npm run lint`: **FAIL** — `5 errors, 10 warnings`.
+- `vitest`: `21/21` PASS. `pytest`: `20 passed, 1 warning`. `sui move test`: `8/8` (`32/32`). `npm audit`: `0 vulnerabilities`.
+- Blender `4.2.2 LTS`: `55` GLBs, `0/55` baked textures, `0` HDRIs, `0` Cycles stills.
+
+## Phase 1 — Architecture Audit, Lint Zero-Error Cleanup & Lazy 3D Worlds (DONE)
+- Fixed all 5 ESLint errors and 10 warnings (`securityHelpers.tsx`, `api-gateway/src/server.ts`, `alert-webhooks/src/index.ts`, `scripts/secret-scan.mjs`, `CitadelCanvas.tsx`, `GlacialArenaWorld.tsx`, `ShieldGraphWorld.tsx`, `apiClient.ts`, `citadel.spec.ts`).
+- Lazy-loaded all 8 secondary 3D `*World.tsx` scenes in `apps/web/src/components/CitadelCanvas.tsx` (`React.lazy()` + `<Suspense>`).
+- Added design-system primitives `apps/web/src/design-system/Primitives.tsx` (`ProgressBar`, `SkeletonCard`, `ModalShell`, `StatusChip`), exported in `design-system/index.ts`, added `animate-citadel-glow` + reduced-motion CSS in `tokens.css`.
+- Added versioned corruption-safe `localStorage` persistence utility `apps/web/src/lib/persistence.ts`.
+- Installed `gsap@3.15.1` in `@lofi-citadel/web` (`npm audit`: `0 vulnerabilities` across 419 packages).
+- Verified: `npm run lint` (`0 errors, 0 warnings`).
+
+## Phase 2 — Cinematic Entrance & Mountain Fortress Sanctuary (DONE)
+- Built `apps/web/src/scenes/sanctuary/MountainFortress.tsx`: layered snowy alpine mountain amphitheater ring, elevated causeway, flanking glacial obelisks, twin animated blast gates opening with `entranceProgress`, dissolving energy barrier, and volumetric aurora god-ray light shafts.
+- Built `apps/web/src/components/CitadelEntrance.tsx`: 4-act GSAP-choreographed scroll/wheel/keyboard/Auto-Play cinematic entrance with Skip button, `prefers-reduced-motion` support, Act progress scrubber, and optional Cycles hero poster (`/cinematics/entrance_poster.png`).
+- Wired `entranceActive`/`entranceProgress`/`completeEntrance`/`replayEntrance` into `useCitadelStore.ts`, `CitadelCanvas.tsx`, `SanctuaryWorld.tsx`, `SanctuaryModule.tsx`, and `App.tsx` (Command Palette `Replay Cinematic Fortress Entrance`).
+
+## Phase 3 — Reusable Mission Engine & Persistent Yeti Progression (DONE)
+- Created `packages/shared-types/src/schemas/missions.ts`: Zod schemas + 7 real cross-district missions + 7 achievements.
+- Created `apps/web/src/lib/missionEngine.ts`: pure event-driven progression evaluator, RPG level curve (`Frost Initiate` → `Mythic Sovereign`), cosmetic/archetype unlocks, deterministic verification receipts.
+- Created `apps/web/src/stores/useMissionStore.ts`: `localStorage`-persisted profile auto-subscribed to `citadelBus`.
+- Created `apps/web/src/modules/missions/MissionHubDrawer.tsx`: `Missions`, `Unlocks`, `Badges`, `History` tabs wired to top-bar `LVL · X/7` pill and Sanctuary button.
+- Added `shield.homoglyph_tested` and `shield.pqc_signed` emissions in `YetiShieldModule.tsx`.
+- Added `tests/unit/missions.test.ts` (3 tests passing).
+
+## Phase 4 — Real Multi-Provider LLM YETI SQUAD Orchestration (DONE)
+- Created `services/ai-orchestrator/app/providers/{base.py,adapters.py,__init__.py}`: real server-side `httpx` adapters for Gemini, OpenAI, and Anthropic with tool calling, retries, timeouts, and honest `deterministic_local` mode when unconfigured.
+- Created `services/ai-orchestrator/app/tools/{citadel_tools.py,__init__.py}`: 8 real executable read-only/verification tools (`read_sui_account`, `inspect_move_package`, `analyze_tx_risk`, `inspect_deepbook_market`, `retrieve_walrus_artifact`, `verify_proof_digest`, `generate_security_report`, `compare_agent_consensus`) with XML/PromptGuard indirect-injection sanitization on every tool output and strict SENTINEL veto supremacy.
+- Created `services/ai-orchestrator/app/agents/squad_orchestrator.py`: SSE streaming orchestrator with fault isolation (crashing LLM never crashes mission).
+- Added `/v1/providers` and `/v1/squad/mission/stream` in `main.py`, proxied in `services/api-gateway/src/server.ts` (`/api/ai/providers`, `/api/squad/mission/stream`), connected in `apiClient.ts` (`streamSquadMissionLive`) and `YetiSquadModule.tsx` (live stream, abort button, honest `LIVE LLM` vs `ENGINE · DETERMINISTIC` pill).
+- Added `services/ai-orchestrator/tests/test_providers_and_tools.py` — `pytest`: **`25 passed, 1 warning`**.
+
+## Phase 5 — Sui Wallet Signing, Clear-Signing & Move Audit (DONE)
+- Upgraded `apps/web/src/lib/walletStandard.ts` with `detectWalletChains`, `signAndExecuteSuiTransaction` (strict Clear Signing gate blocking blind signing & chain mismatch), `pollSuiTxStatusLive`, and `WalletTxHistoryRecord`.
+- Added `tests/unit/wallet.test.ts` (2 tests passing).
+- Audited & upgraded `move/water_steward/sources/milestone.move` (`SiteUpserted` event, length/positive validation asserts, `init_for_testing`) + added regression test in `water_steward_tests.move` (`3/3` passed on `sui 1.86.1`).
+- Verified active Sui testnet CLI wallet (`0xf33a...8ff`, `0.85 SUI`). Note: Move contracts NOT yet published; `yeti_pass.move` Display V1 deprecation remains documented for Display V2 migration prior to mainnet publish.
+
+## Phase 6 — Real Walrus Uploads, DeepBook Analytics & Indexer (DONE)
+- Exposed `POST /api/live/walrus/testnet/upload` in `services/api-gateway/src/routes/live.ts` calling real `WalrusHttpClient.storeBlob` (`PUT /v1/blobs?epochs=3`), strict 256 KB cap, SHA-256 hash, SQLite persistence, honest `502` on failure (zero fake uploads).
+- Exposed `GET /api/live/deepbook/:network/:poolKey/analytics` computing real imbalance ratio, whale wall counts, and anomaly flags.
+- Upgraded `services/sui-indexer/src/index.ts` so all streams execute real Sui RPC calls (`suix_queryEvents`, `sui_getLatestCheckpointSequenceNumber`, `getCoinBalance`).
+- Wired `Publish` form inside `WalrusArchiveModule.tsx` and live anomaly status readout inside `DeepBookModule.tsx`.
+
+## Phase 7 — Blender 4.2 HDRI, PBR Texture Baking & Cycles Hero Posters (DONE)
+- Fixed blown-out `Well_AquiferGlow` slab in `tools/blender-pipeline/assets/build_solar_well.py`.
+- Enriched architectural detail in `tools/blender-pipeline/assets/build_flurry_stages.py` (`stage_tokyo_alley`, `stage_solar_ridge`, `stage_lunar_deck`).
+- Generated real Cycles equirectangular studio HDRI: `apps/web/public/env/citadel_studio.hdr` (`2048×1024`, `32-bit_rle_rgbe`, `2.44 MB`).
+- Wired `HDRLoader` (Three.js r180+ replacement for deprecated `RGBELoader`) in `apps/web/src/engine/StudioEnvironment.ts` so `sanctuary`, `flurry`, and `vault` seamlessly upgrade live reflections to `/env/citadel_studio.hdr` (non-blocking, graceful fallback to procedural PMREM).
+- Completed full 1024px Cycles PBR baking (`baseColor`, `normal`, `orm`, `emissive`, `thickness` embedded in GLB): **`29 / 55` GLBs** — `aegis_lattice_dome`, `arena_shrine_{aurora,cryo,gale,tectonic}`, `arena_tile`, `citadel_sanctuary`, `deepbook_{terminal_dais,whale_monolith}`, `quantum_key_totem`, `shield_{scanner_ring,sentinel_drone}`, `solar_well`, `squad_{drone_avatar,war_table}`, `stage_{lunar_deck,solar_ridge,tokyo_alley}`, `threat_dna_helix`, `walrus_{node_rack,quilt_cube,vault}`, `well_{satellite_node,village_jug}`, `yeti_pedestal_{legend,mystic,og,sage}`, `yetipass_slab`. (`lofi_yeti_lod0.glb` intentionally retains multi-material procedural shading so the 12 dynamic archetype shaders keep working cleanly.)
+- Rendered 40-sample Cycles hero posters via `tools/blender-pipeline/render_entrance_cycles.py` with raycasted mathematically-flush Yeti foot placement (`floor_z=1.682` on Sanctuary dais, `floor_z=1.000` on `yeti_pedestal_og`):
+  - `apps/web/public/cinematics/entrance_poster.png` (`1280×720`) — visually verified.
+  - `apps/web/public/cinematics/flurry_hero_poster.png` (`1024×1024`) — visually verified (blue feet flush on cracked glacial ice with crisp reflections).
+
+## Phase 8 — Remaining District Upgrades (DONE)
+- Built pure-TS zero-dependency animated GIF89a encoder `apps/web/src/lib/gifEncoder.ts` + unit test `tests/unit/gif.test.ts`.
+- Upgraded `FlurryStudioModule.tsx`: **TRUE `3840×2160` 4K PNG** export + real looping **GIF** export + WebM export.
+- Upgraded `FlurryStudioWorld.tsx` `GlacierPeak` with faceted alpine snow-capped peak amphitheater (removed zebra-striping snow-cap rotation) and ringed dark basalt studio plinth.
+- Upgraded `YetiVaultWorld.tsx` with vaulted museum colonnade pillars, emissive ribs & golden cornice ring.
+- Upgraded `OpsConsoleModule.tsx` with optional `x-admin-token` gateway-synced Emergency Circuit Breaker.
+- Upgraded `CopilotDock.tsx` with Web Speech API Voice Input button.
+- Updated `SdkHubModule.tsx` workspace status & snippet toast feedback.
+
+## Phase 9 & 10 — Visual Inspection, Live Backend Smoke, Mobile 11-District E2E & Hardening (DONE)
+- Removed stray `test-results-desktop` and `test-results-final`.
+- Fixed `services/api-gateway/package.json` `"start"` / `"dev"` scripts pointing at `dist/server.js` instead of `dist/index.js` (would exit 0 without listening).
+- Fixed visual defects caught during screenshot inspection:
+  - `MountainFortress.tsx`: replaced boxy lintel with open-crown angled obsidian/gold bastion wings, offset Z seams to eliminate center z-fighting, and retracted gate cleanly when `entranceProgress >= 0.99` so `01-sanctuary.png` is unobstructed.
+  - `tokens.css` & `Primitives.tsx`: `.animate-citadel-in` starts from `opacity: 0.92` with `forwards` and `ModalShell` uses `backdrop-blur-sm` so `01b-missions.png` renders razor-sharp on software/low-FPS GPUs.
+  - `GlobalOverlays.tsx` & `App.tsx`: added crisp `bg-[#060D18]/85 backdrop-blur-md` backing to `SQUAD`, `LVL`, and `TESTNET` pills.
+  - `FlurryStudioWorld.tsx`: aligned snow-cap cone rotation with base peaks to remove diagonal striping.
+- Added integration tests in `tests/integration/api.test.ts` for `/api/ai/providers`, `/api/squad/mission/stream` SSE, `/api/live/walrus/testnet/upload` validation, and `/api/live/deepbook/:net/:pool/analytics` guards.
+- Verified end-to-end against live `uvicorn app.main:app` (`:8011`) + `node services/api-gateway/dist/index.js` (`:8010`): `AI_UP=True`, `GW_UP=True`, `/api/health` OK, `/api/ai/providers` OK (honestly `liveLlmAvailable: false`), `/api/squad/mission/stream` streamed `6,292` SSE bytes (`meta`/`post`/`complete`), `/api/live/deepbook/testnet/SUI_USDC/analytics` honestly reported `LOCAL_SANDBOX` on upstream DeepBook indexer HTTP 500.
+
+## Final Verification Matrix (2026-12-23T10:44+05:30)
+| Gate | Command / Target | Result |
+| --- | --- | --- |
+| ESLint | `npm run lint` | **PASS** (`0 errors, 0 warnings`) |
+| Web Build | `npm run build:web` | **PASS** (`tsc` clean + Vite `5.50s`, `index.js 567.43 kB / gzip 181.68 kB`) |
+| Services Build | `npm run build:services` | **PASS** (prior pass + `package.json` entrypoint fix) |
+| Unit & Integration | `npx vitest run` | **PASS** (`6/6` files, `28/28` tests, `1.09s`) |
+| AI Orchestrator | `python -m pytest -q` | **PASS** (`25 passed, 1 warning`) |
+| Move Contracts | `sui.exe move test` (8 packages, `sui 1.86.1`) | **PASS** (`8/8` packages, **`33/33` tests**: aegis_vault 6, citadel_core 10, deepbook_forge 4, glacial_trials 2, kiosk_bridge 1, walrus_oracle 5, water_steward 3, yeti_legends 2) |
+| Studio Shaders | `node scripts/verify-shaders.mjs` | **PASS** (`14/14` verified) |
+| Secret Scan | `node scripts/secret-scan.mjs` | **PASS** (`0` findings) |
+| Dependency Audit | `npm audit` | **PASS** (`0` vulnerabilities) |
+| Desktop + Mobile E2E | `npx playwright test` (all 11 districts) | **PASS** (`4/4` full matrix + final `desktop-chrome` core & secondary re-passes, `0` 404s, `0` console errors, `0` pageerrors) |
+| Live Full-Stack SSE | FastAPI `:8011` + Fastify `:8010` | **PASS** (`6,292` SSE bytes streamed end-to-end) |
+| Blender PBR Bake | `apps/web/public/models/*.meta.json` | **`29 / 55` GLBs** baked (5 maps each) + `citadel_studio.hdr` (`2.44 MB`) + 2 flush Cycles posters |
+
+## Post-Audit Upgrade Wave (2026-12-23T11:45+05:30 — All 6 Upgrades Implemented & Verified)
+- **OllamaProvider (Zero-Cost Offline Local LLM):** Loopback-pinned (`127.0.0.1:11434` / `localhost`) adapter added in `services/ai-orchestrator/app/providers/adapters.py` with tool calling (`OLLAMA_MODEL`), rejecting non-loopback URLs with `ValueError`.
+- **Real-Time Squad Incremental SSE Streaming:** `apiClient.ts` (`onPost`, `onWarning`, CRLF parsing) + `YetiSquadModule.tsx` stream specialist posts step-by-step live before ML-DSA-65 sealing, with expandable **Tool Execution Trace** UI.
+- **Unified Mission XP & Holo-Vault Unlocks:** `YetiVaultModule.tsx` & `YetiVaultWorld.tsx` show unified `LVL · Title`, unlocked archetype checkmarks, and synced 3D `YetiPass` rank engraving; each tier loads its own full-baked `yeti_pedestal_{og,sage,legend,mystic}_lod0.glb`.
+- **Walrus Drag-and-Drop + Re-fetch SHA-256 Verify:** `WalrusArchiveModule.tsx` accepts `.json,.txt,.md,.png,.svg` (≤256 KB) via chunked `bytesToBase64`, uploads to `/api/live/walrus/testnet/upload`, and offers one-click aggregator re-fetch SHA-256 verification.
+- **Built-In `@mysten/sui` v3.2 PTB Builder + GraphQL Transport:** Created `apps/web/src/lib/suiTxBuilder.ts` (`SuiGraphQLClient` dry-run simulation + anti-poisoning checks + Clear Signing handoff) and upgraded `walletStandard.ts` `pollSuiTxStatusLive` to Sui GraphQL (public JSON-RPC fullnodes deprecated with `-32601`).
+- **Display V2 Migration & Live Sui Testnet Publish:** Migrated `move/yeti_legends/sources/yeti_pass.move` to `sui::display_registry` (composable `DisplayCap<YetiPass>` return — zero Display V1 / self-transfer warnings, `2/2` tests passed). **Published `citadel_core` LIVE on Sui Testnet:** Package ID `0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6`, Tx `5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6`, Epoch `1322`, confirmed `SUCCESS` via live Sui Testnet GraphQL. Recorded in `packages/shared-types/src/constants/lofi.ts` and `docs/TESTNET_DEPLOYMENTS.md`.
+- **Latest Verification:** `build:packages` PASS, `build:services` PASS, `build:web` PASS (`tsc` + Vite `6.21s`), `eslint .` PASS (`0/0`), `secret-scan` PASS (`0`), `vitest` **`6/6` files / `30/30` tests**, `pytest` **`25 passed, 1 warning`**, `yeti_legends` Move **`2/2`**.
+
+## Remaining External / Optional Items (Honest Status)
+- **Live LLM Keys / Ollama:** Neither cloud API keys nor a running local Ollama model are configured in this shell; set `GEMINI_API_KEY` (free tier) or `OLLAMA_MODEL` (offline free) to switch from `deterministic_local`.
+- **Remaining 7 Move Testnet Packages:** `citadel_core` is published live on Testnet (`1.160364 SUI` gas). Remaining balance is `0.854 SUI` (gasCoin) + `0.788 SUI` (address balance); Sui 2026 Testnet charges `~1.051 SUI` minimum computation + storage (`~1.16–1.25 SUI` per publish), so publishing the remaining 7 packages requires topping up Testnet faucet gas per package.
+- **External Upstream Note:** DeepBook testnet indexer returned HTTP 500 during the live smoke test; gateway properly surfaced `live: false, dataOrigin: LOCAL_SANDBOX`.
+- **Deployment / npm Publish:** Oracle VM deployment and npm package publishing remain manual post-hackathon steps.

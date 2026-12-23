@@ -1,0 +1,35 @@
+{
+  "asset": "citadel_sanctuary",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/citadel_sanctuary_lod0.glb",
+  "triangles": 25564,
+  "vertices": 13118,
+  "file_bytes": 2758548,
+  "bounds_min": [
+    -14.75252,
+    -16.8054,
+    -1.355
+  ],
+  "bounds_max": [
+    17.3,
+    16.8054,
+    10.4
+  ],
+  "size": [
+    32.05252,
+    33.6108,
+    11.755
+  ],
+  "materials": [
+    "citadel_sanctuary_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\citadel_sanctuary\\citadel_sanctuary_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\citadel_sanctuary\\citadel_sanctuary_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\citadel_sanctuary\\citadel_sanctuary_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\citadel_sanctuary\\citadel_sanctuary_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\citadel_sanctuary\\citadel_sanctuary_thickness.png"
+  }
+}

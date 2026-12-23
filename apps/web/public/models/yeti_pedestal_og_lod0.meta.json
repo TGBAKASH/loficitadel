@@ -1,0 +1,35 @@
+{
+  "asset": "yeti_pedestal_og",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/yeti_pedestal_og_lod0.glb",
+  "triangles": 3172,
+  "vertices": 1600,
+  "file_bytes": 1968380,
+  "bounds_min": [
+    -2.13057,
+    -2.13057,
+    0.0
+  ],
+  "bounds_max": [
+    2.13057,
+    2.13057,
+    1.08985
+  ],
+  "size": [
+    4.26114,
+    4.26114,
+    1.08985
+  ],
+  "materials": [
+    "yeti_pedestal_og_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_og\\yeti_pedestal_og_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_og\\yeti_pedestal_og_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_og\\yeti_pedestal_og_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_og\\yeti_pedestal_og_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_og\\yeti_pedestal_og_thickness.png"
+  }
+}

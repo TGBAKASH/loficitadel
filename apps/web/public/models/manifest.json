@@ -1,0 +1,410 @@
+{
+  "generatedAt": "2026-12-22T16:05:10.103Z",
+  "assetCount": 40,
+  "totalBytes": 7249660,
+  "landingBytes": 1662632,
+  "landingBudgetBytes": 4404019.2,
+  "withinLandingBudget": true,
+  "assets": [
+    {
+      "path": "arena_shrine_aurora_lod0.glb",
+      "bytes": 43604,
+      "sha256": "f0229215daf29feceac14a2d7126726b2f67aa770a0516a4b2cb5ad78f619e56",
+      "gltfVersion": 2,
+      "triangles": 1168,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "arena_shrine_cryo_lod0.glb",
+      "bytes": 39152,
+      "sha256": "17c7c74f04f9ea697520880e9fddc7522ecfea6876f1ebe2ef66d2c58a4652e2",
+      "gltfVersion": 2,
+      "triangles": 1024,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "arena_shrine_gale_lod0.glb",
+      "bytes": 42376,
+      "sha256": "23b74a50f2f2878ba8747afc16da8bb1c701f83f0e0970606b92ae62e31065c9",
+      "gltfVersion": 2,
+      "triangles": 1096,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "arena_shrine_tectonic_lod0.glb",
+      "bytes": 35700,
+      "sha256": "b923bf0ade282f5fafbae04fb97abe2f27e773c8ddf6d8e599681de10ada4001",
+      "gltfVersion": 2,
+      "triangles": 952,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "arena_tile_lod0.glb",
+      "bytes": 8112,
+      "sha256": "3ee0c783142b3dcf160b67c981cce586e57fac2e0bb6350522d1830fb41957e6",
+      "gltfVersion": 2,
+      "triangles": 136,
+      "materials": 2,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "citadel_sanctuary_lod0.glb",
+      "bytes": 909392,
+      "sha256": "9e38784ffdbe7f14dcadb3991cc1d7766240abb1f9622af8fb0adf43a717de08",
+      "gltfVersion": 2,
+      "triangles": 25564,
+      "materials": 10,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "citadel_sanctuary_lod1.glb",
+      "bytes": 467640,
+      "sha256": "0cbdb19d69c7cecdf5c1bb58ce4a9d71f35f0f8c3716fcdd6cd8ff452d150678",
+      "gltfVersion": 2,
+      "triangles": 10225,
+      "materials": 10,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "citadel_sanctuary_lod2.glb",
+      "bytes": 234708,
+      "sha256": "7166d57898c32f332c742efe3a0c85bfc73fc5fd62f84cf3ac2b0a857fc17100",
+      "gltfVersion": 2,
+      "triangles": 4090,
+      "materials": 10,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "deepbook_terminal_dais_lod0.glb",
+      "bytes": 30128,
+      "sha256": "1a87a6b7cb15818b746772eda19d6e14a1247fdda245aaef1829a993b5035776",
+      "gltfVersion": 2,
+      "triangles": 540,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "deepbook_whale_monolith_lod0.glb",
+      "bytes": 31160,
+      "sha256": "529519d9f7ef56c2eb702ad8af6a39c7f853bd619b12707d0b745e063c6b5767",
+      "gltfVersion": 2,
+      "triangles": 636,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "lofi_yeti_lod0.glb",
+      "bytes": 753608,
+      "sha256": "abcd99124e67850521f4a03ecec68c4b3675716f46016e5d0359f69b8ac99f0d",
+      "gltfVersion": 2,
+      "triangles": 11696,
+      "materials": 9,
+      "animations": 5,
+      "skins": 1
+    },
+    {
+      "path": "lofi_yeti_lod1.glb",
+      "bytes": 441384,
+      "sha256": "ff45d79276bd24b21cc8127648420fec817eeff7be188a314ca617e16d390c3a",
+      "gltfVersion": 2,
+      "triangles": 4912,
+      "materials": 9,
+      "animations": 5,
+      "skins": 1
+    },
+    {
+      "path": "lofi_yeti_lod2.glb",
+      "bytes": 279024,
+      "sha256": "0f3a05850a881ae4df80b493b763b65a3debf3db254cb646361e11f340a3d140",
+      "gltfVersion": 2,
+      "triangles": 1851,
+      "materials": 9,
+      "animations": 5,
+      "skins": 1
+    },
+    {
+      "path": "prop_aurora_wings_lod0.glb",
+      "bytes": 33324,
+      "sha256": "d35766e0ee9d03d9b13d77becf8c0a6c909e1a54a92b805614e285c5cfc7d896",
+      "gltfVersion": 2,
+      "triangles": 372,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "prop_crown_frost_lod0.glb",
+      "bytes": 66540,
+      "sha256": "3c16aba25a4117ca4ecf36fc21f3c9629e90bbe2a76499034b70d1ba89577ccf",
+      "gltfVersion": 2,
+      "triangles": 1588,
+      "materials": 3,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "prop_cryo_staff_lod0.glb",
+      "bytes": 41496,
+      "sha256": "0630f470bf0ee6cc89956a34a8ff8ce2e7355bdac53aea140119c7b337b5b8f7",
+      "gltfVersion": 2,
+      "triangles": 944,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "prop_solar_vest_lod0.glb",
+      "bytes": 17052,
+      "sha256": "793d71c927491461442b533dd126cc640e984aaed8ab54ba2922074e56e7815e",
+      "gltfVersion": 2,
+      "triangles": 320,
+      "materials": 3,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "prop_walrus_helm_lod0.glb",
+      "bytes": 23104,
+      "sha256": "c5ca412c81a96d3df3a243625064ec6ecaf25371cdcd814726598d9625d53178",
+      "gltfVersion": 2,
+      "triangles": 476,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "shield_scanner_ring_lod0.glb",
+      "bytes": 166144,
+      "sha256": "ba2c14711941959c9a81d1afc2a9b2e4e7c5ab02f1ed37c7d3532535d4f470ce",
+      "gltfVersion": 2,
+      "triangles": 4032,
+      "materials": 3,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "shield_sentinel_drone_lod0.glb",
+      "bytes": 18092,
+      "sha256": "732070bf95d40a2d088d9d6b1bf07ebeaadd973e494dd9bad2ca17ed7b1683d9",
+      "gltfVersion": 2,
+      "triangles": 320,
+      "materials": 3,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "solar_well_lod0.glb",
+      "bytes": 288416,
+      "sha256": "e8d5e3cb25d6d9ae01c3d2545770eefee03846988dda19548ce4768520083041",
+      "gltfVersion": 2,
+      "triangles": 8228,
+      "materials": 9,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "solar_well_lod1.glb",
+      "bytes": 169852,
+      "sha256": "d91b351f77f36be42e3dc09c796cf040d3d43c3be55ca19606bfe91fdd04c362",
+      "gltfVersion": 2,
+      "triangles": 3701,
+      "materials": 9,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "solar_well_lod2.glb",
+      "bytes": 93132,
+      "sha256": "cdf024d6c08d4b1035a46fd6e0cc47c6f18eb674af6e30c0370daf2ae28ccc47",
+      "gltfVersion": 2,
+      "triangles": 1481,
+      "materials": 9,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "squad_drone_avatar_lod0.glb",
+      "bytes": 54184,
+      "sha256": "95042d10b51a99bf77ae994c481ab9c32c38e6b3b16f97c991d089331d3c68f2",
+      "gltfVersion": 2,
+      "triangles": 1448,
+      "materials": 6,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "squad_war_table_lod0.glb",
+      "bytes": 191660,
+      "sha256": "671f526733d1812b32b762708428e6fad7ccd9c448e38018ec2fb7a264a9e1c6",
+      "gltfVersion": 2,
+      "triangles": 6236,
+      "materials": 7,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "stage_lunar_deck_lod0.glb",
+      "bytes": 101136,
+      "sha256": "fbc81728cdafe911e611e44cc0be688ec4541f013586ca0ce74fa95e7bfa110d",
+      "gltfVersion": 2,
+      "triangles": 3260,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "stage_solar_ridge_lod0.glb",
+      "bytes": 58528,
+      "sha256": "2cfb44610c5d16c72efb841009ac14a131a8be4337db1e413bcf35c8dcb5a0ee",
+      "gltfVersion": 2,
+      "triangles": 1540,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "stage_tokyo_alley_lod0.glb",
+      "bytes": 51008,
+      "sha256": "6236e0f592057c5098a1546a7802fbff17743bc0fb7e20b5f485fb4707fc64b6",
+      "gltfVersion": 2,
+      "triangles": 1116,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "walrus_node_rack_lod0.glb",
+      "bytes": 44196,
+      "sha256": "6de2cf68504451ee05714ba7beec6316b6d46baf6d451df5f500b88e0c10eb4a",
+      "gltfVersion": 2,
+      "triangles": 544,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "walrus_quilt_cube_lod0.glb",
+      "bytes": 50516,
+      "sha256": "b3d6f6b9e99f92505fe8afaf2928b3456fd6735951872dff1ff8f824ca4e3963",
+      "gltfVersion": 2,
+      "triangles": 972,
+      "materials": 2,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "walrus_vault_lod0.glb",
+      "bytes": 973836,
+      "sha256": "bcf679dcaae41176bf46e4e800166ca775a40b0b259eed2d68b17b4e20e43654",
+      "gltfVersion": 2,
+      "triangles": 31296,
+      "materials": 8,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "walrus_vault_lod1.glb",
+      "bytes": 502376,
+      "sha256": "e7de62778b3f715e0b7e543a7b23ca35ddce9bafffd98a9e7f0921ce2e85d38e",
+      "gltfVersion": 2,
+      "triangles": 13144,
+      "materials": 8,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "walrus_vault_lod2.glb",
+      "bytes": 238056,
+      "sha256": "bff6e407792c526ac9a91a6e5abf2439ccf551397545654f983239c3e88999b5",
+      "gltfVersion": 2,
+      "triangles": 5006,
+      "materials": 8,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "well_satellite_node_lod0.glb",
+      "bytes": 16176,
+      "sha256": "4434b05fb67ea34d8fb1d3583f48fc2be9a6da8b6287749ea914db20e44defa6",
+      "gltfVersion": 2,
+      "triangles": 288,
+      "materials": 3,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "well_village_jug_lod0.glb",
+      "bytes": 28520,
+      "sha256": "167e5b415ad181e0a93c08ee9db6819b86911054313008351419ab8f21f48924",
+      "gltfVersion": 2,
+      "triangles": 848,
+      "materials": 2,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "yeti_pedestal_legend_lod0.glb",
+      "bytes": 217752,
+      "sha256": "7411a067f965e80f8dce37df6532c481b789059b333449e8d653ef15b87987df",
+      "gltfVersion": 2,
+      "triangles": 6548,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "yeti_pedestal_mystic_lod0.glb",
+      "bytes": 237896,
+      "sha256": "f387453e236983626a4040822e729ffac1c8b80937f94ea87fdafd65c018c0ad",
+      "gltfVersion": 2,
+      "triangles": 6940,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "yeti_pedestal_og_lod0.glb",
+      "bytes": 102160,
+      "sha256": "892271771eea8aa19489e55dc222ea5b1f4b1656ffd06afb8a91ccfe1b158343",
+      "gltfVersion": 2,
+      "triangles": 3172,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "yeti_pedestal_sage_lod0.glb",
+      "bytes": 111204,
+      "sha256": "a3715f6039f819994077a752b8b8385069f1a0890c0ab6052c18607999e46261",
+      "gltfVersion": 2,
+      "triangles": 3388,
+      "materials": 5,
+      "animations": 0,
+      "skins": 0
+    },
+    {
+      "path": "yetipass_slab_lod0.glb",
+      "bytes": 37316,
+      "sha256": "175f6589543863cc3f80ba4e04fc94af2782e853e29e6ee4e8296733216b5308",
+      "gltfVersion": 2,
+      "triangles": 636,
+      "materials": 4,
+      "animations": 0,
+      "skins": 0
+    }
+  ]
+}

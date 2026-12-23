@@ -1,0 +1,35 @@
+{
+  "asset": "threat_dna_helix",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/threat_dna_helix_lod0.glb",
+  "triangles": 1644,
+  "vertices": 896,
+  "file_bytes": 1503756,
+  "bounds_min": [
+    -1.13703,
+    -1.13703,
+    0.0
+  ],
+  "bounds_max": [
+    1.13703,
+    1.13703,
+    4.86
+  ],
+  "size": [
+    2.27406,
+    2.27406,
+    4.86
+  ],
+  "materials": [
+    "threat_dna_helix_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\threat_dna_helix\\threat_dna_helix_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\threat_dna_helix\\threat_dna_helix_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\threat_dna_helix\\threat_dna_helix_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\threat_dna_helix\\threat_dna_helix_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\threat_dna_helix\\threat_dna_helix_thickness.png"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "asset": "prop_royal_cape",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_royal_cape_lod0.glb",
+  "triangles": 996,
+  "vertices": 504,
+  "file_bytes": 47540,
+  "bounds_min": [
+    -0.575,
+    -0.56838,
+    -1.72934
+  ],
+  "bounds_max": [
+    0.575,
+    0.86878,
+    0.29255
+  ],
+  "size": [
+    1.15,
+    1.43716,
+    2.02189
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "crimson_velvet",
+    "packed_snow"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

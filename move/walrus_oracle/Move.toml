@@ -1,0 +1,10 @@
+[package]
+name = "walrus_oracle"
+edition = "2024.beta"
+
+[dependencies]
+Sui = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "framework/mainnet" }
+citadel_core = { local = "../citadel_core" }
+
+[addresses]
+walrus_oracle = "0x0"

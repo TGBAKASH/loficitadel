@@ -1,0 +1,35 @@
+{
+  "asset": "squad_drone_avatar",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/squad_drone_avatar_lod0.glb",
+  "triangles": 1448,
+  "vertices": 736,
+  "file_bytes": 1529700,
+  "bounds_min": [
+    -0.62551,
+    -0.562,
+    -0.1
+  ],
+  "bounds_max": [
+    0.62551,
+    0.562,
+    0.83
+  ],
+  "size": [
+    1.25102,
+    1.124,
+    0.93
+  ],
+  "materials": [
+    "squad_drone_avatar_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_drone_avatar\\squad_drone_avatar_thickness.png"
+  }
+}

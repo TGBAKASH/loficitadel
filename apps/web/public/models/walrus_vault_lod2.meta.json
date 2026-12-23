@@ -1,0 +1,36 @@
+{
+  "asset": "walrus_vault",
+  "lod": "lod2",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_vault_lod2.glb",
+  "triangles": 5006,
+  "vertices": 3990,
+  "file_bytes": 238056,
+  "bounds_min": [
+    -6.36773,
+    -6.36773,
+    0.00419
+  ],
+  "bounds_max": [
+    6.36773,
+    6.36773,
+    7.14135
+  ],
+  "size": [
+    12.73546,
+    12.73546,
+    7.13716
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "arctic_emission_cobalt",
+    "brass_fittings",
+    "brushed_solar_aluminum",
+    "dark_basalt",
+    "glacial_ice",
+    "honed_obsidian"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

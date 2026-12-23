@@ -1,0 +1,35 @@
+{
+  "asset": "arena_tile",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/arena_tile_lod0.glb",
+  "triangles": 136,
+  "vertices": 72,
+  "file_bytes": 2333908,
+  "bounds_min": [
+    -0.99182,
+    -1.14526,
+    0.0
+  ],
+  "bounds_max": [
+    0.99182,
+    1.14526,
+    0.27
+  ],
+  "size": [
+    1.98364,
+    2.29052,
+    0.27
+  ],
+  "materials": [
+    "arena_tile_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\arena_tile\\arena_tile_thickness.png"
+  }
+}

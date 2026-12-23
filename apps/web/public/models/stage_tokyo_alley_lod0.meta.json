@@ -1,0 +1,35 @@
+{
+  "asset": "stage_tokyo_alley",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/stage_tokyo_alley_lod0.glb",
+  "triangles": 1904,
+  "vertices": 1008,
+  "file_bytes": 2350568,
+  "bounds_min": [
+    -6.5,
+    -7.3,
+    -0.34
+  ],
+  "bounds_max": [
+    6.5,
+    5.6,
+    9.8
+  ],
+  "size": [
+    13.0,
+    12.9,
+    10.14
+  ],
+  "materials": [
+    "stage_tokyo_alley_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_tokyo_alley\\stage_tokyo_alley_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_tokyo_alley\\stage_tokyo_alley_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_tokyo_alley\\stage_tokyo_alley_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_tokyo_alley\\stage_tokyo_alley_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_tokyo_alley\\stage_tokyo_alley_thickness.png"
+  }
+}

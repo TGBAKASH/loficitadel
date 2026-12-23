@@ -1,0 +1,31 @@
+{
+  "asset": "prop_sui_tea_mug",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_sui_tea_mug_lod0.glb",
+  "triangles": 724,
+  "vertices": 368,
+  "file_bytes": 34664,
+  "bounds_min": [
+    -0.113,
+    -0.113,
+    0.0
+  ],
+  "bounds_max": [
+    0.196,
+    0.113,
+    0.22
+  ],
+  "size": [
+    0.309,
+    0.226,
+    0.22
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_cobalt",
+    "packed_snow"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

@@ -1,0 +1,32 @@
+{
+  "asset": "prop_aurora_wings",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_aurora_wings_lod0.glb",
+  "triangles": 372,
+  "vertices": 200,
+  "file_bytes": 33324,
+  "bounds_min": [
+    -0.80633,
+    0.05,
+    -0.26366
+  ],
+  "bounds_max": [
+    0.80633,
+    0.29702,
+    0.42366
+  ],
+  "size": [
+    1.61266,
+    0.24702,
+    0.68732
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "arctic_emission_cobalt",
+    "glacial_ice"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

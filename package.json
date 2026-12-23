@@ -1,0 +1,46 @@
+{
+  "name": "lofi-citadel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LOFI CITADEL — Studio-grade 3D WebGL2 & full-stack Sui, Walrus, DeepBook v3, and AI flagship for the Lofi ecosystem.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @lofi-citadel/web run dev",
+    "dev:api": "npm --workspace @lofi-citadel/api-gateway run dev",
+    "build": "npm run build:packages && npm run build:services && npm run build:web",
+    "build:packages": "npm --workspace @lofi-citadel/shared-types run build && npm --workspace @lofi-citadel/math-physics run build && npm --workspace @lofi-citadel/pqc-core run build && npm --workspace @lofi-citadel/walrus-sdk run build && npm --workspace @lofi-citadel/sui-engine run build && npm --workspace @lofi-citadel/embed-walrus-3d run build && npm --workspace @lofi-citadel/embed-sui-shield run build",
+    "build:services": "npm --workspace @lofi-citadel/api-gateway run build && npm --workspace @lofi-citadel/sui-indexer run build && npm --workspace @lofi-citadel/telemetry-worker run build && npm --workspace @lofi-citadel/alert-webhooks run build",
+    "build:web": "npm --workspace @lofi-citadel/web run build",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,md}\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "verify:env": "node scripts/verify-env.mjs",
+    "verify:shaders": "node scripts/verify-shaders.mjs",
+    "verify:secrets": "node scripts/secret-scan.mjs",
+    "loc:audit": "node scripts/loc-audit.mjs",
+    "assets:optimize": "node tools/blender-pipeline/optimize_assets.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.30.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.30.0",
+    "playwright": "^1.56.0",
+    "prettier": "^3.6.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.40.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "asset": "yeti_xray_bones",
+  "lod": "lod0",
+  "path": "apps/web/public/models/yeti_xray_bones_lod0.glb",
+  "triangles": 2640,
+  "vertices": 1346,
+  "file_bytes": 118888,
+  "bounds_min": [
+    -0.86973,
+    -0.264,
+    0.08
+  ],
+  "bounds_max": [
+    0.86973,
+    0.252,
+    2.63
+  ],
+  "size": [
+    1.73946,
+    0.516,
+    2.55
+  ],
+  "materials": [
+    "arctic_emission_cobalt",
+    "bone_ivory"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

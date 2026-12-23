@@ -1,0 +1,22 @@
+{
+  "name": "@lofi-citadel/embed-walrus-3d",
+  "version": "1.0.0",
+  "description": "Standalone embeddable 3D Walrus crystal widget powered by deterministic entropy geometry.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@lofi-citadel/shared-types": "1.0.0",
+    "@lofi-citadel/walrus-sdk": "1.0.0"
+  }
+}

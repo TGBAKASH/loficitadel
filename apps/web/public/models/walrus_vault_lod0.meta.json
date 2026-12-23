@@ -1,0 +1,35 @@
+{
+  "asset": "walrus_vault",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_vault_lod0.glb",
+  "triangles": 31296,
+  "vertices": 15778,
+  "file_bytes": 2917108,
+  "bounds_min": [
+    -6.36567,
+    -6.36567,
+    0.0
+  ],
+  "bounds_max": [
+    6.36567,
+    6.36567,
+    7.13804
+  ],
+  "size": [
+    12.73134,
+    12.73134,
+    7.13804
+  ],
+  "materials": [
+    "walrus_vault_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_vault\\walrus_vault_thickness.png"
+  }
+}

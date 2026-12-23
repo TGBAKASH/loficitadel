@@ -1,0 +1,35 @@
+{
+  "asset": "yetipass_slab",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/yetipass_slab_lod0.glb",
+  "triangles": 636,
+  "vertices": 328,
+  "file_bytes": 2023472,
+  "bounds_min": [
+    -0.86,
+    -0.0975,
+    0.01
+  ],
+  "bounds_max": [
+    0.86,
+    0.06,
+    2.49
+  ],
+  "size": [
+    1.72,
+    0.1575,
+    2.48
+  ],
+  "materials": [
+    "yetipass_slab_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yetipass_slab\\yetipass_slab_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yetipass_slab\\yetipass_slab_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yetipass_slab\\yetipass_slab_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yetipass_slab\\yetipass_slab_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yetipass_slab\\yetipass_slab_thickness.png"
+  }
+}

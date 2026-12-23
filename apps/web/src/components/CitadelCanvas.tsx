@@ -1,0 +1,389 @@
+import React from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
+import { buildHolderClusterReport, buildPresetLofiAudit } from '@lofi-citadel/sui-engine';
+import {
+  ARCTIC_VOID_HEX,
+  CitadelCameraRig,
+  PostFXPipeline,
+  SANCTUARY_TOUR_KEYFRAMES,
+  StudioEnvironmentController,
+  sharedQualityGovernor,
+  type DistrictId,
+} from '../engine';
+import { useCitadelStore } from '../stores/useCitadelStore';
+import { SanctuaryWorld } from '../scenes/sanctuary/SanctuaryWorld';
+import { ErrorBoundary, ReducedMotionFallback } from '../design-system';
+
+const WalrusArchiveWorld = React.lazy(() =>
+  import('../scenes/walrus-archive/WalrusArchiveWorld').then((m) => ({ default: m.WalrusArchiveWorld })),
+);
+const YetiVaultWorld = React.lazy(() =>
+  import('../scenes/yeti-vault/YetiVaultWorld').then((m) => ({ default: m.YetiVaultWorld })),
+);
+const DeepBookWorld = React.lazy(() =>
+  import('../scenes/deepbook-glacier/DeepBookWorld').then((m) => ({ default: m.DeepBookWorld })),
+);
+const WellspringWorld = React.lazy(() =>
+  import('../scenes/wellspring-globe/WellspringWorld').then((m) => ({ default: m.WellspringWorld })),
+);
+const ShieldGraphWorld = React.lazy(() =>
+  import('../scenes/shield-graph/ShieldGraphWorld').then((m) => ({ default: m.ShieldGraphWorld })),
+);
+const FlurryStudioWorld = React.lazy(() =>
+  import('../scenes/flurry-studio/FlurryStudioWorld').then((m) => ({ default: m.FlurryStudioWorld })),
+);
+const GlacialArenaWorld = React.lazy(() =>
+  import('../scenes/glacial-trials/GlacialArenaWorld').then((m) => ({ default: m.GlacialArenaWorld })),
+);
+const SquadWarTableWorld = React.lazy(() =>
+  import('../scenes/yeti-squad/SquadWarTableWorld').then((m) => ({ default: m.SquadWarTableWorld })),
+);
+
+const CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
+  sanctuary: { pos: [-3.4, 6.2, 18.2], target: [-3.4, 1.9, 0] },
+  squad: { pos: [-1.8, 6.8, 15.8], target: [-2.6, 1.75, 0] },
+  walrus: { pos: [-1.8, 5.8, 16.4], target: [-2.8, 2.5, 0] },
+  vault: { pos: [-1.6, 3.8, 13.0], target: [-2.2, 1.95, 0.2] },
+  deepbook: { pos: [-0.8, 13.2, 20.5], target: [-2.8, 1.2, 0] },
+  shield: { pos: [-3.0, 3.4, 14.8], target: [-3.8, 1.4, 0] },
+  wellspring: { pos: [-1.8, 2.4, 12.2], target: [-2.2, 0.2, 0] },
+  flurry: { pos: [-1.2, 2.75, 10.6], target: [-1.6, 2.0, 0] },
+  trials: { pos: [-1.6, 5.0, 14.2], target: [-2.2, 1.7, 0] },
+  sdk: { pos: [-2.6, 8.6, 19.2], target: [-2.4, 1.8, 0] },
+  ops: { pos: [-3.2, 12.4, 18.8], target: [-2.4, 1.4, 0] },
+};
+
+const MOBILE_CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
+  sanctuary: { pos: [0, 8.6, 29.5], target: [0, -0.8, 0] },
+  squad: { pos: [0, 9.6, 30.5], target: [0, -1.0, 0] },
+  walrus: { pos: [0, 7.6, 24.0], target: [0, 0.4, 0] },
+  vault: { pos: [0, 4.4, 18.5], target: [0, 0.4, 0.2] },
+  deepbook: { pos: [0, 16.5, 29.0], target: [0, -1.0, 0] },
+  shield: { pos: [0, 4.2, 19.5], target: [0, 0.0, 0] },
+  wellspring: { pos: [0, 3.0, 18.0], target: [0, -1.2, 0] },
+  flurry: { pos: [0, 3.1, 14.8], target: [0, 0.6, 0] },
+  trials: { pos: [0, 6.2, 21.0], target: [0, -0.2, 0] },
+  sdk: { pos: [0, 9.5, 26.5], target: [0, -0.4, 0] },
+  ops: { pos: [0, 13.5, 25.0], target: [0, -0.6, 0] },
+};
+
+function toEnvDistrict(d: CitadelDistrictId): DistrictId {
+  if (d === 'sdk' || d === 'ops' || d === 'squad') return 'sanctuary';
+  return d;
+}
+
+const StudioPipelineBridge: React.FC<{
+  district: CitadelDistrictId;
+  qualityPreset: string;
+  flurryLens: '35' | '50' | '85';
+  flurryDofEnabled: boolean;
+  flurryAperture: number;
+  flurryKeyIntensity: number;
+  flurryRimIntensity: number;
+  flurryRimColor: string;
+}> = ({
+  district,
+  qualityPreset,
+  flurryLens,
+  flurryDofEnabled,
+  flurryAperture,
+  flurryKeyIntensity,
+  flurryRimIntensity,
+  flurryRimColor,
+}) => {
+  const { gl, scene, camera, size } = useThree();
+  const envRef = React.useRef<StudioEnvironmentController | null>(null);
+  const fxRef = React.useRef<PostFXPipeline | null>(null);
+  const failedFxRef = React.useRef(false);
+
+  React.useEffect(() => {
+    const env = new StudioEnvironmentController(gl, toEnvDistrict(district), 1024);
+    env.attachToScene(scene, true);
+    envRef.current = env;
+
+    try {
+      const fx = new PostFXPipeline(gl, {
+        width: size.width,
+        height: size.height,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        bloom: { enabled: true, threshold: 1.15, strength: 0.30, radius: 0.42 },
+        ao: { enabled: false, radius: 1.35, intensity: 0.85, bias: 0.08, edgeAccent: 0.18, maxDistance: 55 },
+        dof: { enabled: false, focusDistance: 9.6, focusRange: 5.5, maxBlurPx: 5.0, bokehBoost: 0.35 },
+        finish: { chromaticAberration: 0.0004, vignetteStrength: 0.24, vignetteSoftness: 0.72, ditherAmount: 0.0018, vignetteColorHex: ARCTIC_VOID_HEX },
+        directRenderOnly: false,
+      });
+      fxRef.current = fx;
+    } catch {
+      failedFxRef.current = true;
+      fxRef.current = null;
+    }
+
+    return () => {
+      fxRef.current?.dispose();
+      fxRef.current = null;
+      envRef.current?.dispose();
+      envRef.current = null;
+    };
+    // Initialize once per WebGL renderer instance
+  }, [gl, scene]);
+
+  React.useEffect(() => {
+    envRef.current?.setPreset(toEnvDistrict(district), false);
+    if (district === 'flurry' && envRef.current) {
+      envRef.current.keyLight.intensity = flurryKeyIntensity;
+      envRef.current.rimLight.intensity = flurryRimIntensity;
+      envRef.current.rimLight.color.set(flurryRimColor);
+    }
+    if (fxRef.current) {
+      const isSmooth = qualityPreset === 'smooth';
+      const isUltra = qualityPreset === 'ultra';
+      fxRef.current.setDirectRenderOnly(isSmooth);
+      fxRef.current.setBloomConfig({
+        enabled: !isSmooth,
+        threshold: 1.15,
+        strength: district === 'deepbook' ? 0.26 : 0.32,
+        radius: 0.44,
+      });
+      fxRef.current.setAoConfig({ enabled: isUltra });
+      const maxBlur = flurryAperture <= 2.0 ? 3.2 : flurryAperture <= 4.0 ? 1.8 : 0.7;
+      fxRef.current.setDofConfig({
+        enabled: district === 'flurry' && flurryDofEnabled && !isSmooth,
+        focusDistance: 10.65,
+        focusRange: flurryLens === '85' ? 6.5 : flurryLens === '50' ? 9.5 : 13.0,
+        maxBlurPx: maxBlur,
+      });
+    }
+  }, [district, qualityPreset, flurryLens, flurryDofEnabled, flurryAperture, flurryKeyIntensity, flurryRimIntensity, flurryRimColor]);
+
+  React.useEffect(() => {
+    fxRef.current?.resize(size.width, size.height, Math.min(window.devicePixelRatio || 1, 2));
+  }, [size.width, size.height]);
+
+  useFrame((_state, delta) => {
+    envRef.current?.update(delta);
+    if (district === 'flurry' && envRef.current) {
+      envRef.current.keyLight.intensity = flurryKeyIntensity;
+      envRef.current.rimLight.intensity = flurryRimIntensity;
+      envRef.current.rimLight.color.set(flurryRimColor);
+    }
+    if (district === 'flurry' && fxRef.current && flurryDofEnabled && qualityPreset !== 'smooth') {
+      const heroDist = camera.position.distanceTo(new THREE.Vector3(0, 1.9, 0));
+      fxRef.current.setDofConfig({ focusDistance: heroDist });
+    }
+    if (fxRef.current && !failedFxRef.current) {
+      fxRef.current.render(scene, camera as THREE.PerspectiveCamera, gl.getContext().isContextLost());
+    } else {
+      gl.render(scene, camera);
+    }
+  }, 1);
+
+  return null;
+};
+
+const CameraAndTelemetryBridge: React.FC<{
+  district: CitadelDistrictId;
+  tourActive: boolean;
+  entranceActive: boolean;
+  entranceProgress: number;
+  showCutaway: boolean;
+  controlsRef: React.RefObject<React.ComponentRef<typeof OrbitControls> | null>;
+}> = ({ district, tourActive, entranceActive, entranceProgress, showCutaway, controlsRef }) => {
+  const { camera, size } = useThree();
+  const rigRef = React.useRef(new CitadelCameraRig());
+  const lookVecRef = React.useRef(new THREE.Vector3());
+  const transitioningRef = React.useRef(false);
+  const timerRef = React.useRef(0);
+  const isPortrait = size.width / Math.max(1, size.height) < 0.85;
+
+  React.useEffect(() => {
+    if (entranceActive) {
+      // Multi-act flythrough through the Mountain Fortress gates straight to the Hero Yeti
+      const p = entranceProgress;
+      const z = THREE.MathUtils.lerp(isPortrait ? 34 : 29, isPortrait ? 24 : 17.5, p);
+      const y = THREE.MathUtils.lerp(isPortrait ? 13.5 : 12.2, isPortrait ? 7.6 : 5.8, Math.pow(p, 0.85)) + Math.sin(p * Math.PI) * 1.4;
+      const x = Math.sin(p * Math.PI * 1.4) * (isPortrait ? 2.2 : 4.2) * (1 - p);
+      const lookY = THREE.MathUtils.lerp(3.2, 2.0, p);
+      const lookZ = THREE.MathUtils.lerp(7.5, 0, Math.min(1, p * 1.25));
+      rigRef.current.setTarget([x, y, z], [0, lookY, lookZ]);
+      transitioningRef.current = true;
+      timerRef.current = 0;
+      return;
+    }
+    if (tourActive) {
+      rigRef.current.startTour(SANCTUARY_TOUR_KEYFRAMES, 24);
+      transitioningRef.current = true;
+      return;
+    }
+    rigRef.current.stopTour();
+    const spec =
+      district === 'wellspring' && showCutaway
+        ? isPortrait
+          ? { pos: [0.4, 6.8, 17.5] as [number, number, number], target: [0.2, -0.6, 0] as [number, number, number] }
+          : { pos: [-1.4, 5.2, 12.6] as [number, number, number], target: [-1.8, 0.8, 0] as [number, number, number] }
+        : isPortrait
+          ? MOBILE_CAMERA_BY_DISTRICT[district]
+          : CAMERA_BY_DISTRICT[district];
+    rigRef.current.setTarget(spec.pos, spec.target);
+    transitioningRef.current = true;
+    timerRef.current = 0;
+  }, [district, tourActive, entranceActive, entranceProgress, showCutaway, isPortrait]);
+
+  useFrame((_state, delta) => {
+    sharedQualityGovernor.recordFrame(delta * 1000);
+    if (tourActive || entranceActive || transitioningRef.current) {
+      rigRef.current.update(camera as THREE.PerspectiveCamera, lookVecRef.current, delta);
+      controlsRef.current?.target.copy(lookVecRef.current);
+      if (!tourActive && !entranceActive) {
+        timerRef.current += delta;
+        if (timerRef.current > 1.2) transitioningRef.current = false;
+      }
+    }
+  });
+
+  return null;
+};
+
+export const CitadelCanvas: React.FC = () => {
+  const district = useCitadelStore((s) => s.activeDistrict);
+  const qualityPreset = useCitadelStore((s) => s.qualityPreset);
+  const setQualityPreset = useCitadelStore((s) => s.setQualityPreset);
+  const updateGpuMetrics = useCitadelStore((s) => s.updateGpuMetrics);
+  const tourActive = useCitadelStore((s) => s.tourActive);
+  const entranceActive = useCitadelStore((s) => s.entranceActive);
+  const entranceProgress = useCitadelStore((s) => s.entranceProgress);
+  const setDistrict = useCitadelStore((s) => s.setDistrict);
+  const activeBlobId = useCitadelStore((s) => s.activeBlobId);
+  const offlineNodes = useCitadelStore((s) => s.offlineSliverNodes);
+  const explode = useCitadelStore((s) => s.crystalExplode);
+  const toggleSliverNode = useCitadelStore((s) => s.toggleSliverNode);
+  const bookReplayFrames = useCitadelStore((s) => s.bookReplayFrames);
+  const replayHourIndex = useCitadelStore((s) => s.replayHourIndex);
+  const showSolarCutaway = useCitadelStore((s) => s.showSolarCutaway);
+  const selectedSiteId = useCitadelStore((s) => s.selectedSiteId);
+  const setSelectedSiteId = useCitadelStore((s) => s.setSelectedSiteId);
+  const flurryStage = useCitadelStore((s) => s.flurryStage);
+  const flurryPose = useCitadelStore((s) => s.flurryPose);
+  const flurryLens = useCitadelStore((s) => s.flurryLens);
+  const flurryLighting = useCitadelStore((s) => s.flurryLighting);
+  const activeTrialStance = useCitadelStore((s) => s.activeTrialStance);
+  const trialPulse = useCitadelStore((s) => s.trialPulse);
+  const shieldViewMode = useCitadelStore((s) => s.shieldViewMode);
+
+  const controlsRef = React.useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
+
+  const presetAudit = React.useMemo(() => buildPresetLofiAudit(), []);
+  const presetClusters = React.useMemo(
+    () =>
+      buildHolderClusterReport(
+        '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
+        [
+          { address: '0x11', balance: 2800000, funder: '0xf1' },
+          { address: '0x12', balance: 1100000, funder: '0xf1' },
+          { address: '0x13', balance: 950000, funder: '0xf1' },
+          { address: '0x21', balance: 1900000, funder: '0xf2' },
+          { address: '0x31', balance: 1400000, funder: '0xf3' },
+        ],
+      ),
+    [],
+  );
+
+  React.useEffect(() => {
+    sharedQualityGovernor.setPreset(qualityPreset);
+  }, [qualityPreset]);
+
+  React.useEffect(() => {
+    return sharedQualityGovernor.subscribe((cfg) => {
+      updateGpuMetrics(cfg.resolvedTier, cfg.fpsEstimate, cfg.p95FrameMs);
+    });
+  }, [updateGpuMetrics]);
+
+  if (qualityPreset === '2d') {
+    return (
+      <ReducedMotionFallback
+        title="2D Swiss-Editorial Fallback Active"
+        subtitle="All 13 LOFI CITADEL modules including YETI SQUAD, Red Stuff recovery math, and Move audits remain 100% interactive with zero WebGL load."
+        onEnable3D={() => setQualityPreset('auto')}
+      />
+    );
+  }
+
+  return (
+    <ErrorBoundary onFallback2D={() => setQualityPreset('2d')}>
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [0, 6.2, 16.5], fov: 44, near: 0.1, far: 120 }}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          preserveDrawingBuffer: true,
+          toneMapping: THREE.AgXToneMapping,
+          toneMappingExposure: 1.04,
+        }}
+        className="h-full w-full"
+      >
+        <StudioPipelineBridge
+          district={district}
+          qualityPreset={qualityPreset}
+          flurryLens={flurryLens}
+          flurryDofEnabled={flurryLighting.dofEnabled}
+          flurryAperture={flurryLighting.apertureFStop}
+          flurryKeyIntensity={flurryLighting.keyIntensity}
+          flurryRimIntensity={flurryLighting.rimIntensity}
+          flurryRimColor={flurryLighting.rimColor}
+        />
+        <CameraAndTelemetryBridge
+          district={district}
+          tourActive={tourActive}
+          entranceActive={entranceActive}
+          entranceProgress={entranceProgress}
+          showCutaway={showSolarCutaway}
+          controlsRef={controlsRef}
+        />
+
+        <React.Suspense fallback={null}>
+          {district === 'sanctuary' || district === 'sdk' || district === 'ops' ? (
+            <SanctuaryWorld onSelectDistrict={(id) => setDistrict(id)} />
+          ) : district === 'squad' ? (
+            <SquadWarTableWorld />
+          ) : district === 'walrus' ? (
+            <WalrusArchiveWorld
+              blobId={activeBlobId}
+              offlineNodes={offlineNodes}
+              explode={explode}
+              onToggleNode={toggleSliverNode}
+            />
+          ) : district === 'vault' ? (
+            <YetiVaultWorld />
+          ) : district === 'deepbook' ? (
+            <DeepBookWorld frames={bookReplayFrames} activeFrameIndex={replayHourIndex} />
+          ) : district === 'wellspring' ? (
+            <WellspringWorld
+              showCutaway={showSolarCutaway}
+              selectedSiteId={selectedSiteId}
+              onSelectSite={setSelectedSiteId}
+            />
+          ) : district === 'shield' ? (
+            <ShieldGraphWorld audit={presetAudit} clusters={presetClusters} viewMode={shieldViewMode} />
+          ) : district === 'flurry' ? (
+            <FlurryStudioWorld stage={flurryStage} pose={flurryPose} />
+          ) : (
+            <GlacialArenaWorld playerStance={activeTrialStance} clashPulse={trialPulse} />
+          )}
+        </React.Suspense>
+
+        <OrbitControls
+          ref={controlsRef}
+          enableDamping
+          dampingFactor={0.07}
+          maxPolarAngle={Math.PI * 0.49}
+          minDistance={3.0}
+          maxDistance={40}
+        />
+      </Canvas>
+    </ErrorBoundary>
+  );
+};

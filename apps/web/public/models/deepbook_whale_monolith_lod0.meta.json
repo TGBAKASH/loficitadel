@@ -1,0 +1,35 @@
+{
+  "asset": "deepbook_whale_monolith",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/deepbook_whale_monolith_lod0.glb",
+  "triangles": 636,
+  "vertices": 324,
+  "file_bytes": 1308564,
+  "bounds_min": [
+    -0.46713,
+    -0.53939,
+    0.005
+  ],
+  "bounds_max": [
+    0.46713,
+    0.53939,
+    5.775
+  ],
+  "size": [
+    0.93426,
+    1.07878,
+    5.77
+  ],
+  "materials": [
+    "deepbook_whale_monolith_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_whale_monolith\\deepbook_whale_monolith_thickness.png"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "asset": "deepbook_terminal_dais",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/deepbook_terminal_dais_lod0.glb",
+  "triangles": 540,
+  "vertices": 280,
+  "file_bytes": 2611576,
+  "bounds_min": [
+    -8.775,
+    -6.875,
+    -0.22
+  ],
+  "bounds_max": [
+    8.775,
+    6.875,
+    0.31
+  ],
+  "size": [
+    17.55,
+    13.75,
+    0.53
+  ],
+  "materials": [
+    "deepbook_terminal_dais_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\deepbook_terminal_dais\\deepbook_terminal_dais_thickness.png"
+  }
+}

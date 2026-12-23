@@ -1,0 +1,35 @@
+{
+  "asset": "stage_lunar_deck",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/stage_lunar_deck_lod0.glb",
+  "triangles": 5656,
+  "vertices": 2840,
+  "file_bytes": 1396692,
+  "bounds_min": [
+    -6.37356,
+    -6.37356,
+    -3.02
+  ],
+  "bounds_max": [
+    6.37356,
+    6.37356,
+    8.82
+  ],
+  "size": [
+    12.74712,
+    12.74712,
+    11.84
+  ],
+  "materials": [
+    "stage_lunar_deck_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_lunar_deck\\stage_lunar_deck_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_lunar_deck\\stage_lunar_deck_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_lunar_deck\\stage_lunar_deck_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_lunar_deck\\stage_lunar_deck_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_lunar_deck\\stage_lunar_deck_thickness.png"
+  }
+}

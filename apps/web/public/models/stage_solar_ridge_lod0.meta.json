@@ -1,0 +1,35 @@
+{
+  "asset": "stage_solar_ridge",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/stage_solar_ridge_lod0.glb",
+  "triangles": 2096,
+  "vertices": 1072,
+  "file_bytes": 2344152,
+  "bounds_min": [
+    -6.77292,
+    -7.092,
+    -0.42
+  ],
+  "bounds_max": [
+    6.77292,
+    6.77292,
+    5.8
+  ],
+  "size": [
+    13.54584,
+    13.86492,
+    6.22
+  ],
+  "materials": [
+    "stage_solar_ridge_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_solar_ridge\\stage_solar_ridge_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_solar_ridge\\stage_solar_ridge_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_solar_ridge\\stage_solar_ridge_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_solar_ridge\\stage_solar_ridge_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\stage_solar_ridge\\stage_solar_ridge_thickness.png"
+  }
+}

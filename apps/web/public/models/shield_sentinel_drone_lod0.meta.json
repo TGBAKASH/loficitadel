@@ -1,0 +1,35 @@
+{
+  "asset": "shield_sentinel_drone",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/shield_sentinel_drone_lod0.glb",
+  "triangles": 320,
+  "vertices": 168,
+  "file_bytes": 2188744,
+  "bounds_min": [
+    -0.73948,
+    -0.44,
+    -0.16
+  ],
+  "bounds_max": [
+    0.73948,
+    0.36,
+    0.16
+  ],
+  "size": [
+    1.47896,
+    0.8,
+    0.32
+  ],
+  "materials": [
+    "shield_sentinel_drone_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\shield_sentinel_drone\\shield_sentinel_drone_thickness.png"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "asset": "prop_paladin_helm",
+  "lod": "lod0",
+  "path": "apps/web/public/models/prop_paladin_helm_lod0.glb",
+  "triangles": 432,
+  "vertices": 234,
+  "file_bytes": 37412,
+  "bounds_min": [
+    -0.64102,
+    -0.34,
+    -0.24
+  ],
+  "bounds_max": [
+    0.64102,
+    0.38,
+    0.52372
+  ],
+  "size": [
+    1.28204,
+    0.72,
+    0.76372
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_gold",
+    "packed_snow"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

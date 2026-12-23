@@ -1,0 +1,35 @@
+{
+  "asset": "aegis_lattice_dome",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/aegis_lattice_dome_lod0.glb",
+  "triangles": 5344,
+  "vertices": 2684,
+  "file_bytes": 981972,
+  "bounds_min": [
+    -5.42252,
+    -5.34,
+    -4.86081
+  ],
+  "bounds_max": [
+    5.42252,
+    5.34,
+    5.26081
+  ],
+  "size": [
+    10.84504,
+    10.68,
+    10.12162
+  ],
+  "materials": [
+    "aegis_lattice_dome_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\aegis_lattice_dome\\aegis_lattice_dome_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\aegis_lattice_dome\\aegis_lattice_dome_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\aegis_lattice_dome\\aegis_lattice_dome_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\aegis_lattice_dome\\aegis_lattice_dome_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\aegis_lattice_dome\\aegis_lattice_dome_thickness.png"
+  }
+}

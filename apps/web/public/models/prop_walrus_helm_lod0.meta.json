@@ -1,0 +1,32 @@
+{
+  "asset": "prop_walrus_helm",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_walrus_helm_lod0.glb",
+  "triangles": 476,
+  "vertices": 248,
+  "file_bytes": 23104,
+  "bounds_min": [
+    -0.35312,
+    -0.36,
+    -0.21305
+  ],
+  "bounds_max": [
+    0.35312,
+    0.35312,
+    0.31
+  ],
+  "size": [
+    0.70624,
+    0.71312,
+    0.52305
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "glacial_ice",
+    "honed_obsidian"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

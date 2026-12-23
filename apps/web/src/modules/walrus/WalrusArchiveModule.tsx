@@ -1,0 +1,552 @@
+import React from 'react';
+import { Lock, RefreshCw, Package } from 'lucide-react';
+import {
+  compileBlobCrystal,
+  diffCrystalBlobs,
+  encryptCapsule,
+  packQuilt,
+  simulateRedStuff,
+} from '@lofi-citadel/walrus-sdk';
+import { FrostPanel, TelemetryMetric, SparklineChart } from '../../design-system';
+import {
+  buildSealPolicyPreview,
+  generateMlDsa65Keypair,
+  generateMlKem768Keypair,
+  openPqCapsule,
+  renderSealMovePolicySnippet,
+  sealPqCapsule,
+  signMlDsa65,
+  bytesToBase64,
+  sha256HexAsync,
+  utf8ToBytes,
+} from '@lofi-citadel/pqc-core';
+import {
+  disputeThreatCrystalLive,
+  fetchLiveWalrusBlob,
+  fetchThreatsLive,
+  submitThreatCrystalLive,
+  uploadWalrusBlobTestnet,
+} from '../../lib/apiClient';
+import { TruthBadge } from '../../components/GlobalOverlays';
+import { translate } from '../../i18n';
+import { useCitadelStore } from '../../stores/useCitadelStore';
+
+export const WalrusArchivePanel: React.FC = () => {
+  const locale = useCitadelStore((s) => s.locale);
+  const mode = useCitadelStore((s) => s.mode);
+  const blobId = useCitadelStore((s) => s.activeBlobId);
+  const setBlobId = useCitadelStore((s) => s.setActiveBlobId);
+  const compareBlobId = useCitadelStore((s) => s.compareBlobId);
+  const offlineNodes = useCitadelStore((s) => s.offlineSliverNodes);
+  const applyOutageScenario = useCitadelStore((s) => s.applyOutageScenario);
+  const resetSliverNodes = useCitadelStore((s) => s.resetSliverNodes);
+  const explode = useCitadelStore((s) => s.crystalExplode);
+  const setExplode = useCitadelStore((s) => s.setCrystalExplode);
+  const artifacts = useCitadelStore((s) => s.artifacts);
+  const threats = useCitadelStore((s) => s.threats);
+  const walrusViewMode = useCitadelStore((s) => s.walrusViewMode);
+  const setWalrusViewMode = useCitadelStore((s) => s.setWalrusViewMode);
+  const setThreats = useCitadelStore((s) => s.setThreats);
+  const addThreatCrystal = useCitadelStore((s) => s.addThreatCrystal);
+  const disputeThreatLocal = useCitadelStore((s) => s.disputeThreatLocal);
+  const networkMode = useCitadelStore((s) => s.networkMode);
+  const walrusOrigin = useCitadelStore((s) => s.dataOriginMap.walrus ?? 'LOCAL_SANDBOX');
+  const setDataOrigin = useCitadelStore((s) => s.setDataOrigin);
+  const pinArtifact = useCitadelStore((s) => s.pinArtifact);
+  const pushToast = useCitadelStore((s) => s.pushToast);
+
+  const disputedByMe = useCitadelStore((s) => s.disputedByMe);
+  const [tab, setTab] = React.useState<'crystal' | 'redstuff' | 'quilt' | 'threats' | 'capsule'>('crystal');
+  const [draftId, setDraftId] = React.useState(blobId);
+  const [showCrystalDiff, setShowCrystalDiff] = React.useState(false);
+  const [passphrase, setPassphrase] = React.useState('arctic-yeti-2026');
+  const [capsuleDigest, setCapsuleDigest] = React.useState<string | null>(null);
+  const [pqStatus, setPqStatus] = React.useState<string | null>(null);
+  const [liveWalrusMsg, setLiveWalrusMsg] = React.useState<string | null>(null);
+  const [uploadText, setUploadText] = React.useState('{"app":"lofi-citadel","kind":"evidence"}');
+  const [uploadBusy, setUploadBusy] = React.useState(false);
+  const [lastUpload, setLastUpload] = React.useState<{ blobId: string; sha256: string; title: string; sizeBytes: number } | null>(null);
+  const [verifyNote, setVerifyNote] = React.useState<string | null>(null);
+  const [dragOver, setDragOver] = React.useState(false);
+  const [quiltRoot, setQuiltRoot] = React.useState<string | null>(null);
+
+  const performWalrusUpload = async (rawBytes: Uint8Array, contentType: string, title: string) => {
+    if (rawBytes.byteLength === 0 || rawBytes.byteLength > 256 * 1024) {
+      pushToast({ tone: 'warning', title: 'Size Limit', message: 'Walrus Testnet upload cap is 1 byte to 256 KB.' });
+      return;
+    }
+    setUploadBusy(true);
+    setVerifyNote(null);
+    try {
+      const localSha = await sha256HexAsync(rawBytes);
+      const b64 = bytesToBase64(rawBytes);
+      const res = await uploadWalrusBlobTestnet({
+        payloadBase64: b64,
+        contentType,
+        epochs: 3,
+        title,
+      });
+      if (res?.live && res.blobId) {
+        setBlobId(res.blobId);
+        setDraftId(res.blobId);
+        setDataOrigin('walrus', 'LIVE_TESTNET');
+        setLastUpload({ blobId: res.blobId, sha256: localSha, title, sizeBytes: rawBytes.byteLength });
+        pinArtifact({
+          blobId: res.blobId,
+          title,
+          kind: 'audit',
+          entropyScore: 0.72,
+        });
+        setLiveWalrusMsg(`LIVE_TESTNET uploaded: ${res.blobId.slice(0, 20)}… (epoch ${res.endEpoch})`);
+        pushToast({ tone: 'success', title: 'Published to Walrus Testnet', message: `Blob ID: ${res.blobId.slice(0, 18)}…` });
+      } else {
+        setLiveWalrusMsg(`Upload failed honestly: ${res?.error ?? 'gateway/publisher offline (nothing faked)'}`);
+        pushToast({ tone: 'warning', title: 'Walrus Upload Unavailable', message: res?.error ?? 'Start api-gateway to publish to testnet.' });
+      }
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const handleDropFile = async (file: File) => {
+    if (file.size > 256 * 1024) {
+      pushToast({ tone: 'warning', title: 'File Too Large', message: 'Max 256 KB for direct Walrus Testnet upload.' });
+      return;
+    }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    await performWalrusUpload(buf, file.type || 'application/octet-stream', file.name.slice(0, 80));
+  };
+
+  const handleVerifyLastUpload = async () => {
+    if (!lastUpload) return;
+    setVerifyNote('Re-fetching from Walrus Testnet aggregator…');
+    const fetched = await fetchLiveWalrusBlob(lastUpload.blobId, 'testnet');
+    if (fetched?.live && fetched.sha256) {
+      const ok = fetched.sha256.toLowerCase() === lastUpload.sha256.toLowerCase();
+      setVerifyNote(ok ? `SHA-256 MATCH (${fetched.sha256.slice(0, 14)}… · ${fetched.sizeBytes}B)` : `MISMATCH! local=${lastUpload.sha256.slice(0, 10)} remote=${fetched.sha256.slice(0, 10)}`);
+    } else {
+      setVerifyNote('Aggregator unreachable — cannot verify live bytes right now.');
+    }
+  };
+
+  React.useEffect(() => {
+    setWalrusViewMode(tab === 'threats' ? 'threats' : 'artifacts');
+    if (tab === 'threats') {
+      void fetchThreatsLive().then((res) => {
+        if (res?.threats?.length) setThreats(res.threats);
+      });
+    }
+  }, [tab, setWalrusViewMode, setThreats]);
+
+  const crystal = React.useMemo(() => compileBlobCrystal(blobId), [blobId]);
+  const matrix = React.useMemo(
+    () =>
+      simulateRedStuff(
+        blobId,
+        new TextEncoder().encode(`walrus::citadel::archive::${blobId}`),
+        { offlineNodes },
+      ),
+    [blobId, offlineNodes],
+  );
+  const crystalDiff = React.useMemo(
+    () =>
+      diffCrystalBlobs(
+        new TextEncoder().encode(JSON.stringify({ id: blobId, version: 1, grade: 'A', pqc: 'classical' })),
+        new TextEncoder().encode(JSON.stringify({ id: compareBlobId, version: 2, grade: 'A+', pqc: 'ML-KEM-768' })),
+      ),
+    [blobId, compareBlobId],
+  );
+
+  const handleSealQuilt = () => {
+    const packed = packQuilt('Citadel Research Pack', [
+      { path: 'audit.json', mimeType: 'application/json', bytes: new TextEncoder().encode(JSON.stringify({ blobId, grade: 'A+' })) },
+      { path: 'notes.md', mimeType: 'text/markdown', bytes: new TextEncoder().encode('# Walrus Archive Quilt') },
+    ]);
+    setQuiltRoot(packed.manifest.rootSha256.slice(0, 18));
+    pinArtifact({
+      blobId: `quilt_${packed.manifest.rootSha256.slice(0, 22)}`,
+      title: 'Research Quilt Pack (2 files)',
+      kind: 'quilt',
+      parentBlobId: blobId,
+      entropyScore: 0.68,
+    });
+    pushToast({ tone: 'success', title: 'Quilt Archive Sealed', message: `Root SHA-256 ${packed.manifest.rootSha256.slice(0, 14)}…` });
+  };
+
+  const handleSealPqCapsule = async () => {
+    try {
+      const kp = generateMlKem768Keypair();
+      const plain = new TextEncoder().encode(`AEGIS-Q Post-Quantum archive for ${blobId} @ ${new Date().toISOString()}`);
+      const env = await sealPqCapsule(plain, kp.publicKey, { originalName: 'aegis-vault.txt' });
+      const opened = await openPqCapsule(env.packedBytes, kp.secretKey);
+      const ok = new TextDecoder().decode(opened.plaintext).startsWith('AEGIS-Q');
+      setPqStatus(
+        ok
+          ? `ML-KEM-768 + AES-256-GCM OK · ct=${env.header.kemCipherTextBytes}B · sha=${env.header.ciphertextSha256.slice(0, 12)}…`
+          : 'Round-trip mismatch',
+      );
+      pinArtifact({
+        blobId: `pqcap_${env.header.ciphertextSha256.slice(0, 22)}`,
+        title: 'ML-KEM-768 Hybrid PQ Capsule',
+        kind: 'capsule',
+        parentBlobId: blobId,
+        entropyScore: 0.99,
+      });
+      pushToast({ tone: 'success', title: 'PQ Capsule Sealed & Verified', message: 'Protected against harvest-now-decrypt-later.' });
+    } catch (err) {
+      pushToast({ tone: 'error', title: 'PQ Capsule Error', message: String(err) });
+    }
+  };
+
+  const handleSubmitThreatSample = async () => {
+    const kp = generateMlDsa65Keypair();
+    const title = `SENTINEL Alert: ${blobId.slice(0, 14)}`;
+    const pkg = '0xbad0000000000000000000000000000000000000000000000000000000000bad';
+    const summary = 'ML-DSA-65 signed Threat Crystal submitted from Walrus Archive.';
+    const digest = await sha256HexAsync(utf8ToBytes(`${pkg}:denycap_freeze:${title}:${summary}`));
+    const sig = signMlDsa65(utf8ToBytes(digest), kp.secretKey);
+    const sigB64 = bytesToBase64(sig);
+    const rec = {
+      id: `thr_${Date.now().toString(36)}`,
+      walrusBlobId: `thr_${digest.slice(0, 22)}`,
+      packageId: pkg,
+      family: 'denycap_freeze' as const,
+      severity: 'critical' as const,
+      title,
+      evidenceSummary: summary,
+      deterministicProof: true,
+      parentBlobId: threats[0]?.walrusBlobId,
+      sha256Hex: digest,
+      mlDsaSigB64: sigB64,
+      signerPubKeyB64: kp.publicKeyB64,
+      verified: true,
+      network: networkMode,
+      createdAtMs: Date.now(),
+    };
+    addThreatCrystal(rec);
+    void submitThreatCrystalLive({
+      walrusBlobId: rec.walrusBlobId,
+      packageId: pkg,
+      family: rec.family,
+      severity: rec.severity,
+      title,
+      evidenceSummary: summary,
+      parentBlobId: rec.parentBlobId,
+      mlDsaSigB64: sigB64,
+      signerPubKeyB64: kp.publicKeyB64,
+      network: networkMode,
+    });
+    pushToast({ tone: 'warning', title: 'Threat Crystal Published', message: 'Signed with ML-DSA-65 & added to constellation.' });
+  };
+
+  const sealPreview = React.useMemo(
+    () => renderSealMovePolicySnippet(buildSealPolicyPreview({ movePackageId: '0x0::aegis_vault', ruleKind: 'mystic_yeti_holder', threshold: 3, totalKeyServers: 5 })),
+    [],
+  );
+
+  const handleEncryptDemo = async () => {
+    try {
+      const sample = new TextEncoder().encode(`Private Lofi Citadel capsule for ${blobId}`);
+      const env = await encryptCapsule(sample, passphrase, { originalName: 'audit-note.txt' });
+      setCapsuleDigest(env.header.ciphertextSha256.slice(0, 18));
+      pinArtifact({
+        blobId: `cap_${env.header.ciphertextSha256.slice(0, 22)}`,
+        title: 'Encrypted Private Capsule',
+        kind: 'capsule',
+        parentBlobId: blobId,
+        entropyScore: 0.96,
+      });
+      pushToast({ tone: 'success', title: 'AES-256-GCM Capsule Sealed', message: 'Zero server key custody — added to DAG.' });
+    } catch (err) {
+      pushToast({ tone: 'error', title: 'Encryption Failed', message: String(err) });
+    }
+  };
+
+  return (
+    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+      <FrostPanel
+        eyebrow="WALRUS RED STUFF · THREAT CONSTELLATION"
+        title={translate(locale, 'walrus.title')}
+        subtitle={translate(locale, 'walrus.subtitle')}
+        variant="elevated"
+        action={<TruthBadge origin={tab === 'capsule' ? 'CLIENT_REAL_CRYPTO' : walrusOrigin} />}
+      >
+        <div className="mb-3 flex gap-1 overflow-x-auto rounded-xl bg-[#05090F]/60 p-1">
+          {([
+            ['crystal', 'Crystal'],
+            ['redstuff', 'Red Stuff'],
+            ['quilt', 'Quilt'],
+            ['threats', `Threats (${threats.length})`],
+            ['capsule', 'PQ Capsule'],
+          ] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'crystal' && (
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                value={draftId}
+                onChange={(e) => setDraftId(e.target.value)}
+                placeholder={translate(locale, 'walrus.lookupPlaceholder')}
+                className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-2 text-[11px] text-[#EDF4FC] outline-none focus:border-[#38BDF8]"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const id = draftId.trim();
+                  if (!/^[A-Za-z0-9_-]{16,128}$/.test(id)) {
+                    pushToast({ tone: 'warning', title: 'Invalid Blob ID', message: 'Use 16-128 base64url chars.' });
+                    return;
+                  }
+                  setBlobId(id);
+                  if (networkMode !== 'sandbox') {
+                    const live = await fetchLiveWalrusBlob(id, networkMode);
+                    if (live?.live) {
+                      setDataOrigin('walrus', live.dataOrigin);
+                      setLiveWalrusMsg(`${live.dataOrigin} · ${live.sizeBytes}B · ${live.latencyMs}ms`);
+                      pushToast({ tone: 'success', title: 'Live Walrus Blob Fetched', message: `${live.sizeBytes}B verified.` });
+                      return;
+                    }
+                  }
+                  setDataOrigin('walrus', 'LOCAL_SANDBOX');
+                  setLiveWalrusMsg('Deterministic local crystal compiled (offline/sandbox).');
+                  pushToast({ tone: 'success', title: 'Cryo-Crystal Compiled', message: id.slice(0, 18) });
+                }}
+                className="rounded-xl bg-[#38BDF8] px-3 py-2 text-xs font-semibold text-[#05090F]"
+              >
+                Load
+              </button>
+            </div>
+            {liveWalrusMsg && <p className="tabular-mono text-[9px] text-[#2DD4BF]">{liveWalrusMsg}</p>}
+            <div className="space-y-1.5 rounded-xl border border-[#2DD4BF]/20 bg-[#05090F]/60 p-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#2DD4BF]">Publish Real Blob (Walrus Testnet)</span>
+                <span className="tabular-mono text-[8px] text-[#7B95B5]">PUT /v1/blobs</span>
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  value={uploadText}
+                  onChange={(e) => setUploadText(e.target.value)}
+                  aria-label="Payload JSON to publish to Walrus Testnet"
+                  className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[9px] text-[#EDF4FC]"
+                />
+                <button
+                  type="button"
+                  disabled={uploadBusy}
+                  onClick={() => void performWalrusUpload(utf8ToBytes(uploadText), 'application/json', 'Citadel Evidence Upload')}
+                  className="shrink-0 rounded-lg bg-[#2DD4BF] px-2.5 py-1 text-[10px] font-bold text-[#05090F] disabled:opacity-50"
+                >
+                  {uploadBusy ? 'Sending…' : 'Publish'}
+                </button>
+              </div>
+              <label
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  const f = e.dataTransfer.files[0];
+                  if (f) void handleDropFile(f);
+                }}
+                className={`block cursor-pointer rounded-lg border border-dashed px-2 py-1.5 text-center text-[9px] transition ${
+                  dragOver
+                    ? 'border-[#2DD4BF] bg-[#2DD4BF]/15 text-[#EDF4FC]'
+                    : 'border-[#BADCFF]/20 text-[#7B95B5] hover:border-[#38BDF8]/50 hover:text-[#EDF4FC]'
+                }`}
+              >
+                <input
+                  type="file"
+                  accept=".json,.txt,.md,.png,.svg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleDropFile(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+                Drop JSON / TXT / PNG (&le;256 KB) or click to publish live
+              </label>
+              {lastUpload && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="tabular-mono truncate text-[8px] text-[#7B95B5]">
+                    sha={lastUpload.sha256.slice(0, 12)}… ({lastUpload.sizeBytes}B)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleVerifyLastUpload()}
+                    className="shrink-0 rounded border border-[#38BDF8]/40 px-1.5 py-0.5 text-[8px] font-semibold text-[#38BDF8]"
+                  >
+                    Re-fetch &amp; Verify
+                  </button>
+                </div>
+              )}
+              {verifyNote && <p className="tabular-mono text-[8px] text-[#2DD4BF]">{verifyNote}</p>}
+            </div>
+            <div>
+              <div className="mb-1 flex justify-between text-[10px] text-[#7B95B5]">
+                <span>Sliver Explosion</span>
+                <span className="tabular-mono text-[#38BDF8]">{Math.round(explode * 100)}%</span>
+              </div>
+              <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full accent-[#38BDF8]" />
+            </div>
+            <SparklineChart
+              values={crystal.entropyBuckets64}
+              color={crystal.emissiveColorHex}
+              height={46}
+              label={`Entropy ${(crystal.entropyScore * 100).toFixed(1)}% · ${crystal.polyhedronGenus}`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowCrystalDiff((v) => !v)}
+              className="w-full rounded-lg border border-[#38BDF8]/30 bg-[#38BDF8]/10 py-1 text-[10px] font-semibold text-[#38BDF8]"
+            >
+              {showCrystalDiff ? 'Hide v1 → v2 Lineage Diff' : 'Compare v1 → v2 Crystal Diff'}
+            </button>
+            {showCrystalDiff && (
+              <div className="tabular-mono space-y-1 rounded-lg border border-[#BADCFF]/12 bg-[#05090F]/80 p-2 text-[9px]">
+                <p className="text-[#EDF4FC]">{crystalDiff.summary}</p>
+                <div className="flex flex-wrap gap-2">
+                  {crystalDiff.addedBytes > 0 && <span className="text-[#2DD4BF]">+{crystalDiff.addedBytes}B</span>}
+                  {crystalDiff.removedBytes > 0 && <span className="text-[#F43F5E]">-{crystalDiff.removedBytes}B</span>}
+                  {crystalDiff.addedBytes === 0 && crystalDiff.removedBytes === 0 && <span className="text-[#7B95B5]">same len</span>}
+                  <span className="text-[#38BDF8]">sim {(crystalDiff.similarityScore * 100).toFixed(0)}%</span>
+                  <span className="text-[#F59E0B]">ΔH {crystalDiff.entropyDelta.toFixed(2)}</span>
+                </div>
+                {crystalDiff.changedKeys.length > 0 && (
+                  <p className="text-[#7B95B5]">keys: {crystalDiff.changedKeys.join(', ')}</p>
+                )}
+              </div>
+            )}
+            <div className="max-h-32 space-y-1 overflow-y-auto border-t border-[#BADCFF]/10 pt-2">
+              {artifacts.slice(0, 5).map((art) => (
+                <button
+                  key={art.blobId}
+                  type="button"
+                  onClick={() => { setBlobId(art.blobId); setDraftId(art.blobId); }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[10px] transition ${
+                    art.blobId === blobId ? 'bg-[#38BDF8]/18 text-[#EDF4FC]' : 'bg-[#05090F]/45 text-[#7B95B5] hover:text-[#EDF4FC]'
+                  }`}
+                >
+                  <span className="truncate pr-2">{art.title}</span>
+                  <span className="tabular-mono shrink-0 uppercase text-[#2DD4BF]">{art.kind}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'redstuff' && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <TelemetryMetric label="Offline Racks" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
+              <TelemetryMetric label="GF(2⁸) Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : undefined} />
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 py-1.5 text-[#F59E0B]">
+                Regional Outage (4)
+              </button>
+              <button type="button" onClick={() => applyOutageScenario([1, 4, 6, 9, 12, 15])} className="rounded-lg border border-[#F43F5E]/35 bg-[#F43F5E]/10 py-1.5 text-[#F43F5E]">
+                6-Node Storm
+              </button>
+            </div>
+            <button type="button" onClick={resetSliverNodes} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-3 py-2 text-xs font-semibold text-[#05090F]">
+              <RefreshCw className="h-3.5 w-3.5" /> {translate(locale, 'walrus.reconstruct')}
+            </button>
+          </div>
+        )}
+
+        {tab === 'quilt' && (
+          <div className="space-y-3 text-xs">
+            <p className="text-[#7B95B5]">Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal.</p>
+            <button type="button" onClick={handleSealQuilt} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] py-2 text-xs font-semibold text-[#05090F]">
+              <Package className="h-4 w-4" /> Pack &amp; Pin Sample Quilt
+            </button>
+            {quiltRoot && <p className="tabular-mono text-[10px] text-[#2DD4BF]">Root SHA-256: {quiltRoot}…</p>}
+          </div>
+        )}
+
+        {tab === 'threats' && (
+          <div className="space-y-2 text-xs">
+            <p className="text-[10px] text-[#7B95B5]">
+              Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with `ML-DSA-65`, anti-poison quorum dispute enabled.
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleSubmitThreatSample()}
+              className="w-full rounded-xl bg-[#F43F5E] py-1.5 text-[11px] font-semibold text-white"
+            >
+              Emit ML-DSA-65 Signed Threat Crystal
+            </button>
+            <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+              {threats.map((t) => {
+                const already = Boolean(disputedByMe[t.id]);
+                const votes = t.disputeVotes ?? 0;
+                return (
+                <div key={t.id} className={`rounded-xl border p-2 text-[10px] ${t.quarantined ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10' : 'border-[#F43F5E]/25 bg-[#05090F]/70'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-[#EDF4FC]">{t.title}</span>
+                    <button
+                      type="button"
+                      disabled={already}
+                      onClick={() => {
+                        const res = disputeThreatLocal(t.id);
+                        if (res.alreadyDisputed) {
+                          pushToast({ tone: 'warning', title: 'Duplicate Blocked', message: '1 dispute vote per unique actor (anti-Sybil).' });
+                          return;
+                        }
+                        void disputeThreatCrystalLive(t.id);
+                        pushToast({
+                          tone: res.quarantined ? 'warning' : 'info',
+                          title: res.quarantined ? 'Quorum Reached — Quarantined' : `Dispute Recorded (${res.votes}/3)`,
+                          message: 'Anti-poisoning quorum updated.',
+                        });
+                      }}
+                      className="shrink-0 rounded border border-[#BADCFF]/20 px-1.5 py-0.5 text-[9px] text-[#7B95B5] hover:text-[#EDF4FC] disabled:opacity-45"
+                    >
+                      {already ? `Voted (${votes}/3)` : `Dispute (${votes}/3)`}
+                    </button>
+                  </div>
+                  <p className="tabular-mono mt-0.5 text-[9px] text-[#7B95B5]">
+                    {t.family} · {t.severity.toUpperCase()} · {t.quarantined ? 'QUARANTINED' : t.network}
+                  </p>
+                </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab === 'capsule' && (
+          <div className="space-y-2">
+            <p className="text-[10px] text-[#7B95B5]">
+              Upgrade classical AES-256-GCM to real NIST **`ML-KEM-768` + `AES-256-GCM`** (`.lofi.pqcap`) — harvest-now-decrypt-later resistant.
+            </p>
+            <button type="button" onClick={() => void handleSealPqCapsule()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] py-2 text-xs font-semibold text-[#05090F]">
+              <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 PQ Capsule
+            </button>
+            {pqStatus && <p className="tabular-mono rounded-lg border border-[#2DD4BF]/30 bg-[#05090F]/80 p-2 text-[9px] text-[#2DD4BF]">{pqStatus}</p>}
+            <div className="flex gap-2">
+              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-1 text-xs text-[#EDF4FC]" />
+              <button type="button" onClick={() => void handleEncryptDemo()} className="rounded-xl bg-[#F59E0B] px-3 py-1 text-[10px] font-semibold text-[#05090F]">
+                AES-256
+              </button>
+            </div>
+            {capsuleDigest && <p className="tabular-mono text-[9px] text-[#F59E0B]">AES-256 SHA: {capsuleDigest}…</p>}
+            <pre className="tabular-mono max-h-20 overflow-auto rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2 text-[8px] text-[#7B95B5]">{sealPreview}</pre>
+          </div>
+        )}
+      </FrostPanel>
+    </div>
+  );
+};

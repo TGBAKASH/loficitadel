@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+move/*/build/
+
+# Environment & Secrets (NEVER commit real keys/tokens)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.aliases
+client.yaml
+secrets/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+data/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Blender backups & raw scratch renders
+*.blend1
+*.blend2
+*.tmp
+tools/blender-pipeline/renders/
+tools/blender-pipeline/cache/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

@@ -1,0 +1,35 @@
+{
+  "asset": "squad_war_table",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/squad_war_table_lod0.glb",
+  "triangles": 6236,
+  "vertices": 3126,
+  "file_bytes": 1730708,
+  "bounds_min": [
+    -4.385,
+    -4.385,
+    0.0
+  ],
+  "bounds_max": [
+    4.385,
+    4.385,
+    1.548
+  ],
+  "size": [
+    8.77,
+    8.77,
+    1.548
+  ],
+  "materials": [
+    "squad_war_table_BakedPBR"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\squad_war_table\\squad_war_table_thickness.png"
+  }
+}

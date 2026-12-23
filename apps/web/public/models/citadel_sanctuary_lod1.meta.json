@@ -1,0 +1,38 @@
+{
+  "asset": "citadel_sanctuary",
+  "lod": "lod1",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/citadel_sanctuary_lod1.glb",
+  "triangles": 10225,
+  "vertices": 9251,
+  "file_bytes": 467640,
+  "bounds_min": [
+    -14.75809,
+    -16.8032,
+    -1.34784
+  ],
+  "bounds_max": [
+    17.29397,
+    16.8032,
+    10.4
+  ],
+  "size": [
+    32.05206,
+    33.6064,
+    11.74784
+  ],
+  "materials": [
+    "anodized_mystic_gold",
+    "arctic_emission_aqua",
+    "arctic_emission_cobalt",
+    "arctic_emission_gold",
+    "brushed_solar_aluminum",
+    "clean_water",
+    "dark_basalt",
+    "glacial_ice",
+    "honed_obsidian",
+    "packed_snow"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}
