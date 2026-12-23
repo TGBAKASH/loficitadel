@@ -87,10 +87,10 @@ const CopilotDock = React.lazy(() =>
 );
 
 const PanelFallback: React.FC = () => (
-  <div className="mx-auto w-full max-w-md rounded-xl border border-[#2A241C] bg-[#13110D] p-5 text-xs text-[#958B7B]">
-    <div className="mb-2 h-3 w-24 animate-pulse rounded bg-[#2A241C]" />
-    <div className="mb-3 h-5 w-48 animate-pulse rounded bg-[#2A241C]" />
-    <div className="h-16 w-full animate-pulse rounded-lg bg-[#1A1610]" />
+  <div className="mx-auto w-full max-w-md rounded-xl border border-[#16424B] bg-[#0B272E] p-5 text-xs text-[#8FB2B4]">
+    <div className="mb-2 h-3 w-24 animate-pulse rounded bg-[#16424B]" />
+    <div className="mb-3 h-5 w-48 animate-pulse rounded bg-[#16424B]" />
+    <div className="h-16 w-full animate-pulse rounded-lg bg-[#071E24]" />
   </div>
 );
 
@@ -274,48 +274,51 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#090806] text-[#F3EFE6]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#041418] text-[#EEF5F2]">
       <BootSplashController />
 
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+          className="fixed inset-0 z-40 bg-[#020A0D]/75 backdrop-blur-xs lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
-      {/* Left Obsidian Sidebar (Ambrel Grid structure) */}
+      {/* Left Deep Midnight Teal Sidebar */}
       {!cinemaMode && (
         <aside
           aria-label="Citadel Navigation"
-          className={`fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-[#2A241C] bg-[#100E0B] transition-transform duration-200 lg:static lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex w-[240px] shrink-0 flex-col border-r border-[#16424B] bg-[#071E24] transition-transform duration-200 lg:static lg:translate-x-0 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
           {/* Brand Header */}
-          <div className="flex h-16 items-center justify-between border-b border-[#2A241C] px-4">
+          <div className="flex h-16 items-center justify-between border-b border-[#16424B] px-4">
             <button
               type="button"
               onClick={() => selectDistrict('sanctuary')}
               className="flex items-center gap-2.5 text-left"
               aria-label="LOFI CITADEL"
             >
-              <img
-                src="/logo-1024.png"
-                alt="LOFI CITADEL"
-                className="h-7 w-7 rounded-lg border border-[#3D3221] object-cover"
-              />
+              <div className="relative">
+                <img
+                  src="/logo-1024.png"
+                  alt="LOFI CITADEL"
+                  className="h-8 w-8 rounded-xl border border-[#B6F92B]/40 object-cover shadow-[0_0_16px_rgba(182,249,43,0.16)]"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#071E24] bg-[#B6F92B]" />
+              </div>
               <div>
-                <p className="text-[13px] font-semibold tracking-tight text-[#F3EFE6]">LOFI CITADEL</p>
-                <p className="text-[10px] text-[#958B7B]">Sui Command World</p>
+                <p className="text-[13px] font-semibold tracking-tight text-[#EEF5F2]">LOFI CITADEL</p>
+                <p className="text-[10px] font-medium text-[#2DD4BF]">AEGIS v2 · Sui Live</p>
               </div>
             </button>
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="text-[#958B7B] hover:text-[#F3EFE6] lg:hidden"
+              className="text-[#8FB2B4] hover:text-[#EEF5F2] lg:hidden"
               aria-label="Close navigation menu"
             >
               <X className="h-4 w-4" />
@@ -326,7 +329,7 @@ export const App: React.FC = () => {
           <nav aria-label="Citadel Districts" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {NAV_GROUPS.map((group) => (
               <div key={group}>
-                <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#736B5E]">
+                <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5E868A]">
                   {group}
                 </p>
                 <div className="space-y-0.5">
@@ -338,18 +341,24 @@ export const App: React.FC = () => {
                         key={item.id}
                         type="button"
                         onClick={() => selectDistrict(item.id)}
+                        aria-label={item.label}
                         aria-current={active ? 'page' : undefined}
-                        className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition ${
+                        className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition ${
                           active
-                            ? 'bg-[#1D1810] text-[#F3EFE6]'
-                            : 'text-[#958B7B] hover:bg-[#16130E] hover:text-[#F3EFE6]'
+                            ? 'bg-gradient-to-r from-[#B6F92B]/15 via-[#103840]/90 to-transparent text-[#EEF5F2]'
+                            : 'text-[#8FB2B4] hover:bg-[#0D2C34] hover:text-[#EEF5F2]'
                         }`}
                       >
                         {active && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#D4A84F]" />
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#B6F92B] shadow-[0_0_10px_rgba(182,249,43,0.65)]" />
                         )}
-                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#E8C474]' : 'text-[#736B5E]'}`} />
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#B6F92B]' : 'text-[#5E868A]'}`} />
                         <span className="truncate">{item.label}</span>
+                        {item.id === 'shield' && (
+                          <span className="ml-auto rounded-full bg-[#B6F92B]/18 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[#B6F92B]">
+                            v2
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -359,17 +368,17 @@ export const App: React.FC = () => {
           </nav>
 
           {/* Bottom Sidebar Footer */}
-          <div className="space-y-1.5 border-t border-[#2A241C] p-3">
+          <div className="space-y-1.5 border-t border-[#16424B] p-3">
             <button
               type="button"
               onClick={() => setMissionHubOpen(true)}
-              className="flex w-full items-center justify-between rounded-lg border border-[#2A241C] bg-[#15120E] px-3 py-2 text-xs font-medium text-[#F3EFE6] transition hover:border-[#4A3C24]"
+              className="flex w-full items-center justify-between rounded-xl border border-[#16424B] bg-[#0B272E] px-3 py-2 text-xs font-medium text-[#EEF5F2] transition hover:border-[#B6F92B]/45"
             >
               <span className="inline-flex items-center gap-2">
-                <Trophy className="h-3.5 w-3.5 text-[#D4A84F]" />
+                <Trophy className="h-3.5 w-3.5 text-[#B6F92B]" />
                 Missions
               </span>
-              <span className="tabular-mono text-[10px] text-[#E8C474]">
+              <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B]">
                 L{missionLevel.level} · {missionProfile.completedMissionIds.length}/7
               </span>
             </button>
@@ -382,16 +391,16 @@ export const App: React.FC = () => {
                   acousticDirector.setMuted(next);
                 }}
                 aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2A241C] bg-[#100E0B] py-1.5 text-[11px] text-[#958B7B] hover:text-[#F3EFE6]"
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#16424B] bg-[#06191F] py-1.5 text-[11px] text-[#8FB2B4] hover:text-[#EEF5F2]"
               >
-                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#D4A84F]" />}
+                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#2DD4BF]" />}
                 <span>{muted ? 'Muted' : 'Audio'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMixerOpen(!mixerOpen)}
                 aria-label="Open audio mixer"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2A241C] bg-[#100E0B] text-[#958B7B] hover:text-[#F3EFE6]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#16424B] bg-[#06191F] text-[#8FB2B4] hover:text-[#EEF5F2]"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </button>
@@ -399,7 +408,7 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setCopilotOpen(!copilotOpen)}
                 aria-label="Toggle AI Copilot"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#4A3C24] bg-[#1D170E] px-2.5 text-[11px] font-medium text-[#E8C474]"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#B6F92B]/35 bg-[#123821] px-2.5 text-[11px] font-semibold text-[#B6F92B] transition hover:bg-[#194A2C]"
               >
                 <Bot className="h-3.5 w-3.5" />
                 <span>AI</span>
@@ -413,27 +422,27 @@ export const App: React.FC = () => {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Clean Solid Top Header */}
         {!cinemaMode && (
-          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#2A241C] bg-[#100E0B] px-4 sm:px-6">
+          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#16424B] bg-[#071E24]/92 px-4 backdrop-blur-md sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#2A241C] text-[#F3EFE6] lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#16424B] bg-[#0B272E] text-[#EEF5F2] lg:hidden"
                 aria-label="Open navigation menu"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <div className="min-w-0">
-                <h1 className="truncate text-[15px] font-semibold text-[#F3EFE6] sm:text-base">
+                <h1 className="truncate text-[15px] font-semibold tracking-tight text-[#EEF5F2] sm:text-base">
                   {activeMeta.label}
                 </h1>
-                <p className="hidden truncate text-[11px] text-[#958B7B] sm:block">{activeMeta.desc}</p>
+                <p className="hidden truncate text-[11px] text-[#8FB2B4] sm:block">{activeMeta.desc}</p>
               </div>
               {circuitBreakerPaused && (
                 <button
                   type="button"
                   onClick={() => setDistrict('ops')}
-                  className="tabular-mono rounded-full border border-[#592C2C] bg-[#241212] px-2.5 py-0.5 text-[10px] font-semibold text-[#D95F5F]"
+                  className="tabular-mono rounded-full border border-[#682439] bg-[#2B111A] px-2.5 py-0.5 text-[10px] font-semibold text-[#FB7185]"
                 >
                   PAUSED
                 </button>
@@ -449,8 +458,8 @@ export const App: React.FC = () => {
                   onClick={() => setView3D((v) => !v)}
                   className={`hidden h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition sm:inline-flex ${
                     view3D
-                      ? 'border-[#D4A84F] bg-[#211A0E] text-[#E8C474]'
-                      : 'border-[#2A241C] bg-[#15120E] text-[#958B7B] hover:text-[#F3EFE6]'
+                      ? 'border-[#B6F92B]/60 bg-[#123A24] text-[#B6F92B]'
+                      : 'border-[#16424B] bg-[#0B272E] text-[#8FB2B4] hover:border-[#235E6B] hover:text-[#EEF5F2]'
                   }`}
                 >
                   <Box className="h-3.5 w-3.5" />
@@ -460,11 +469,11 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="hidden h-8 items-center gap-1.5 rounded-full border border-[#2A241C] bg-[#15120E] px-3 text-[11px] text-[#958B7B] transition hover:text-[#F3EFE6] xl:inline-flex"
+                className="hidden h-8 items-center gap-1.5 rounded-full border border-[#16424B] bg-[#0B272E] px-3 text-[11px] text-[#8FB2B4] transition hover:border-[#235E6B] hover:text-[#EEF5F2] xl:inline-flex"
               >
-                <Command className="h-3.5 w-3.5 text-[#D4A84F]" />
+                <Command className="h-3.5 w-3.5 text-[#B6F92B]" />
                 <span>Search</span>
-                <kbd className="tabular-mono rounded border border-[#2A241C] px-1 text-[9px]">⌘K</kbd>
+                <kbd className="tabular-mono rounded border border-[#16424B] bg-[#06191F] px-1 text-[9px] text-[#8FB2B4]">⌘K</kbd>
               </button>
               <div className="hidden md:block">
                 <ModeSwitch
@@ -478,7 +487,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setWalletModalOpen(true)}
-                className="gold-cta inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition"
+                className="gold-cta inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-semibold transition"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 <span className="max-w-[84px] truncate sm:max-w-none">
@@ -490,11 +499,11 @@ export const App: React.FC = () => {
         )}
 
         {/* Active Page Canvas */}
-        <main className="relative flex-1 overflow-hidden bg-[#090806]">
+        <main className="citadel-atmosphere relative flex-1 overflow-hidden">
           {/* Optional On-Demand WebGL2 3D Background (never blocks initial load!) */}
           {view3D && supports3D && (
             <div className="absolute inset-0 z-0">
-              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-[#958B7B]">Loading 3D scene…</div>}>
+              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-[#8FB2B4]">Loading 3D scene…</div>}>
                 <CitadelCanvas />
               </React.Suspense>
             </div>
@@ -515,9 +524,9 @@ export const App: React.FC = () => {
                 <div className="ambrel-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
                   <React.Suspense fallback={<PanelFallback />}>
                     {district === 'sanctuary' && (
-                      <div className="w-[380px] rounded-xl border border-[#2A241C] bg-[#13110D]/92 p-4">
-                        <h3 className="text-sm font-semibold text-[#F3EFE6]">3D Sanctuary View</h3>
-                        <p className="mt-1 text-xs text-[#958B7B]">Orbit the fortress with mouse drag. Close 3D to return to the fast Overview dashboard.</p>
+                      <div className="w-[380px] rounded-xl border border-[#16424B] bg-[#0B272E]/95 p-4 backdrop-blur-md">
+                        <h3 className="text-sm font-semibold text-[#EEF5F2]">3D Sanctuary View</h3>
+                        <p className="mt-1 text-xs text-[#8FB2B4]">Orbit the fortress with mouse drag. Close 3D to return to the fast Overview dashboard.</p>
                         <button type="button" onClick={() => setView3D(false)} className="gold-cta mt-3 w-full rounded-lg py-2 text-xs font-semibold">
                           Back to Dashboard
                         </button>
@@ -541,21 +550,21 @@ export const App: React.FC = () => {
                 {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setView3D(true)} />}
                 {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(true)} />}
                 {district === 'walrus' && (
-                  <div className="mx-auto max-w-[1000px]"><WalrusArchivePanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><WalrusArchivePanel /></div>
                 )}
                 {district === 'deepbook' && (
-                  <div className="mx-auto max-w-[1000px]"><DeepBookPanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><DeepBookPanel /></div>
                 )}
                 {district === 'shield' && (
-                  <div className="mx-auto max-w-[1000px]"><YetiShieldPanel /></div>
+                  <div className="mx-auto max-w-[1080px]"><YetiShieldPanel /></div>
                 )}
                 {district === 'wellspring' && (
-                  <div className="mx-auto max-w-[1000px]"><WellspringPanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>
                 )}
                 {district === 'flurry' && (
-                  <div className="mx-auto max-w-[1000px]">
-                    <div className="mb-4 flex items-center justify-between rounded-xl border border-[#2A241C] bg-[#13110D] px-4 py-3">
-                      <p className="text-xs text-[#958B7B]">Enable 3D View to stage and capture live WebGL portraits.</p>
+                  <div className="mx-auto max-w-[1060px]">
+                    <div className="mb-4 flex items-center justify-between rounded-xl border border-[#16424B] bg-[#0B272E] px-4 py-3">
+                      <p className="text-xs text-[#8FB2B4]">Enable 3D View to stage and capture live WebGL portraits.</p>
                       <button type="button" onClick={() => setView3D(true)} className="gold-cta rounded-lg px-3 py-1.5 text-xs font-semibold">
                         Open 3D Stage
                       </button>
@@ -564,13 +573,13 @@ export const App: React.FC = () => {
                   </div>
                 )}
                 {district === 'trials' && (
-                  <div className="mx-auto max-w-[1000px]"><GlacialTrialsPanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><GlacialTrialsPanel /></div>
                 )}
                 {district === 'sdk' && (
-                  <div className="mx-auto max-w-[1000px]"><SdkHubPanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><SdkHubPanel /></div>
                 )}
                 {district === 'ops' && (
-                  <div className="mx-auto max-w-[1000px]"><OpsConsolePanel /></div>
+                  <div className="mx-auto max-w-[1060px]"><OpsConsolePanel /></div>
                 )}
               </React.Suspense>
             </div>

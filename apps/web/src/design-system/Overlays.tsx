@@ -53,8 +53,8 @@ export const CommandPalette: React.FC<{
         className="frost-panel-elevated animate-citadel-in w-full max-w-xl overflow-hidden rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-[#2A241C] px-4 py-3">
-          <Search className="h-4 w-4 text-[#D4A84F]" />
+        <div className="flex items-center gap-3 border-b border-[#16424B] px-4 py-3">
+          <Search className="h-4 w-4 text-[#B6F92B]" />
           <input
             autoFocus
             value={query}
@@ -78,16 +78,16 @@ export const CommandPalette: React.FC<{
               }
             }}
             placeholder={placeholder}
-            className="w-full bg-transparent text-sm text-[#F3EFE6] outline-none placeholder:text-[#958B7B]"
+            className="w-full bg-transparent text-sm text-[#EEF5F2] outline-none placeholder:text-[#8FB2B4]"
           />
-          <button type="button" onClick={onClose} aria-label="Close command palette" className="text-[#958B7B] hover:text-[#F3EFE6]">
+          <button type="button" onClick={onClose} aria-label="Close command palette" className="text-[#8FB2B4] hover:text-[#EEF5F2]">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <p className="px-3 py-8 text-center text-xs text-[#958B7B]">{emptyLabel}</p>
+            <p className="px-3 py-8 text-center text-xs text-[#8FB2B4]">{emptyLabel}</p>
           ) : (
             filtered.map((item, idx) => (
               <button
@@ -99,16 +99,16 @@ export const CommandPalette: React.FC<{
                 }}
                 onMouseEnter={() => setActiveIdx(idx)}
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left transition ${
-                  idx === activeIdx ? 'bg-[#211A0E] text-[#F3EFE6]' : 'text-[#F3EFE6]/85 hover:bg-[#1E1A14]'
+                  idx === activeIdx ? 'bg-[#123A24] text-[#EEF5F2]' : 'text-[#EEF5F2]/85 hover:bg-[#10353E]'
                 }`}
               >
                 <div>
                   <p className="text-xs font-medium">{item.label}</p>
-                  <p className="text-[10px] text-[#958B7B]">{item.category}</p>
+                  <p className="text-[10px] text-[#8FB2B4]">{item.category}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {item.hint && <span className="tabular-mono text-[10px] text-[#D4A84F]">{item.hint}</span>}
-                  {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#D4A84F]" />}
+                  {item.hint && <span className="tabular-mono text-[10px] text-[#B6F92B]">{item.hint}</span>}
+                  {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#B6F92B]" />}
                 </div>
               </button>
             ))
@@ -136,20 +136,20 @@ export const ToastStack: React.FC<{
       {toasts.map((t) => {
         const border =
           t.tone === 'success'
-            ? 'border-[#2E4638]'
+            ? 'border-[#1B5E5B]'
             : t.tone === 'warning'
-              ? 'border-[#4A3C24]'
+              ? 'border-[#266B6F]'
               : t.tone === 'error'
-                ? 'border-[#592C2C]'
-                : 'border-[#3A3227]';
+                ? 'border-[#682439]'
+                : 'border-[#1E545F]';
         const dot =
           t.tone === 'success'
-            ? 'bg-[#4FAE7B]'
+            ? 'bg-[#2DD4BF]'
             : t.tone === 'warning'
-              ? 'bg-[#E8C474]'
+              ? 'bg-[#CCFF5E]'
               : t.tone === 'error'
-                ? 'bg-[#D95F5F]'
-                : 'bg-[#D4A84F]';
+                ? 'bg-[#FB7185]'
+                : 'bg-[#B6F92B]';
         return (
           <div
             key={t.id}
@@ -158,15 +158,15 @@ export const ToastStack: React.FC<{
             <div className="flex min-w-0 items-start gap-2.5">
               <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#F3EFE6]">{t.title}</p>
-                {t.message && <p className="mt-0.5 text-[11px] text-[#958B7B]">{t.message}</p>}
+                <p className="text-xs font-semibold text-[#EEF5F2]">{t.title}</p>
+                {t.message && <p className="mt-0.5 text-[11px] text-[#8FB2B4]">{t.message}</p>}
               </div>
             </div>
             <button
               type="button"
               onClick={() => onDismiss(t.id)}
               aria-label={`Dismiss notification: ${t.title}`}
-              className="text-[#958B7B] hover:text-[#F3EFE6]"
+              className="text-[#8FB2B4] hover:text-[#EEF5F2]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -182,13 +182,13 @@ export const ReducedMotionFallback: React.FC<{
   subtitle: string;
   onEnable3D?: () => void;
 }> = ({ title, subtitle, onEnable3D }) => (
-  <div className="flex h-full w-full items-center justify-center bg-[#090806] p-8">
+  <div className="flex h-full w-full items-center justify-center bg-[#041418] p-8">
     <div className="frost-panel max-w-md rounded-xl p-6 text-center">
-      <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#4A3C24] bg-[#211A0E] text-[#D4A84F]">
+      <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#266B6F] bg-[#123A24] text-[#B6F92B]">
         <Layers className="h-5 w-5" />
       </div>
-      <h3 className="display-heading text-lg font-semibold text-[#F3EFE6]">{title}</h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-[#958B7B]">{subtitle}</p>
+      <h3 className="display-heading text-lg font-semibold text-[#EEF5F2]">{title}</h3>
+      <p className="mt-1.5 text-xs leading-relaxed text-[#8FB2B4]">{subtitle}</p>
       {onEnable3D && (
         <button
           type="button"
@@ -223,18 +223,18 @@ export class ErrorBoundary extends React.Component<
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-full w-full items-center justify-center bg-[#090806] p-6">
-          <div className="frost-panel max-w-md rounded-xl border-[#592C2C] p-6 text-center">
-            <AlertTriangle className="mx-auto mb-3 h-7 w-7 text-[#D95F5F]" />
-            <h3 className="display-heading text-base font-semibold text-[#F3EFE6]">
+        <div className="flex h-full w-full items-center justify-center bg-[#041418] p-6">
+          <div className="frost-panel max-w-md rounded-xl border-[#682439] p-6 text-center">
+            <AlertTriangle className="mx-auto mb-3 h-7 w-7 text-[#FB7185]" />
+            <h3 className="display-heading text-base font-semibold text-[#EEF5F2]">
               View Recovered Safely
             </h3>
-            <p className="mt-1 text-xs text-[#958B7B]">{this.state.errorMsg}</p>
+            <p className="mt-1 text-xs text-[#8FB2B4]">{this.state.errorMsg}</p>
             <div className="mt-4 flex justify-center gap-2">
               <button
                 type="button"
                 onClick={() => this.setState({ hasError: false, errorMsg: '' })}
-                className="rounded-lg border border-[#2A241C] px-3 py-1.5 text-xs text-[#F3EFE6]"
+                className="rounded-lg border border-[#16424B] px-3 py-1.5 text-xs text-[#EEF5F2]"
               >
                 Retry
               </button>

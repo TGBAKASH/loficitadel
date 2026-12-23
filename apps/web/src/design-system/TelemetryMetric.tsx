@@ -11,11 +11,11 @@ export interface TelemetryMetricProps {
 }
 
 const ACCENT_MAP = {
-  ice: 'text-[#F3EFE6]',
-  aqua: 'text-[#E8C474]',
-  gold: 'text-[#D4A84F]',
-  rose: 'text-[#D95F5F]',
-  neutral: 'text-[#F3EFE6]',
+  ice: 'text-[#EEF5F2]',
+  aqua: 'text-[#2DD4BF]',
+  gold: 'text-[#B6F92B]',
+  rose: 'text-[#FB7185]',
+  neutral: 'text-[#EEF5F2]',
 };
 
 export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
@@ -29,14 +29,14 @@ export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
 }) => {
   const deltaColor =
     trend === 'up'
-      ? 'text-[#4FAE7B]'
+      ? 'text-[#B6F92B]'
       : trend === 'down'
-        ? 'text-[#D95F5F]'
-        : 'text-[#958B7B]';
+        ? 'text-[#FB7185]'
+        : 'text-[#8FB2B4]';
   return (
-    <div className="rounded-xl border border-[#2A241C] bg-[#100E0B] px-3.5 py-3">
+    <div className="rounded-xl border border-[#16424B] bg-[#06191F] px-3.5 py-3 transition hover:border-[#235E6B]">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] font-medium text-[#958B7B]">
+        <span className="truncate text-[11px] font-medium text-[#8FB2B4]">
           {label}
         </span>
         {delta && <span className={`tabular-mono text-[10px] font-medium ${deltaColor}`}>{delta}</span>}
@@ -45,9 +45,9 @@ export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
         <span className={`tabular-mono text-xl font-semibold leading-none tracking-tight ${ACCENT_MAP[accent]}`}>
           {value}
         </span>
-        {unit && <span className="text-[11px] text-[#958B7B]">{unit}</span>}
+        {unit && <span className="text-[11px] text-[#8FB2B4]">{unit}</span>}
       </div>
-      {caption && <p className="mt-1 text-[10px] text-[#958B7B]">{caption}</p>}
+      {caption && <p className="mt-1 text-[10px] text-[#8FB2B4]">{caption}</p>}
     </div>
   );
 };

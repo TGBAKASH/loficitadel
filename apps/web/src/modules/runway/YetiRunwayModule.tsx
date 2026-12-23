@@ -58,7 +58,7 @@ function saveBag(entries: BagEntry[]) {
   }
 }
 
-const PieceIcon: React.FC<{ kind: string; className?: string }> = ({ kind, className = 'h-6 w-6 text-[#D4A84F]' }) => {
+const PieceIcon: React.FC<{ kind: string; className?: string }> = ({ kind, className = 'h-6 w-6 text-[#B6F92B]' }) => {
   switch (kind) {
     case 'crown': return <Crown className={className} />;
     case 'gem': return <Gem className={className} />;
@@ -614,7 +614,7 @@ export const YetiRunwayModule: React.FC = () => {
         <div className="rw__left">
           <div className="rw__head">
             <div>
-              <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#D4A84F]">
+              <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#B6F92B]">
                 LOFI Yeti Lookbook · Interactive 3D Ring
               </p>
               <h2 className="rw__title">Try the Look.</h2>
@@ -631,7 +631,7 @@ export const YetiRunwayModule: React.FC = () => {
                   setLightboxOpen(true);
                 }}
                 aria-label={`Inspect pins for ${activeLook.name}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#4A3C24] bg-[#1C170F] px-3.5 text-xs font-medium text-[#E8C474] transition hover:border-[#D4A84F]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#266B6F] bg-[#0E323A] px-3.5 text-xs font-medium text-[#CCFF5E] transition hover:border-[#B6F92B]"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>View look</span>
@@ -639,12 +639,12 @@ export const YetiRunwayModule: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setBagOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-[#2A241C] bg-[#15120E] px-3.5 text-xs font-medium text-[#F3EFE6] transition hover:border-[#4A3C24]"
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-[#16424B] bg-[#0A242B] px-3.5 text-xs font-medium text-[#EEF5F2] transition hover:border-[#266B6F]"
                 aria-label="Open loadout bag"
               >
-                <ShoppingBag className="h-3.5 w-3.5 text-[#D4A84F]" />
+                <ShoppingBag className="h-3.5 w-3.5 text-[#B6F92B]" />
                 <span>Loadout</span>
-                <span className="tabular-mono rounded-full bg-[#D4A84F] px-1.5 py-0.5 text-[10px] font-semibold text-[#120E08]">
+                <span className="tabular-mono rounded-full bg-[#B6F92B] px-1.5 py-0.5 text-[10px] font-semibold text-[#041418]">
                   {totalBagCount}
                 </span>
               </button>
@@ -758,7 +758,7 @@ export const YetiRunwayModule: React.FC = () => {
                       </div>
                     </div>
                     <span className="rw__hero-label">
-                      {look.code} · {look.name} · <span className="text-[#D4A84F]">{look.tier}</span>
+                      {look.code} · {look.name} · <span className="text-[#B6F92B]">{look.tier}</span>
                     </span>
                   </div>
                 );
@@ -844,16 +844,16 @@ export const YetiRunwayModule: React.FC = () => {
                 type="button"
                 onClick={() => setLightboxOpen(false)}
                 aria-label="Close look inspector"
-                className="absolute right-5 top-5 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#2A241C] bg-[#15120E] text-[#F3EFE6] hover:border-[#D4A84F]"
+                className="absolute right-5 top-5 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#16424B] bg-[#0A242B] text-[#EEF5F2] hover:border-[#B6F92B]"
               >
                 <X className="h-4 w-4" />
               </button>
               <div className="absolute left-6 top-5">
-                <p className="tabular-mono text-[10px] uppercase tracking-[0.16em] text-[#D4A84F]">
+                <p className="tabular-mono text-[10px] uppercase tracking-[0.16em] text-[#B6F92B]">
                   Look {activeLook.code} · {activeLook.statRarity}
                 </p>
-                <h3 className="text-xl font-medium text-[#F3EFE6]">{activeLook.name}</h3>
-                <p className="text-xs text-[#958B7B]">Tap a numbered pin to highlight its trait in the right panel.</p>
+                <h3 className="text-xl font-medium text-[#EEF5F2]">{activeLook.name}</h3>
+                <p className="text-xs text-[#8FB2B4]">Tap a numbered pin to highlight its trait in the right panel.</p>
               </div>
               <div className="rw__lb-figure">
                 <img
@@ -894,16 +894,16 @@ export const YetiRunwayModule: React.FC = () => {
             <div className="rw__panel-head">
               <div>
                 <h3 className="rw__panel-title">In this look</h3>
-                <p className="mt-1 text-[11px] text-[#958B7B]">{activeLook.subtitle}</p>
+                <p className="mt-1 text-[11px] text-[#8FB2B4]">{activeLook.subtitle}</p>
               </div>
               <span className="rw__label">3 traits</span>
             </div>
 
             <div className="rw__look-panel">
-              <div className="flex items-center gap-3 border-b border-[#2A241C] px-[26px] py-2.5 text-[11px]">
-                <span className="text-[#958B7B]">Power <strong className="tabular-mono text-[#F3EFE6]">{activeLook.statPower}</strong></span>
-                <span className="text-[#958B7B]">Defense <strong className="tabular-mono text-[#F3EFE6]">{activeLook.statDefense}</strong></span>
-                <span className="ml-auto rounded-full border border-[#4A3C24] bg-[#211A0E] px-2 py-0.5 text-[10px] font-medium text-[#E8C474]">
+              <div className="flex items-center gap-3 border-b border-[#16424B] px-[26px] py-2.5 text-[11px]">
+                <span className="text-[#8FB2B4]">Power <strong className="tabular-mono text-[#EEF5F2]">{activeLook.statPower}</strong></span>
+                <span className="text-[#8FB2B4]">Defense <strong className="tabular-mono text-[#EEF5F2]">{activeLook.statDefense}</strong></span>
+                <span className="ml-auto rounded-full border border-[#266B6F] bg-[#123A24] px-2 py-0.5 text-[10px] font-medium text-[#CCFF5E]">
                   {activeLook.tier}
                 </span>
               </div>
@@ -923,7 +923,7 @@ export const YetiRunwayModule: React.FC = () => {
                     >
                       <div className="rw__media">
                         {piece.tag && <span className="rw__tag">{piece.tag}</span>}
-                        <PieceIcon kind={piece.thumbIcon} className="h-7 w-7 text-[#D4A84F]" />
+                        <PieceIcon kind={piece.thumbIcon} className="h-7 w-7 text-[#B6F92B]" />
                         <span className="rw__num">{piece.pinNumber}</span>
                       </div>
                       <div className="rw__info">
@@ -947,9 +947,9 @@ export const YetiRunwayModule: React.FC = () => {
 
                       {isPicking && (
                         <div className="rw__picker">
-                          <p className="text-[11px] leading-snug text-[#958B7B]">{piece.description}</p>
+                          <p className="text-[11px] leading-snug text-[#8FB2B4]">{piece.description}</p>
                           <fieldset className="m-0 border-0 p-0">
-                            <legend className="mb-1.5 text-[11px] font-medium text-[#F3EFE6]">
+                            <legend className="mb-1.5 text-[11px] font-medium text-[#EEF5F2]">
                               {piece.optionLabel}
                             </legend>
                             <div className="flex flex-wrap gap-1.5">
@@ -987,12 +987,12 @@ export const YetiRunwayModule: React.FC = () => {
               <div className="rw__bundle">
                 <div className="mb-2.5 flex items-baseline justify-between">
                   <div>
-                    <p className="text-xs font-medium text-[#F3EFE6]">Complete the look</p>
-                    <p className="text-[10px] text-[#958B7B]">Bundle all 3 traits · 10% XP bonus</p>
+                    <p className="text-xs font-medium text-[#EEF5F2]">Complete the look</p>
+                    <p className="text-[10px] text-[#8FB2B4]">Bundle all 3 traits · 10% XP bonus</p>
                   </div>
                   <div className="text-right tabular-mono">
-                    <s className="mr-1.5 text-[11px] text-[#958B7B]">{activeLook.bundlePoints} XP</s>
-                    <strong className="text-sm font-semibold text-[#E8C474]">{activeLook.bundleDiscountedPoints} XP</strong>
+                    <s className="mr-1.5 text-[11px] text-[#8FB2B4]">{activeLook.bundlePoints} XP</s>
+                    <strong className="text-sm font-semibold text-[#CCFF5E]">{activeLook.bundleDiscountedPoints} XP</strong>
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -1009,7 +1009,7 @@ export const YetiRunwayModule: React.FC = () => {
                       applyYetiArchetype(activeLook.archetypeId, `${activeLook.tier} · ${activeLook.name}`);
                       setDistrict('flurry');
                     }}
-                    className="rounded-lg border border-[#2A241C] bg-[#15120E] px-3 py-2.5 text-xs font-medium text-[#F3EFE6] transition hover:border-[#4A3C24]"
+                    className="rounded-lg border border-[#16424B] bg-[#0A242B] px-3 py-2.5 text-xs font-medium text-[#EEF5F2] transition hover:border-[#266B6F]"
                     title="Open this Yeti inside Photo Studio"
                   >
                     3D Studio
@@ -1034,23 +1034,23 @@ export const YetiRunwayModule: React.FC = () => {
             className="frost-panel-elevated animate-citadel-in w-full max-w-md rounded-xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between border-b border-[#2A241C] pb-3">
+            <div className="mb-3 flex items-center justify-between border-b border-[#16424B] pb-3">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.14em] text-[#D4A84F]">Saved Shortlist</p>
-                <h3 className="text-base font-semibold text-[#F3EFE6]">Your Yeti Loadout ({totalBagCount})</h3>
+                <p className="text-[10px] uppercase tracking-[0.14em] text-[#B6F92B]">Saved Shortlist</p>
+                <h3 className="text-base font-semibold text-[#EEF5F2]">Your Yeti Loadout ({totalBagCount})</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setBagOpen(false)}
                 aria-label="Close loadout bag"
-                className="text-[#958B7B] hover:text-[#F3EFE6]"
+                className="text-[#8FB2B4] hover:text-[#EEF5F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {bag.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[#958B7B]">
+              <p className="py-8 text-center text-xs text-[#8FB2B4]">
                 No traits saved yet. Click <strong>+</strong> on any trait or hit <strong>Equip full look</strong>.
               </p>
             ) : (
@@ -1059,16 +1059,16 @@ export const YetiRunwayModule: React.FC = () => {
                   {bag.map((item) => (
                     <div
                       key={`${item.pieceId}-${item.option}`}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#2A241C] bg-[#100E0B] px-3 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#16424B] bg-[#06191F] px-3 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-[#F3EFE6]">{item.pieceName}</p>
-                        <p className="text-[10px] text-[#958B7B]">
+                        <p className="truncate text-xs font-medium text-[#EEF5F2]">{item.pieceName}</p>
+                        <p className="text-[10px] text-[#8FB2B4]">
                           {item.lookName} · {item.option} · ×{item.qty}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="tabular-mono text-xs text-[#E8C474]">{item.points * item.qty} XP</span>
+                        <span className="tabular-mono text-xs text-[#CCFF5E]">{item.points * item.qty} XP</span>
                         <button
                           type="button"
                           aria-label={`Remove ${item.pieceName}`}
@@ -1079,7 +1079,7 @@ export const YetiRunwayModule: React.FC = () => {
                               return next;
                             });
                           }}
-                          className="text-[#958B7B] hover:text-[#D95F5F]"
+                          className="text-[#8FB2B4] hover:text-[#FB7185]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1087,9 +1087,9 @@ export const YetiRunwayModule: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-[#2A241C] pt-3">
-                  <span className="text-xs text-[#958B7B]">Total Loadout Value</span>
-                  <strong className="tabular-mono text-sm text-[#E8C474]">{totalBagPoints} XP</strong>
+                <div className="mt-4 flex items-center justify-between border-t border-[#16424B] pt-3">
+                  <span className="text-xs text-[#8FB2B4]">Total Loadout Value</span>
+                  <strong className="tabular-mono text-sm text-[#CCFF5E]">{totalBagPoints} XP</strong>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -1098,7 +1098,7 @@ export const YetiRunwayModule: React.FC = () => {
                       setBag([]);
                       saveBag([]);
                     }}
-                    className="rounded-lg border border-[#2A241C] px-3 py-2 text-xs text-[#958B7B] hover:text-[#F3EFE6]"
+                    className="rounded-lg border border-[#16424B] px-3 py-2 text-xs text-[#8FB2B4] hover:text-[#EEF5F2]"
                   >
                     Clear All
                   </button>

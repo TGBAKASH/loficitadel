@@ -12,22 +12,22 @@ export const ProgressBar: React.FC<{
   const pct = Math.max(0, Math.min(100, max > 0 ? (value / max) * 100 : 0));
   const fill =
     tone === 'rose'
-      ? 'bg-[#D95F5F]'
+      ? 'bg-[#FB7185]'
       : tone === 'aqua'
-        ? 'bg-[#4FAE7B]'
-        : 'bg-gradient-to-r from-[#A67F31] to-[#E8C474]';
+        ? 'bg-[#2DD4BF]'
+        : 'bg-gradient-to-r from-[#2DD4BF] to-[#B6F92B]';
   return (
     <div className={className}>
       {(label || showValue) && (
         <div className="mb-1 flex items-center justify-between text-[11px]">
-          <span className="text-[#958B7B]">{label}</span>
+          <span className="text-[#8FB2B4]">{label}</span>
           {showValue && (
-            <span className="tabular-mono text-[#F3EFE6]">{Math.round(pct)}%</span>
+            <span className="tabular-mono text-[#EEF5F2]">{Math.round(pct)}%</span>
           )}
         </div>
       )}
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-[#241F18]"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-[#06191F]"
         role="progressbar"
         aria-valuenow={Math.round(value)}
         aria-valuemin={0}
@@ -48,13 +48,13 @@ export const SkeletonCard: React.FC<{ lines?: number; className?: string }> = ({
   className = '',
 }) => (
   <div className={`frost-panel rounded-xl p-4 ${className}`} aria-busy="true">
-    <div className="mb-2 h-2.5 w-24 animate-pulse rounded bg-[#2A241C]" />
-    <div className="mb-3 h-4 w-44 animate-pulse rounded bg-[#2A241C]" />
+    <div className="mb-2 h-2.5 w-24 animate-pulse rounded bg-[#16424B]" />
+    <div className="mb-3 h-4 w-44 animate-pulse rounded bg-[#16424B]" />
     <div className="space-y-1.5">
       {Array.from({ length: lines }).map((_, idx) => (
         <div
           key={idx}
-          className="h-2.5 animate-pulse rounded bg-[#1E1A14]"
+          className="h-2.5 animate-pulse rounded bg-[#0F313A]"
           style={{ width: `${92 - idx * 14}%` }}
         />
       ))}
@@ -92,20 +92,20 @@ export const ModalShell: React.FC<{
         className={`frost-panel-elevated animate-citadel-in max-h-[88vh] w-full overflow-y-auto rounded-xl p-4 sm:p-5 ${maxWidthClass}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3.5 flex items-start justify-between gap-3 border-b border-[#2A241C] pb-3">
+        <div className="mb-3.5 flex items-start justify-between gap-3 border-b border-[#16424B] pb-3">
           <div>
             {eyebrow && (
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4A84F]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B6F92B]">
                 {eyebrow}
               </p>
             )}
-            <h2 className="display-heading text-base font-semibold text-[#F3EFE6] sm:text-lg">{title}</h2>
+            <h2 className="display-heading text-base font-semibold text-[#EEF5F2] sm:text-lg">{title}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="rounded-lg border border-[#2A241C] p-1 text-[#958B7B] transition hover:border-[#4A3C24] hover:text-[#F3EFE6]"
+            className="rounded-lg border border-[#16424B] p-1 text-[#8FB2B4] transition hover:border-[#B6F92B]/50 hover:text-[#EEF5F2]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -122,11 +122,11 @@ export const StatusChip: React.FC<{
   pulse?: boolean;
 }> = ({ label, tone = 'neutral', pulse = false }) => {
   const styles = {
-    ice: 'border-[#3A3227] bg-[#1A1610] text-[#E8C474]',
-    aqua: 'border-[#2E4638] bg-[#111E17] text-[#4FAE7B]',
-    gold: 'border-[#4A3C24] bg-[#211A0E] text-[#E8C474]',
-    rose: 'border-[#592C2C] bg-[#241212] text-[#D95F5F]',
-    neutral: 'border-[#2A241C] bg-[#15120E] text-[#958B7B]',
+    ice: 'border-[#1E5660] bg-[#0B2D35] text-[#EEF5F2]',
+    aqua: 'border-[#2DD4BF]/40 bg-[#0B2E2F] text-[#2DD4BF]',
+    gold: 'border-[#B6F92B]/40 bg-[#142F17] text-[#B6F92B]',
+    rose: 'border-[#FB7185]/40 bg-[#2C131C] text-[#FB7185]',
+    neutral: 'border-[#16424B] bg-[#092329] text-[#8FB2B4]',
   };
   return (
     <span className={`tabular-mono inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${styles[tone]}`}>

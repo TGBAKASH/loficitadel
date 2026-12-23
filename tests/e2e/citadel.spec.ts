@@ -53,7 +53,7 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
 
     // Switch guide tab
     await page.getByRole('tab', { name: 'How to start' }).click();
-    await expect(page.getByText('1. Inspect a Yeti look')).toBeVisible();
+    await expect(page.getByText('1. Scan a token or wallet')).toBeVisible();
 
     // Flagship Yeti Runway ("Try the Look" 3D ring)
     await openNav(page, isMobile, 'Yeti Runway');

@@ -12,9 +12,9 @@ export interface FrostPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 const VARIANT_CLASSES: Record<NonNullable<FrostPanelProps['variant']>, string> = {
   default: 'frost-panel',
   elevated: 'frost-panel-elevated',
-  aqua: 'frost-panel border-[#3A4D41]',
-  gold: 'frost-panel border-[#4D3E24]',
-  danger: 'frost-panel border-[#592C2C]',
+  aqua: 'frost-panel border-[#1E6068]',
+  gold: 'frost-panel border-[#B6F92B]/40',
+  danger: 'frost-panel border-[#5F2131]',
 };
 
 export const FrostPanel: React.FC<FrostPanelProps> = ({
@@ -37,17 +37,17 @@ export const FrostPanel: React.FC<FrostPanelProps> = ({
         <header className="mb-3.5 flex items-start justify-between gap-3">
           <div className="min-w-0">
             {eyebrow && (
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4A84F]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B6F92B]">
                 {eyebrow}
               </p>
             )}
             {title && (
-              <h2 className="display-heading mt-0.5 text-[15px] font-semibold leading-snug text-[#F3EFE6] sm:text-base">
+              <h2 className="display-heading mt-0.5 text-[15px] font-semibold leading-snug text-[#EEF5F2] sm:text-base">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-1 text-xs leading-relaxed text-[#958B7B]">{subtitle}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#8FB2B4]">{subtitle}</p>
             )}
           </div>
           {action && <div className="shrink-0">{action}</div>}

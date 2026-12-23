@@ -298,8 +298,8 @@ export const DeepCoinScanPanel: React.FC = () => {
             {/* Grade Hero Card */}
             <div className="flex items-center gap-4 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4 md:col-span-5">
               <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border border-[#38BDF8]/35 bg-[#0A1320]">
-                <span className="tabular-mono text-2xl font-bold text-[#EDF4FC]">{report.grade}</span>
-                <span className="tabular-mono text-[10px] text-[#38BDF8]">{report.score}/100</span>
+                <span className="tabular-mono text-2xl font-bold text-[#EEF5F2]">{report.grade}</span>
+                <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B]">{report.score}/100</span>
               </div>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -611,9 +611,9 @@ export const WalletHotCapPanel: React.FC = () => {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border border-[#BADCFF]/20 bg-[#0A1320]">
-                <span className="tabular-mono text-xl font-bold text-[#EDF4FC]">{report.grade}</span>
-                <span className="tabular-mono text-[10px] text-[#38BDF8]">{report.riskScore}</span>
+              <div className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border border-[#16424B] bg-[#06191F]">
+                <span className="tabular-mono text-xl font-bold text-[#EEF5F2]">{report.grade}</span>
+                <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B]">{report.riskScore}</span>
               </div>
               <div>
                 <TruthBadge origin={report.live ? (report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX'} />

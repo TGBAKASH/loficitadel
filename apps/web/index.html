@@ -7,7 +7,7 @@
       name="description"
       content="LOFI CITADEL — Verify Sui tokens, explore six canonical LOFI Yeti looks on the interactive runway, run a 5-agent AI security squad, store proofs on Walrus, and fund clean water."
     />
-    <meta name="theme-color" content="#090806" />
+    <meta name="theme-color" content="#041418" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://aggregator.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://arweave.net https://ipfs.io https://*.sui.io; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://aggregator.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
@@ -30,8 +30,10 @@
         align-items: center;
         justify-content: center;
         gap: 20px;
-        background: #090806;
-        color: #f3efe6;
+        background:
+          radial-gradient(ellipse 70% 50% at 50% 0%, rgba(182, 249, 43, 0.08), transparent 58%),
+          #041418;
+        color: #eef5f2;
         font-family: Inter, Helvetica, Arial, sans-serif;
         transition: opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.36s;
       }
@@ -41,36 +43,37 @@
         pointer-events: none;
       }
       .boot-mark {
-        width: 48px;
-        height: 48px;
-        border-radius: 12px;
-        border: 1px solid #3d3221;
+        width: 50px;
+        height: 50px;
+        border-radius: 14px;
+        border: 1px solid rgba(182, 249, 43, 0.42);
         object-fit: cover;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 12px 34px rgba(0, 10, 14, 0.6), 0 0 28px rgba(182, 249, 43, 0.14);
       }
       .boot-title {
         font-size: 13px;
         font-weight: 600;
-        letter-spacing: 0.22em;
-        color: #f3efe6;
+        letter-spacing: 0.24em;
+        color: #eef5f2;
         margin: 0;
       }
       .boot-track {
-        width: 180px;
-        height: 2px;
-        background: #231e17;
+        width: 186px;
+        height: 3px;
+        background: #0d2f37;
         overflow: hidden;
-        border-radius: 2px;
+        border-radius: 999px;
       }
       .boot-bar {
         width: 45%;
         height: 100%;
-        background: linear-gradient(90deg, #8c6a27, #e8c474, #8c6a27);
+        background: linear-gradient(90deg, #1a6d75, #b6f92b, #2dd4bf);
+        border-radius: 999px;
         animation: bootSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       }
       .boot-note {
         font-size: 11px;
-        color: #8f8677;
+        color: #8fb2b4;
         margin: 0;
       }
       @keyframes bootSlide {
@@ -82,7 +85,7 @@
       }
     </style>
   </head>
-  <body class="bg-[#090806] text-[#F3EFE6] antialiased">
+  <body class="bg-[#041418] text-[#EEF5F2] antialiased">
     <!-- Instant zero-JS frame-0 preloader -->
     <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading LOFI CITADEL">
       <img src="/logo-1024.png" alt="LOFI CITADEL" class="boot-mark" />
