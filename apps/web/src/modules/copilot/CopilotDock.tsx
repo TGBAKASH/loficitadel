@@ -6,6 +6,7 @@ import {
   Maximize2,
   Mic,
   Minimize2,
+  RotateCw,
   Square,
   Terminal,
   Trash2,
@@ -23,6 +24,7 @@ import { BotCardView, type BotCardActions } from './BotCards';
 
 interface TranscriptEntry {
   id: string;
+  requestId?: string;
   query: string;
   timestampMs: number;
   card: BotCard;
@@ -164,7 +166,7 @@ export const CopilotDock: React.FC = () => {
   };
 
   const runPrompt = React.useCallback(
-    async (rawText: string) => {
+    async (rawText: string, forceRefresh = false) => {
       const clean = rawText.trim();
       if (!clean) return;
       abortRef.current?.abort();
@@ -186,6 +188,7 @@ export const CopilotDock: React.FC = () => {
           },
           {
             signal: controller.signal,
+            forceRefresh,
             onSteps: (steps) => {
               if (!controller.signal.aborted) setLiveSteps(steps);
             },
@@ -231,6 +234,7 @@ export const CopilotDock: React.FC = () => {
 
         const entry: TranscriptEntry = {
           id: `bot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          requestId: res.requestId,
           query: clean,
           timestampMs: Date.now(),
           card: res.card,
@@ -405,7 +409,7 @@ export const CopilotDock: React.FC = () => {
       className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[4px] border sm:bottom-4 sm:right-4"
       style={{
         width: expanded ? 'min(560px, calc(100vw - 32px))' : '390px',
-        height: expanded ? 'min(680px, calc(100vh - 96px))' : 'min(540px, calc(100vh - 96px))',
+        height: expanded ? 'min(680px, calc(100dvh - 96px - env(safe-area-inset-bottom)))' : 'min(540px, calc(100dvh - 96px - env(safe-area-inset-bottom)))',
         background: 'var(--surface)',
         borderColor: 'var(--line-strong)',
       }}
@@ -521,9 +525,21 @@ export const CopilotDock: React.FC = () => {
                   <span className="tabular-mono truncate text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
                     &gt; {entry.query}
                   </span>
-                  <span className="tabular-mono shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {entry.fromCache ? 'cached · ' : ''}{formatTime(entry.timestampMs)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      {entry.fromCache ? 'cached · ' : ''}{formatTime(entry.timestampMs)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void runPrompt(entry.query, true)}
+                      title={`Refresh live${entry.requestId ? ` (${entry.requestId.slice(0, 8)})` : ''}`}
+                      aria-label={`Refresh ${entry.query}`}
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] transition hover:bg-white/10"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <RotateCw className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {entry.steps.length > 0 && (
@@ -587,12 +603,18 @@ export const CopilotDock: React.FC = () => {
       {/* Slash autocomplete popover */}
       {slashSuggestions.length > 0 && (
         <div
+          id="citadel-bot-slash-list"
+          role="listbox"
+          aria-label="Slash command suggestions"
           className="shrink-0 divide-y px-1 py-1"
           style={{ borderTop: '1px solid var(--line)', borderColor: 'var(--line)', background: 'var(--bg)' }}
         >
           {slashSuggestions.slice(0, 6).map((c, idx) => (
             <button
               key={c.cmd}
+              id={`citadel-bot-opt-${idx}`}
+              role="option"
+              aria-selected={idx === slashIdx}
               type="button"
               onClick={() => {
                 if (c.argMode === 'none') {
@@ -602,7 +624,7 @@ export const CopilotDock: React.FC = () => {
                   inputRef.current?.focus();
                 }
               }}
-              className="flex w-full items-center justify-between gap-2 rounded-[4px] px-2 py-1.5 text-left text-[11px]"
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[4px] px-2 py-1.5 text-left text-[11px] sm:min-h-0"
               style={{
                 background: idx === slashIdx ? 'var(--surface-hover)' : 'transparent',
                 color: 'var(--text-primary)',
@@ -629,6 +651,11 @@ export const CopilotDock: React.FC = () => {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-expanded={slashSuggestions.length > 0}
+          aria-controls="citadel-bot-slash-list"
+          aria-activedescendant={slashSuggestions.length > 0 ? `citadel-bot-opt-${slashIdx}` : undefined}
+          aria-autocomplete="list"
           aria-label="Command Bot input"
           placeholder="Type / for commands or paste CA, wallet, URL…"
           className="h-8 min-w-0 flex-1 rounded-[4px] border px-2.5 text-[12px] outline-none"
@@ -641,7 +668,8 @@ export const CopilotDock: React.FC = () => {
         <button
           type="button"
           onClick={toggleVoice}
-          aria-label="Voice input"
+          aria-pressed={listening}
+          aria-label={listening ? 'Stop voice input' : 'Voice input'}
           className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
           style={listening ? { borderColor: 'var(--danger)', color: 'var(--danger)' } : undefined}
         >

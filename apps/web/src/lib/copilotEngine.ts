@@ -294,6 +294,7 @@ export interface BotContextSnapshot {
 }
 
 export interface BotExecutionResult {
+  readonly requestId: string;
   readonly intent: BotIntent;
   readonly card: BotCard;
   readonly steps: BotToolStep[];
@@ -674,6 +675,10 @@ export async function executeBotIntent(
     onSteps?: (steps: BotToolStep[]) => void;
   },
 ): Promise<BotExecutionResult> {
+  const requestId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const intent = parseBotIntent(rawInput, ctx);
   const steps: BotToolStep[] = [];
   const emit = () => options?.onSteps?.([...steps]);
@@ -699,6 +704,7 @@ export async function executeBotIntent(
   // Immediate local intents (never cached)
   if (intent.kind === 'blocked') {
     return {
+      requestId,
       intent,
       card: {
         kind: 'security_blocked',
@@ -711,13 +717,14 @@ export async function executeBotIntent(
     };
   }
   if (intent.kind === 'clear') {
-    return { intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Transcript cleared.' }, steps: [], followUps: ['/check LOFI', '/swap 10 SUI to LOFI', '/rent'] };
+    return { requestId, intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Transcript cleared.' }, steps: [], followUps: ['/check LOFI', '/swap 10 SUI to LOFI', '/rent'] };
   }
   if (intent.kind === 'history') {
-    return { intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Recent session commands:' }, steps: [], followUps: ['/help'] };
+    return { requestId, intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Recent session commands:' }, steps: [], followUps: ['/help'] };
   }
   if (intent.kind === 'help') {
     return {
+      requestId,
       intent,
       card: { kind: 'help', provenance: 'LOCAL', commands: BOT_SLASH_COMMANDS },
       steps: [],
@@ -726,6 +733,7 @@ export async function executeBotIntent(
   }
   if (intent.kind === 'clarify') {
     return {
+      requestId,
       intent,
       card: {
         kind: 'text',
@@ -739,6 +747,7 @@ export async function executeBotIntent(
   }
   if (intent.kind === 'navigate') {
     return {
+      requestId,
       intent,
       card: { kind: 'navigate_notice', provenance: 'LOCAL', district: intent.district, message: intent.reason },
       steps: [{ id: 'nav', label: 'Route workspace', state: 'done', detail: intent.district, durationMs: 1 }],
@@ -750,6 +759,7 @@ export async function executeBotIntent(
     const report = scanWebsiteUrlDirect(intent.url);
     endStep('url', t0, 'done', report.verdict);
     return {
+      requestId,
       intent,
       card: { kind: 'url_safety', provenance: 'LOCAL', report },
       steps,
@@ -766,6 +776,7 @@ export async function executeBotIntent(
     });
     endStep('squad', t0, 'done', mission.verdict);
     return {
+      requestId,
       intent,
       card: {
         kind: 'mission_dispatch',
@@ -794,7 +805,7 @@ export async function executeBotIntent(
     if (existing) return existing;
   }
 
-  const run = (async (): Promise<BotExecutionResult> => {
+  const run = (async (): Promise<Omit<BotExecutionResult, 'requestId'>> => {
     // Transaction digest forensics
     if (intent.kind === 'tx') {
       const t0 = startStep('tx', `Read tx on Sui ${intent.network}`);
@@ -1436,9 +1447,10 @@ export async function executeBotIntent(
     };
   })();
 
-  if (!options?.forceRefresh) inFlight.set(cacheKey, run);
+  const promised: Promise<BotExecutionResult> = run.then((out) => ({ ...out, requestId }));
+  if (!options?.forceRefresh) inFlight.set(cacheKey, promised);
   try {
-    const out = await run;
+    const out = await promised;
     resultCache.set(cacheKey, { at: Date.now(), result: out });
     return out;
   } finally {
