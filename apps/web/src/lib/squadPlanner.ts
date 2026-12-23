@@ -118,7 +118,10 @@ export function runLocalSquadMission(params: {
   waterSplitBps?: number;
 }): SquadMissionResult {
   const startedMs = Date.now();
-  const missionId = `msn_${startedMs.toString(36).slice(-6)}_${Math.random().toString(36).slice(2, 5)}`;
+  const randHex = typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
+    ? Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, '0')).join('')
+    : String(startedMs & 0xffffff);
+  const missionId = `msn_${startedMs.toString(36).slice(-6)}_${randHex}`;
   const rawTarget = (params.targetId ?? '').trim();
   const queryLower = `${params.query} ${rawTarget}`.toLowerCase();
   const wantsRiskyDemo =

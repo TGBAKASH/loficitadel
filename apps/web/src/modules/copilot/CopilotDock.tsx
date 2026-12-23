@@ -238,7 +238,7 @@ export const CopilotDock: React.FC = () => {
         }
 
         const entry: TranscriptEntry = {
-          id: `bot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          id: `bot_${res.requestId.slice(0, 12)}`,
           requestId: res.requestId,
           query: clean,
           timestampMs: Date.now(),

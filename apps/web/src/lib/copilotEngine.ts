@@ -678,7 +678,7 @@ export async function executeBotIntent(
   const requestId =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
-      : `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      : `req_${Date.now().toString(36)}_${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
   const intent = parseBotIntent(rawInput, ctx);
   const steps: BotToolStep[] = [];
   const emit = () => options?.onSteps?.([...steps]);
