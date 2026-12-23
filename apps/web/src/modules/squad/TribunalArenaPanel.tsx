@@ -219,50 +219,52 @@ export const TribunalArenaPanel: React.FC = () => {
     <div className="space-y-4 text-xs">
       {/* Honest Enclave & On-Chain Verifier Status */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3.5">
+        <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-              <Lock className="h-3.5 w-3.5 text-[#A5844A]" /> Nautilus Enclave Signer
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <Lock className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Nautilus Enclave Signer
             </span>
-            <span className="tabular-mono rounded-full border border-[#A5844A]/45 bg-[#A5844A]/12 px-2 py-0.5 text-[9px] font-semibold text-[#7A5E2A]">
+            <span className="tabular-mono rounded-[4px] border px-2 py-0.5 text-[9px] font-medium" style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}>
               ENCLAVE-READY SOURCE
             </span>
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-[#43505C]">
-            Move <code className="tabular-mono text-[#1B2430]">0x2::nitro_attestation</code> verifier is{' '}
-            <strong className="text-[#1B2430]">live on Sui Testnet</strong> (
+          <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Move <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>0x2::nitro_attestation</code> verifier is{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>live on Sui Testnet</strong> (
             <a
               href={`https://suiscan.xyz/testnet/object/${TRIBUNAL.packageId}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="tabular-mono text-[#4D7EAF] hover:underline"
+              className="tabular-mono hover:underline"
+              style={{ color: 'var(--accent)' }}
             >
               {TRIBUNAL.packageId.slice(0, 8)}…{TRIBUNAL.packageId.slice(-4)}
             </a>
-            , <strong className="text-[#1B2430]">9/9 tests passed</strong>). Rust crate (
-            <code className="tabular-mono text-[#1B2430]">services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
-            <code className="tabular-mono text-[#1B2430]">.eif</code> PCR0/1/2 pinning — zero fake attestations claimed.
+            , <strong style={{ color: 'var(--text-primary)' }}>9/9 tests passed</strong>). Rust crate (
+            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
+            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>.eif</code> PCR0/1/2 pinning — zero fake attestations claimed.
           </p>
-          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#5E6A75]">
+          <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             EnclaveConfig: {TRIBUNAL.enclaveConfigId}
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
+        <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#3D7672]" /> Live PolicyVault Anchor
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Live PolicyVault Anchor
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>
-          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#43505C]">
+          <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-secondary)' }}>
             {VAULT.demoPolicyVaultId}
           </p>
           <a
             href={`https://suiscan.xyz/testnet/object/${VAULT.packageId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[#4D7EAF] hover:underline"
+            className="mt-1.5 inline-flex items-center gap-1 text-[10px] hover:underline"
+            style={{ color: 'var(--accent)' }}
           >
             Inspect aegis_vault on SuiScan <ExternalLink className="h-2.5 w-2.5" />
           </a>
@@ -270,20 +272,20 @@ export const TribunalArenaPanel: React.FC = () => {
       </div>
 
       {/* Controls & Attack Selector */}
-      <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
+      <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-semibold text-[#1B2430]">Red-Team Mutation Arena (15 Adversarial Scenarios)</p>
-            <p className="text-[10px] text-[#43505C]">
-              All mutations execute in isolation (<code className="tabular-mono text-[#7A5E2A]">SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall.
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Red-Team Mutation Arena (15 Adversarial Scenarios)</p>
+            <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+              All mutations execute in isolation (<code className="tabular-mono" style={{ color: 'var(--warn)' }}>SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall.
             </p>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-1 text-[10px] text-[#1B2430]">
+          <label className="flex cursor-pointer items-center gap-2 rounded-[4px] border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
             <input
               type="checkbox"
               checked={simulateOutage}
               onChange={(e) => setSimulateOutage(e.target.checked)}
-              className="accent-[#4D7EAF]"
+              style={{ accentColor: 'var(--accent)' }}
             />
             Simulate RPC Outage (Fail-Closed)
           </label>
@@ -295,11 +297,12 @@ export const TribunalArenaPanel: React.FC = () => {
               key={s.id}
               type="button"
               onClick={() => runSingle(s.id)}
-              className={`rounded-lg border px-2.5 py-1 text-[10px] font-medium transition ${
+              className="rounded-[4px] border px-2.5 py-1 text-[10px] font-medium transition"
+              style={
                 selectedAttack === s.id
-                  ? 'border-[#8B3850]/65 bg-[#F6ECEE] text-[#8B3850]'
-                  : 'border-[#D4CFC2] bg-[#FFFDF7] text-[#43505C] hover:border-[#8B3850]/40 hover:text-[#1B2430]'
-              }`}
+                  ? { borderColor: 'var(--danger)', background: 'transparent', color: 'var(--danger)' }
+                  : { borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-secondary)' }
+              }
             >
               {s.title}
             </button>
@@ -310,33 +313,34 @@ export const TribunalArenaPanel: React.FC = () => {
           <button
             type="button"
             onClick={runFullSuite}
-            className="gold-cta inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[11px] font-semibold"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-[11px] font-medium"
           >
             <Zap className="h-3.5 w-3.5" /> Run All 15 Attacks
           </button>
           <button
             type="button"
             onClick={runCleanProposal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D7672]/45 bg-[#EDE8DC] px-4 py-2 text-[11px] font-semibold text-[#3D7672]"
+            className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-[11px] font-medium"
+            style={{ color: 'var(--ok)' }}
           >
             <CheckCircle2 className="h-3.5 w-3.5" /> Run Clean Authorized Proposal
           </button>
           <button
             type="button"
             onClick={() => setShowCinemaPreview((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#8D959C] bg-[#FFFDF7] px-3 py-2 text-[11px] font-medium text-[#1B2430] hover:border-[#4D7EAF]/45"
+            className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-[11px] font-medium"
           >
-            <Film className="h-3.5 w-3.5 text-[#7A5E2A]" /> {showCinemaPreview ? 'Hide' : 'View'} Cycles Renders
+            <Film className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> {showCinemaPreview ? 'Hide' : 'View'} Cycles Renders
           </button>
         </div>
       </div>
 
       {/* Inline Cycles OptiX Cinematic Contact Sheet Preview */}
       {showCinemaPreview && (
-        <div className="rounded-xl border border-[#A5844A]/40 bg-[#F7F4EC] p-3">
+        <div className="rounded-[4px] border p-3" style={{ borderColor: 'var(--warn)', background: 'var(--bg)' }}>
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-semibold text-[#1B2430]">Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
-            <span className="tabular-mono text-[10px] text-[#7A5E2A]">RTX 4050 · AgX · OptiX Denoised</span>
+            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--warn)' }}>RTX 4050 · AgX · OptiX Denoised</span>
           </div>
           <video
             src="/cinematics/the_trial_begins.webm"
@@ -345,34 +349,36 @@ export const TribunalArenaPanel: React.FC = () => {
             loop
             muted
             playsInline
-            className="mb-2 w-full rounded-lg border border-[#D4CFC2]"
+            className="mb-2 w-full rounded-[4px] border"
+            style={{ borderColor: 'var(--line)' }}
           />
           <img
             src="/cinematics/previews/trial_contact_sheet.png"
             alt="Blender Cycles contact sheet for The Trial Begins"
-            className="w-full rounded-lg border border-[#D4CFC2]"
+            className="w-full rounded-[4px] border"
+            style={{ borderColor: 'var(--line)' }}
           />
-          <p className="mt-1.5 text-[10px] text-[#43505C]">
-            12-second, 24 FPS VP9 sequence (<code className="tabular-mono text-[#1B2430]">/cinematics/the_trial_begins.webm</code>) + 4K OptiX stills under <code className="tabular-mono text-[#1B2430]">/cinematics/stills/</code>.
+          <p className="mt-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+            12-second, 24 FPS VP9 sequence (<code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>/cinematics/the_trial_begins.webm</code>) + 4K OptiX stills under <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>/cinematics/stills/</code>.
           </p>
         </div>
       )}
 
       {/* Suite / Single Attack Result */}
       {suiteSummary && (
-        <div className="rounded-xl border border-[#4D7EAF]/45 bg-[#EBF3F1] p-3">
+        <div className="rounded-[4px] border p-3" style={{ borderColor: suiteSummary.allBlocked ? 'var(--accent)' : 'var(--danger)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-              <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
-              Red-Team Score: {suiteSummary.blockedCount} / {suiteSummary.total} Attacks Deterministically Blocked
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <ShieldCheck className="h-4 w-4" style={{ color: suiteSummary.allBlocked ? 'var(--accent)' : 'var(--danger)' }} />
+              {suiteSummary.blockedCount} / {suiteSummary.total} Attacks Deterministically Blocked (Simulated)
             </span>
-            <span className="tabular-mono text-[10px] text-[#4D7EAF]">SIMULATED_RED_TEAM</span>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>SIMULATED_RED_TEAM · LOCAL</span>
           </div>
           <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
             {suiteSummary.results.map((r) => (
-              <div key={r.attackId} className="flex items-center justify-between gap-2 rounded-lg bg-[#F7F4EC] px-2.5 py-1.5 text-[10px]">
-                <span className="truncate text-[#1B2430]">{r.title}</span>
-                <span className={r.blocked ? 'font-bold text-[#4D7EAF]' : 'font-bold text-[#8B3850]'}>
+              <div key={r.attackId} className="flex items-center justify-between gap-2 rounded-[4px] border px-2.5 py-1.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+                <span className="truncate" style={{ color: 'var(--text-primary)' }}>{r.title}</span>
+                <span className="font-medium" style={{ color: r.blocked ? 'var(--ok)' : 'var(--danger)' }}>
                   {r.blocked ? 'BLOCKED' : 'MISS'}
                 </span>
               </div>
@@ -382,47 +388,47 @@ export const TribunalArenaPanel: React.FC = () => {
       )}
 
       {singleResult && (
-        <div className="rounded-xl border border-[#B05C74] bg-[#F6ECEE] p-3">
+        <div className="rounded-[4px] border p-3" style={{ borderColor: 'var(--danger)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B3850]">
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--danger)' }}>
               <ShieldAlert className="h-4 w-4" />
               {singleResult.title} — {singleResult.blocked ? 'BLOCKED' : 'REVIEW'}
             </span>
-            <span className="tabular-mono rounded-full bg-[#F7F4EC] px-2 py-0.5 text-[9px] font-semibold text-[#8B3850]">
+            <span className="tabular-mono rounded-[4px] border px-2 py-0.5 text-[9px] font-medium" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>
               {singleResult.expectedViolationCode}
             </span>
           </div>
-          <p className="mt-1 text-[10px] text-[#1B2430]">{singleResult.mutationSummary}</p>
-          <p className="mt-0.5 text-[10px] text-[#43505C]">Invariant: {singleResult.invariant}</p>
+          <p className="mt-1 text-[10px]" style={{ color: 'var(--text-primary)' }}>{singleResult.mutationSummary}</p>
+          <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>Invariant: {singleResult.invariant}</p>
         </div>
       )}
 
       {/* Event-Driven State Machine Trace & Evidence Receipt */}
       {events.length > 0 && (
-        <div className="space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
-          <p className="mb-1 font-semibold text-[#1B2430]">Event-Driven Execution State Machine</p>
+        <div className="space-y-1.5 rounded-[4px] border p-3" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+          <p className="mb-1 font-medium" style={{ color: 'var(--text-primary)' }}>Event-Driven Execution State Machine</p>
           {events.map((ev, i) => (
-            <div key={`${ev.type}-${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FFFDF7] px-2.5 py-1.5 text-[10px]">
-              <span className="tabular-mono flex items-center gap-1.5 font-semibold text-[#1B2430]">
+            <div key={`${ev.type}-${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border px-2.5 py-1.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+              <span className="tabular-mono flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
                 {ev.type === 'POLICY_VIOLATION' || ev.type === 'SIMULATION_FAILED' ? (
-                  <AlertOctagon className="h-3 w-3 text-[#8B3850]" />
+                  <AlertOctagon className="h-3 w-3" style={{ color: 'var(--danger)' }} />
                 ) : (
-                  <CheckCircle2 className="h-3 w-3 text-[#3D7672]" />
+                  <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--ok)' }} />
                 )}
                 {ev.type}
               </span>
-              <span className="text-[#43505C]">{ev.summary}</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{ev.summary}</span>
             </div>
           ))}
           {receipt && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4CFC2] pt-2">
-              <span className="tabular-mono truncate text-[10px] text-[#43505C]">
-                receipt sha256: <strong className="text-[#4D7EAF]">{receipt.receiptSha256.slice(0, 24)}…</strong>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+              <span className="tabular-mono truncate text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                receipt sha256: <strong style={{ color: 'var(--accent)' }}>{receipt.receiptSha256.slice(0, 24)}…</strong>
               </span>
               <button
                 type="button"
                 onClick={handlePinEvidence}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#4D7EAF]/45 bg-[#EDE8DC] px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
+                className="btn-secondary inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 text-[10px] font-medium"
               >
                 <Database className="h-3 w-3" /> Pin Evidence Receipt
               </button>
