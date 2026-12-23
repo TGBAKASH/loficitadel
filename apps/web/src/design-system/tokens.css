@@ -1,33 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", Helvetica, Arial, sans-serif;
+  --font-sans: "Inter", Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-abyss: #05090f;
-  --color-surface: #0b121d;
-  --color-porcelain: #edf4fc;
-  --color-slate-telemetry: #7b95b5;
-  --color-ice: #38bdf8;
-  --color-aqua: #2dd4bf;
-  --color-gold: #f59e0b;
-  --color-rose: #f43f5e;
+  /* Warm Obsidian & Brushed Gold palette (Ambrel Grid inspired) */
+  --color-obsidian: #090806;
+  --color-sidebar: #100e0b;
+  --color-surface: #15120e;
+  --color-elevated: #1c1812;
+  --color-hairline: #2a241c;
+  --color-porcelain: #f3efe6;
+  --color-stone: #958b7b;
+  --color-gold: #d4a84f;
+  --color-gold-bright: #e8c474;
+  --color-emerald: #4fae7b;
+  --color-crimson: #d95f5f;
 }
 
 :root {
   color-scheme: dark;
-  --citadel-bg: #05090f;
-  --citadel-acrylic: rgba(11, 18, 29, 0.74);
-  --citadel-acrylic-strong: rgba(8, 14, 23, 0.88);
-  --citadel-border: rgba(186, 220, 255, 0.14);
-  --citadel-border-strong: rgba(56, 189, 248, 0.34);
-  --citadel-text: #edf4fc;
-  --citadel-muted: #7b95b5;
-  --citadel-ice: #38bdf8;
-  --citadel-aqua: #2dd4bf;
-  --citadel-gold: #f59e0b;
-  --citadel-rose: #f43f5e;
+  --citadel-bg: #090806;
+  --citadel-sidebar: #100e0b;
+  --citadel-surface: #15120e;
+  --citadel-elevated: #1b1712;
+  --citadel-border: #2a241c;
+  --citadel-border-strong: #4a3c24;
+  --citadel-text: #f3efe6;
+  --citadel-muted: #958b7b;
+  --citadel-gold: #d4a84f;
+  --citadel-gold-bright: #e8c474;
+  --citadel-emerald: #4fae7b;
+  --citadel-rose: #d95f5f;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 html,
@@ -41,22 +50,31 @@ body,
   background-color: var(--citadel-bg);
   color: var(--citadel-text);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 .frost-panel {
-  background: var(--citadel-acrylic);
-  backdrop-filter: blur(24px) saturate(135%);
-  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  background: var(--citadel-surface);
   border: 1px solid var(--citadel-border);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(237, 244, 252, 0.06);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
 }
 
 .frost-panel-elevated {
-  background: var(--citadel-acrylic-strong);
-  backdrop-filter: blur(28px) saturate(145%);
-  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  background: var(--citadel-elevated);
   border: 1px solid var(--citadel-border-strong);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(237, 244, 252, 0.09);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.52);
+}
+
+.gold-bar-fill {
+  background: linear-gradient(180deg, #ebd089 0%, #c8973b 54%, #7d5b1f 100%);
+}
+
+.gold-cta {
+  background: linear-gradient(180deg, #e5bf69 0%, #c29238 100%);
+  color: #120e08;
+}
+.gold-cta:hover {
+  filter: brightness(1.07);
 }
 
 .tabular-mono {
@@ -69,7 +87,7 @@ body,
   letter-spacing: -0.025em;
 }
 
-/* Crisp thin scrollbars */
+/* Warm quiet scrollbars */
 *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -78,17 +96,17 @@ body,
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(123, 149, 181, 0.28);
+  background: rgba(149, 139, 123, 0.28);
   border-radius: 999px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.48);
+  background: rgba(212, 168, 79, 0.5);
 }
 
 @keyframes citadelFadeUp {
   from {
     opacity: 0.92;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -97,25 +115,11 @@ body,
 }
 
 .animate-citadel-in {
-  animation: citadelFadeUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes citadelPulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
-  }
-  50% {
-    box-shadow: 0 0 34px rgba(45, 212, 191, 0.55);
-  }
-}
-
-.animate-citadel-glow {
-  animation: citadelPulseGlow 2.4s ease-in-out infinite;
+  animation: citadelFadeUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-citadel-in,
-  .animate-citadel-glow {
+  .animate-citadel-in {
     animation: none;
   }
   * {
@@ -123,3 +127,75 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Quiet high-craft compatibility remapping for legacy utility colors inside secondary districts */
+.ambrel-scope [class*="bg-[#05090F]"] {
+  background-color: #100e0b !important;
+}
+.ambrel-scope [class*="bg-[#060D18]"] {
+  background-color: #100e0b !important;
+}
+.ambrel-scope [class*="text-[#38BDF8]"] {
+  color: #e8c474 !important;
+}
+.ambrel-scope [class*="text-[#2DD4BF]"] {
+  color: #d4a84f !important;
+}
+.ambrel-scope [class*="text-[#7B95B5]"] {
+  color: #958b7b !important;
+}
+.ambrel-scope [class*="text-[#EDF4FC]"] {
+  color: #f3efe6 !important;
+}
+.ambrel-scope [class*="text-[#9DB7D4]"] {
+  color: #b4aa9a !important;
+}
+.ambrel-scope [class*="bg-[#38BDF8]"]:not([class*="bg-[#38BDF8]/"]),
+.ambrel-scope [class*="bg-[#2DD4BF]"]:not([class*="bg-[#2DD4BF]/"]) {
+  background-color: #d4a84f !important;
+  color: #120e08 !important;
+}
+.ambrel-scope [class*="bg-[#38BDF8]/"],
+.ambrel-scope [class*="bg-[#2DD4BF]/"] {
+  background-color: rgba(212, 168, 79, 0.14) !important;
+}
+.ambrel-scope [class*="bg-[#38BDF8]/"] [class*="text-[#05090F]"],
+.ambrel-scope button[class*="bg-[#38BDF8]/"],
+.ambrel-scope button[class*="bg-[#2DD4BF]/"] {
+  color: #e8c474 !important;
+}
+.ambrel-scope [class*="text-[#05090F]"]:not([class*="bg-[#38BDF8]"]):not([class*="bg-[#2DD4BF]"]) {
+  color: #f3efe6 !important;
+}
+.ambrel-scope [class*="bg-[#05090F]/"] {
+  background-color: #100e0b !important;
+}
+.ambrel-scope input[type="range"] {
+  accent-color: #d4a84f !important;
+}
+.ambrel-scope svg polyline {
+  stroke: #e8c474 !important;
+}
+.ambrel-scope svg polygon {
+  fill: #d4a84f !important;
+}
+.ambrel-scope [class*="border-[#BADCFF]/"] {
+  border-color: #2a241c !important;
+}
+.ambrel-scope [class*="border-[#38BDF8]/"] {
+  border-color: rgba(212, 168, 79, 0.42) !important;
+}
+.ambrel-scope [class*="border-[#2DD4BF]/"] {
+  border-color: rgba(79, 174, 123, 0.36) !important;
+}
+.ambrel-scope [class*="max-w-[448px]"],
+.ambrel-scope [class*="max-w-[430px]"],
+.ambrel-scope [class*="max-w-sm"],
+.ambrel-scope [class*="max-w-md"] {
+  max-width: 100% !important;
+}
+.ambrel-scope section.rounded-xl {
+  background-color: #13110d;
+  border-color: #2a241c;
+}
+

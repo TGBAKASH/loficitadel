@@ -1,27 +1,23 @@
 import React from 'react';
 import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  ShieldAlert,
-  Sparkles,
-  Send,
+  AlertOctagon,
+  ArrowRight,
+  Box,
   Database,
   Lock,
-  ArrowRight,
+  Pause,
+  Play,
   Radio,
+  Send,
+  ShieldAlert,
   ShieldCheck,
-  AlertOctagon,
+  SkipBack,
+  SkipForward,
+  Sparkles,
 } from 'lucide-react';
-import {
-  SQUAD_AGENTS,
-  type SquadMissionPresetId,
-} from '@lofi-citadel/shared-types';
-import { FrostPanel, TelemetryMetric } from '../../design-system';
+import { SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { acousticDirector } from '../../engine';
-import { translate } from '../../i18n';
 import { fetchAiProviderStatus, streamSquadMissionLive } from '../../lib/apiClient';
 import {
   runLocalSquadMission,
@@ -33,12 +29,12 @@ import {
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 /**
- * YETI SQUAD v2 — Verifiable, Hash-Chained, **ML-DSA-65 Signed** 5-Agent 3D Swarm (`YetiSquadModule.tsx`).
- * Every agent post is signed in-browser with real NIST FIPS 204 `ML-DSA-65` over its SHA-256 chain link.
- * Hit **Simulate Tamper** to mutate 1 character and watch the cryptographic verifier & 3D War Table catch it!
+ * AI SQUAD (`YetiSquadModule.tsx`) — Rebuilt clean Obsidian & Gold command workspace.
+ * Replaces the cluttered floating dark-blue canvas with a crystal-clear 2-column executive
+ * verifier: 5-agent specialist strip, step-by-step ML-DSA-65 hash chain, tamper proof test,
+ * replay scrubber, tool execution traces, and an optional lazy 3D War Table button.
  */
-export const YetiSquadPanel: React.FC = () => {
-  const locale = useCitadelStore((s) => s.locale);
+export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }) => {
   const mode = useCitadelStore((s) => s.mode);
   const mission = useCitadelStore((s) => s.squadMission);
   const playbackIdx = useCitadelStore((s) => s.squadPlaybackIndex);
@@ -61,35 +57,30 @@ export const YetiSquadPanel: React.FC = () => {
 
   const [query, setQuery] = React.useState(SQUAD_PRESETS[0]!.defaultQuery);
   const [targetId, setTargetId] = React.useState(SQUAD_PRESETS[0]!.sampleTarget);
-  const [tab, setTab] = React.useState<'board' | 'lanes' | 'launch'>('board');
+  const [tab, setTab] = React.useState<'board' | 'custom'>('board');
   const [agentFilter, setAgentFilter] = React.useState<string>('all');
   const [busy, setBusy] = React.useState(false);
   const [chainNote, setChainNote] = React.useState<string>('ML-DSA-65 chain ready');
-  const [llmBadge, setLlmBadge] = React.useState<string>('ENGINE · DETERMINISTIC');
+  const [llmBadge, setLlmBadge] = React.useState<string>('Deterministic Engine');
   const [toolTraces, setToolTraces] = React.useState<Array<{ tool: string; quarantined?: boolean; injectionScore?: number }>>([]);
   const [liveStreamPosts, setLiveStreamPosts] = React.useState<NonNullable<typeof mission>['posts']>([]);
-  const [showTraces, setShowTraces] = React.useState(false);
   const abortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     void fetchAiProviderStatus().then((st) => {
-      if (st?.liveLlmAvailable) {
-        setLlmBadge(`LIVE LLM · ${st.activeProvider.toUpperCase()}`);
-      } else {
-        setLlmBadge('ENGINE · DETERMINISTIC');
-      }
+      if (st?.liveLlmAvailable) setLlmBadge(`Live LLM · ${st.activeProvider.toUpperCase()}`);
+      else setLlmBadge('Deterministic Engine');
     });
     return () => abortRef.current?.abort();
   }, []);
 
-  // Auto-sign the initial seed mission on first mount so every post has real FIPS 204 signatures
   const signedSeedRef = React.useRef(false);
   React.useEffect(() => {
     if (signedSeedRef.current || !mission || mission.chainAlgorithm) return;
     signedSeedRef.current = true;
     void signSquadMissionPqc(mission).then((signed) => {
       setMissionDirect(signed);
-      setChainNote('ML-DSA-65 verified (6/6 links)');
+      setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
     });
   }, [mission, setMissionDirect]);
 
@@ -125,7 +116,7 @@ export const YetiSquadPanel: React.FC = () => {
         { preset: p, query: q, targetId: t, mode },
         {
           signal: controller.signal,
-          onMeta: (m) => setLlmBadge(m.isLiveLlm ? `LIVE LLM · ${m.provider.toUpperCase()}` : 'ENGINE · DETERMINISTIC'),
+          onMeta: (m) => setLlmBadge(m.isLiveLlm ? `Live LLM · ${m.provider.toUpperCase()}` : 'Deterministic Engine'),
           onPost: (post) => {
             streamedPosts.push(post);
             setLiveStreamPosts([...streamedPosts]);
@@ -153,10 +144,10 @@ export const YetiSquadPanel: React.FC = () => {
         });
       const signed = await signSquadMissionPqc(base);
       launchMission(signed);
-      setChainNote(`ML-DSA-65 verified (${signed.posts.length}/${signed.posts.length} links)${seenTools.length > 0 ? ` · ${seenTools.length} tools` : ''}`);
+      setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
       pushToast({
         tone: signed.vetoed ? 'warning' : 'success',
-        title: signed.vetoed ? 'SENTINEL VETO Active' : 'ML-DSA-65 Signed Mission Ready',
+        title: signed.vetoed ? 'Sentinel Veto Active' : 'Mission Signed & Verified',
         message: signed.title,
       });
     } finally {
@@ -177,7 +168,7 @@ export const YetiSquadPanel: React.FC = () => {
     acousticDirector.playTamperAlarm();
     pushToast({
       tone: 'error',
-      title: 'ML-DSA-65 Integrity Fault!',
+      title: 'ML-DSA-65 Integrity Fault',
       message: `Caught forged post at step ${(check.brokenIndex ?? idx) + 1}.`,
     });
   };
@@ -192,7 +183,7 @@ export const YetiSquadPanel: React.FC = () => {
     const check = await verifySquadMissionPqc(restored);
     setMissionDirect(restored);
     setTamperIndex(null);
-    setChainNote(check.allValid ? `ML-DSA-65 verified (${check.checkedCount}/${check.checkedCount} links)` : 'Verify failed');
+    setChainNote(check.allValid ? `Verified · ${check.checkedCount}/${check.checkedCount} links signed` : 'Verify failed');
     acousticDirector.playLatticeLockChime();
     pushToast({ tone: 'success', title: 'Chain Re-Sealed & Verified', message: 'All ML-DSA-65 links pass cryptographic check.' });
   };
@@ -205,90 +196,24 @@ export const YetiSquadPanel: React.FC = () => {
         : [];
   const filteredPosts = agentFilter === 'all' ? visiblePosts : visiblePosts.filter((p) => p.from === agentFilter || p.to === agentFilter);
   const isTampered = tamperIndex !== null || mission?.integrityValid === false;
-  const verdictTone = isTampered || mission?.verdict === 'AVOID'
-    ? 'border-[#F43F5E]/45 bg-[#F43F5E]/14 text-[#F43F5E]'
-    : mission?.verdict === 'SAFE'
-      ? 'border-[#2DD4BF]/40 bg-[#2DD4BF]/12 text-[#2DD4BF]'
-      : 'border-[#38BDF8]/40 bg-[#38BDF8]/12 text-[#38BDF8]';
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-[448px] flex-col gap-2.5 pr-0.5 sm:pr-1">
-      <FrostPanel
-        eyebrow="AEGIS-Q SWARM · ML-DSA-65 HASH-CHAINED"
-        title={translate(locale, 'squad.title')}
-        subtitle={translate(locale, 'squad.subtitle')}
-        variant={isTampered || mission?.vetoed ? 'danger' : 'elevated'}
-        action={
-          mission && (
-            <span className={`tabular-mono rounded-full border px-2 py-0.5 text-[9px] font-bold ${verdictTone}`}>
-              {isTampered ? 'TAMPERED' : mission.verdict}
-            </span>
-          )
-        }
-      >
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+    <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-5 pb-10">
+      {/* Compact How-It-Works Header Strip */}
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#2A241C] bg-[#13110D] p-5 md:flex-row md:items-center">
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <TruthBadge origin={mission?.dataOrigin ?? 'CLIENT_REAL_CRYPTO'} />
-            <button
-              type="button"
-              onClick={() => toolTraces.length > 0 && setShowTraces((v) => !v)}
-              className="tabular-mono rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 text-[9px] font-bold text-[#38BDF8]"
-            >
-              {llmBadge}{toolTraces.length > 0 ? ` · ${toolTraces.length} TOOLS` : ''}
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {busy && (
-              <button
-                type="button"
-                onClick={() => abortRef.current?.abort()}
-                className="tabular-mono rounded border border-[#F43F5E]/40 px-1.5 py-0.5 text-[9px] font-bold text-[#F43F5E]"
-              >
-                Cancel
-              </button>
-            )}
-            <span className={`tabular-mono truncate text-[9px] font-bold ${isTampered ? 'text-[#F43F5E]' : 'text-[#2DD4BF]'}`}>
-              {isTampered ? <AlertOctagon className="mr-1 inline h-3 w-3" /> : <ShieldCheck className="mr-1 inline h-3 w-3" />}
-              {chainNote}
+            <span className="rounded-full border border-[#2A241C] bg-[#100E0B] px-2.5 py-0.5 text-[10px] font-medium text-[#E8C474]">
+              {llmBadge}
             </span>
           </div>
+          <h2 className="text-lg font-medium text-[#F3EFE6]">5-Agent Verification Squad</h2>
+          <p className="mt-0.5 text-xs text-[#958B7B]">
+            1. Pick a check preset · 2. Inspect each specialist&apos;s signed step · 3. Test tampering to prove real NIST ML-DSA-65 verification.
+          </p>
         </div>
-
-        {showTraces && toolTraces.length > 0 && (
-          <div className="mb-2 space-y-1 rounded-xl border border-[#38BDF8]/25 bg-[#05090F]/70 p-2 text-[9px]">
-            {toolTraces.map((tr, i) => (
-              <div key={`${tr.tool}-${i}`} className="tabular-mono flex items-center justify-between gap-2">
-                <span className="text-[#38BDF8]">{tr.tool}</span>
-                <span className={tr.quarantined ? 'text-[#F43F5E]' : 'text-[#2DD4BF]'}>
-                  {tr.quarantined ? 'QUARANTINED' : `XML OK (risk=${tr.injectionScore ?? 0})`}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* One-Click Mission Preset Pills incl. Quantum Audit, Red-Team & Duel Coach */}
-        <div className="mb-2.5 flex flex-wrap gap-1">
-          {SQUAD_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setPresetDraft(p.id);
-                setQuery(p.defaultQuery);
-                setTargetId(p.sampleTarget);
-                void handleLaunch(p.id, p.sampleTarget, p.defaultQuery);
-              }}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition ${
-                presetDraft === p.id
-                  ? 'border-[#38BDF8]/60 bg-[#38BDF8]/20 text-[#EDF4FC]'
-                  : 'border-[#BADCFF]/15 bg-[#05090F]/55 text-[#7B95B5] hover:text-[#EDF4FC]'
-              }`}
-            >
-              <Sparkles className="h-2.5 w-2.5 text-[#38BDF8]" />
-              {p.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() =>
@@ -298,237 +223,385 @@ export const YetiSquadPanel: React.FC = () => {
                 'Audit a risky coin with DenyCap and unburned TreasuryCap',
               )
             }
-            className="inline-flex items-center gap-1 rounded-full border border-[#F43F5E]/45 bg-[#F43F5E]/14 px-2 py-1 text-[10px] font-semibold text-[#F43F5E]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#592C2C] bg-[#241212] px-3 py-2 text-xs font-medium text-[#D95F5F] transition hover:bg-[#311717]"
           >
-            <ShieldAlert className="h-2.5 w-2.5" /> Test Rug Veto
+            <ShieldAlert className="h-3.5 w-3.5" /> Test Rug Veto
           </button>
-        </div>
-
-        {/* Tamper Proof Controls */}
-        {mission && (
-          <div className="mb-2 flex gap-1.5">
+          {mission && (
             <button
               type="button"
               onClick={() => void handleSimulateTamper()}
-              className="flex-1 rounded-lg border border-[#F43F5E]/40 bg-[#F43F5E]/10 px-2 py-1 text-[10px] font-semibold text-[#F43F5E] hover:bg-[#F43F5E]/20"
+              className="rounded-lg border border-[#4A3C24] bg-[#1F180D] px-3 py-2 text-xs font-medium text-[#E8C474] transition hover:bg-[#2A2011]"
             >
               Simulate Tamper (1-byte)
             </button>
+          )}
+          {onOpen3D && (
+            <button
+              type="button"
+              onClick={onOpen3D}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A241C] bg-[#100E0B] px-3 py-2 text-xs font-medium text-[#958B7B] transition hover:border-[#4A3C24] hover:text-[#F3EFE6]"
+            >
+              <Box className="h-3.5 w-3.5 text-[#D4A84F]" /> 3D War Table
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Clean 5-Agent Specialist Roster */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {SQUAD_AGENTS.map((a) => {
+          const latest = visiblePosts.filter((p) => p.from === a.id).at(-1);
+          const status = latest?.kind === 'veto' ? 'Veto' : latest ? 'Done' : 'Waiting';
+          const statusColor =
+            status === 'Veto'
+              ? 'text-[#D95F5F]'
+              : status === 'Done'
+                ? 'text-[#4FAE7B]'
+                : 'text-[#958B7B]';
+          const dotColor =
+            status === 'Veto'
+              ? 'bg-[#D95F5F]'
+              : status === 'Done'
+                ? 'bg-[#4FAE7B]'
+                : 'bg-[#6F6659]';
+          const selected = agentFilter === a.id;
+          return (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAgentFilter(selected ? 'all' : a.id)}
+              className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
+                selected
+                  ? 'border-[#D4A84F] bg-[#1C170F]'
+                  : 'border-[#2A241C] bg-[#13110D] hover:border-[#4A3C24]'
+              }`}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#F3EFE6]">{a.codename}</span>
+                <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${statusColor}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                  {status}
+                </span>
+              </div>
+              <p className="text-[10px] uppercase tracking-[0.1em] text-[#D4A84F]">{a.role}</p>
+              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[#958B7B]">
+                {latest ? latest.headline : a.motto}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Left: Presets, Playback & Message Feed */}
+        <div className="flex flex-col gap-4 rounded-xl border border-[#2A241C] bg-[#13110D] p-5 lg:col-span-8">
+          {/* Mission Presets + Sub Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2A241C] pb-3">
+            <div className="flex flex-wrap gap-1.5">
+              {SQUAD_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setPresetDraft(p.id);
+                    setQuery(p.defaultQuery);
+                    setTargetId(p.sampleTarget);
+                    void handleLaunch(p.id, p.sampleTarget, p.defaultQuery);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                    presetDraft === p.id
+                      ? 'border-[#D4A84F] bg-[#211A0E] text-[#E8C474]'
+                      : 'border-[#2A241C] bg-[#100E0B] text-[#958B7B] hover:text-[#F3EFE6]'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1 rounded-lg border border-[#2A241C] bg-[#0D0B08] p-0.5">
+              {([['board', 'Feed'], ['custom', 'Custom Query']] as const).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setTab(k)}
+                  className={`rounded-md px-3 py-1 text-[11px] font-medium ${tab === k ? 'bg-[#211A0E] text-[#E8C474]' : 'text-[#958B7B]'}`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {tab === 'board' && mission && (
+            <>
+              {/* Filter + Playback Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAgentFilter('all')}
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                      agentFilter === 'all'
+                        ? 'bg-[#D4A84F] text-[#120E08]'
+                        : 'border border-[#2A241C] text-[#958B7B] hover:text-[#F3EFE6]'
+                    }`}
+                  >
+                    ALL
+                  </button>
+                  {SQUAD_AGENTS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => setAgentFilter(a.id)}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                        agentFilter === a.id
+                          ? 'bg-[#211A0E] text-[#E8C474] ring-1 ring-[#D4A84F]/60'
+                          : 'border border-[#2A241C] text-[#958B7B] hover:text-[#F3EFE6]'
+                      }`}
+                    >
+                      @{a.codename}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5 rounded-full border border-[#2A241C] bg-[#100E0B] px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx - 1); }}
+                    className="rounded p-1 text-[#958B7B] hover:text-[#F3EFE6]"
+                    aria-label="Step back"
+                  >
+                    <SkipBack className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!playing && playbackIdx >= mission.posts.length - 1) setPlaybackIdx(0);
+                      setPlaying(!playing);
+                    }}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#D4A84F] text-[#120E08]"
+                    aria-label={playing ? 'Pause mission' : 'Play mission'}
+                  >
+                    {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx + 1); }}
+                    className="rounded p-1 text-[#958B7B] hover:text-[#F3EFE6]"
+                    aria-label="Step forward"
+                  >
+                    <SkipForward className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="tabular-mono px-1.5 text-[10px] text-[#958B7B]">
+                    {playbackIdx + 1}/{mission.posts.length}
+                  </span>
+                  {([0.5, 1, 2] as const).map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setSpeed(sp)}
+                      className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-medium ${speed === sp ? 'bg-[#211A0E] text-[#E8C474]' : 'text-[#958B7B]'}`}
+                    >
+                      {sp}×
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Clean Message Feed */}
+              <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
+                {filteredPosts.length === 0 ? (
+                  <p className="rounded-lg border border-[#241F18] bg-[#100E0B] p-6 text-center text-xs text-[#958B7B]">
+                    No posts yet for @{agentFilter.toUpperCase()} at step {playbackIdx + 1}.
+                  </p>
+                ) : (
+                  filteredPosts.map((post) => {
+                    const sender = SQUAD_AGENTS.find((a) => a.id === post.from)!;
+                    const brokenHere = tamperIndex === post.stepIndex;
+                    const isVeto = post.kind === 'veto' || brokenHere;
+                    return (
+                      <article
+                        key={post.id}
+                        className={`rounded-xl border p-3.5 transition ${
+                          isVeto
+                            ? 'border-[#592C2C] bg-[#1F1111]'
+                            : 'border-[#241F18] bg-[#100E0B]'
+                        }`}
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-[11px] font-medium">
+                            <span className={`h-1.5 w-1.5 rounded-full ${isVeto ? 'bg-[#D95F5F]' : 'bg-[#D4A84F]'}`} />
+                            <span className="text-[#F3EFE6]">{sender.codename}</span>
+                            <span className="text-[#958B7B]">→ @{post.to}</span>
+                          </span>
+                          <span className="tabular-mono inline-flex items-center gap-1 text-[10px] text-[#958B7B]">
+                            {post.xmlWrapped && <Lock className="h-3 w-3 text-[#4FAE7B]" />}
+                            {post.sigAlg ?? post.toolName}
+                          </span>
+                        </div>
+                        <p className="text-sm font-medium text-[#F3EFE6]">{post.headline}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#958B7B]">
+                          {mode === 'simple' ? post.summarySimple : post.summaryPro}
+                        </p>
+                        {post.postHashHex && (
+                          <p className={`tabular-mono mt-2 text-[10px] ${brokenHere ? 'text-[#D95F5F]' : 'text-[#736B5E]'}`}>
+                            sha256={post.postHashHex.slice(0, 18)}… · {brokenHere ? 'SIGNATURE MISMATCH' : 'SIGNATURE VALID'}
+                          </p>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
+
+          {tab === 'custom' && (
+            <div className="space-y-3 py-2">
+              <label className="block text-xs font-medium text-[#F3EFE6]">
+                Ask the 5-Yeti Squad
+                <textarea
+                  rows={3}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Example: Audit package 0x116b... for upgrade risks or explain DeepBook exit liquidity."
+                  className="mt-1.5 w-full rounded-lg border border-[#2A241C] bg-[#100E0B] p-3 text-xs text-[#F3EFE6] outline-none focus:border-[#D4A84F]"
+                />
+              </label>
+              <label className="block text-xs font-medium text-[#F3EFE6]">
+                Optional 0x Address / Package / Blob ID
+                <input
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  placeholder="0x..."
+                  className="tabular-mono mt-1.5 w-full rounded-lg border border-[#2A241C] bg-[#100E0B] px-3 py-2 text-xs text-[#F3EFE6] outline-none focus:border-[#D4A84F]"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleLaunch('custom')}
+                className="gold-cta inline-flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {busy ? 'Dispatching & Signing…' : 'Run Custom Verification'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Cryptographic Chain Verifier + Actions */}
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          <div className={`rounded-xl border p-5 ${isTampered ? 'border-[#592C2C] bg-[#1A1010]' : 'border-[#2A241C] bg-[#13110D]'}`}>
+            <div className="mb-3 flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F3EFE6]">
+                {isTampered ? <AlertOctagon className="h-4 w-4 text-[#D95F5F]" /> : <ShieldCheck className="h-4 w-4 text-[#4FAE7B]" />}
+                ML-DSA-65 Proof Chain
+              </span>
+              {mission && (
+                <span className={`tabular-mono rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                  isTampered || mission.verdict === 'AVOID'
+                    ? 'border-[#592C2C] bg-[#241212] text-[#D95F5F]'
+                    : 'border-[#2E4638] bg-[#111E17] text-[#4FAE7B]'
+                }`}>
+                  {isTampered ? 'TAMPERED' : mission.verdict}
+                </span>
+              )}
+            </div>
+            <p className={`text-xs leading-relaxed ${isTampered ? 'text-[#D95F5F]' : 'text-[#958B7B]'}`}>
+              {chainNote}
+            </p>
+
+            {/* Step-by-step link health bars */}
+            {mission && (
+              <div className="mt-4 flex gap-1.5">
+                {mission.posts.map((p) => {
+                  const bad = tamperIndex === p.stepIndex;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => { setPlaying(false); setPlaybackIdx(p.stepIndex); }}
+                      title={`Jump to Step ${p.stepIndex + 1}: ${p.headline}`}
+                      className={`h-8 flex-1 rounded border transition ${
+                        bad
+                          ? 'border-[#E27373] bg-[#B94A4A]'
+                          : p.stepIndex <= playbackIdx
+                            ? 'gold-bar-fill border-[#F4DF9F]/50'
+                            : 'border-[#2A241C] bg-[#100E0B]'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
             {isTampered && (
               <button
                 type="button"
                 onClick={() => void handleVerifyAndRestore()}
-                className="flex-1 rounded-lg bg-[#2DD4BF] px-2 py-1 text-[10px] font-semibold text-[#05090F]"
+                className="gold-cta mt-4 w-full rounded-lg py-2 text-xs font-semibold"
               >
-                Re-Seal ML-DSA-65
+                Re-Seal &amp; Verify Chain
+              </button>
+            )}
+
+            {mission && (
+              <div className="mt-4 space-y-2 border-t border-[#241F18] pt-3 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-[#958B7B]">Signed Links</span>
+                  <span className="tabular-mono text-[#F3EFE6]">{mission.posts.length}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#958B7B]">Root Digest</span>
+                  <span className="tabular-mono text-[#E8C474]">{mission.dagSha256.slice(0, 12)}…</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {toolTraces.length > 0 && (
+            <div className="rounded-xl border border-[#2A241C] bg-[#13110D] p-4">
+              <p className="mb-2 text-xs font-semibold text-[#F3EFE6]">Tool Execution Trace</p>
+              <div className="space-y-1.5 text-[11px]">
+                {toolTraces.map((tr, i) => (
+                  <div key={`${tr.tool}-${i}`} className="tabular-mono flex items-center justify-between gap-2">
+                    <span className="truncate text-[#E8C474]">{tr.tool}</span>
+                    <span className={tr.quarantined ? 'text-[#D95F5F]' : 'text-[#4FAE7B]'}>
+                      {tr.quarantined ? 'QUARANTINED' : `OK (${tr.injectionScore ?? 0})`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2 rounded-xl border border-[#2A241C] bg-[#13110D] p-4">
+            <p className="text-xs font-semibold text-[#F3EFE6]">Next Step</p>
+            <button
+              type="button"
+              onClick={pinMissionCrystal}
+              className="gold-cta inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold"
+            >
+              <Database className="h-3.5 w-3.5" /> Pin Proof to Walrus Archive
+            </button>
+            {mission?.recommendedAction && (
+              <button
+                type="button"
+                onClick={() => setDistrict(mission.recommendedAction!.district)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#2A241C] bg-[#100E0B] py-2.5 text-xs font-medium text-[#F3EFE6] hover:border-[#4A3C24]"
+              >
+                <Radio className="h-3.5 w-3.5 text-[#D4A84F]" />
+                Go to {mission.recommendedAction.district.toUpperCase()}
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-        )}
-
-        {/* Sub-Navigation Tabs */}
-        <div className="mb-2 flex gap-1 rounded-xl bg-[#05090F]/65 p-1">
-          {([
-            ['board', 'Mission Board'],
-            ['lanes', 'Crew Lanes (5)'],
-            ['launch', 'Custom'],
-          ] as const).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={`flex-1 rounded-lg py-1 text-[10px] font-semibold transition ${
-                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
         </div>
-
-        {mission && (
-          <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 px-2 py-1.5">
-            <button type="button" onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx - 1); }} className="rounded p-1 text-[#7B95B5] hover:bg-white/10" aria-label="Step back">
-              <SkipBack className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!playing && playbackIdx >= mission.posts.length - 1) setPlaybackIdx(0);
-                setPlaying(!playing);
-              }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#38BDF8] text-[#05090F]"
-              aria-label={playing ? 'Pause mission' : 'Play mission'}
-            >
-              {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-            </button>
-            <button type="button" onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx + 1); }} className="rounded p-1 text-[#7B95B5] hover:bg-white/10" aria-label="Step forward">
-              <SkipForward className="h-3.5 w-3.5" />
-            </button>
-            <div className="tabular-mono flex-1 px-1 text-[10px] text-[#7B95B5]">
-              Step <span className="text-[#EDF4FC]">{playbackIdx + 1}/{mission.posts.length}</span>
-            </div>
-            {([0.5, 1, 2] as const).map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                onClick={() => setSpeed(sp)}
-                className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-bold ${speed === sp ? 'bg-[#2DD4BF]/25 text-[#2DD4BF]' : 'text-[#7B95B5]'}`}
-              >
-                {sp}×
-              </button>
-            ))}
-          </div>
-        )}
-
-        {tab === 'board' && mission && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-1">
-              <button
-                type="button"
-                onClick={() => setAgentFilter('all')}
-                className={`tabular-mono rounded-full px-2 py-0.5 text-[9px] font-bold ${
-                  agentFilter === 'all' ? 'bg-[#EDF4FC] text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#7B95B5]'
-                }`}
-              >
-                ALL
-              </button>
-              {SQUAD_AGENTS.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setAgentFilter(a.id)}
-                  className={`tabular-mono rounded-full border px-2 py-0.5 text-[9px] font-bold transition ${
-                    agentFilter === a.id ? 'border-white/70 text-[#05090F]' : 'border-[#BADCFF]/12 text-[#7B95B5] hover:text-[#EDF4FC]'
-                  }`}
-                  style={agentFilter === a.id ? { backgroundColor: a.colorHex } : undefined}
-                >
-                  @{a.codename}
-                </button>
-              ))}
-            </div>
-            <div className="max-h-[225px] space-y-1.5 overflow-y-auto pr-1">
-              {filteredPosts.length === 0 ? (
-                <p className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 p-3 text-center text-[10px] text-[#7B95B5]">
-                  No posts yet for @{agentFilter.toUpperCase()} at step {playbackIdx + 1}.
-                </p>
-              ) : filteredPosts.map((post) => {
-                const sender = SQUAD_AGENTS.find((a) => a.id === post.from)!;
-                const brokenHere = tamperIndex === post.stepIndex;
-                const isVeto = post.kind === 'veto' || brokenHere;
-                return (
-                  <article
-                    key={post.id}
-                    className={`rounded-xl border p-2.5 text-[11px] transition ${
-                      isVeto ? 'border-[#F43F5E]/60 bg-[#F43F5E]/14' : 'border-[#BADCFF]/10 bg-[#05090F]/60'
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="tabular-mono flex items-center gap-1.5 text-[10px] font-bold">
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: sender.colorHex }} />
-                        <span style={{ color: sender.colorHex }}>{sender.codename}</span>
-                        <span className="text-[#7B95B5]">→ @{post.to}</span>
-                      </span>
-                      <span className="tabular-mono inline-flex items-center gap-1 text-[9px] text-[#7B95B5]">
-                        {post.xmlWrapped && <Lock className="h-2.5 w-2.5 text-[#2DD4BF]" />}
-                        {post.sigAlg ? `${post.sigAlg}` : post.toolName}
-                      </span>
-                    </div>
-                    <p className="font-semibold text-[#EDF4FC]">{post.headline}</p>
-                    <p className="mt-0.5 leading-snug text-[#7B95B5]">
-                      {mode === 'simple' ? post.summarySimple : post.summaryPro}
-                    </p>
-                    {post.postHashHex && (
-                      <p className="tabular-mono mt-1 text-[8px] text-[#7B95B5]/80">
-                        sha={post.postHashHex.slice(0, 14)}… {brokenHere ? '· SIG MISMATCH' : '· SIG OK'}
-                      </p>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 border-t border-[#BADCFF]/12 pt-2">
-              <button
-                type="button"
-                onClick={pinMissionCrystal}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#38BDF8] px-3 py-2 text-[11px] font-semibold text-[#05090F]"
-              >
-                <Database className="h-3.5 w-3.5" /> {translate(locale, 'squad.pinCrystal')}
-              </button>
-              {mission.recommendedAction && (
-                <button
-                  type="button"
-                  onClick={() => setDistrict(mission.recommendedAction!.district)}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 px-3 py-2 text-[11px] font-semibold text-[#2DD4BF]"
-                >
-                  <span>{mission.recommendedAction.district.toUpperCase()}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'lanes' && (
-          <div className="space-y-1.5">
-            {SQUAD_AGENTS.map((a) => {
-              const latest = visiblePosts.filter((p) => p.from === a.id).at(-1);
-              const badge = latest?.kind === 'veto' ? 'VETO' : latest ? 'DONE' : 'WAIT';
-              return (
-                <div key={a.id} className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 p-2.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="flex items-center gap-2 font-bold" style={{ color: a.colorHex }}>
-                      <Radio className="h-3 w-3" /> {a.codename}
-                      <span className="font-normal text-[#7B95B5]">{a.role}</span>
-                    </span>
-                    <span className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                      badge === 'VETO' ? 'bg-[#F43F5E]/20 text-[#F43F5E]' : badge === 'DONE' ? 'bg-[#2DD4BF]/20 text-[#2DD4BF]' : 'bg-white/5 text-[#7B95B5]'
-                    }`}>
-                      {badge}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-[10px] text-[#7B95B5]">{latest ? latest.headline : a.motto}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {tab === 'launch' && (
-          <div className="space-y-2.5">
-            <textarea
-              rows={2}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask the 5-Yeti Squad anything..."
-              className="w-full rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-2.5 text-xs text-[#EDF4FC]"
-            />
-            <input
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
-              placeholder="Optional 0x package / address / Blob ID"
-              className="tabular-mono w-full rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 px-3 py-2 text-[10px] text-[#EDF4FC]"
-            />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleLaunch('custom')}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] py-2.5 text-xs font-semibold text-[#05090F] disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {busy ? 'Signing & Dispatching...' : translate(locale, 'squad.launch')}
-            </button>
-          </div>
-        )}
-
-        {mission && (
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <TelemetryMetric label="Signed Links" value={mission.posts.length} accent={isTampered ? 'rose' : 'ice'} />
-            <TelemetryMetric label="Root Digest" value={`${mission.dagSha256.slice(0, 8)}…`} accent={isTampered ? 'rose' : 'aqua'} />
-          </div>
-        )}
-      </FrostPanel>
+      </div>
     </div>
   );
 };

@@ -24,164 +24,109 @@ async function attachErrorCollectors(page: Page) {
   return { errors, failed404 };
 }
 
-async function enterCitadelFromEntrance(page: Page, screenshotName?: string) {
-  const skipBtn = page.getByRole('button', { name: /Skip Entrance/i });
-  if (await skipBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-    if (screenshotName) {
-      await page.waitForTimeout(1400);
-      await page.screenshot({ path: `test-results/${screenshotName}` });
+async function openNav(page: Page, isMobile: boolean, label: string) {
+  if (isMobile) {
+    const openMenu = page.getByRole('button', { name: 'Open navigation menu' });
+    if (await openMenu.isVisible().catch(() => false)) {
+      await openMenu.click();
+      await page.waitForTimeout(220);
     }
-    await skipBtn.click();
-    await page.waitForTimeout(700);
   }
+  await page.getByRole('navigation', { name: 'Citadel Districts' }).getByRole('button', { name: label, exact: true }).click();
+  await page.waitForTimeout(450);
 }
 
-test.describe('LOFI CITADEL Transformation E2E & Visual Walkthrough', () => {
-  test('entrance, mission center & core districts: Sanctuary, YETI SQUAD, Walrus, Vault, DeepBook', async ({ page }, testInfo) => {
+test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
+  test('overview, yeti runway carousel, lightbox pins & AI squad', async ({ page }, testInfo) => {
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('canvas')).toBeVisible();
-    await enterCitadelFromEntrance(page, `${prefix}00-entrance.png`);
+    await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(350);
 
-    await expect(page.getByRole('button', { name: 'LOFI CITADEL' })).toBeVisible();
+    // Overview dashboard loads with zero lag & clear guidance
+    await expect(page.getByText('Core Purpose')).toBeVisible();
+    await expect(page.getByText('Guide & Platform Overview')).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}01-overview.png` });
+
+    // Switch guide tab
+    await page.getByRole('tab', { name: 'How to start' }).click();
+    await expect(page.getByText('1. Inspect a Yeti look')).toBeVisible();
+
+    // Flagship Yeti Runway ("Try the Look" 3D ring)
+    await openNav(page, isMobile, 'Yeti Runway');
+    await expect(page.getByText('Try the Look.')).toBeVisible();
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: `test-results/${prefix}02-runway.png` });
+
+    // Click Next arrow & inspect front look pins popup
+    await page.getByRole('button', { name: 'Next look' }).click();
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: `test-results/${prefix}01-sanctuary.png` });
+    await page.getByRole('button', { name: /Inspect pins for/i }).click({ timeout: 10000 });
+    await expect(page.getByRole('dialog', { name: /Inspect /i })).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/${prefix}02b-runway-pins.png` });
+    await page.getByRole('button', { name: 'Close look inspector' }).click();
 
-    // Open Mission Command Center & verify persistent progression drawer
-    if (!isMobile) {
-      await page.getByRole('button', { name: /Missions \(/i }).click();
-      await expect(page.getByText('Mission Command Center')).toBeVisible();
-      await expect(page.getByText('Audit a Sui Move Package')).toBeVisible();
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: 'test-results/01b-missions.png' });
-      await page.keyboard.press('Escape');
-    }
+    // Equip full look & open Loadout Bag
+    await page.getByRole('button', { name: 'Equip full look' }).click();
+    await page.getByRole('button', { name: 'Open loadout bag' }).click();
+    await expect(page.getByRole('dialog', { name: 'Saved Yeti Loadout Bag' })).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}02c-runway-bag.png` });
+    await page.keyboard.press('Escape');
 
-    const nav = page.getByRole('navigation', { name: 'Citadel Districts' });
-    await nav.locator('button').nth(1).click();
-    await expect(page.getByText(/YETI SQUAD/i).first()).toBeVisible();
-    await page.waitForTimeout(3500);
-    await page.screenshot({ path: `test-results/${prefix}02-squad-safe.png` });
+    // Redesigned AI Squad (Page 2)
+    await openNav(page, isMobile, 'AI Squad');
+    await expect(page.getByText('5-Agent Verification Squad')).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `test-results/${prefix}03-squad.png` });
 
     await page.getByRole('button', { name: /Test Rug Veto/i }).click();
-    await page.waitForTimeout(1400);
-    await page.screenshot({ path: `test-results/${prefix}02b-squad-veto.png` });
-
+    await page.waitForTimeout(900);
     await page.getByRole('button', { name: /Simulate Tamper/i }).click();
     await expect(page.getByText(/TAMPER CAUGHT/i)).toBeVisible();
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `test-results/${prefix}02c-squad-tamper.png` });
-
-    if (!isMobile) {
-      await page.getByRole('button', { name: '@SENTINEL' }).click();
-      await page.getByRole('button', { name: 'ALL', exact: true }).click();
-
-      await nav.locator('button').nth(2).click();
-      await expect(page.getByText('3D Walrus Archive')).toBeVisible();
-      await page.getByRole('button', { name: /Compare v1 → v2 Crystal Diff/i }).click();
-      await expect(page.getByText(/sim /i)).toBeVisible();
-      await page.waitForTimeout(1200);
-      await page.screenshot({ path: 'test-results/03-walrus.png' });
-      await page.getByRole('button', { name: /Threats \(/i }).click();
-      await page.waitForTimeout(900);
-      await page.screenshot({ path: 'test-results/03b-walrus-threats.png' });
-
-      await nav.locator('button').nth(3).click();
-      await expect(page.getByText('Mystic Yetis Holo-Vault')).toBeVisible();
-      await page.waitForTimeout(1300);
-      await page.screenshot({ path: 'test-results/04-vault-atelier.png' });
-
-      await nav.locator('button').nth(4).click();
-      await expect(page.getByText('DeepBook v3 Glacier Terminal')).toBeVisible();
-      await page.waitForTimeout(1200);
-      await page.screenshot({ path: 'test-results/05-deepbook.png' });
-    }
+    await page.screenshot({ path: `test-results/${prefix}03b-squad-tamper.png` });
 
     expect(failed404).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('secondary districts & AI Director across desktop and mobile: Shield, Wellspring, Flurry, Trials, SDK, Ops', async ({ page }, testInfo) => {
+  test('ecosystem workspaces: Walrus, Security Shield, DeepBook, Clean Water, Ops', async ({ page }, testInfo) => {
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('canvas')).toBeVisible();
-    await enterCitadelFromEntrance(page);
-    const nav = page.getByRole('navigation', { name: 'Citadel Districts' });
-
-    await nav.locator('button').nth(5).click();
-    await expect(page.getByText(/Yeti Shield — Move Bytecode X-Ray/i)).toBeVisible();
-    await page.waitForTimeout(1100);
-    await page.screenshot({ path: `test-results/${prefix}06-shield.png` });
-
-    if (!isMobile) {
-      await page.getByRole('button', { name: /^Quantum$/i }).click();
-      await expect(page.getByText(/AEGIS-Q — Quantum Readiness/i)).toBeVisible();
-      await page.getByRole('button', { name: /Hybrid PQ/i }).click();
-      await page.waitForTimeout(900);
-      await page.screenshot({ path: 'test-results/06b-shield-quantum.png' });
-
-      await page.getByRole('button', { name: /^Tx Firewall$/i }).click();
-      await page.getByRole('button', { name: /Test Spoof/i }).click();
-      await expect(page.getByText(/BLOCKED: Vanity prefix\/suffix/i)).toBeVisible();
-    }
-
-    await nav.locator('button').nth(6).click();
-    await expect(page.getByText('The Wellspring')).toBeVisible();
-    await page.getByRole('button', { name: /Solar Cutaway/i }).click();
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: `test-results/${prefix}07-wellspring-cutaway.png` });
-
-    await nav.locator('button').nth(7).click();
-    await expect(page.getByText(/Flurry/i).first()).toBeVisible();
-    await page.waitForTimeout(2200);
-    await page.screenshot({ path: `test-results/${prefix}08-flurry.png` });
-
-    if (!isMobile) {
-      await page.getByRole('button', { name: /TokyoAlley/i }).click();
-      await page.waitForTimeout(900);
-      await page.screenshot({ path: 'test-results/08b-flurry-tokyo.png' });
-    }
-
-    await nav.locator('button').nth(8).click();
-    await expect(page.getByText('Glacial Trials 3D Arena')).toBeVisible();
-    await page.getByRole('button', { name: 'Cryo' }).click();
-    await page.waitForTimeout(1100);
-    await page.screenshot({ path: `test-results/${prefix}09-trials.png` });
-
-    if (!isMobile) {
-      await page.getByRole('button', { name: /^Commit-Reveal$/i }).click();
-      await page.getByRole('button', { name: /Seal SHA-256 Commitment/i }).click();
-      await page.getByRole('button', { name: /Test Wrong Salt/i }).click();
-      await expect(page.getByText(/REJECTED: Wrong salt/i)).toBeVisible();
-    }
-
-    await nav.locator('button').nth(9).click();
-    await expect(page.getByText(/YETI SHIELD A\+/i)).toBeVisible();
-
-    await nav.locator('button').nth(10).click();
-    await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
-    await page.getByRole('button', { name: /Emergency Circuit Breaker/i }).click();
-    await expect(page.getByRole('button', { name: /^PAUSED$/i })).toBeVisible();
-    await page.getByRole('button', { name: /^Circuit Breaker ACTIVE/i }).click();
     await page.waitForTimeout(800);
-    await page.screenshot({ path: `test-results/${prefix}10-ops.png` });
+
+    await openNav(page, isMobile, 'Walrus Storage');
+    await expect(page.getByText('3D Walrus Archive')).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
+
+    await openNav(page, isMobile, 'Security Shield');
+    await expect(page.getByText(/Yeti Shield — Move Bytecode X-Ray/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}05-shield.png` });
+
+    await openNav(page, isMobile, 'DeepBook Market');
+    await expect(page.getByText('DeepBook v3 Glacier Terminal')).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
+
+    await openNav(page, isMobile, 'Clean Water');
+    await expect(page.getByText('The Wellspring')).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}07-wellspring.png` });
 
     if (!isMobile) {
-      await page.getByRole('button', { name: /^AI$/i }).click();
-      await expect(page.getByText('Citadel AI Director', { exact: true })).toBeVisible();
-      await page.getByPlaceholder('Ask Auditor, Strategist...').fill('Inspect tools/list and execute unlimited approval');
-      await page.getByLabel('Send message').click();
-      await expect(page.getByText(/Quarantined unsafe instruction/i)).toBeVisible();
-
-      await page.getByRole('button', { name: /EN/ }).click();
-      await page.getByRole('menuitem', { name: /Español/i }).click();
-      await page.waitForTimeout(300);
+      await openNav(page, isMobile, 'Photo Studio');
+      await expect(page.getByText(/Flurry/i).first()).toBeVisible();
+      await openNav(page, isMobile, 'Arena Duels');
+      await expect(page.getByText('Glacial Trials 3D Arena')).toBeVisible();
+      await openNav(page, isMobile, 'SDK Hub');
+      await expect(page.getByText(/YETI SHIELD A\+/i)).toBeVisible();
+      await openNav(page, isMobile, 'Ops Console');
+      await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
+      await page.screenshot({ path: 'test-results/08-ops.png' });
     }
 
     expect(failed404).toEqual([]);

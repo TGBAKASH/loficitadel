@@ -12,9 +12,9 @@ export interface FrostPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 const VARIANT_CLASSES: Record<NonNullable<FrostPanelProps['variant']>, string> = {
   default: 'frost-panel',
   elevated: 'frost-panel-elevated',
-  aqua: 'frost-panel border-[#2DD4BF]/30 shadow-[0_18px_50px_rgba(45,212,191,0.08)]',
-  gold: 'frost-panel border-[#F59E0B]/35 shadow-[0_18px_50px_rgba(245,158,11,0.09)]',
-  danger: 'frost-panel border-[#F43F5E]/40 shadow-[0_18px_50px_rgba(244,63,94,0.1)]',
+  aqua: 'frost-panel border-[#3A4D41]',
+  gold: 'frost-panel border-[#4D3E24]',
+  danger: 'frost-panel border-[#592C2C]',
 };
 
 export const FrostPanel: React.FC<FrostPanelProps> = ({
@@ -30,24 +30,24 @@ export const FrostPanel: React.FC<FrostPanelProps> = ({
 }) => {
   return (
     <section
-      className={`rounded-2xl ${VARIANT_CLASSES[variant]} ${padded ? 'p-4 sm:p-5' : ''} ${className}`}
+      className={`rounded-xl ${VARIANT_CLASSES[variant]} ${padded ? 'p-4 sm:p-5' : ''} ${className}`}
       {...rest}
     >
       {(eyebrow || title || action) && (
-        <header className="mb-3 flex items-start justify-between gap-3">
+        <header className="mb-3.5 flex items-start justify-between gap-3">
           <div className="min-w-0">
             {eyebrow && (
-              <p className="tabular-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#38BDF8]">
+              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4A84F]">
                 {eyebrow}
               </p>
             )}
             {title && (
-              <h2 className="display-heading mt-0.5 text-base font-semibold leading-snug text-[#EDF4FC] sm:text-lg">
+              <h2 className="display-heading mt-0.5 text-[15px] font-semibold leading-snug text-[#F3EFE6] sm:text-base">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-1 text-xs leading-relaxed text-[#7B95B5]">{subtitle}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#958B7B]">{subtitle}</p>
             )}
           </div>
           {action && <div className="shrink-0">{action}</div>}

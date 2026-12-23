@@ -4,17 +4,12 @@ import type { DataOriginBadge, NetworkMode } from '@lofi-citadel/shared-types';
 import { connectSuiWallet, discoverSuiWallets, isValidSuiAddress, type DiscoveredSuiWallet } from '../lib/walletStandard';
 import { useCitadelStore } from '../stores/useCitadelStore';
 
-/**
- * Persistent Top-Bar Squad Live Pill + Network Switcher + TruthBadge +
- * Optional Sui Wallet Standard Modal + Audio Mixer + Shortcuts + Cinema Pill.
- */
-
 export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string }> = ({ origin, className = '' }) => {
   const styles: Record<DataOriginBadge, string> = {
-    LIVE_MAINNET: 'border-[#2DD4BF]/45 bg-[#2DD4BF]/14 text-[#2DD4BF]',
-    LIVE_TESTNET: 'border-[#38BDF8]/45 bg-[#38BDF8]/14 text-[#38BDF8]',
-    CLIENT_REAL_CRYPTO: 'border-[#2DD4BF]/40 bg-[#0A1D28]/90 text-[#2DD4BF]',
-    LOCAL_SANDBOX: 'border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]',
+    LIVE_MAINNET: 'border-[#2E4638] bg-[#111E17] text-[#4FAE7B]',
+    LIVE_TESTNET: 'border-[#4A3C24] bg-[#211A0E] text-[#E8C474]',
+    CLIENT_REAL_CRYPTO: 'border-[#2E4638] bg-[#111E17] text-[#4FAE7B]',
+    LOCAL_SANDBOX: 'border-[#3A3227] bg-[#1A1610] text-[#B4AA9A]',
   };
   const labels: Record<DataOriginBadge, string> = {
     LIVE_MAINNET: 'LIVE MAINNET',
@@ -23,7 +18,7 @@ export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string 
     LOCAL_SANDBOX: 'SANDBOX',
   };
   return (
-    <span className={`tabular-mono inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${styles[origin]} ${className}`}>
+    <span className={`tabular-mono inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-medium ${styles[origin]} ${className}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {labels[origin]}
     </span>
@@ -38,20 +33,21 @@ export const NetworkSwitchPill: React.FC = () => {
     const next = order[(order.indexOf(networkMode) + 1) % order.length]!;
     setNetworkMode(next);
   };
-  const color =
+  const dot =
     networkMode === 'mainnet'
-      ? 'border-[#2DD4BF]/45 bg-[#060D18]/85 text-[#2DD4BF] backdrop-blur-md'
+      ? 'bg-[#4FAE7B]'
       : networkMode === 'testnet'
-        ? 'border-[#38BDF8]/45 bg-[#060D18]/85 text-[#38BDF8] backdrop-blur-md'
-        : 'border-[#F59E0B]/45 bg-[#060D18]/85 text-[#F59E0B] backdrop-blur-md';
+        ? 'bg-[#D4A84F]'
+        : 'bg-[#958B7B]';
   return (
     <button
       type="button"
       onClick={cycle}
-      className={`tabular-mono hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase transition hover:brightness-110 sm:inline-flex ${color}`}
+      className="tabular-mono hidden h-8 items-center gap-1.5 rounded-full border border-[#2A241C] bg-[#15120E] px-2.5 text-[10px] font-medium uppercase text-[#F3EFE6] transition hover:border-[#4A3C24] sm:inline-flex"
       title="Cycle network mode: Testnet / Mainnet / Sandbox"
     >
-      <Globe className="h-3 w-3" />
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      <Globe className="h-3 w-3 text-[#958B7B]" />
       {networkMode}
     </button>
   );
@@ -75,46 +71,46 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"
       onClick={onClose}
     >
       <div
-        className="frost-panel-elevated animate-citadel-in w-full max-w-sm rounded-2xl p-5"
+        className="frost-panel-elevated animate-citadel-in w-full max-w-sm rounded-xl p-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-[#BADCFF]/12 pb-2.5">
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#EDF4FC]">
-            <Wallet className="h-4 w-4 text-[#38BDF8]" /> Connect or Watch Sui Address
+        <div className="mb-3 flex items-center justify-between border-b border-[#2A241C] pb-2.5">
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#F3EFE6]">
+            <Wallet className="h-4 w-4 text-[#D4A84F]" /> Connect or Watch Sui Address
           </span>
-          <button type="button" onClick={onClose} aria-label="Close wallet modal" className="text-[#7B95B5] hover:text-[#EDF4FC]">
+          <button type="button" onClick={onClose} aria-label="Close wallet modal" className="text-[#958B7B] hover:text-[#F3EFE6]">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mb-3 text-[11px] leading-relaxed text-[#7B95B5]">
-          Read-only safe by default — zero seed phrases, zero blind signing. Watch any `0x` address or connect a Sui Wallet Standard extension.
+        <p className="mb-3 text-[11px] leading-relaxed text-[#958B7B]">
+          Read-only safe by default — zero seed phrases, zero blind signing. Watch any 0x address or connect a Sui Wallet Standard extension.
         </p>
 
         {walletAddress && (
-          <div className="mb-3 rounded-xl border border-[#2DD4BF]/35 bg-[#2DD4BF]/10 p-2.5 text-[11px]">
-            <p className="font-semibold text-[#2DD4BF]">Active: {connectedName ?? 'Guest Sandbox'}</p>
-            <p className="tabular-mono truncate text-[10px] text-[#EDF4FC]">{walletAddress}</p>
+          <div className="mb-3 rounded-xl border border-[#2E4638] bg-[#111E17] p-2.5 text-[11px]">
+            <p className="font-semibold text-[#4FAE7B]">Active: {connectedName ?? 'Guest Sandbox'}</p>
+            <p className="tabular-mono truncate text-[10px] text-[#F3EFE6]">{walletAddress}</p>
             <button
               type="button"
               onClick={() => { setConnectedWallet(null, null); onClose(); }}
-              className="mt-2 rounded-lg border border-[#F43F5E]/40 px-2.5 py-1 text-[10px] text-[#F43F5E]"
+              className="mt-2 rounded-lg border border-[#592C2C] px-2.5 py-1 text-[10px] text-[#D95F5F]"
             >
               Disconnect
             </button>
           </div>
         )}
 
-        <div className="mb-3 space-y-1.5">
+        <div className="mb-3 space-y-2">
           <input
             value={watchAddr}
             onChange={(e) => setWatchAddr(e.target.value)}
             placeholder="Paste any 0x Sui address (read-only scan)"
-            className="tabular-mono w-full rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/80 px-3 py-2 text-[10px] text-[#EDF4FC]"
+            className="tabular-mono w-full rounded-lg border border-[#2A241C] bg-[#100E0B] px-3 py-2 text-[11px] text-[#F3EFE6] outline-none focus:border-[#D4A84F]"
           />
           <button
             type="button"
@@ -128,7 +124,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
                 pushToast({ tone: 'warning', title: 'Invalid Address', message: 'Enter a valid 0x Sui address.' });
               }
             }}
-            className="w-full rounded-xl bg-[#38BDF8] py-2 text-xs font-semibold text-[#05090F]"
+            className="gold-cta w-full rounded-lg py-2 text-xs font-semibold"
           >
             Watch Address (Read-Only)
           </button>
@@ -136,7 +132,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
 
         {wallets.length > 0 && (
           <div className="mb-3 space-y-1.5">
-            <p className="text-[10px] uppercase tracking-[0.12em] text-[#7B95B5]">Detected Browser Wallets</p>
+            <p className="text-[10px] uppercase tracking-[0.12em] text-[#958B7B]">Detected Browser Wallets</p>
             {wallets.map((w) => (
               <button
                 key={w.name}
@@ -153,7 +149,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
                     pushToast({ tone: 'error', title: 'Connect Cancelled', message: String(err) });
                   }
                 }}
-                className="flex w-full items-center gap-2 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/60 px-3 py-2 text-xs font-medium text-[#EDF4FC] hover:border-[#38BDF8]/50"
+                className="flex w-full items-center gap-2 rounded-lg border border-[#2A241C] bg-[#100E0B] px-3 py-2 text-xs font-medium text-[#F3EFE6] hover:border-[#4A3C24]"
               >
                 {w.icon && <img src={w.icon} alt="" className="h-4 w-4 rounded" />}
                 <span>{w.name}</span>
@@ -165,9 +161,9 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
         <button
           type="button"
           onClick={() => { toggleWalletDemo(); onClose(); }}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#2DD4BF]/35 py-2 text-xs font-semibold text-[#2DD4BF] hover:bg-[#2DD4BF]/10"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2A241C] py-2 text-xs font-medium text-[#F3EFE6] hover:bg-[#1E1A14]"
         >
-          <ShieldCheck className="h-3.5 w-3.5" /> Toggle Guest Sandbox Persona
+          <ShieldCheck className="h-3.5 w-3.5 text-[#D4A84F]" /> Toggle Guest Sandbox Persona
         </button>
       </div>
     </div>
@@ -183,26 +179,23 @@ export const SquadLivePill: React.FC = () => {
   const tampered = tamperIdx !== null || mission?.integrityValid === false;
 
   const label = tampered
-    ? 'SQUAD · TAMPER'
+    ? 'Squad · Tamper'
     : playing
-      ? 'SQUAD · LIVE'
+      ? 'Squad · Live'
       : vetoed
-        ? 'SQUAD · VETO'
-        : 'SQUAD · READY';
-  const color = tampered || vetoed
-    ? 'border-[#F43F5E]/50 bg-[#060D18]/85 text-[#F43F5E] backdrop-blur-md'
-    : playing
-      ? 'border-[#38BDF8]/50 bg-[#060D18]/85 text-[#38BDF8] backdrop-blur-md'
-      : 'border-[#2DD4BF]/45 bg-[#060D18]/85 text-[#2DD4BF] backdrop-blur-md';
+        ? 'Squad · Veto'
+        : 'Squad · Ready';
+  const dot = tampered || vetoed ? 'bg-[#D95F5F]' : playing ? 'bg-[#E8C474]' : 'bg-[#4FAE7B]';
 
   return (
     <button
       type="button"
       onClick={() => setDistrict('squad')}
-      className={`tabular-mono hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition hover:brightness-110 md:inline-flex ${color}`}
-      title="Open YETI SQUAD 3D Swarm War Table"
+      className="hidden h-8 items-center gap-1.5 rounded-full border border-[#2A241C] bg-[#15120E] px-3 text-[11px] font-medium text-[#F3EFE6] transition hover:border-[#4A3C24] md:inline-flex"
+      title="Open AI Squad verification workspace"
     >
-      <Radio className={`h-3 w-3 ${playing || tampered ? 'animate-pulse' : ''}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${dot} ${playing || tampered ? 'animate-pulse' : ''}`} />
+      <Radio className="h-3 w-3 text-[#958B7B]" />
       <span>{label}</span>
     </button>
   );
@@ -218,12 +211,12 @@ export const AudioMixerPopover: React.FC = () => {
 
   if (!open) return null;
   return (
-    <div className="frost-panel-elevated animate-citadel-in pointer-events-auto fixed right-4 top-16 z-50 w-64 rounded-2xl p-4">
+    <div className="frost-panel-elevated animate-citadel-in pointer-events-auto fixed right-5 top-16 z-50 w-64 rounded-xl p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EDF4FC]">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[#38BDF8]" /> Acoustic Mixer v2
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F3EFE6]">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#D4A84F]" /> Audio Mixer
         </span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close audio mixer" className="text-[#7B95B5] hover:text-[#EDF4FC]">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close audio mixer" className="text-[#958B7B] hover:text-[#F3EFE6]">
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -231,19 +224,19 @@ export const AudioMixerPopover: React.FC = () => {
       <button
         type="button"
         onClick={() => setMuted(!muted)}
-        className={`mb-3 w-full rounded-xl py-1.5 text-[11px] font-semibold ${
-          muted ? 'bg-[#38BDF8] text-[#05090F]' : 'border border-[#2DD4BF]/35 bg-[#2DD4BF]/12 text-[#2DD4BF]'
+        className={`mb-3 w-full rounded-lg py-1.5 text-[11px] font-semibold ${
+          muted ? 'gold-cta' : 'border border-[#2E4638] bg-[#111E17] text-[#4FAE7B]'
         }`}
       >
-        {muted ? 'Enable Spatial Audio' : 'Audio LIVE (Click to Mute)'}
+        {muted ? 'Enable Audio' : 'Audio Live (Mute)'}
       </button>
 
       <div className="space-y-2.5 text-[11px]">
         {(['ambience', 'foley', 'alerts', 'arena'] as const).map((ch) => (
           <div key={ch}>
-            <div className="mb-1 flex justify-between text-[#7B95B5]">
+            <div className="mb-1 flex justify-between text-[#958B7B]">
               <span className="capitalize">{ch}</span>
-              <span className="tabular-mono text-[#EDF4FC]">{Math.round(channels[ch] * 100)}%</span>
+              <span className="tabular-mono text-[#F3EFE6]">{Math.round(channels[ch] * 100)}%</span>
             </div>
             <input
               type="range"
@@ -253,7 +246,7 @@ export const AudioMixerPopover: React.FC = () => {
               value={channels[ch]}
               aria-label={`${ch} audio volume`}
               onChange={(e) => setChannel(ch, Number(e.target.value))}
-              className="w-full accent-[#38BDF8]"
+              className="w-full accent-[#D4A84F]"
             />
           </div>
         ))}
@@ -268,40 +261,40 @@ export const ShortcutsModal: React.FC = () => {
   if (!open) return null;
 
   const rows: Array<[string, string]> = [
-    ['1 – 9 / 0 / -', 'Jump across Citadel districts (2 = YETI SQUAD)'],
-    ['⌘K / Ctrl+K', 'Open Command Palette & AI search'],
-    ['H', 'Toggle Cinema Mode (spotless 4K B-roll capture)'],
-    ['C', 'Toggle 3D diegetic world callout pins'],
+    ['1 – 9 / 0 / -', 'Switch between workspace pages'],
+    ['⌘K / Ctrl+K', 'Open Command Palette search'],
+    ['H', 'Toggle Cinema Mode (3D view)'],
+    ['C', 'Toggle 3D callout labels'],
     ['P', 'Switch Simple / Pro mode'],
-    ['M', 'Mute / unmute Acoustic Engine v2'],
-    ['?', 'Open this Shortcuts reference'],
+    ['M', 'Mute / unmute audio'],
+    ['?', 'Show keyboard shortcuts'],
     ['Esc', 'Close active drawer or modal'],
   ];
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4"
       onClick={() => setOpen(false)}
     >
       <div
-        className="frost-panel-elevated animate-citadel-in w-full max-w-md rounded-2xl p-5"
+        className="frost-panel-elevated animate-citadel-in w-full max-w-md rounded-xl p-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-[#BADCFF]/12 pb-2.5">
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#EDF4FC]">
-            <Keyboard className="h-4 w-4 text-[#38BDF8]" /> Keyboard Shortcuts
+        <div className="mb-3 flex items-center justify-between border-b border-[#2A241C] pb-2.5">
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#F3EFE6]">
+            <Keyboard className="h-4 w-4 text-[#D4A84F]" /> Keyboard Shortcuts
           </span>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close shortcuts modal" className="text-[#7B95B5] hover:text-[#EDF4FC]">
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close shortcuts modal" className="text-[#958B7B] hover:text-[#F3EFE6]">
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="space-y-2 text-xs">
           {rows.map(([key, desc]) => (
             <div key={key} className="flex items-center justify-between gap-3">
-              <kbd className="tabular-mono shrink-0 rounded-md border border-[#BADCFF]/20 bg-[#05090F]/80 px-2 py-0.5 text-[10px] text-[#38BDF8]">
+              <kbd className="tabular-mono shrink-0 rounded-md border border-[#2A241C] bg-[#100E0B] px-2 py-0.5 text-[10px] text-[#E8C474]">
                 {key}
               </kbd>
-              <span className="text-right text-[#7B95B5]">{desc}</span>
+              <span className="text-right text-[#958B7B]">{desc}</span>
             </div>
           ))}
         </div>
@@ -318,9 +311,9 @@ export const CinemaRestorePill: React.FC = () => {
     <button
       type="button"
       onClick={() => setCinema(false)}
-      className="frost-panel pointer-events-auto fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[#EDF4FC] opacity-75 transition hover:opacity-100"
+      className="frost-panel pointer-events-auto fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[#F3EFE6] hover:border-[#4A3C24]"
     >
-      <Eye className="h-3.5 w-3.5 text-[#38BDF8]" /> Exit Cinema Mode (H)
+      <Eye className="h-3.5 w-3.5 text-[#D4A84F]" /> Exit Cinema Mode (H)
     </button>
   );
 };

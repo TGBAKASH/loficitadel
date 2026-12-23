@@ -1,33 +1,32 @@
 import React from 'react';
 import {
+  Activity,
+  BarChart3,
   Bot,
+  Box,
+  Camera,
+  Code2,
   Command,
+  Crown,
+  Database,
+  Globe,
+  LayoutDashboard,
+  Menu,
+  Radio,
+  Shield,
+  SlidersHorizontal,
+  Swords,
+  Trophy,
   Volume2,
   VolumeX,
   Wallet,
-  Compass,
-  Radio,
-  Database,
-  Crown,
-  BarChart3,
-  Shield,
-  Globe,
-  Camera,
-  Swords,
-  Code2,
-  Activity,
-  SlidersHorizontal,
-  Keyboard,
-  Eye,
-  Tag,
-  Trophy,
+  X,
 } from 'lucide-react';
 import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
 import {
   CommandPalette,
   LocaleSwitch,
   ModeSwitch,
-  QualityBadge,
   ToastStack,
   TxDryRunDrawer,
   type CommandItem,
@@ -38,9 +37,8 @@ import { probeBackendHealth } from './lib/apiClient';
 import { useCitadelStore } from './stores/useCitadelStore';
 import { useMissionStore } from './stores/useMissionStore';
 import { computeLevelFromXp } from './lib/missionEngine';
-import { CitadelCanvas } from './components/CitadelCanvas';
-import { CitadelEntrance } from './components/CitadelEntrance';
-import { SanctuaryPanel } from './modules/sanctuary/SanctuaryModule';
+import { BootSplashController } from './components/BootSplash';
+import { SanctuaryOverview } from './modules/sanctuary/SanctuaryModule';
 import { MissionHubDrawer } from './modules/missions/MissionHubDrawer';
 import {
   AudioMixerPopover,
@@ -51,14 +49,17 @@ import {
   WalletConnectModal,
 } from './components/GlobalOverlays';
 
+const CitadelCanvas = React.lazy(() =>
+  import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
+);
+const YetiRunwayModule = React.lazy(() =>
+  import('./modules/runway/YetiRunwayModule').then((m) => ({ default: m.YetiRunwayModule })),
+);
 const YetiSquadPanel = React.lazy(() =>
   import('./modules/squad/YetiSquadModule').then((m) => ({ default: m.YetiSquadPanel })),
 );
 const WalrusArchivePanel = React.lazy(() =>
   import('./modules/walrus/WalrusArchiveModule').then((m) => ({ default: m.WalrusArchivePanel })),
-);
-const YetiVaultPanel = React.lazy(() =>
-  import('./modules/vault/YetiVaultModule').then((m) => ({ default: m.YetiVaultPanel })),
 );
 const DeepBookPanel = React.lazy(() =>
   import('./modules/deepbook/DeepBookModule').then((m) => ({ default: m.DeepBookPanel })),
@@ -86,31 +87,37 @@ const CopilotDock = React.lazy(() =>
 );
 
 const PanelFallback: React.FC = () => (
-  <div className="frost-panel pointer-events-auto w-80 max-w-full rounded-2xl p-5 text-xs text-[#7B95B5]">
-    <div className="mb-2 h-3 w-24 animate-pulse rounded bg-[#38BDF8]/20" />
-    <div className="mb-3 h-5 w-48 animate-pulse rounded bg-[#EDF4FC]/15" />
-    <div className="h-16 w-full animate-pulse rounded-xl bg-[#05090F]/55" />
+  <div className="mx-auto w-full max-w-md rounded-xl border border-[#2A241C] bg-[#13110D] p-5 text-xs text-[#958B7B]">
+    <div className="mb-2 h-3 w-24 animate-pulse rounded bg-[#2A241C]" />
+    <div className="mb-3 h-5 w-48 animate-pulse rounded bg-[#2A241C]" />
+    <div className="h-16 w-full animate-pulse rounded-lg bg-[#1A1610]" />
   </div>
 );
 
-const NAV_ITEMS: Array<{
+interface NavEntry {
   id: CitadelDistrictId;
-  labelKey: Parameters<typeof translate>[1];
+  label: string;
+  desc: string;
   icon: React.ComponentType<{ className?: string }>;
+  group: 'Core' | 'Ecosystem' | 'Create';
   shortcut: string;
-}> = [
-  { id: 'sanctuary', labelKey: 'nav.sanctuary', icon: Compass, shortcut: '1' },
-  { id: 'squad', labelKey: 'nav.squad', icon: Radio, shortcut: '2' },
-  { id: 'walrus', labelKey: 'nav.walrus', icon: Database, shortcut: '3' },
-  { id: 'vault', labelKey: 'nav.vault', icon: Crown, shortcut: '4' },
-  { id: 'deepbook', labelKey: 'nav.deepbook', icon: BarChart3, shortcut: '5' },
-  { id: 'shield', labelKey: 'nav.shield', icon: Shield, shortcut: '6' },
-  { id: 'wellspring', labelKey: 'nav.wellspring', icon: Globe, shortcut: '7' },
-  { id: 'flurry', labelKey: 'nav.flurry', icon: Camera, shortcut: '8' },
-  { id: 'trials', labelKey: 'nav.trials', icon: Swords, shortcut: '9' },
-  { id: 'sdk', labelKey: 'nav.sdk', icon: Code2, shortcut: '0' },
-  { id: 'ops', labelKey: 'nav.ops', icon: Activity, shortcut: '-' },
+}
+
+const NAV_ITEMS: NavEntry[] = [
+  { id: 'sanctuary', label: 'Overview', desc: 'Platform summary, guide, and live Testnet activity.', icon: LayoutDashboard, group: 'Core', shortcut: '1' },
+  { id: 'vault', label: 'Yeti Runway', desc: 'Six canonical LOFI Yetis on an interactive 3D ring.', icon: Crown, group: 'Core', shortcut: '4' },
+  { id: 'squad', label: 'AI Squad', desc: 'Five specialist agents with ML-DSA-65 signed verification.', icon: Radio, group: 'Core', shortcut: '2' },
+  { id: 'walrus', label: 'Walrus Storage', desc: 'Upload, inspect, and SHA-256 verify proof blobs.', icon: Database, group: 'Ecosystem', shortcut: '3' },
+  { id: 'shield', label: 'Security Shield', desc: 'Move bytecode X-Ray, Clear Signing, and quantum check.', icon: Shield, group: 'Ecosystem', shortcut: '6' },
+  { id: 'deepbook', label: 'DeepBook Market', desc: 'Order-book depth, liquidity splits, and replay.', icon: BarChart3, group: 'Ecosystem', shortcut: '5' },
+  { id: 'wellspring', label: 'Clean Water', desc: 'Solar water wells and clean liters funded worldwide.', icon: Globe, group: 'Ecosystem', shortcut: '7' },
+  { id: 'flurry', label: 'Photo Studio', desc: 'Stage Yetis with studio lighting and export shots.', icon: Camera, group: 'Create', shortcut: '8' },
+  { id: 'trials', label: 'Arena Duels', desc: 'Commit-reveal boss duels and replay history.', icon: Swords, group: 'Create', shortcut: '9' },
+  { id: 'sdk', label: 'SDK Hub', desc: 'Developer integration snippets and security grade.', icon: Code2, group: 'Create', shortcut: '0' },
+  { id: 'ops', label: 'Ops Console', desc: 'Circuit breaker, telemetry, and isolation checks.', icon: Activity, group: 'Create', shortcut: '-' },
 ];
+
+const NAV_GROUPS: Array<NavEntry['group']> = ['Core', 'Ecosystem', 'Create'];
 
 export const App: React.FC = () => {
   const district = useCitadelStore((s) => s.activeDistrict);
@@ -122,12 +129,6 @@ export const App: React.FC = () => {
   const walletConnected = useCitadelStore((s) => s.walletConnected);
   const connectedWalletName = useCitadelStore((s) => s.connectedWalletName);
   const persona = useCitadelStore((s) => s.persona);
-  const [walletModalOpen, setWalletModalOpen] = React.useState(false);
-  const qualityPreset = useCitadelStore((s) => s.qualityPreset);
-  const resolvedQuality = useCitadelStore((s) => s.resolvedQuality);
-  const fps = useCitadelStore((s) => s.fps);
-  const p95Ms = useCitadelStore((s) => s.p95Ms);
-  const setQualityPreset = useCitadelStore((s) => s.setQualityPreset);
   const muted = useCitadelStore((s) => s.muted);
   const setMuted = useCitadelStore((s) => s.setMuted);
   const commandOpen = useCitadelStore((s) => s.commandOpen);
@@ -140,20 +141,29 @@ export const App: React.FC = () => {
   const setMixerOpen = useCitadelStore((s) => s.setMixerOpen);
   const cinemaMode = useCitadelStore((s) => s.cinemaMode);
   const setCinemaMode = useCitadelStore((s) => s.setCinemaMode);
-  const showWorldCallouts = useCitadelStore((s) => s.showWorldCallouts);
-  const setShowWorldCallouts = useCitadelStore((s) => s.setShowWorldCallouts);
   const setBackendStatus = useCitadelStore((s) => s.setBackendStatus);
   const dryRunReceipt = useCitadelStore((s) => s.dryRunReceipt);
   const setDryRunReceipt = useCitadelStore((s) => s.setDryRunReceipt);
   const circuitBreakerPaused = useCitadelStore((s) => s.circuitBreakerPaused);
-  const entranceActive = useCitadelStore((s) => s.entranceActive);
-  const replayEntrance = useCitadelStore((s) => s.replayEntrance);
   const missionProfile = useMissionStore((s) => s.profile);
   const setMissionHubOpen = useMissionStore((s) => s.setHubOpen);
   const missionLevel = React.useMemo(() => computeLevelFromXp(missionProfile.totalXp), [missionProfile.totalXp]);
   const toasts = useCitadelStore((s) => s.toasts);
   const dismissToast = useCitadelStore((s) => s.dismissToast);
   const pushToast = useCitadelStore((s) => s.pushToast);
+
+  const [walletModalOpen, setWalletModalOpen] = React.useState(false);
+  const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  // Lazy on-demand 3D View! Zero startup WebGL lag until user explicitly asks for 3D!
+  const [view3D, setView3D] = React.useState(false);
+
+  const activeMeta = NAV_ITEMS.find((n) => n.id === district) ?? NAV_ITEMS[0]!;
+  const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
+
+  // Close 3D view when switching into Runway or pure-tool tabs
+  React.useEffect(() => {
+    if (!supports3D && view3D) setView3D(false);
+  }, [supports3D, view3D]);
 
   React.useEffect(() => {
     let active = true;
@@ -189,10 +199,11 @@ export const App: React.FC = () => {
         setShortcutsOpen(false);
         setMixerOpen(false);
         setWalletModalOpen(false);
+        setSidebarOpen(false);
         if (cinemaMode) setCinemaMode(false);
         return;
       }
-      if (typing || entranceActive || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
       const navMatch = NAV_ITEMS.find((n) => n.shortcut === e.key);
@@ -201,15 +212,12 @@ export const App: React.FC = () => {
         return;
       }
       if (lower === 'h') setCinemaMode(!cinemaMode);
-      else if (lower === 'c') setShowWorldCallouts(!showWorldCallouts);
       else if (lower === 'p') setMode(mode === 'simple' ? 'pro' : 'simple');
       else if (lower === 'm') {
         const next = !muted;
         setMuted(next);
         acousticDirector.setMuted(next);
-      } else if (e.key === '?') {
-        setShortcutsOpen(!shortcutsOpen);
-      }
+      } else if (e.key === '?') setShortcutsOpen(!shortcutsOpen);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -217,15 +225,12 @@ export const App: React.FC = () => {
     commandOpen,
     shortcutsOpen,
     cinemaMode,
-    showWorldCallouts,
-    entranceActive,
     mode,
     muted,
     setCommandOpen,
     setShortcutsOpen,
     setMixerOpen,
     setCinemaMode,
-    setShowWorldCallouts,
     setMode,
     setMuted,
     setDistrict,
@@ -235,322 +240,353 @@ export const App: React.FC = () => {
     () => [
       ...NAV_ITEMS.map((item) => ({
         id: `nav-${item.id}`,
-        label: `Open ${translate(locale, item.labelKey)}`,
-        category: 'District Navigation',
+        label: item.label,
+        category: item.group,
         hint: `[${item.shortcut}]`,
         district: item.id,
         action: () => setDistrict(item.id),
       })),
       {
-        id: 'cmd-toggle-mode',
-        label: `Switch to ${mode === 'simple' ? 'Pro Quant' : 'Simple Guide'} Mode`,
-        category: 'Preferences',
-        hint: '[P]',
-        action: () => setMode(mode === 'simple' ? 'pro' : 'simple'),
-      },
-      {
-        id: 'cmd-cinema',
-        label: cinemaMode ? 'Exit Cinema Mode' : 'Enter Cinema Mode (Hide Chrome)',
-        category: 'Studio View',
-        hint: '[H]',
-        action: () => setCinemaMode(!cinemaMode),
-      },
-      {
-        id: 'cmd-callouts',
-        label: showWorldCallouts ? 'Hide 3D Callout Pins' : 'Show 3D Callout Pins',
-        category: 'Studio View',
-        hint: '[C]',
-        action: () => setShowWorldCallouts(!showWorldCallouts),
+        id: 'cmd-toggle-3d',
+        label: view3D ? 'Switch to Clean Dashboard View' : 'Open Interactive 3D View',
+        category: 'View',
+        action: () => setView3D((v) => !v),
       },
       {
         id: 'cmd-copilot',
         label: 'Toggle AI Copilot Dock',
-        category: 'AI Assistant',
-        hint: '4 personas',
+        category: 'Assistant',
         action: () => setCopilotOpen(!copilotOpen),
       },
       {
-        id: 'cmd-mixer',
-        label: 'Toggle Acoustic Audio Mixer v2',
-        category: 'Audio',
-        hint: '4 buses',
-        action: () => setMixerOpen(!mixerOpen),
-      },
-      {
-        id: 'cmd-shortcuts',
-        label: 'Show Keyboard Shortcuts',
-        category: 'Help',
-        hint: '[?]',
-        action: () => setShortcutsOpen(true),
-      },
-      {
-        id: 'cmd-replay-entrance',
-        label: 'Replay Cinematic Fortress Entrance',
-        category: 'Studio View',
-        action: () => replayEntrance(),
-      },
-      {
-        id: 'cmd-2d-mode',
-        label: 'Toggle 2D Reduced-Motion Fallback',
-        category: 'Accessibility',
-        action: () => setQualityPreset(qualityPreset === '2d' ? 'auto' : '2d'),
+        id: 'cmd-missions',
+        label: 'Open Mission Command Center',
+        category: 'Progress',
+        action: () => setMissionHubOpen(true),
       },
     ],
-    [
-      locale,
-      mode,
-      cinemaMode,
-      showWorldCallouts,
-      copilotOpen,
-      mixerOpen,
-      qualityPreset,
-      setDistrict,
-      setMode,
-      setCinemaMode,
-      setShowWorldCallouts,
-      setCopilotOpen,
-      setMixerOpen,
-      setShortcutsOpen,
-      replayEntrance,
-      setQualityPreset,
-    ],
+    [view3D, copilotOpen, setDistrict, setCopilotOpen, setMissionHubOpen],
   );
 
+  const selectDistrict = (id: CitadelDistrictId) => {
+    setDistrict(id);
+    setSidebarOpen(false);
+  };
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#05090F] text-[#EDF4FC]">
-      {/* Full-Bleed WebGL2 3D Canvas */}
-      <div className="absolute inset-0 z-0">
-        <CitadelCanvas />
-      </div>
+    <div className="flex h-screen w-screen overflow-hidden bg-[#090806] text-[#F3EFE6]">
+      <BootSplashController />
 
-      {/* Dedicated z-10 overlay layer for projected 3D callouts (strictly behind panels/header/dock) */}
-      <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-      {/* Top Arctic Swiss Command Bar */}
-      {!cinemaMode && !entranceActive && (
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-2.5 sm:p-4">
-          <div className="pointer-events-auto flex items-center gap-2">
+      {/* Left Obsidian Sidebar (Ambrel Grid structure) */}
+      {!cinemaMode && (
+        <aside
+          aria-label="Citadel Navigation"
+          className={`fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-[#2A241C] bg-[#100E0B] transition-transform duration-200 lg:static lg:translate-x-0 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {/* Brand Header */}
+          <div className="flex h-16 items-center justify-between border-b border-[#2A241C] px-4">
             <button
               type="button"
+              onClick={() => selectDistrict('sanctuary')}
+              className="flex items-center gap-2.5 text-left"
               aria-label="LOFI CITADEL"
-              onClick={() => setDistrict('sanctuary')}
-              className="frost-panel flex items-center gap-2 rounded-full px-2.5 py-1.5 transition hover:border-[#38BDF8]/40 sm:px-3.5 sm:py-2"
             >
               <img
                 src="/logo-1024.png"
                 alt="LOFI CITADEL"
-                className="h-6 w-6 rounded-full object-cover ring-1 ring-[#38BDF8]/35"
+                className="h-7 w-7 rounded-lg border border-[#3D3221] object-cover"
               />
-              <span className="display-heading whitespace-nowrap text-xs font-bold tracking-tight text-[#EDF4FC] sm:text-sm">
-                <span className="sm:hidden">LOFI</span>
-                <span className="hidden sm:inline">{translate(locale, 'app.title')}</span>
-              </span>
+              <div>
+                <p className="text-[13px] font-semibold tracking-tight text-[#F3EFE6]">LOFI CITADEL</p>
+                <p className="text-[10px] text-[#958B7B]">Sui Command World</p>
+              </div>
             </button>
-            <SquadLivePill />
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="text-[#958B7B] hover:text-[#F3EFE6] lg:hidden"
+              aria-label="Close navigation menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Grouped Navigation */}
+          <nav aria-label="Citadel Districts" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+            {NAV_GROUPS.map((group) => (
+              <div key={group}>
+                <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#736B5E]">
+                  {group}
+                </p>
+                <div className="space-y-0.5">
+                  {NAV_ITEMS.filter((n) => n.group === group).map((item) => {
+                    const Icon = item.icon;
+                    const active = district === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectDistrict(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition ${
+                          active
+                            ? 'bg-[#1D1810] text-[#F3EFE6]'
+                            : 'text-[#958B7B] hover:bg-[#16130E] hover:text-[#F3EFE6]'
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[#D4A84F]" />
+                        )}
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#E8C474]' : 'text-[#736B5E]'}`} />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          {/* Bottom Sidebar Footer */}
+          <div className="space-y-1.5 border-t border-[#2A241C] p-3">
             <button
               type="button"
               onClick={() => setMissionHubOpen(true)}
-              className="tabular-mono hidden items-center gap-1 rounded-full border border-[#F59E0B]/45 bg-[#060D18]/85 px-2.5 py-1 text-[10px] font-bold text-[#F59E0B] backdrop-blur-md transition hover:bg-[#F59E0B]/20 lg:inline-flex"
-              title="Open Mission Command Center & Progression"
+              className="flex w-full items-center justify-between rounded-lg border border-[#2A241C] bg-[#15120E] px-3 py-2 text-xs font-medium text-[#F3EFE6] transition hover:border-[#4A3C24]"
             >
-              <Trophy className="h-3 w-3" />
-              LVL {missionLevel.level} · {missionProfile.completedMissionIds.length}/7
-            </button>
-            <NetworkSwitchPill />
-            {circuitBreakerPaused && (
-              <button
-                type="button"
-                onClick={() => setDistrict('ops')}
-                className="tabular-mono inline-flex items-center gap-1 rounded-full border border-[#F43F5E]/55 bg-[#F43F5E]/20 px-2.5 py-1 text-[10px] font-bold text-[#F43F5E] animate-pulse"
-                title="Circuit Breaker active — click to open Ops Console"
-              >
-                PAUSED
-              </button>
-            )}
-          </div>
-
-          <div className="pointer-events-auto flex items-center justify-end gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              className="frost-panel hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-[#7B95B5] transition hover:text-[#EDF4FC] xl:inline-flex"
-            >
-              <Command className="h-3.5 w-3.5 text-[#38BDF8]" />
-              <span>{translate(locale, 'command.open')}</span>
-              <kbd className="tabular-mono rounded border border-[#BADCFF]/15 px-1 text-[9px]">⌘K</kbd>
-            </button>
-
-            <div className="hidden md:block">
-              <ModeSwitch
-                mode={mode}
-                onChange={setMode}
-                simpleLabel={translate(locale, 'mode.simple')}
-                proLabel={translate(locale, 'mode.pro')}
-              />
-            </div>
-
-            <LocaleSwitch locale={locale} onChange={setLocale} />
-
-            <div className="hidden lg:block">
-              <QualityBadge
-                preset={qualityPreset}
-                resolvedTier={resolvedQuality}
-                fps={fps}
-                p95Ms={p95Ms}
-                onSelect={setQualityPreset}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowWorldCallouts(!showWorldCallouts)}
-              className={`frost-panel hidden h-8 w-8 items-center justify-center rounded-full transition sm:inline-flex ${
-                showWorldCallouts ? 'text-[#2DD4BF]' : 'text-[#7B95B5]'
-              }`}
-              title={translate(locale, 'common.callouts')}
-              aria-label="Toggle 3D callout labels"
-            >
-              <Tag className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCinemaMode(true)}
-              className="frost-panel hidden h-8 w-8 items-center justify-center rounded-full text-[#7B95B5] hover:text-[#EDF4FC] sm:inline-flex"
-              title={translate(locale, 'common.cinema')}
-              aria-label="Enter Cinema Mode"
-            >
-              <Eye className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !muted;
-                setMuted(next);
-                acousticDirector.setMuted(next);
-              }}
-              className="frost-panel inline-flex h-8 w-8 items-center justify-center rounded-full text-[#7B95B5] hover:text-[#EDF4FC]"
-              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            >
-              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#2DD4BF]" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMixerOpen(!mixerOpen)}
-              className={`frost-panel hidden h-8 w-8 items-center justify-center rounded-full transition sm:inline-flex ${
-                mixerOpen ? 'text-[#38BDF8]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
-              }`}
-              title={translate(locale, 'common.audioMixer')}
-              aria-label="Open audio mixer"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              className="frost-panel hidden h-8 w-8 items-center justify-center rounded-full text-[#7B95B5] hover:text-[#EDF4FC] md:inline-flex"
-              title={translate(locale, 'common.shortcuts')}
-              aria-label="Keyboard shortcuts"
-            >
-              <Keyboard className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCopilotOpen(!copilotOpen)}
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-[#38BDF8]/35 bg-[#38BDF8]/15 px-2.5 text-[11px] font-semibold text-[#38BDF8] transition hover:bg-[#38BDF8]/25 sm:px-3"
-            >
-              <Bot className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">AI</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setWalletModalOpen(true)}
-              className="inline-flex h-8 items-center gap-1 rounded-full bg-[#EDF4FC] px-2.5 text-[11px] font-semibold text-[#05090F] transition hover:bg-[#38BDF8] sm:px-3"
-            >
-              <Wallet className="h-3.5 w-3.5" />
-              <span className="max-w-[78px] truncate sm:max-w-none">
-                {walletConnected ? (connectedWalletName ?? persona.suins) : (
-                  <>
-                    <span className="sm:hidden">Guest</span>
-                    <span className="hidden sm:inline">{translate(locale, 'wallet.guest')}</span>
-                  </>
-                )}
+              <span className="inline-flex items-center gap-2">
+                <Trophy className="h-3.5 w-3.5 text-[#D4A84F]" />
+                Missions
+              </span>
+              <span className="tabular-mono text-[10px] text-[#E8C474]">
+                L{missionLevel.level} · {missionProfile.completedMissionIds.length}/7
               </span>
             </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !muted;
+                  setMuted(next);
+                  acousticDirector.setMuted(next);
+                }}
+                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#2A241C] bg-[#100E0B] py-1.5 text-[11px] text-[#958B7B] hover:text-[#F3EFE6]"
+              >
+                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-[#D4A84F]" />}
+                <span>{muted ? 'Muted' : 'Audio'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMixerOpen(!mixerOpen)}
+                aria-label="Open audio mixer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2A241C] bg-[#100E0B] text-[#958B7B] hover:text-[#F3EFE6]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCopilotOpen(!copilotOpen)}
+                aria-label="Toggle AI Copilot"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#4A3C24] bg-[#1D170E] px-2.5 text-[11px] font-medium text-[#E8C474]"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                <span>AI</span>
+              </button>
+            </div>
           </div>
-        </header>
+        </aside>
       )}
 
-      {/* Active Module Floating Panel — scrollable bottom sheet on mobile, crisp left rail on desktop */}
-      {!cinemaMode && !entranceActive && (
-        <main className="pointer-events-none absolute inset-x-2.5 bottom-16 top-auto z-20 flex items-start justify-center sm:inset-x-5 sm:bottom-20 sm:top-20 sm:justify-start">
-          <div className="pointer-events-auto max-h-[43vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl pr-0.5 sm:max-h-[calc(100vh-140px)] sm:w-auto sm:max-w-none sm:rounded-none sm:pr-1">
-            <React.Suspense fallback={<PanelFallback />}>
-              {district === 'sanctuary' && <SanctuaryPanel />}
-              {district === 'squad' && <YetiSquadPanel />}
-              {district === 'walrus' && <WalrusArchivePanel />}
-              {district === 'vault' && <YetiVaultPanel />}
-              {district === 'deepbook' && <DeepBookPanel />}
-              {district === 'shield' && <YetiShieldPanel />}
-              {district === 'wellspring' && <WellspringPanel />}
-              {district === 'flurry' && <FlurryStudioPanel />}
-              {district === 'trials' && <GlacialTrialsPanel />}
-              {district === 'sdk' && <SdkHubPanel />}
-              {district === 'ops' && <OpsConsolePanel />}
-            </React.Suspense>
-          </div>
-        </main>
-      )}
-
-      {/* Bottom Floating District Dock */}
-      {!cinemaMode && !entranceActive && (
-        <nav
-          aria-label="Citadel Districts"
-          className="pointer-events-none absolute inset-x-0 bottom-2.5 z-30 flex justify-center px-2.5 sm:bottom-3 sm:px-3"
-        >
-          <div className="frost-panel pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:p-1.5">
-            {NAV_ITEMS.map(({ id, labelKey, icon: Icon }) => {
-              const active = district === id;
-              const isSquad = id === 'squad';
-              const label = translate(locale, labelKey);
-              return (
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Clean Solid Top Header */}
+        {!cinemaMode && (
+          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#2A241C] bg-[#100E0B] px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#2A241C] text-[#F3EFE6] lg:hidden"
+                aria-label="Open navigation menu"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-[15px] font-semibold text-[#F3EFE6] sm:text-base">
+                  {activeMeta.label}
+                </h1>
+                <p className="hidden truncate text-[11px] text-[#958B7B] sm:block">{activeMeta.desc}</p>
+              </div>
+              {circuitBreakerPaused && (
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setDistrict(id)}
-                  aria-label={label}
-                  aria-current={active ? 'page' : undefined}
-                  title={label}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:px-3 ${
-                    active
-                      ? isSquad
-                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2DD4BF] text-[#05090F] shadow-[0_0_22px_rgba(45,212,191,0.45)]'
-                        : 'bg-[#38BDF8] text-[#05090F] shadow-[0_0_20px_rgba(56,189,248,0.4)]'
-                      : isSquad
-                        ? 'border border-[#2DD4BF]/30 text-[#2DD4BF] hover:bg-[#2DD4BF]/12'
-                        : 'text-[#7B95B5] hover:bg-white/5 hover:text-[#EDF4FC]'
+                  onClick={() => setDistrict('ops')}
+                  className="tabular-mono rounded-full border border-[#592C2C] bg-[#241212] px-2.5 py-0.5 text-[10px] font-semibold text-[#D95F5F]"
+                >
+                  PAUSED
+                </button>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <SquadLivePill />
+              <NetworkSwitchPill />
+              {supports3D && (
+                <button
+                  type="button"
+                  onClick={() => setView3D((v) => !v)}
+                  className={`hidden h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition sm:inline-flex ${
+                    view3D
+                      ? 'border-[#D4A84F] bg-[#211A0E] text-[#E8C474]'
+                      : 'border-[#2A241C] bg-[#15120E] text-[#958B7B] hover:text-[#F3EFE6]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden lg:inline">{label}</span>
+                  <Box className="h-3.5 w-3.5" />
+                  <span>{view3D ? 'Close 3D' : '3D View'}</span>
                 </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+              )}
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="hidden h-8 items-center gap-1.5 rounded-full border border-[#2A241C] bg-[#15120E] px-3 text-[11px] text-[#958B7B] transition hover:text-[#F3EFE6] xl:inline-flex"
+              >
+                <Command className="h-3.5 w-3.5 text-[#D4A84F]" />
+                <span>Search</span>
+                <kbd className="tabular-mono rounded border border-[#2A241C] px-1 text-[9px]">⌘K</kbd>
+              </button>
+              <div className="hidden md:block">
+                <ModeSwitch
+                  mode={mode}
+                  onChange={setMode}
+                  simpleLabel={translate(locale, 'mode.simple')}
+                  proLabel={translate(locale, 'mode.pro')}
+                />
+              </div>
+              <LocaleSwitch locale={locale} onChange={setLocale} />
+              <button
+                type="button"
+                onClick={() => setWalletModalOpen(true)}
+                className="gold-cta inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                <span className="max-w-[84px] truncate sm:max-w-none">
+                  {walletConnected ? (connectedWalletName ?? persona.suins) : 'Guest'}
+                </span>
+              </button>
+            </div>
+          </header>
+        )}
+
+        {/* Active Page Canvas */}
+        <main className="relative flex-1 overflow-hidden bg-[#090806]">
+          {/* Optional On-Demand WebGL2 3D Background (never blocks initial load!) */}
+          {view3D && supports3D && (
+            <div className="absolute inset-0 z-0">
+              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-[#958B7B]">Loading 3D scene…</div>}>
+                <CitadelCanvas />
+              </React.Suspense>
+            </div>
+          )}
+          <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+
+          {/* Flagship Full-Bleed Yeti Runway Carousel */}
+          {district === 'vault' ? (
+            <div className="h-full w-full overflow-hidden">
+              <React.Suspense fallback={<div className="p-8"><PanelFallback /></div>}>
+                <YetiRunwayModule />
+              </React.Suspense>
+            </div>
+          ) : view3D && supports3D ? (
+            /* Floating side panel when user explicitly enables 3D View */
+            !cinemaMode && (
+              <div className="pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4">
+                <div className="ambrel-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
+                  <React.Suspense fallback={<PanelFallback />}>
+                    {district === 'sanctuary' && (
+                      <div className="w-[380px] rounded-xl border border-[#2A241C] bg-[#13110D]/92 p-4">
+                        <h3 className="text-sm font-semibold text-[#F3EFE6]">3D Sanctuary View</h3>
+                        <p className="mt-1 text-xs text-[#958B7B]">Orbit the fortress with mouse drag. Close 3D to return to the fast Overview dashboard.</p>
+                        <button type="button" onClick={() => setView3D(false)} className="gold-cta mt-3 w-full rounded-lg py-2 text-xs font-semibold">
+                          Back to Dashboard
+                        </button>
+                      </div>
+                    )}
+                    {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(false)} />}
+                    {district === 'walrus' && <WalrusArchivePanel />}
+                    {district === 'deepbook' && <DeepBookPanel />}
+                    {district === 'shield' && <YetiShieldPanel />}
+                    {district === 'wellspring' && <WellspringPanel />}
+                    {district === 'flurry' && <FlurryStudioPanel />}
+                    {district === 'trials' && <GlacialTrialsPanel />}
+                  </React.Suspense>
+                </div>
+              </div>
+            )
+          ) : (
+            /* Clean, Zero-Lag Scrollable Executive Workspace */
+            <div className="ambrel-scope h-full w-full overflow-y-auto px-4 py-6 sm:px-7 sm:py-6">
+              <React.Suspense fallback={<PanelFallback />}>
+                {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setView3D(true)} />}
+                {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(true)} />}
+                {district === 'walrus' && (
+                  <div className="mx-auto max-w-[1000px]"><WalrusArchivePanel /></div>
+                )}
+                {district === 'deepbook' && (
+                  <div className="mx-auto max-w-[1000px]"><DeepBookPanel /></div>
+                )}
+                {district === 'shield' && (
+                  <div className="mx-auto max-w-[1000px]"><YetiShieldPanel /></div>
+                )}
+                {district === 'wellspring' && (
+                  <div className="mx-auto max-w-[1000px]"><WellspringPanel /></div>
+                )}
+                {district === 'flurry' && (
+                  <div className="mx-auto max-w-[1000px]">
+                    <div className="mb-4 flex items-center justify-between rounded-xl border border-[#2A241C] bg-[#13110D] px-4 py-3">
+                      <p className="text-xs text-[#958B7B]">Enable 3D View to stage and capture live WebGL portraits.</p>
+                      <button type="button" onClick={() => setView3D(true)} className="gold-cta rounded-lg px-3 py-1.5 text-xs font-semibold">
+                        Open 3D Stage
+                      </button>
+                    </div>
+                    <FlurryStudioPanel />
+                  </div>
+                )}
+                {district === 'trials' && (
+                  <div className="mx-auto max-w-[1000px]"><GlacialTrialsPanel /></div>
+                )}
+                {district === 'sdk' && (
+                  <div className="mx-auto max-w-[1000px]"><SdkHubPanel /></div>
+                )}
+                {district === 'ops' && (
+                  <div className="mx-auto max-w-[1000px]"><OpsConsolePanel /></div>
+                )}
+              </React.Suspense>
+            </div>
+          )}
+        </main>
+      </div>
 
       {/* Global Overlays */}
-      <CitadelEntrance />
-      <MissionHubDrawer />
-      {!cinemaMode && !entranceActive && copilotOpen && (
+      <div className="ambrel-scope">
+        <MissionHubDrawer />
+      </div>
+      {!cinemaMode && copilotOpen && (
         <React.Suspense fallback={null}>
-          <CopilotDock />
+          <div className="ambrel-scope">
+            <CopilotDock />
+          </div>
         </React.Suspense>
       )}
       {!cinemaMode && <AudioMixerPopover />}

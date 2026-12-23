@@ -11,11 +11,11 @@ export interface TelemetryMetricProps {
 }
 
 const ACCENT_MAP = {
-  ice: 'text-[#38BDF8]',
-  aqua: 'text-[#2DD4BF]',
-  gold: 'text-[#F59E0B]',
-  rose: 'text-[#F43F5E]',
-  neutral: 'text-[#EDF4FC]',
+  ice: 'text-[#F3EFE6]',
+  aqua: 'text-[#E8C474]',
+  gold: 'text-[#D4A84F]',
+  rose: 'text-[#D95F5F]',
+  neutral: 'text-[#F3EFE6]',
 };
 
 export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
@@ -29,25 +29,25 @@ export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
 }) => {
   const deltaColor =
     trend === 'up'
-      ? 'text-[#2DD4BF]'
+      ? 'text-[#4FAE7B]'
       : trend === 'down'
-        ? 'text-[#F43F5E]'
-        : 'text-[#7B95B5]';
+        ? 'text-[#D95F5F]'
+        : 'text-[#958B7B]';
   return (
-    <div className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/45 px-3 py-2.5">
+    <div className="rounded-xl border border-[#2A241C] bg-[#100E0B] px-3.5 py-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[10px] font-medium uppercase tracking-[0.12em] text-[#7B95B5]">
+        <span className="truncate text-[11px] font-medium text-[#958B7B]">
           {label}
         </span>
         {delta && <span className={`tabular-mono text-[10px] font-medium ${deltaColor}`}>{delta}</span>}
       </div>
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <span className={`tabular-mono text-lg font-semibold leading-none ${ACCENT_MAP[accent]}`}>
+      <div className="mt-1.5 flex items-baseline gap-1.5">
+        <span className={`tabular-mono text-xl font-semibold leading-none tracking-tight ${ACCENT_MAP[accent]}`}>
           {value}
         </span>
-        {unit && <span className="tabular-mono text-[11px] text-[#7B95B5]">{unit}</span>}
+        {unit && <span className="text-[11px] text-[#958B7B]">{unit}</span>}
       </div>
-      {caption && <p className="mt-1 text-[10px] text-[#7B95B5]">{caption}</p>}
+      {caption && <p className="mt-1 text-[10px] text-[#958B7B]">{caption}</p>}
     </div>
   );
 };
