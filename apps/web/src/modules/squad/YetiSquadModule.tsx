@@ -22,6 +22,7 @@ import { SWAP_ROUTE_PAIRS } from '@lofi-citadel/sui-engine';
 import {
   auditPackageDirect,
   fetchMultiDexDirect,
+  runDeepCoinScanDirect,
   scanExposureDirect,
 } from '../../lib/liveDataClient';
 import { fetchAiProviderStatus, streamSquadMissionLive } from '../../lib/apiClient';
@@ -169,6 +170,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                 amountIn: 10,
               }),
             fetchExposure: scanExposureDirect,
+            deepScanCoin: runDeepCoinScanDirect,
           });
       if (controller.signal.aborted) return;
       if (liveBrowser) {

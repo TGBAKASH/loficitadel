@@ -8,6 +8,7 @@
 import { sha256Hex } from '@lofi-citadel/math-physics';
 import {
   FOUNDATION_BENCHMARKS,
+  LOFI_COIN_TYPE,
   LOFI_PACKAGE_ID,
   type DustCoin,
   type MoveCapabilityAudit,
@@ -24,6 +25,7 @@ import {
   compareDexRoutes,
   generateDeepBookSnapshot,
   simulateDustForgePtb,
+  type DeepCoinSecurityReport,
   type MultiDexComparisonResult,
 } from '@lofi-citadel/sui-engine';
 import { simulateRedStuff } from '@lofi-citadel/walrus-sdk';
@@ -790,24 +792,38 @@ export async function runLiveSquadMission(params: {
     live: boolean;
     exposure?: { suiBalance: number; outboundTxCount: number; publicKeyLikelyExposed: boolean };
   }>;
+  deepScanCoin?: (target: string, net: 'mainnet' | 'testnet') => Promise<{
+    live: boolean;
+    report: DeepCoinSecurityReport;
+  }>;
 }): Promise<SquadMissionResult | null> {
   const startedMs = Date.now();
   const target = (params.targetId ?? '').trim() || LOFI_PACKAGE_ID;
   const isHex = /^0x[0-9a-fA-F]{4,64}$/.test(target);
+  const isCoinType = /^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(target);
   const pkgNet: 'mainnet' | 'testnet' =
-    target.toLowerCase() === LOFI_PACKAGE_ID.toLowerCase() ? 'mainnet' : params.network;
+    target.toLowerCase().startsWith(LOFI_PACKAGE_ID.toLowerCase()) ? 'mainnet' : params.network;
+  const deepTarget =
+    isCoinType
+      ? target
+      : target.toLowerCase() === LOFI_PACKAGE_ID.toLowerCase()
+        ? LOFI_COIN_TYPE
+        : isHex
+          ? target
+          : null;
 
   const emptyAudit: { live: boolean; moduleCount: number; audit?: MoveCapabilityAudit; error?: string } = {
     live: false,
     moduleCount: 0,
   };
-  const [auditRes, routeRes, expRes] = await Promise.all([
+  const [auditRes, routeRes, expRes, deepRes] = await Promise.all([
     isHex ? params.auditPackage(target, pkgNet) : Promise.resolve(emptyAudit),
     params.fetchRoutes(),
     isHex && params.fetchExposure ? params.fetchExposure(target, pkgNet) : Promise.resolve(undefined),
+    deepTarget && params.deepScanCoin ? params.deepScanCoin(deepTarget, pkgNet).catch(() => undefined) : Promise.resolve(undefined),
   ]);
 
-  if (!auditRes.live && !routeRes.live) return null;
+  if (!auditRes.live && !routeRes.live && !deepRes?.live) return null;
 
   const missionId = `msn_live_${startedMs.toString(36).slice(-6)}`;
   const posts: SquadPost[] = [];
@@ -837,7 +853,44 @@ export async function runLiveSquadMission(params: {
   let vetoReason: string | undefined;
   let verdict: SquadMissionResult['verdict'] = 'SAFE';
 
-  if (auditRes.live && auditRes.audit) {
+  if (deepRes?.live) {
+    const d = deepRes.report;
+    const tCap = d.capOwnership.find((c) => c.capType === 'TreasuryCap');
+    const denyCap = d.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+    const riskHit = d.riskVerdict === 'CRITICAL' || d.riskVerdict === 'HIGH_RISK' || d.honeypot.verdict === 'HONEYPOT_RISK';
+    if (riskHit) {
+      vetoed = true;
+      verdict = 'AVOID';
+      vetoReason = `AEGIS v2 flagged Grade ${d.grade} (${d.score}/100)${d.honeypot.verdict === 'HONEYPOT_RISK' ? ' + HONEYPOT risk' : ''}.`;
+    } else if (d.score < 85) {
+      verdict = 'CAUTION';
+    }
+    const tLabel = !d.capQueryOk ? 'UNVERIFIED' : tCap ? tCap.ownerKind : 'BURNED/ABSENT';
+    const dLabel = !d.capQueryOk ? 'UNVERIFIED' : denyCap ? `${denyCap.capType}:${denyCap.ownerKind}` : 'ABSENT';
+    push({
+      from: 'sentinel',
+      to: vetoed ? 'router' : 'glacier',
+      kind: vetoed ? 'veto' : 'finding',
+      status: vetoed ? 'veto' : 'verified',
+      headline: vetoed
+        ? `LIVE VETO (v2) — Grade ${d.grade} (${d.score}/100)`
+        : `LIVE Deep Coin Scan v2 — Grade ${d.grade} (${d.score}/100)`,
+      summarySimple: `TreasuryCap=${tLabel}, DenyCap=${dLabel}, v${d.packageInfo.version}${d.honeypot.tested ? `, Round-trip exit=${d.honeypot.retentionPct}% (${d.honeypot.verdict})` : ''}.`,
+      summaryPro: `modules=${d.packageInfo.moduleCount} ageDays=${d.packageInfo.deployAgeDays?.toFixed(1) ?? 'n/a'} traps=${d.packageInfo.packageEntryTraps.length} regulated=${d.isRegulated}`,
+      toolName: 'aegis_v2_deep_coin_scan',
+      durationMs: d.latencyMs,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'TreasuryCap', value: tLabel, tone: tLabel === 'Immutable' || tLabel === 'BURNED/ABSENT' ? 'aqua' : 'rose' },
+        { label: 'DenyCap', value: dLabel, tone: dLabel === 'ABSENT' ? 'aqua' : 'rose' },
+        {
+          label: 'Round-Trip',
+          value: d.honeypot.tested ? `${d.honeypot.retentionPct}%` : 'N/A',
+          tone: !d.honeypot.tested ? 'ice' : d.honeypot.retentionPct >= 92 ? 'aqua' : d.honeypot.retentionPct >= 55 ? 'gold' : 'rose',
+        },
+      ],
+    });
+  } else if (auditRes.live && auditRes.audit) {
     const a = auditRes.audit;
     const riskHit = a.denyCapPresent || a.overallScore < 50;
     if (riskHit) {

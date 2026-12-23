@@ -17,11 +17,15 @@ import {
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  runDeepCoinSecurityAuditLive,
+  scanWalletHotCapsLive,
+  type DeepCoinSecurityReport,
   type DexTokenSpec,
   type LiveAddressExposure,
   type LiveFoundationSummary,
   type MultiDexComparisonResult,
   type SuiNetwork,
+  type WalletHygieneReport,
 } from '@lofi-citadel/sui-engine';
 import type { L2BookSnapshot, MoveCapabilityAudit } from '@lofi-citadel/shared-types';
 import { sha256HexAsync } from '@lofi-citadel/pqc-core';
@@ -254,6 +258,30 @@ export async function publishWalrusBlobDirect(
     }
   }
   return { live: false, error: lastError };
+}
+
+export async function runDeepCoinScanDirect(
+  target: string,
+  network: SuiNetwork,
+): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: DeepCoinSecurityReport }> {
+  const report = await runDeepCoinSecurityAuditLive(target, network);
+  return {
+    live: report.live,
+    dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',
+    report,
+  };
+}
+
+export async function scanWalletHotCapsDirect(
+  address: string,
+  network: SuiNetwork,
+): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: WalletHygieneReport }> {
+  const report = await scanWalletHotCapsLive(address, network);
+  return {
+    live: report.live,
+    dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',
+    report,
+  };
 }
 
 export async function fetchWalrusBlobDirect(blobId: string): Promise<LiveDirectWalrusFetch> {

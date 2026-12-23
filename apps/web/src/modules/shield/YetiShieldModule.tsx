@@ -37,6 +37,7 @@ import { detectAddressPoisoning } from '../../lib/walletStandard';
 import { citadelBus } from '../../stores/citadelBus';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { renderHighlightedHomoglyph } from '../shared/securityHelpers';
+import { DeepCoinScanPanel, FirewallPolicyPanel, WalletHotCapPanel } from './DeepSecurityPanels';
 
 export const YetiShieldPanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
@@ -58,7 +59,7 @@ export const YetiShieldPanel: React.FC = () => {
   const completeQuest = useCitadelStore((s) => s.completeQuest);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [tab, setTab] = React.useState<'xray' | 'quantum' | 'bench' | 'firewall'>('xray');
+  const [tab, setTab] = React.useState<'deep' | 'wallet' | 'xray' | 'quantum' | 'bench' | 'firewall'>('deep');
   const [targetPkg, setTargetPkg] = React.useState<string>(LOFI_PACKAGE_ID);
   const [liveAudit, setLiveAudit] = React.useState<ReturnType<typeof buildPresetLofiAudit> | null>(null);
   const [showDiff, setShowDiff] = React.useState(false);
@@ -264,42 +265,58 @@ export const YetiShieldPanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="AEGIS-Q · MOVE X-RAY + POST-QUANTUM STUDIO"
+        eyebrow="AEGIS-Q v2 · DEEP COIN SCAN + HOT-CAP SHIELD + POST-QUANTUM STUDIO"
         title={
-          tab === 'quantum'
-            ? 'AEGIS-Q — Quantum Readiness'
-            : tab === 'bench'
-              ? 'AEGIS-Q — Live PQC Benchmark'
-              : tab === 'firewall'
-                ? 'AEGIS-Q — Tx & Clipper Firewall'
-                : translate(locale, 'shield.title')
+          tab === 'deep'
+            ? 'AEGIS v2 — Deep Coin & Honeypot Scanner'
+            : tab === 'wallet'
+              ? 'AEGIS v2 — Wallet Hot-Cap Hygiene'
+              : tab === 'quantum'
+                ? 'AEGIS-Q — Quantum Readiness'
+                : tab === 'bench'
+                  ? 'AEGIS-Q — Live PQC Benchmark'
+                  : tab === 'firewall'
+                    ? 'AEGIS-Q — Tx & Clipper Firewall'
+                    : translate(locale, 'shield.title')
         }
         subtitle={
-          tab === 'quantum'
-            ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
-            : tab === 'bench'
-              ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
-              : tab === 'firewall'
-                ? 'Defend against blind signing and vanity prefix/suffix address-poisoning clippers.'
-                : translate(locale, 'shield.subtitle')
+          tab === 'deep'
+            ? 'Live Sui GraphQL TreasuryCap/DenyCapV2 proof, Move entry traps, Cetus v3 + Aftermath round-trip honeypot sim & ML-DSA-65 signed passports.'
+            : tab === 'wallet'
+              ? 'Detect exposed UpgradeCap, TreasuryCap, DenyCap, MintCap & AdminCap objects sitting inside hot wallets plus homoglyph coin bait.'
+              : tab === 'quantum'
+                ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
+                : tab === 'bench'
+                  ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
+                  : tab === 'firewall'
+                    ? 'Programmable ALLOW/WARN/DENY policy engine backed by live Sui GraphQL dry-runs and vanity-clipper detection.'
+                    : translate(locale, 'shield.subtitle')
         }
         variant={audit.overallScore < 50 || quantumReport.priority === 'IMMEDIATE' ? 'danger' : 'elevated'}
-        action={<TruthBadge origin={tab === 'quantum' || tab === 'bench' ? 'CLIENT_REAL_CRYPTO' : shieldOrigin} />}
+        action={
+          tab === 'quantum' || tab === 'bench' ? (
+            <TruthBadge origin="CLIENT_REAL_CRYPTO" />
+          ) : tab === 'xray' ? (
+            <TruthBadge origin={shieldOrigin} />
+          ) : undefined
+        }
       >
-        <div className="mb-2.5 flex gap-1 rounded-xl bg-[#05090F]/65 p-1">
+        <div className="mb-3 flex flex-wrap gap-1 rounded-xl bg-[#05090F]/65 p-1">
           {([
+            ['deep', 'Deep Scan v2'],
+            ['wallet', 'Hot-Cap Shield'],
+            ['firewall', 'Tx Firewall'],
             ['xray', 'X-Ray'],
             ['quantum', 'Quantum'],
             ['bench', 'Benchmark'],
-            ['firewall', 'Tx Firewall'],
           ] as const).map(([k, label]) => (
             <button
               key={k}
               type="button"
               onClick={() => setTab(k)}
-              className={`flex-1 rounded-lg py-1 text-[10px] font-semibold transition ${
+              className={`min-w-[82px] flex-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold transition ${
                 tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
               }`}
             >
@@ -307,6 +324,10 @@ export const YetiShieldPanel: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {tab === 'deep' && <DeepCoinScanPanel />}
+
+        {tab === 'wallet' && <WalletHotCapPanel />}
 
         {tab === 'xray' && (
           <>
@@ -480,10 +501,12 @@ export const YetiShieldPanel: React.FC = () => {
         )}
 
         {tab === 'firewall' && (
-          <div className="space-y-2 text-xs">
-            <p className="text-[11px] text-[#7B95B5]">
-              Paste unsigned Sui transaction bytes (base64) to run real `sui_dryRunTransactionBlock` Balance-Diff inspection on {networkMode.toUpperCase()}.
-            </p>
+          <div className="space-y-3 text-xs">
+            <FirewallPolicyPanel />
+            <div className="space-y-2 border-t border-[#BADCFF]/12 pt-2.5">
+              <p className="text-[11px] text-[#7B95B5]">
+                Paste unsigned Sui transaction bytes (base64) to run raw Balance-Diff inspection on {networkMode.toUpperCase()}.
+              </p>
             <textarea
               rows={3}
               value={rawTxB64}
@@ -499,6 +522,7 @@ export const YetiShieldPanel: React.FC = () => {
               <ShieldAlert className="h-4 w-4" /> Inspect Dry-Run Balance Diff
             </button>
             {dryRunSummary && <p className="tabular-mono rounded-xl border border-[#38BDF8]/25 bg-[#05090F]/75 p-2 text-[10px] text-[#EDF4FC]">{dryRunSummary}</p>}
+            </div>
 
             <div className="space-y-1.5 border-t border-[#BADCFF]/12 pt-2.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#38BDF8]">

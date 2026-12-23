@@ -106,8 +106,22 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
     await openNav(page, isMobile, 'Security Shield');
-    await expect(page.getByText(/Yeti Shield — Move Bytecode X-Ray/i)).toBeVisible();
-    await page.screenshot({ path: `test-results/${prefix}05-shield.png` });
+    await expect(page.getByText(/AEGIS v2 — Deep Coin & Honeypot Scanner/i)).toBeVisible();
+    await page.waitForTimeout(3200);
+    await expect(page.getByText(/Live Round-Trip Honeypot Simulator/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}05-shield.png`, fullPage: false });
+
+    // Switch to Hot-Cap Shield tab and capture real UpgradeCap detections on Testnet deployer
+    await page.getByRole('button', { name: 'Hot-Cap Shield' }).click();
+    await expect(page.getByText(/Exposed Hot-Wallet Authority Caps/i)).toBeVisible();
+    await page.waitForTimeout(2200);
+    await page.screenshot({ path: `test-results/${prefix}05b-shield-hotcaps.png` });
+
+    // Switch to Tx Firewall tab and verify spoofed drainer triggers DENY policy
+    await page.getByRole('button', { name: 'Tx Firewall' }).click();
+    await page.getByRole('button', { name: /Test Spoofed Drainer/i }).click();
+    await expect(page.getByText(/DENY · Risk/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}05c-shield-firewall.png` });
 
     await openNav(page, isMobile, 'DeepBook Market');
     await expect(page.getByText('Live Sui Swap Router & DeepBook Terminal')).toBeVisible();

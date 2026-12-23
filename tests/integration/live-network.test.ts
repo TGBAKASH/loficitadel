@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CITADEL_TESTNET_DEPLOYMENTS,
+  LOFI_COIN_TYPE,
   LOFI_PACKAGE_ID,
 } from '@lofi-citadel/shared-types';
 import {
@@ -10,6 +11,8 @@ import {
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  runDeepCoinSecurityAuditLive,
+  scanWalletHotCapsLive,
 } from '@lofi-citadel/sui-engine';
 import { sha256HexAsync, utf8ToBytes } from '@lofi-citadel/pqc-core';
 
@@ -93,4 +96,34 @@ describe.skipIf(!runLive)('REAL LIVE-WORLD SUI, MULTI-DEX & WALRUS TESTS', () =>
     console.info('[LIVE WALRUS TESTNET]', { blobId, localSha: localSha.slice(0, 16), remoteSha: remoteSha.slice(0, 16) });
     expect(remoteSha).toBe(localSha);
   }, 30_000);
+
+  it('runs AEGIS v2 Deep Coin Security Scan on Mainnet $LOFI (TreasuryCap Immutable + Honeypot BUY->SELL)', async () => {
+    const report = await runDeepCoinSecurityAuditLive(LOFI_COIN_TYPE, 'mainnet');
+    console.info('[LIVE AEGIS v2 $LOFI]', {
+      score: report.score,
+      grade: report.grade,
+      caps: report.capOwnership,
+      honeypot: report.honeypot,
+      deployAgeDays: report.packageInfo.deployAgeDays?.toFixed(1),
+    });
+    expect(report.live).toBe(true);
+    expect(report.capQueryOk).toBe(true);
+    expect(report.capOwnership.some((c) => c.capType === 'TreasuryCap' && c.ownerKind === 'Immutable')).toBe(true);
+    expect(report.isRegulated).toBe(false);
+    expect(report.honeypot.tested).toBe(true);
+    expect(report.honeypot.sellable).toBe(true);
+    expect(report.honeypot.retentionPct).toBeGreaterThan(85);
+  }, 35_000);
+
+  it('runs De.Fi-style Wallet Hot-Cap scan on Testnet deployer wallet and finds real UpgradeCaps', async () => {
+    const report = await scanWalletHotCapsLive(CITADEL_TESTNET_DEPLOYMENTS.deployer, 'testnet');
+    console.info('[LIVE HOT-CAP SCAN]', {
+      grade: report.grade,
+      score: report.riskScore,
+      sampled: report.totalObjectsSampled,
+      hotCaps: report.hotCaps.map((c) => ({ kind: c.capKind, sev: c.severity })),
+    });
+    expect(report.live).toBe(true);
+    expect(report.hotCaps.some((c) => c.capKind === 'UpgradeCap')).toBe(true);
+  }, 25_000);
 });
