@@ -19,8 +19,7 @@ export function discoverSuiWallets(): DiscoveredSuiWallet[] {
     return all
       .filter((w) =>
         w.chains.some((c) => c.startsWith('sui:')) ||
-        'sui:signTransaction' in w.features ||
-        'standard:connect' in w.features,
+        'sui:signTransaction' in w.features,
       )
       .map((w) => ({
         name: w.name,
