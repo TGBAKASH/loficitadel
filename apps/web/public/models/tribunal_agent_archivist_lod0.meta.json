@@ -1,0 +1,45 @@
+{
+  "asset": "tribunal_agent_archivist",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_archivist_lod0.glb",
+  "triangles": 1532,
+  "vertices": 782,
+  "file_bytes": 146276,
+  "bounds_min": [
+    -0.58,
+    -0.4532,
+    0.0
+  ],
+  "bounds_max": [
+    0.58,
+    0.4532,
+    2.424
+  ],
+  "size": [
+    1.16,
+    0.9064,
+    2.424
+  ],
+  "materials": [
+    "Ag2_Ice",
+    "Ag2_Obsidian",
+    "Ag2_Turq"
+  ],
+  "bones": [
+    "Root",
+    "Pelvis",
+    "Spine",
+    "Head",
+    "Halo",
+    "ArmL",
+    "ArmR"
+  ],
+  "actions": [
+    "archivist_alert",
+    "archivist_fail",
+    "archivist_idle",
+    "archivist_success",
+    "archivist_work"
+  ],
+  "baked_textures": {}
+}

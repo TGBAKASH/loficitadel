@@ -40,6 +40,7 @@ import {
   verifyHmacPayload,
 } from './middleware/security.js';
 import { registerLiveRoutes } from './routes/live.js';
+import { registerTribunalRoutes } from './routes/tribunal.js';
 
 function stripInvisibleUnicode(raw: string): string {
   let out = '';
@@ -181,6 +182,7 @@ export async function buildApiServer(opts: BuildServerOptions = {}): Promise<Fas
   });
 
   registerLiveRoutes(app, db);
+  registerTribunalRoutes(app);
 
   app.get('/api/health', async () => ({
     ok: true,

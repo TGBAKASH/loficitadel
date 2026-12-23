@@ -1,72 +1,22 @@
 import React from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { SQUAD_AGENTS, type SquadAgentId, type YetiLoadoutState } from '@lofi-citadel/shared-types';
-import { CanonicalYetiAvatar, GlbModel } from '../shared/GlbAsset';
+import { SQUAD_AGENTS, type SquadAgentId } from '@lofi-citadel/shared-types';
+import { GlbModel } from '../shared/GlbAsset';
 import { BurstParticles, FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { ArcticBackdrop } from '../sanctuary/SanctuaryWorld';
 import { pqcLatticeShield } from '../../shaders';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
-const SQUAD_YETI_LOADOUTS: Record<SquadAgentId, YetiLoadoutState> = {
-  glacier: {
-    archetypeId: 'classic_dp',
-    facePad: 'blue',
-    mouth: 'diamond_grillz',
-    eyes: 'chill_oval',
-    headGear: 'headphones_vibe',
-    backGear: 'none',
-    aura: 'none',
-    renderStyle: 'comic_cel',
-    action: 'grillz_flex',
-  },
-  sentinel: {
-    archetypeId: 'obsidian_magma',
-    facePad: 'crimson',
-    mouth: 'zipper',
-    eyes: 'energy_scouter',
-    headGear: 'faceted_mask',
-    backGear: 'none',
-    aura: 'blue_flames',
-    renderStyle: 'comic_cel',
-    action: 'shield_alert',
-  },
-  router: {
-    archetypeId: 'gold_outline',
-    facePad: 'obsidian',
-    mouth: 'smirk_chill',
-    eyes: 'matrix_shades',
-    headGear: 'horns_only',
-    backGear: 'iced_sui_chain',
-    aura: 'green_candles',
-    renderStyle: 'comic_cel',
-    action: 'vibe_coder_lean',
-  },
-  archivist: {
-    archetypeId: 'xray_spectral',
-    facePad: 'cyan',
-    mouth: 'bone_mouth',
-    eyes: 'cosmic_glow',
-    headGear: 'none',
-    backGear: 'none',
-    aura: 'frozen_mandala',
-    renderStyle: 'comic_cel',
-    action: 'meditate_think',
-  },
-  ripple: {
-    archetypeId: 'liquid_water',
-    facePad: 'cyan',
-    mouth: 'smirk_chill',
-    eyes: 'cosmic_glow',
-    headGear: 'horns_only',
-    backGear: 'iced_sui_chain',
-    aura: 'aurora_borealis',
-    renderStyle: 'comic_cel',
-    action: 'celebrate_water',
-  },
+const TRIBUNAL_STATION_DEGREES: Record<SquadAgentId, number> = {
+  glacier: 126,
+  archivist: 172,
+  ripple: 214,
+  router: 54,
+  sentinel: 8,
 };
 
-function agentPos(angleDeg: number, radius = 4.25, y = 2.55): [number, number, number] {
+function agentPos(angleDeg: number, radius = 5.4, y = 0.0): [number, number, number] {
   const rad = (angleDeg * Math.PI) / 180;
   return [Math.cos(rad) * radius, y, Math.sin(rad) * radius];
 }
@@ -120,7 +70,7 @@ export const SquadWarTableWorld: React.FC = () => {
       ripple: [0, 2.5, 0],
     };
     SQUAD_AGENTS.forEach((a) => {
-      map[a.id] = agentPos(a.homeAngleDeg, 4.15, 2.65);
+      map[a.id] = agentPos(TRIBUNAL_STATION_DEGREES[a.id], 5.15, 0.08);
     });
     return map;
   }, []);
@@ -156,9 +106,8 @@ export const SquadWarTableWorld: React.FC = () => {
       if (!grp) return;
       const base = agentCoords[a.id];
       const isActive = activePost?.from === a.id || activePost?.to === a.id;
-      const boostY = a.id === 'glacier' ? 0.35 : 0;
-      grp.position.set(base[0], base[1] + boostY + Math.sin(t * 1.8 + idx * 1.3) * (isActive ? 0.18 : 0.08), base[2]);
-      grp.lookAt(0, 2.0, 0);
+      grp.position.set(base[0], base[1] + Math.sin(t * 1.4 + idx * 1.2) * (isActive ? 0.06 : 0.02), base[2]);
+      grp.lookAt(0, 1.5, 0);
     });
   });
 
@@ -197,8 +146,10 @@ export const SquadWarTableWorld: React.FC = () => {
         <meshStandardMaterial color="#070F1B" roughness={0.86} metalness={0.12} />
       </mesh>
 
-      {/* Centerpiece Blender 4.2 5-Station Holographic War Table */}
-      <GlbModel url="/models/squad_war_table_lod0.glb" position={[0, 0, 0]} scale={1.0} />
+      {/* Monumental Glacial Noir Blender 4.2 Tribunal Chamber + Alpine Ring */}
+      <GlbModel url="/models/tribunal_chamber_lod0.glb" position={[0, 0, 0]} scale={1.0} />
+      <pointLight position={[0, 3.2, 0]} color={isVetoNow ? '#E04A4F' : '#F2B84B'} intensity={isVetoNow ? 26 : 16} distance={18} decay={2} />
+      <pointLight position={[0, 8.5, 2.0]} color="#9FD3E5" intensity={18} distance={26} decay={2} />
 
       {/* Central Floating Verdict Core Crystal wrapped in compact ML-DSA-65 Integrity Lattice */}
       <mesh ref={coreRef} position={[0, 1.95, 0]} castShadow>
@@ -242,7 +193,7 @@ export const SquadWarTableWorld: React.FC = () => {
         <FlowBeam key={b.key} from={b.from} to={b.to} arcHeight={1.25} color={b.color} radius={0.048} speed={1.9} opacity={0.95} />
       ))}
 
-      {/* 5 Orbiting Canonical Specialist Lofi Yeti Holograms! */}
+      {/* 5 Distinct Sculpted Glacial Noir Specialist Agents (`tribunal_agent_*.glb`) */}
       {SQUAD_AGENTS.map((a) => {
         const isActive = activePost?.from === a.id || activePost?.to === a.id;
         const st = agentStatus[a.id];
@@ -254,19 +205,17 @@ export const SquadWarTableWorld: React.FC = () => {
             }}
             position={agentCoords[a.id]}
           >
-            <CanonicalYetiAvatar
-              position={[0, -0.45, 0]}
-              scale={isActive ? 0.64 : 0.56}
-              lod="lod1"
-              showAura={isActive}
-              loadout={SQUAD_YETI_LOADOUTS[a.id]}
+            <GlbModel
+              url={`/models/tribunal_agent_${a.id}_lod0.glb`}
+              position={[0, 0, 0]}
+              scale={isActive ? 1.05 : 0.94}
             />
-            <mesh position={[0, -0.46, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.62, 0.78, 32]} />
-              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 2.1 : 0.8} side={THREE.DoubleSide} />
+            <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.68, 0.84, 36]} />
+              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 2.0 : 0.65} side={THREE.DoubleSide} />
             </mesh>
             <WorldAnchorCallout
-              position={[0, 1.55, 0]}
+              position={[0, 2.65, 0]}
               label={a.codename}
               value={st.label}
               color={a.colorHex}

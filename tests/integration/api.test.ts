@@ -510,4 +510,30 @@ describe('API Gateway Integration & Security', () => {
 
     await app.close();
   });
+
+  it('serves honest Yeti Tribunal status, 15/15 red-team suite, and fail-closed RPC outage mode', async () => {
+    const app = await buildApiServer({ sqlitePath: ':memory:' });
+    const status = await app.inject({ method: 'GET', url: '/api/tribunal/status' });
+    expect(status.statusCode).toBe(200);
+    expect(status.json().enclaveStatus).toBe('ENCLAVE_READY_NOT_DEPLOYED');
+    expect(status.json().moveVerifier).toBe('0x2::nitro_attestation');
+    expect(status.json().scenarioCount).toBe(15);
+
+    const fullRun = await app.inject({ method: 'POST', url: '/api/tribunal/red-team/run', payload: {} });
+    expect(fullRun.statusCode).toBe(200);
+    expect(fullRun.json().suite.blockedCount).toBe(15);
+    expect(fullRun.json().suite.allBlocked).toBe(true);
+    expect(fullRun.json().lifecycle.terminalState).toBe('AWAITING_ENCLAVE');
+    expect(fullRun.json().receipt.receiptSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const outage = await app.inject({
+      method: 'POST',
+      url: '/api/tribunal/red-team/run',
+      payload: { attackId: 'recipient_substitution', simulateRpcOutage: true },
+    });
+    expect(outage.statusCode).toBe(200);
+    expect(outage.json().result.decision.allowed).toBe(false);
+    expect(outage.json().result.decision.failClosedTriggered).toBe(true);
+    await app.close();
+  });
 });

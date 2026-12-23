@@ -89,6 +89,13 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
     await expect(page.getByText(/TAMPER CAUGHT/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}03b-squad-tamper.png` });
 
+    // Yeti Tribunal Red-Team Arena (15-attack suite + enclave honesty badge + Cycles renders)
+    await page.getByRole('button', { name: 'Red-Team Arena' }).click();
+    await expect(page.getByText(/ENCLAVE-READY SOURCE/i)).toBeVisible();
+    await page.getByRole('button', { name: /Run All 15 Attacks/i }).click();
+    await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}03c-tribunal-arena.png` });
+
     expect(failed404).toEqual([]);
     expect(errors).toEqual([]);
   });

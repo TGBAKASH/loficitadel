@@ -1,0 +1,46 @@
+{
+  "asset": "tribunal_agent_ripple",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_ripple_lod0.glb",
+  "triangles": 2776,
+  "vertices": 1400,
+  "file_bytes": 222952,
+  "bounds_min": [
+    -0.764,
+    -0.54,
+    0.0
+  ],
+  "bounds_max": [
+    0.764,
+    0.54,
+    2.4684
+  ],
+  "size": [
+    1.528,
+    1.08,
+    2.4684
+  ],
+  "materials": [
+    "Ag2_Amber",
+    "Ag2_Obsidian",
+    "Ag2_Turq",
+    "Ag2_Water"
+  ],
+  "bones": [
+    "Root",
+    "Pelvis",
+    "Spine",
+    "Head",
+    "Halo",
+    "ArmL",
+    "ArmR"
+  ],
+  "actions": [
+    "ripple_alert",
+    "ripple_fail",
+    "ripple_idle",
+    "ripple_success",
+    "ripple_work"
+  ],
+  "baked_textures": {}
+}

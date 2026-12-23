@@ -1,0 +1,45 @@
+{
+  "asset": "tribunal_agent_router",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_router_lod0.glb",
+  "triangles": 2048,
+  "vertices": 1042,
+  "file_bytes": 180968,
+  "bounds_min": [
+    -0.6056,
+    -0.32,
+    0.0
+  ],
+  "bounds_max": [
+    0.6056,
+    0.32,
+    2.12851
+  ],
+  "size": [
+    1.2112,
+    0.64,
+    2.12851
+  ],
+  "materials": [
+    "Ag2_Amber",
+    "Ag2_Obsidian",
+    "Ag2_Titanium"
+  ],
+  "bones": [
+    "Root",
+    "Pelvis",
+    "Spine",
+    "Head",
+    "Halo",
+    "ArmL",
+    "ArmR"
+  ],
+  "actions": [
+    "router_alert",
+    "router_fail",
+    "router_idle",
+    "router_success",
+    "router_work"
+  ],
+  "baked_textures": {}
+}

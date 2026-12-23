@@ -1,0 +1,38 @@
+{
+  "asset": "tribunal_chamber",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_chamber_lod0.glb",
+  "triangles": 25620,
+  "vertices": 13076,
+  "file_bytes": 1416468,
+  "bounds_min": [
+    -58.96287,
+    -57.4122,
+    -8.73798
+  ],
+  "bounds_max": [
+    61.60319,
+    59.90223,
+    25.10474
+  ],
+  "size": [
+    120.56606,
+    117.31443,
+    33.84272
+  ],
+  "materials": [
+    "Noir_AlpineRock",
+    "Noir_AmberLight",
+    "Noir_Basalt",
+    "Noir_BrushedTitanium",
+    "Noir_GlacialIce",
+    "Noir_Obsidian",
+    "Noir_Snow",
+    "Noir_TeeAmber",
+    "Noir_Turquoise",
+    "Noir_Vermilion"
+  ],
+  "bones": [],
+  "actions": [],
+  "baked_textures": {}
+}

@@ -1,0 +1,45 @@
+{
+  "asset": "tribunal_agent_sentinel",
+  "lod": "lod0",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_sentinel_lod0.glb",
+  "triangles": 1356,
+  "vertices": 700,
+  "file_bytes": 143020,
+  "bounds_min": [
+    -0.79378,
+    -0.48,
+    0.0
+  ],
+  "bounds_max": [
+    0.74,
+    0.29544,
+    2.57
+  ],
+  "size": [
+    1.53378,
+    0.77544,
+    2.57
+  ],
+  "materials": [
+    "Ag2_Obsidian",
+    "Ag2_Titanium",
+    "Ag2_Verm"
+  ],
+  "bones": [
+    "Root",
+    "Pelvis",
+    "Spine",
+    "Head",
+    "Halo",
+    "ArmL",
+    "ArmR"
+  ],
+  "actions": [
+    "sentinel_alert",
+    "sentinel_fail",
+    "sentinel_idle",
+    "sentinel_success",
+    "sentinel_work"
+  ],
+  "baked_textures": {}
+}

@@ -1,25 +1,31 @@
-# LOFI CITADEL — Next Session Handoff
+# NEXT SESSION HANDOFF — PROJECT ASCENSION
 
-**Updated:** 2026-12-23T10:44+05:30  
-**Current Phase:** Transformation Complete (Phases 1–10 Implemented & Verified; External Keys/Publish Pending)
+**Updated:** 2026-12-23T15:54+05:30  
+**Workspace:** `c:\Users\tgbak\lofi hackathon` (`main`)
 
-## Completed & Verified in This Transformation Run
-- **Phase 1 — Lint Zero-Error, Design System & Lazy 3D:** Fixed 5 ESLint errors + 10 warnings (`0/0` clean), lazy-loaded all 8 secondary 3D `*World.tsx` scenes, added `Primitives.tsx`, `persistence.ts`, installed `gsap@3.15.1` (`npm audit`: `0` vulns).
-- **Phase 2 — Cinematic Entrance & Mountain Fortress:** `MountainFortress.tsx` (alpine amphitheater, causeway, obelisks, open-crown angled obsidian/gold bastion gates retracting cleanly on entry, dissolving energy barrier, volumetric shafts) + `CitadelEntrance.tsx` (4-act GSAP entrance w/ Skip & reduced-motion).
-- **Phase 3 — Mission Engine & Persistent Progression:** Zod schemas (`missions.ts`), 7 cross-district missions & 7 achievements, `missionEngine.ts`, `useMissionStore.ts` (`localStorage`-persisted), `MissionHubDrawer.tsx` (visually verified sharp).
-- **Phase 4 — Real Multi-Provider YETI SQUAD AI & 8 Tools:** `providers/{base,adapters}.py` (Gemini, OpenAI, Anthropic + honest `deterministic_local`), 8 XML/PromptGuard-sanitized tools (`citadel_tools.py`), SSE stream endpoint (`/v1/squad/mission/stream` proxied at `/api/squad/mission/stream`), live abortable UI, `pytest` **`25 passed, 1 warning`**.
-- **Phase 5 — Sui Wallet Clear Signing & Move Audit:** Upgraded `walletStandard.ts` (blind-signing & chain-mismatch gates), audited Move packages, upgraded `water_steward::milestone` + regression test (**`8/8` packages, `33/33` tests passed** on `sui 1.86.1`).
-- **Phase 6 — Real Walrus Uploads, DeepBook Analytics & Indexer:** `POST /api/live/walrus/testnet/upload` (`PUT /v1/blobs`, 256 KB cap, SHA-256), `GET /api/live/deepbook/:net/:pool/analytics`, real RPC polling in `sui-indexer`. Fixed `services/api-gateway/package.json` `"start"`/`"dev"` entrypoint (`dist/index.js`).
-- **Phase 7 — Blender 4.2 HDRI, PBR Bake & Cycles Posters:** Generated `apps/web/public/env/citadel_studio.hdr` (`2.44 MB`, wired via Three.js `HDRLoader` in `StudioEnvironment.ts`), full-baked **`29/55` GLBs** at `1024px` (5 embedded PBR maps each), fixed `Well_AquiferGlow` blowout, enriched Flurry stages, rendered flush Cycles posters (`entrance_poster.png`, `flurry_hero_poster.png`).
-- **Phase 8 — District Upgrades:** True `3840×2160` 4K PNG + pure-TS animated GIF89a (`gifEncoder.ts`), faceted `GlacierPeak` peaks, `YetiVaultWorld` colonnade, gateway-synced Ops Circuit Breaker, Copilot Voice Input, SDK Hub feedback.
-- **Phase 9 & 10 — Verification & Visual Fixes:** Removed stray `test-results-*` dirs, added API integration tests (`vitest`: **`6/6` files, `28/28` passed**), passed live FastAPI+Fastify SSE smoke test (`6,292` SSE bytes), passed full desktop + 11-district mobile Playwright E2E (`0` 404s, `0` console errors, `0` pageerrors), visually fixed Entrance gates, Mission Hub modal opacity, `GlacierPeak` snow-cap stripes, and top-bar pill contrast.
+## Completed & Verified in Project Ascension
+1. **All 9 Architecture & Production Docs:** `PROJECT_ASCENSION_MASTERPLAN.md`, `IMPLEMENTATION_LOG.md`, `ARCHITECTURE_AFTER_ASCENSION.md`, `ART_DIRECTION.md`, `ASSET_MANIFEST.md`, `RENDERING_PIPELINE.md`, `TEE_THREAT_MODEL.md`, `TRIBUNAL_ARCHITECTURE.md`, `NEXT_SESSION_HANDOFF.md`.
+2. **Blender 4.2.2 LTS RTX 4050 OptiX GPU Studio (`tools/blender-pipeline/`):**
+   - `common/gpu_cycles.py`: Verified `OPTIX` + `OPTIX Denoiser` + built-in Blender `VP9 WebM` encoder.
+   - `assets/build_tribunal_chamber.py` (v2): `tribunal_chamber.blend` + `tribunal_chamber_lod0.glb` (`25,620` tris, `1.42 MB`, 0 tangent warnings; fixed North Gate center pillar, foreground pillar, and stark white octagonal snow pads!).
+   - `assets/build_tribunal_agents.py` (v2): 5 genuinely distinct sculpted/lofted 7-bone rigs × 5 NLA actions (`glacier`, `sentinel`, `router`, `archivist`, `ripple`; replaced v1 blocky boxes!).
+   - `render_trial_cinematic.py`: **288-frame (`12.0s`, `24fps`) Cycles OptiX `the_trial_begins.webm` (`10.82 MB` VP9)** + **`trial_contact_sheet.png`** + **2 true `3840×2160` 4K hero stills** (`trial_hero_exterior_4k.png` `8.98 MB`, `trial_hero_intercept_4k.png` `10.56 MB`). Fixed blown-out white sphere reflection inside the Execution Crystal! Raw `371.6 MB` frames preserved in gitignored `tools/blender-pipeline/renders/frames/`.
+3. **YETI TRIBUNAL Security Engine (`packages/sui-engine/src/tribunal/`):**
+   - `types.ts`, `policyCompiler.ts` (frozen SHA-256 `IntentPolicy`), `ptbFirewall.ts` (fail-closed deterministic PTB verifier), `redTeamEngine.ts` (**15/15 adversarial mutations blocked**), `executionMachine.ts` (honest `AWAITING_ENCLAVE` lifecycle + predicted-vs-actual effects diff), `evidenceArchive.ts` (tamper-evident SHA-256 receipt).
+4. **Sui Move `move/yeti_tribunal/` (`sui 1.86.1`, `9/9` tests passing, 0 warnings!):**
+   - `enclave_registry.move` using **real native `0x2::nitro_attestation`** (`register_from_verified_doc`, `pcrs`, `public_key`, `timestamp`, `ed25519_verify`, `update_pcrs`, `revoke_enclave`).
+   - `agent_vault.move` (rolling 24h cap, slippage ceiling, expiry, single-use nonce `Table`, revocation, receipt anchoring).
+5. **Enclave-Ready Rust Nautilus Signer (`services/nautilus-enclave/`):**
+   - `Cargo.toml`, `src/main.rs` (`zeroize`, `ed25519-dalek`, strict policy gate + unit test), `Dockerfile.enclave`, `build_enclave.sh`.
+6. **Backend & Frontend Integration:**
+   - `services/api-gateway/src/routes/tribunal.ts` (`GET /api/tribunal/status`, `POST /api/tribunal/red-team/run`).
+   - `apps/web/src/modules/squad/TribunalArenaPanel.tsx` (15-attack selector, fail-closed RPC outage toggle, event trace, SHA-256 evidence pin, playable `the_trial_begins.webm` & contact sheet!) wired into `YetiSquadModule.tsx`.
+   - `apps/web/src/scenes/yeti-squad/SquadWarTableWorld.tsx` wired directly to `tribunal_chamber_lod0.glb` + all 5 distinct `tribunal_agent_*.glb` rigs!
 
-## Pending External / Optional Follow-Ups (Not Blockers to Repo Quality)
-1. Set `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` server-side to switch YETI SQUAD from `deterministic_local` to a live LLM provider.
-2. Migrate `move/yeti_legends/sources/yeti_pass.move` from Display V1 to Display V2, then publish the 8 Move packages to Sui Testnet using active wallet `0xf33a...8ff` (`0.85 SUI`) and record real deployed package IDs.
-3. Optional: bake remaining prop LOD0/LOD1 GLBs or add Blender Cycles entrance flythrough frames (keep `lofi_yeti_lod0.glb` shader-driven for the 12 dynamic archetypes).
-4. Optional: retry DeepBook testnet analytics when Mysten's testnet indexer is healthy (returned HTTP 500 during smoke test).
-5. Deploy services/web to Oracle VM with TLS & rotate secrets; publish npm packages if desired.
+## Exact Honest Remaining External Blockers
+- **`cargo`/`rustc` & AWS Nitro EC2:** Not present on this Windows dev machine. Move to a Linux AWS Nitro EC2 host (`c5`/`m6i`/`c6i`), run `services/nautilus-enclave/build_enclave.sh` to produce real `.eif` + `PCR0/PCR1/PCR2`, then call `yeti_tribunal::enclave_registry::update_pcrs` and `0x2::nitro_attestation::load_nitro_attestation` in a PTB.
+- **Testnet Publish for `move/yeti_tribunal`:** Needs `~1.2 SUI` Testnet faucet top-up before publishing alongside live `citadel_core` and `aegis_vault`.
+- **Optional Next Visual Upgrade:** Run Cycles OptiX `2K` PBR baking over `tribunal_chamber_lod0.glb` (currently exports clean calibrated PBR factors; Cycles offline renders use procedural basalt/snow/titanium noise) + re-render `the_trial_begins.webm` at `1920×1080` if desired (all 288 `1280×720` frames already archived).
 
-## Exact Next Action
-If continuing with live cloud demos, export `GEMINI_API_KEY` in `services/ai-orchestrator`, boot `npm --workspace @lofi-citadel/api-gateway run start` (`:8010`) + `uvicorn app.main:app --port 8011`, and test live tool-calling SSE missions on Sui Testnet.
+## Next Exact Command If Continuing
+- Re-open `tools/blender-pipeline/scenes/tribunal_chamber.blend` or run `blender --factory-startup --background --python tools/blender-pipeline/render_trial_cinematic.py -- --render-seq --samples 24 --width 1920 --height 1080`.

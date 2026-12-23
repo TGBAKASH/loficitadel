@@ -35,6 +35,7 @@ import {
   verifySquadMissionPqc,
 } from '../../lib/squadPlanner';
 import { useCitadelStore } from '../../stores/useCitadelStore';
+import { TribunalArenaPanel } from './TribunalArenaPanel';
 
 /**
  * AI SQUAD (`YetiSquadModule.tsx`) — Rebuilt clean Obsidian & Gold command workspace.
@@ -65,7 +66,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
 
   const [query, setQuery] = React.useState(SQUAD_PRESETS[0]!.defaultQuery);
   const [targetId, setTargetId] = React.useState(SQUAD_PRESETS[0]!.sampleTarget);
-  const [tab, setTab] = React.useState<'board' | 'custom'>('board');
+  const [tab, setTab] = React.useState<'board' | 'tribunal' | 'custom'>('board');
   const [agentFilter, setAgentFilter] = React.useState<string>('all');
   const [busy, setBusy] = React.useState(false);
   const [chainNote, setChainNote] = React.useState<string>('ML-DSA-65 chain ready');
@@ -371,7 +372,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
               ))}
             </div>
             <div className="flex gap-1 rounded-lg border border-[#16424B] bg-[#06191F] p-0.5">
-              {([['board', 'Feed'], ['custom', 'Custom Query']] as const).map(([k, lbl]) => (
+              {([['board', 'Feed'], ['tribunal', 'Red-Team Arena'], ['custom', 'Custom Query']] as const).map(([k, lbl]) => (
                 <button
                   key={k}
                   type="button"
@@ -507,6 +508,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
               </div>
             </>
           )}
+
+          {tab === 'tribunal' && <TribunalArenaPanel />}
 
           {tab === 'custom' && (
             <div className="space-y-3 py-2">
