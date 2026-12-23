@@ -84,24 +84,24 @@ const WALLET_PRESETS: ReadonlyArray<{
 ];
 
 function statusIcon(status: DeepSecurityCheck['status']) {
-  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3D7672]" />;
-  if (status === 'fail') return <ShieldOff className="h-4 w-4 shrink-0 text-[#B05C74]" />;
-  if (status === 'warn') return <AlertTriangle className="h-4 w-4 shrink-0 text-[#A5844A]" />;
-  return <Info className="h-4 w-4 shrink-0 text-[#4D7EAF]" />;
+  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />;
+  if (status === 'fail') return <ShieldOff className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />;
+  if (status === 'warn') return <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warn)' }} />;
+  return <Info className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />;
 }
 
 function statusPillClass(status: DeepSecurityCheck['status']): string {
-  if (status === 'pass') return 'border-[#3D7672]/35 bg-[#3D7672]/10 text-[#3D7672]';
-  if (status === 'fail') return 'border-[#B05C74]/40 bg-[#B05C74]/12 text-[#B05C74]';
-  if (status === 'warn') return 'border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]';
-  return 'border-[#4D7EAF]/35 bg-[#4D7EAF]/10 text-[#4D7EAF]';
+  if (status === 'pass') return 'border-[var(--ok)] text-[var(--ok)]';
+  if (status === 'fail') return 'border-[var(--danger)] text-[var(--danger)]';
+  if (status === 'warn') return 'border-[var(--warn)] text-[var(--warn)]';
+  return 'border-[var(--accent)] text-[var(--accent)]';
 }
 
 function verdictBadgeClass(verdict: DeepCoinSecurityReport['riskVerdict']): string {
-  if (verdict === 'SAFE') return 'border-[#3D7672]/40 bg-[#3D7672]/15 text-[#3D7672]';
-  if (verdict === 'LOW_RISK') return 'border-[#4D7EAF]/40 bg-[#4D7EAF]/15 text-[#4D7EAF]';
-  if (verdict === 'CAUTION') return 'border-[#A5844A]/45 bg-[#A5844A]/15 text-[#A5844A]';
-  return 'border-[#B05C74]/45 bg-[#B05C74]/15 text-[#B05C74]';
+  if (verdict === 'SAFE') return 'border-[var(--ok)] text-[var(--ok)]';
+  if (verdict === 'LOW_RISK') return 'border-[var(--accent)] text-[var(--accent)]';
+  if (verdict === 'CAUTION') return 'border-[var(--warn)] text-[var(--warn)]';
+  return 'border-[var(--danger)] text-[var(--danger)]';
 }
 
 function formatCompactSupply(value: number): string {

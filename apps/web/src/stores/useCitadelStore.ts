@@ -550,7 +550,12 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   setShowWorldCallouts: (showWorldCallouts) => set({ showWorldCallouts }),
   setBackendStatus: (backendMode, backendLatencyMs) => set({ backendMode, backendLatencyMs }),
   setNetworkMode: (networkMode) => {
-    set({ networkMode });
+    set({
+      networkMode,
+      pendingRefundAddress: null,
+      pendingSwapCoinType: null,
+      pendingDeepBookPool: null,
+    });
     acousticDirector.playUiClick('soft');
   },
   setPqcPosture: (pqcPosture) => {
