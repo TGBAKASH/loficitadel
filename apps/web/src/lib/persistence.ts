@@ -10,6 +10,20 @@ export interface PersistedEnvelope<T> {
   data: T;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasForbiddenProtoKey(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenProtoKey(item, depth + 1));
+  }
+  for (const k of Object.keys(value as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(k)) return true;
+    if (hasForbiddenProtoKey((value as Record<string, unknown>)[k], depth + 1)) return true;
+  }
+  return false;
+}
+
 export function loadPersisted<T>(
   key: string,
   expectedVersion: number,
@@ -22,6 +36,9 @@ export function loadPersisted<T>(
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedEnvelope<unknown>>;
     if (!parsed || parsed.version !== expectedVersion || !('data' in parsed)) {
+      return fallback;
+    }
+    if (hasForbiddenProtoKey(parsed.data)) {
       return fallback;
     }
     if (validate && !validate(parsed.data)) {
