@@ -249,15 +249,15 @@ export const FlurryStudioPanel: React.FC = () => {
         subtitle={translate(locale, 'flurry.subtitle')}
         variant="elevated"
       >
-        <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Blender Stage Backdrop</p>
+        <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--text-muted)' }}>Blender Stage Backdrop</p>
         <div className="grid grid-cols-2 gap-1.5">
           {(['GlacierPeak', 'TokyoAlley', 'SolarWellSite', 'LunarOrbit'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStage(st)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                stage === st ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] bg-[#F7F4EC] text-[#1B2430]'
+              className={`rounded-[4px] px-2.5 py-1.5 text-xs font-medium ${
+                stage === st ? 'btn-primary' : 'btn-secondary'
               }`}
             >
               {st}
@@ -265,7 +265,7 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Canonical Builder Cards (@lofitheyeti X Style)</p>
+        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--text-muted)' }}>Canonical Builder Cards (@lofitheyeti X Style)</p>
         <div className="mb-2 flex flex-wrap gap-1">
           {BUILDER_CARD_PRESETS.map((c) => (
             <button
@@ -277,17 +277,19 @@ export const FlurryStudioPanel: React.FC = () => {
                 setYetiLoadout({ action: c.recommendedAction, headGear: c.recommendedHeadGear });
                 setPose(c.recommendedAction);
               }}
-              className={`rounded-lg border px-2 py-1 text-[9px] font-semibold ${
-                selectedCardId === c.id ? 'border-white text-[#1B2430]' : 'border-[#D4CFC2] text-[#43505C]'
-              }`}
-              style={{ backgroundColor: selectedCardId === c.id ? c.borderHex : 'rgba(5,9,15,0.5)' }}
+              className="rounded-[4px] border px-2 py-1 text-[9px] font-medium"
+              style={{
+                borderColor: selectedCardId === c.id ? c.borderHex : 'var(--line)',
+                backgroundColor: selectedCardId === c.id ? c.borderHex : 'var(--bg)',
+                color: selectedCardId === c.id ? '#0d0e10' : 'var(--text-secondary)',
+              }}
             >
               {c.title.replace('The ', '')}
             </button>
           ))}
         </div>
 
-        <p className="mb-1.5 mt-2 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Armature Pose (8 Baked Actions)</p>
+        <p className="mb-1.5 mt-2 text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--text-muted)' }}>Armature Pose (8 Baked Actions)</p>
         <div className="flex flex-wrap gap-1.5">
           {YETI_ANIMATION_ACTIONS.map((p) => (
             <button
@@ -297,8 +299,8 @@ export const FlurryStudioPanel: React.FC = () => {
                 setPose(p);
                 setYetiLoadout({ action: p });
               }}
-              className={`rounded-full px-2.5 py-1 text-[9px] ${
-                pose === p ? 'bg-[#3D7672] font-semibold text-[#F7F4EC]' : 'border border-[#D4CFC2] text-[#43505C]'
+              className={`rounded-[4px] px-2.5 py-1 text-[9px] ${
+                pose === p ? 'btn-primary font-medium' : 'btn-secondary'
               }`}
             >
               {p.replace(/_/g, ' ')}
@@ -306,15 +308,15 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Optical Lens & Bokeh DOF</p>
+        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--text-muted)' }}>Optical Lens & Bokeh DOF</p>
         <div className="flex gap-1.5">
           {(['35', '50', '85'] as const).map((mm) => (
             <button
               key={mm}
               type="button"
               onClick={() => setLens(mm)}
-              className={`tabular-mono flex-1 rounded-lg py-1.5 text-xs ${
-                lens === mm ? 'bg-[#A5844A] font-semibold text-[#F7F4EC]' : 'border border-[#D4CFC2] text-[#1B2430]'
+              className={`tabular-mono flex-1 rounded-[4px] py-1.5 text-xs ${
+                lens === mm ? 'btn-primary font-medium' : 'btn-secondary'
               }`}
             >
               {mm}mm
@@ -322,31 +324,34 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <div className="mt-3 space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
-          <div className="flex items-center justify-between text-[#43505C]">
+        <div className="mt-3 space-y-2 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+          <div className="flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
             <span>Key Light</span>
-            <span className="tabular-mono text-[#1B2430]">{lighting.keyIntensity.toFixed(1)}</span>
+            <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>{lighting.keyIntensity.toFixed(1)}</span>
           </div>
-          <input type="range" min={0.6} max={4.5} step={0.1} value={lighting.keyIntensity} aria-label="Studio key light intensity" onChange={(e) => updateLighting({ keyIntensity: Number(e.target.value) })} className="w-full accent-[#4D7EAF]" />
+          <input type="range" min={0.6} max={4.5} step={0.1} value={lighting.keyIntensity} aria-label="Studio key light intensity" onChange={(e) => updateLighting({ keyIntensity: Number(e.target.value) })} className="w-full" style={{ accentColor: 'var(--accent)' }} />
 
-          <div className="flex items-center justify-between text-[#43505C]">
+          <div className="flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
             <span>Rim Light</span>
-            <span className="tabular-mono text-[#1B2430]">{lighting.rimIntensity.toFixed(1)}</span>
+            <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>{lighting.rimIntensity.toFixed(1)}</span>
           </div>
-          <input type="range" min={0.4} max={4.5} step={0.1} value={lighting.rimIntensity} aria-label="Studio rim light intensity" onChange={(e) => updateLighting({ rimIntensity: Number(e.target.value) })} className="w-full accent-[#3D7672]" />
+          <input type="range" min={0.4} max={4.5} step={0.1} value={lighting.rimIntensity} aria-label="Studio rim light intensity" onChange={(e) => updateLighting({ rimIntensity: Number(e.target.value) })} className="w-full" style={{ accentColor: 'var(--ok)' }} />
 
           <div className="flex items-center gap-1.5 pt-1">
-            {(['#4D7EAF', '#3D7672', '#A5844A', '#1B2430'] as const).map((c) => (
+            {(['#6ea8e0', '#46a874', '#d49a3a', '#f0f1ed'] as const).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => updateLighting({ rimColor: c })}
-                className={`h-5 w-5 rounded-full border ${lighting.rimColor === c ? 'scale-110 border-white' : 'border-transparent'}`}
-                style={{ backgroundColor: c }}
+                className="h-5 w-5 rounded-[4px] border"
+                style={{
+                  backgroundColor: c,
+                  borderColor: lighting.rimColor === c ? 'var(--text-primary)' : 'var(--line)',
+                }}
                 aria-label={`Rim color ${c}`}
               />
             ))}
-            <span className="ml-auto text-[#43505C]">f/{lighting.apertureFStop}</span>
+            <span className="ml-auto" style={{ color: 'var(--text-secondary)' }}>f/{lighting.apertureFStop}</span>
             <input
               type="range"
               min={1.4}
@@ -355,20 +360,21 @@ export const FlurryStudioPanel: React.FC = () => {
               value={lighting.apertureFStop}
               aria-label="Optical lens aperture f-stop"
               onChange={(e) => updateLighting({ apertureFStop: Number(e.target.value) })}
-              className="w-20 accent-[#A5844A]"
+              className="w-20"
+              style={{ accentColor: 'var(--warn)' }}
             />
           </div>
 
           <div className="flex flex-wrap gap-2 pt-1">
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#1B2430]">
+            <label className="inline-flex cursor-pointer items-center gap-1" style={{ color: 'var(--text-primary)' }}>
               <input type="checkbox" checked={lighting.dofEnabled} onChange={(e) => updateLighting({ dofEnabled: e.target.checked })} />
               DOF Bokeh
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#1B2430]">
+            <label className="inline-flex cursor-pointer items-center gap-1" style={{ color: 'var(--text-primary)' }}>
               <input type="checkbox" checked={lighting.showTelemetryOverlay} onChange={(e) => updateLighting({ showTelemetryOverlay: e.target.checked })} />
               HUD Badge
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#3D7672]">
+            <label className="inline-flex cursor-pointer items-center gap-1" style={{ color: 'var(--ok)' }}>
               <input type="checkbox" checked={lighting.showSurvivorBadge} onChange={(e) => updateLighting({ showSurvivorBadge: e.target.checked })} />
               Survivor
             </label>
@@ -379,14 +385,14 @@ export const FlurryStudioPanel: React.FC = () => {
           <button
             type="button"
             onClick={exportBuilderCardPng}
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#A5844A] px-2.5 py-2 text-[11px] font-bold text-[#F7F4EC]"
+            className="btn-primary inline-flex items-center justify-center gap-1 rounded-[4px] px-2.5 py-2 text-[11px] font-medium"
           >
             <Camera className="h-3.5 w-3.5" /> Card PNG
           </button>
           <button
             type="button"
             onClick={exportCollagePng}
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#4D7EAF] px-2.5 py-2 text-[11px] font-bold text-[#F7F4EC]"
+            className="btn-secondary inline-flex items-center justify-center gap-1 rounded-[4px] px-2.5 py-2 text-[11px] font-medium"
           >
             <Camera className="h-3.5 w-3.5" /> 2×2 Collage
           </button>
@@ -395,7 +401,7 @@ export const FlurryStudioPanel: React.FC = () => {
           <button
             type="button"
             onClick={exportPng}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#4D7EAF]/40 bg-[#4D7EAF]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#4D7EAF]"
+            className="btn-secondary inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2.5 py-1.5 text-[10px] font-medium"
           >
             4K PNG
           </button>
@@ -403,7 +409,7 @@ export const FlurryStudioPanel: React.FC = () => {
             type="button"
             disabled={recording}
             onClick={() => void exportGif()}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#A5844A]/40 bg-[#A5844A]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#A5844A] disabled:opacity-50"
+            className="btn-secondary inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2.5 py-1.5 text-[10px] font-medium disabled:opacity-50"
           >
             {recording ? 'GIF…' : 'GIF'}
           </button>
@@ -411,7 +417,7 @@ export const FlurryStudioPanel: React.FC = () => {
             type="button"
             disabled={recording}
             onClick={recordWebm}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#3D7672]/40 bg-[#3D7672]/12 px-2.5 py-1.5 text-[10px] font-semibold text-[#3D7672] disabled:opacity-50"
+            className="btn-secondary inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2.5 py-1.5 text-[10px] font-medium disabled:opacity-50"
           >
             <Video className="h-3.5 w-3.5" /> {recording ? 'Rec…' : 'WebM'}
           </button>
@@ -422,7 +428,7 @@ export const FlurryStudioPanel: React.FC = () => {
               pinArtifact({ blobId, title: `Flurry Card (${stage})`, kind: 'flurry', entropyScore: 0.71 });
               pushToast({ tone: 'success', title: 'Card Pinned to Walrus', message: `${blobId.slice(0, 16)}… archived.` });
             }}
-            className="inline-flex items-center justify-center rounded-xl border border-[#D4CFC2] px-3 py-2 text-xs text-[#1B2430] hover:bg-white/5"
+            className="btn-secondary inline-flex items-center justify-center rounded-[4px] px-3 py-2 text-xs"
             title="Pin Flurry Card to Walrus Archive"
           >
             <Database className="h-3.5 w-3.5" />
