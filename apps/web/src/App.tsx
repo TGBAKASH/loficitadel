@@ -103,14 +103,14 @@ interface NavEntry {
 }
 
 const NAV_ITEMS: NavEntry[] = [
-  { id: 'sanctuary', label: 'Overview', desc: 'Live market pulse & 5-Yeti swarm launcher', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
-  { id: 'squad', label: 'Agents', desc: 'Live 5-Yeti 3D Swarm & Yeti Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
-  { id: 'shield', label: 'Security', desc: 'Universal Inspector & Sui Rent Reclaimer', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Markets', desc: 'Live Swap Router & 27 DeepBook Pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
+  { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
+  { id: 'squad', label: 'Squad', desc: '3D 5-Yeti trace & Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
+  { id: 'shield', label: 'Check', desc: 'Token scanner & rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
+  { id: 'deepbook', label: 'Swap', desc: 'DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
   { id: 'walrus', label: 'Archive', desc: 'Walrus blobs & SHA-256 proofs', icon: Database, group: 'Ecosystem', shortcut: '3' },
-  { id: 'wellspring', label: 'Impact', desc: 'Clean water boreholes & ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
-  { id: 'sdk', label: 'SDK Hub', desc: 'Developer snippets & API docs', icon: Code2, group: 'Developer', shortcut: '0' },
-  { id: 'ops', label: 'Operations', desc: 'Telemetry, isolation & circuit breaker', icon: Activity, group: 'Developer', shortcut: '-' },
+  { id: 'wellspring', label: 'Water', desc: 'Clean water boreholes & ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
+  { id: 'sdk', label: 'SDK', desc: 'Developer snippets & API docs', icon: Code2, group: 'Developer', shortcut: '0' },
+  { id: 'ops', label: 'Ops', desc: 'Telemetry & circuit breaker', icon: Activity, group: 'Developer', shortcut: '-' },
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
@@ -304,8 +304,8 @@ export const App: React.FC = () => {
                   alt="LOFI CITADEL"
                   className="h-6 w-6 shrink-0 rounded-[4px] object-cover"
                 />
-                <span className="hidden truncate text-[13px] font-semibold tracking-[0.04em] sm:inline" style={{ color: 'var(--text-primary)' }}>
-                  LOFI CITADEL
+                <span className="hidden truncate text-[14px] font-semibold tracking-[-0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                  lofi
                 </span>
               </button>
               {circuitBreakerPaused && (

@@ -24,11 +24,11 @@ export const YetiShieldPanel: React.FC<{ onOpenSwarm3D?: () => void }> = ({ onOp
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-3">
       <FrostPanel
-        title={activeTab === 'cleaner' ? 'Sui Rent Reclaimer' : 'Security Inspector'}
+        title={activeTab === 'cleaner' ? 'Rent refund' : 'Check a token or link'}
         subtitle={
           activeTab === 'cleaner'
-            ? 'Close empty coins and merge duplicate copies to recover locked SUI storage deposits.'
-            : 'Check any coin contract, wallet address, website URL, or transaction digest before signing.'
+            ? 'Close empty coins and merge split balances to get locked SUI back. 0% fee.'
+            : 'Paste a coin address, wallet, website URL, or transaction hash.'
         }
       >
         <div

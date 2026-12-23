@@ -388,8 +388,8 @@ export const DeepBookPanel: React.FC = () => {
       />
 
       <FrostPanel
-        title="Sui Swap Router & DeepBook Orderbook"
-        subtitle="Compare live quotes across Cetus, Turbos, Bluefin, DeepBook v3, FlowX, and Aftermath with official DEX links."
+        title="Swap & orderbook"
+        subtitle="Compare live quotes across 6 Sui DEXes and DeepBook v3."
         action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
       >
         <div

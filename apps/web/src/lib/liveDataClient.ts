@@ -15,6 +15,7 @@ import {
   fetchAddressExposureLive,
   fetchDeepBookOrderbookLive,
   fetchDeepBookPoolsLive,
+  fetchDexScreenerBatchLive,
   fetchDexScreenerTokenLive,
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
@@ -232,6 +233,17 @@ export async function fetchDexScreenerTokenDirect(
     return await fetchDexScreenerTokenLive(coinType, options);
   } catch {
     return null;
+  }
+}
+
+export async function fetchDexScreenerBatchDirect(
+  coinTypes: readonly string[],
+  options?: { signal?: AbortSignal },
+): Promise<Map<string, DexScreenerTokenSummary>> {
+  try {
+    return await fetchDexScreenerBatchLive(coinTypes, options);
+  } catch {
+    return new Map();
   }
 }
 

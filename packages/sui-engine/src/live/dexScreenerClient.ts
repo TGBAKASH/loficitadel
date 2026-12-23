@@ -233,6 +233,76 @@ export async function searchDexScreenerSuiTokens(
   }
 }
 
+export async function fetchDexScreenerBatchLive(
+  coinTypes: readonly string[],
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<Map<string, DexScreenerTokenSummary>> {
+  const result = new Map<string, DexScreenerTokenSummary>();
+  const unique = Array.from(new Set(coinTypes.map((c) => c.trim()).filter(Boolean))).slice(0, 30);
+  if (unique.length === 0) return result;
+
+  const missing: string[] = [];
+  for (const ct of unique) {
+    const norm = normalizeSuiCoinType(ct);
+    const cached = tokenCache.get(norm);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) result.set(norm, cached.data);
+    else missing.push(ct);
+  }
+  if (missing.length === 0) return result;
+
+  const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 7000);
+  try {
+    const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${missing.map(encodeURIComponent).join(',')}`, {
+      signal,
+    });
+    if (!res.ok) throw new Error(`DexScreener batch HTTP ${res.status}`);
+    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    const grouped = new Map<string, DexScreenerPoolInfo[]>();
+    const seenPair = new Set<string>();
+
+    for (const rp of rawPairs) {
+      const info = toPoolInfo(rp);
+      if (!info) continue;
+      const key = `${info.dexId}:${info.pairAddress}`;
+      if (seenPair.has(key)) continue;
+      seenPair.add(key);
+      const norm = normalizeSuiCoinType(info.baseAddress);
+      const bucket = grouped.get(norm) ?? [];
+      bucket.push(info);
+      grouped.set(norm, bucket);
+    }
+
+    const now = Date.now();
+    for (const [norm, pools] of grouped.entries()) {
+      pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+      const top = pools[0]!;
+      const totalLiquidityUsd = pools.reduce((acc, p) => acc + p.liquidityUsd, 0);
+      const totalVolume24hUsd = pools.reduce((acc, p) => acc + p.volume24hUsd, 0);
+      const summary: DexScreenerTokenSummary = {
+        found: true,
+        coinType: top.baseAddress,
+        symbol: top.baseSymbol,
+        name: top.baseName,
+        priceUsd: top.priceUsd,
+        priceChange24h: top.priceChange24h,
+        totalLiquidityUsd,
+        totalVolume24hUsd,
+        fdvUsd: top.fdvUsd,
+        topDex: top.dexId,
+        topPairUrl: top.url,
+        pools,
+        queriedAtMs: now,
+      };
+      tokenCache.set(norm, { at: now, data: summary });
+      result.set(norm, summary);
+    }
+    return result;
+  } finally {
+    cleanup();
+  }
+}
+
 export function formatUsdCompact(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '$0';
   if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;

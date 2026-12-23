@@ -327,7 +327,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
             Yeti Squad
           </h2>
           <p className="mt-1 max-w-xl text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Five agents watch the chain, route your trades, and hold receipts, so you don&apos;t have to.
+            Trace how each agent checked the contract, liquidity, and exit quote.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -684,15 +684,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   if (is3DOverlay) {
     return (
       <div className="pointer-events-none relative h-full w-full">
-        {/* Bare top-left editorial purpose line + live Swarm summary card */}
-        <div className="pointer-events-none absolute left-5 top-5 z-20 flex max-w-[390px] flex-col gap-3 sm:left-7 sm:top-6">
-          <p
-            className="text-[15px] font-medium leading-snug"
-            style={{ color: 'rgba(244, 246, 248, 0.92)', textShadow: '0 2px 16px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9)' }}
-          >
-            Five agents watch the chain, route your trades, and hold receipts, so you don&apos;t have to.
-          </p>
-
+        {/* Live Swarm summary card only (idle 3D scene breathes without slogan text) */}
+        <div className="pointer-events-none absolute left-5 top-5 z-20 flex max-w-[360px] flex-col gap-3 sm:left-7 sm:top-6">
           {(swarm.status === 'running' || swarm.status === 'done') && (
             <div
               className="pointer-events-auto p-3.5 text-xs"

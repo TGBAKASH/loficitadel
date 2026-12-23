@@ -58,10 +58,10 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(450);
 
-    // Overview dark mode loads cleanly
-    await expect(page.getByRole('heading', { name: 'Lofi Citadel', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Launch Citadel/i })).toBeVisible();
-    await expect(page.getByText('Shield operational')).toBeVisible();
+    // Home terminal loads directly into the live Sui tokens table (no landing page brochure!)
+    await expect(page.getByRole('button', { name: 'Sui tokens' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Memecoins' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Official contracts' })).toBeVisible();
 
     // Explore dropdown must be completely removed from top nav
     if (!isMobile) {
@@ -72,12 +72,13 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(noHorizontalOverflow).toBe(true);
+    await page.waitForTimeout(1600);
     await page.screenshot({ path: `test-results/${prefix}01-overview-dark.png`, fullPage: false });
 
     // Capture live 3D Sanctuary Overview alignment & HUD on desktop
     if (!isMobile) {
-      await page.getByRole('button', { name: '3D View' }).click();
-      await page.waitForTimeout(1600);
+      await page.getByRole('button', { name: /Sanctuary 3D/i }).click();
+      await page.waitForTimeout(1800);
       await expect(page.getByText(/Live Sanctuary/i)).toBeVisible();
       await page.screenshot({ path: 'test-results/01b-overview-3d.png', fullPage: false });
       await page.getByRole('button', { name: 'Back to Overview' }).click();
@@ -91,24 +92,15 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.getByRole('button', { name: 'Close navigation menu' }).click();
       await page.waitForTimeout(200);
     } else {
-      // Toggle Hero Yeti Look Switcher to Volcanic Inferno (ambient hue shift!) & capture
-      await page.getByRole('tab', { name: 'Preview Volcanic Inferno' }).click();
-      await page.waitForTimeout(480);
-      await page.screenshot({ path: 'test-results/01-overview-look-inferno.png', fullPage: false });
-      // Reset back to City Classic, then toggle Light Mode & capture!
-      await page.getByRole('tab', { name: 'Preview The City Classic' }).click();
-      await page.waitForTimeout(420);
       await page.getByRole('button', { name: 'Switch to light mode' }).click();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(350);
       await page.screenshot({ path: 'test-results/01-overview-light.png', fullPage: false });
-      // Switch back to Dark mode for remaining shots
       await page.getByRole('button', { name: 'Switch to dark mode' }).click();
       await page.waitForTimeout(260);
     }
 
-    // Agents -> AI Squad opens on unobstructed 3D War Table with collapsed right drawer
-    await openNav(page, isMobile, 'Agents');
-    await expect(page.getByText(/Five agents watch the chain/i).first()).toBeVisible();
+    // Squad opens directly on unobstructed 3D War Table with collapsed right drawer
+    await openNav(page, isMobile, 'Squad');
     await page.waitForTimeout(1800);
     await page.screenshot({ path: `test-results/${prefix}03-squad-3d.png` });
 
@@ -179,7 +171,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText('3D Walrus Archive')).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
-    await openNav(page, isMobile, 'Security');
+    await openNav(page, isMobile, 'Check');
     await expect(page.getByRole('button', { name: 'Universal Inspector' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sui Rent Reclaimer' })).toBeVisible();
 
@@ -205,8 +197,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
     // Markets: searchable memecoin picker, official DEX links & 27 live DeepBook pools
-    await openNav(page, isMobile, 'Markets');
-    await expect(page.getByText('Sui Swap Router & DeepBook Orderbook')).toBeVisible();
+    await openNav(page, isMobile, 'Swap');
+    await expect(page.getByText('Swap & orderbook')).toBeVisible();
     await page.waitForTimeout(3500);
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
@@ -215,13 +207,13 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText(/Bids /i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}06b-deepbook-book.png` });
 
-    await openNav(page, isMobile, 'Impact');
+    await openNav(page, isMobile, 'Water');
     await expect(page.getByText('The Wellspring')).toBeVisible();
 
     if (!isMobile) {
-      await openNav(page, isMobile, 'SDK Hub');
+      await openNav(page, isMobile, 'SDK');
       await expect(page.getByText(/SDK|Embed/i).first()).toBeVisible();
-      await openNav(page, isMobile, 'Operations');
+      await openNav(page, isMobile, 'Ops');
       await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/08-ops.png' });
     }
