@@ -8,7 +8,6 @@ import {
   Copy,
   Droplets,
   ExternalLink,
-  Flame,
   Layers,
   Lock,
   RefreshCw,
@@ -30,9 +29,7 @@ import {
   dryRunIncineratorPtb,
   type IncineratorDryRunReceipt,
 } from '../../lib/incineratorPtb';
-import {
-  clearSignAndSubmitBuiltTx,
-} from '../../lib/suiTxBuilder';
+import { clearSignAndSubmitBuiltTx } from '../../lib/suiTxBuilder';
 import { downloadShareCardPng } from '../../lib/shareCardPng';
 import {
   discoverSuiWallets,
@@ -46,31 +43,17 @@ const REBATE_PRESETS: ReadonlyArray<{
   label: string;
   address: string;
   network: 'mainnet' | 'testnet';
-  note: string;
 }> = [
-  {
-    label: 'Lofi Foundation (Mainnet)',
-    address: LOFI_FOUNDATION_TREASURY,
-    network: 'mainnet',
-    note: 'Live treasury with fragmented SUI & empty coins',
-  },
-  {
-    label: 'citadel_core Deployer (Testnet)',
-    address: CITADEL_TESTNET_DEPLOYMENTS.deployer,
-    network: 'testnet',
-    note: 'Proves protected UpgradeCaps & AdminCaps are locked',
-  },
+  { label: 'Lofi Treasury (Mainnet)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
+  { label: 'Citadel Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
 ];
 
 /**
- * Sui Incinerator & Storage-Rebate Reclaimer (`IncineratorPanel.tsx`).
+ * Clean, user-friendly Sui Rent Reclaimer (`IncineratorPanel.tsx`).
  *
- * Sol-Incinerator-grade utility rebuilt natively for Sui's Storage Fund rules:
- *   - Read-only first (zero wallet connect required to inspect exact reclaimable SUI!)
- *   - Exact BigInt MIST rebate math (`99.99%` official Sui Storage Fund refund rate)
- *   - Honest disclosure: `0x0` quarantine hides spam with **0 SUI rebate**
- *   - Strictly locks `UpgradeCap`, `TreasuryCap`, `AdminCap`, `Kiosk`, `StakedSui`, domains, LP NFTs
- *   - Real `SuiGraphQLClient.simulateTransaction` proves exact net SUI profit BEFORE signing!
+ * - Read-only first: paste any wallet address to preview reclaimable SUI storage refunds.
+ * - Matches native glass dark/light theme tokens (zero jarring white/pink box soup).
+ * - Zero raw Move code jargon in visible copy; SuiScan object links on every item.
  */
 export const IncineratorPanel: React.FC = () => {
   const connectedAddress = useCitadelStore((s) => s.walletAddress);
@@ -86,8 +69,9 @@ export const IncineratorPanel: React.FC = () => {
   const [selectedMergeTypes, setSelectedMergeTypes] = React.useState<Set<string>>(new Set());
   const [selectedSpamIds, setSelectedSpamIds] = React.useState<Set<string>>(new Set());
   const [selectedOtherIds, setSelectedOtherIds] = React.useState<Set<string>>(new Set());
+  const [showSpam, setShowSpam] = React.useState(false);
   const [showOther, setShowOther] = React.useState(false);
-  const [showTrustDetails, setShowTrustDetails] = React.useState(false);
+  const [showHowItWorks, setShowHowItWorks] = React.useState(false);
   const [waterLegacyPct, setWaterLegacyPct] = React.useState(0);
 
   const [dryRunBusy, setDryRunBusy] = React.useState(false);
@@ -103,12 +87,11 @@ export const IncineratorPanel: React.FC = () => {
     try {
       const res = await scanWalletRebatesDirect(a, n);
       setReport(res.report);
-      // Pre-select ONLY safe rebate-positive actions (`destroy_zero` + non-suspicious `mergeCoins`)!
+      // Pre-select ONLY safe refund-positive actions
       setSelectedZeroIds(new Set(res.report.zeroBalanceCoins.map((z) => z.objectId)));
       setSelectedMergeTypes(
         new Set(res.report.fragmentedCoins.filter((g) => !g.suspicious).map((g) => g.coinType)),
       );
-      // NEVER auto-select irreversible 0x0 quarantine items!
       setSelectedSpamIds(new Set());
       setSelectedOtherIds(new Set());
       if (res.live) acousticDirector.playCrystalChime(0.65);
@@ -163,6 +146,10 @@ export const IncineratorPanel: React.FC = () => {
     selectedPlan.mergeGroups.reduce((a, g) => a + g.mergeCount, 0) +
     selectedPlan.quarantineObjectIds.length;
 
+  const estGasSui = selectedActionCount > 0 ? 0.0012 + selectedActionCount * 0.00015 : 0;
+  const estGrossSui = mistToSui(selectedGrossMist);
+  const estNetSui = estGrossSui - estGasSui;
+
   const handleDryRun = async () => {
     if (!report) return;
     setDryRunBusy(true);
@@ -174,12 +161,12 @@ export const IncineratorPanel: React.FC = () => {
         tone: receipt.ok ? (receipt.isProfitable ? 'success' : 'warning') : 'error',
         title: receipt.ok
           ? receipt.isProfitable
-            ? `Net Gain Proven: +${receipt.netProfitSui.toFixed(6)} SUI`
-            : `Simulated cleanly (net ${receipt.netProfitSui.toFixed(6)} SUI)`
-          : 'Dry-Run Failed',
+            ? `Net refund proven: +${receipt.netProfitSui.toFixed(6)} SUI`
+            : `Preview complete (net ${receipt.netProfitSui.toFixed(6)} SUI)`
+          : 'Preview failed',
         message: receipt.ok
-          ? `Validator rebate: ${receipt.storageRebateSui.toFixed(6)} SUI · Gas: ${receipt.gasFeeGrossSui.toFixed(6)} SUI`
-          : receipt.error ?? 'Could not simulate transaction.',
+          ? `Refund ${receipt.storageRebateSui.toFixed(6)} SUI · Gas ${receipt.gasFeeGrossSui.toFixed(6)} SUI`
+          : receipt.error ?? 'Could not preview transaction.',
       });
     } finally {
       setDryRunBusy(false);
@@ -196,7 +183,7 @@ export const IncineratorPanel: React.FC = () => {
     const wallets = discoverSuiWallets();
     const matched = wallets.find((w) => w.name === connectedWalletName) ?? wallets[0];
     if (!matched) {
-      pushToast({ tone: 'warning', title: 'No Browser Wallet Detected', message: 'Install Slush / Sui Wallet or copy the base64 PTB bytes.' });
+      pushToast({ tone: 'warning', title: 'No browser wallet found', message: 'Connect Slush or Sui Wallet to claim.' });
       return;
     }
     setExecBusy(true);
@@ -218,111 +205,91 @@ export const IncineratorPanel: React.FC = () => {
       });
       if (res.ok && res.digest) {
         acousticDirector.playLatticeLockChime();
-        pushToast({ tone: 'success', title: 'Rebate Claim Submitted!', message: `tx=${res.digest.slice(0, 14)}…` });
+        pushToast({ tone: 'success', title: 'SUI refund claimed!', message: `Transaction ${res.digest.slice(0, 12)}…` });
         void runScan(report.address, report.network);
       } else {
-        pushToast({ tone: 'error', title: 'Transaction Blocked or Cancelled', message: res.errors.join(' ') });
+        pushToast({ tone: 'error', title: 'Claim cancelled or blocked', message: res.errors.join(' ') });
       }
     } finally {
       setExecBusy(false);
     }
   };
 
-  const step1Done = Boolean(report?.live);
-  const step2Done = Boolean(dryRunReceipt?.ok);
-  const step3Ready = canSignLive;
+  const claimLabel = dryRunReceipt?.ok
+    ? dryRunReceipt.isProfitable
+      ? `Claim +${dryRunReceipt.netProfitSui.toFixed(5)} SUI`
+      : `Claim (${dryRunReceipt.netProfitSui.toFixed(5)} SUI)`
+    : estNetSui > 0
+      ? `Claim +${estNetSui.toFixed(5)} SUI`
+      : 'Connect Wallet to Claim';
 
   return (
-    <div className="space-y-4 text-xs">
-      {/* Crystal-Clear 3-Step Workflow Stepper */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {[
-          { num: 1, title: 'Paste Address (Read-Only)', desc: 'Zero wallet connect — inspect locked rebates safely.', done: step1Done },
-          { num: 2, title: 'Dry-Run Validator Proof', desc: 'Confirm exact net SUI profit before any signature.', done: step2Done },
-          { num: 3, title: 'Connect Wallet & Claim', desc: 'Match wallet to sign 1 atomic 0% fee PTB.', done: step3Ready },
-        ].map((st) => (
-          <div
-            key={st.num}
-            className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 ${
-              st.done ? 'border-[#4D7EAF]/45 bg-[#EBF3F1]' : 'border-[#D4CFC2] bg-[#F7F4EC]'
-            }`}
-          >
-            <span
-              className={`tabular-mono mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                st.done ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#8D959C] text-[#43505C]'
-              }`}
-            >
-              {st.num}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#1B2430]">{st.title}</p>
-              <p className="text-[10px] text-[#43505C]">{st.desc}</p>
-            </div>
+    <div className="space-y-5 text-xs">
+      {/* Simple Header + Search */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h3 className="display-heading text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Sui Rent Reclaimer
+            </h3>
+            <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+              Close empty coins and merge duplicate copies to get your SUI storage deposit back. 0% fee · Read-only first.
+            </p>
           </div>
-        ))}
-      </div>
+          <button
+            type="button"
+            onClick={() => setShowHowItWorks((v) => !v)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium transition hover:opacity-80"
+            style={{ color: 'var(--accent)' }}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {showHowItWorks ? 'Hide safety info' : 'Why is this safe?'}
+          </button>
+        </div>
 
-      {/* Why Trust Us? Proof Strip */}
-      <div className="rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3">
-        <button
-          type="button"
-          onClick={() => setShowTrustDetails((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 text-left"
-        >
-          <span className="inline-flex items-center gap-2 font-semibold text-[#1B2430]">
-            <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
-            Why you don&apos;t need to trust us — 0% fee · Read-only first · Direct 0x2::coin PTB
-          </span>
-          {showTrustDetails ? <ChevronUp className="h-4 w-4 text-[#43505C]" /> : <ChevronDown className="h-4 w-4 text-[#43505C]" />}
-        </button>
-        {showTrustDetails && (
-          <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-[#D4CFC2] pt-2.5 text-[11px] text-[#43505C] sm:grid-cols-3">
+        {showHowItWorks && (
+          <div
+            className="grid grid-cols-1 gap-3 rounded-xl px-4 py-3 text-[11px] sm:grid-cols-3"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-secondary)' }}
+          >
             <div>
-              <p className="font-semibold text-[#1B2430]">1. Official 99.99% Rebate Rule</p>
-              <p className="mt-0.5">Deleting/merging coins refunds 99.99% of storage deposits (0.01% stays in Sui Storage Fund). Sending to 0x0 refunds 0.</p>
+              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>1. Read-only scan</p>
+              <p className="mt-0.5">No wallet connection needed to inspect how much SUI rent is locked.</p>
             </div>
             <div>
-              <p className="font-semibold text-[#1B2430]">2. Zero Custody / Direct Calls</p>
-              <p className="mt-0.5">Only calls official <code className="text-[#4D7EAF]">tx.mergeCoins</code> and <code className="text-[#4D7EAF]">0x2::coin::destroy_zero</code> — zero custom middleman wallet.</p>
+              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>2. Full balance kept</p>
+              <p className="mt-0.5">Only empty coins are removed. Duplicate coin copies are combined with 100% of your balance preserved.</p>
             </div>
             <div>
-              <p className="font-semibold text-[#1B2430]">3. Validator Proof First</p>
-              <p className="mt-0.5">Every click runs real Sui GraphQL <code className="text-[#3D7672]">simulateTransaction</code> showing exact SUI gained/spent before signing.</p>
-              <a
-                href="https://docs.sui.io/concepts/tokenomics/gas-in-sui"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#4D7EAF] hover:underline"
-              >
-                Official Sui Storage Fund Docs <ExternalLink className="h-2.5 w-2.5" />
-              </a>
+              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>3. Preview before signing</p>
+              <p className="mt-0.5">Every claim runs a free network preview proving exact refund minus gas before your wallet asks to sign.</p>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Wallet Presets + Address Search */}
-      <div className="space-y-2.5">
         <div className="flex flex-wrap gap-1.5">
-          {REBATE_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => {
-                setAddress(p.address);
-                setNet(p.network);
-                void runScan(p.address, p.network);
-              }}
-              className={`rounded-full border px-3 py-1 text-[10px] font-semibold transition ${
-                address === p.address && net === p.network
-                  ? 'border-[#4D7EAF] bg-[#EDE8DC] text-[#4D7EAF]'
-                  : 'border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
-              }`}
-              title={p.note}
-            >
-              {p.label}
-            </button>
-          ))}
+          {REBATE_PRESETS.map((p) => {
+            const active = address === p.address && net === p.network;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setAddress(p.address);
+                  setNet(p.network);
+                  void runScan(p.address, p.network);
+                }}
+                className="rounded-full px-3 py-1 text-[11px] font-medium transition"
+                style={{
+                  background: active ? 'var(--accent-soft)' : 'transparent',
+                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  border: `1px solid ${active ? 'var(--accent-line)' : 'var(--glass-border)'}`,
+                }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
           {connectedAddress && (
             <button
               type="button"
@@ -330,19 +297,26 @@ export const IncineratorPanel: React.FC = () => {
                 setAddress(connectedAddress);
                 void runScan(connectedAddress, net);
               }}
-              className="rounded-full border border-[#3D7672]/45 bg-[#EDE8DC] px-3 py-1 text-[10px] font-semibold text-[#3D7672]"
+              className="btn-secondary rounded-full px-3 py-1 text-[11px] font-medium"
             >
               Use Connected Wallet
             </button>
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runScan();
+          }}
+          className="flex flex-col gap-2 sm:flex-row"
+        >
           <select
             value={net}
             onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-            className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-2 text-[11px] text-[#1B2430]"
-            aria-label="Incinerator Sui network"
+            className="rounded-xl px-3 py-2 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            aria-label="Network"
           >
             <option value="mainnet">Mainnet</option>
             <option value="testnet">Testnet</option>
@@ -350,217 +324,132 @@ export const IncineratorPanel: React.FC = () => {
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Paste any 0x... Sui wallet (read-only safe)"
-            className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-[11px] text-[#1B2430]"
+            placeholder="Paste any 0x... Sui wallet address"
+            className="tabular-mono min-w-0 flex-1 rounded-xl px-3.5 py-2 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
             aria-label="Sui wallet address to scan for storage rebates"
           />
           <button
-            type="button"
+            type="submit"
             disabled={scanning}
-            onClick={() => void runScan()}
-            className="gold-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            className="btn-primary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
-            {scanning ? 'Scanning…' : 'Scan Wallet'}
+            {scanning ? 'Scanning…' : 'Check Wallet'}
           </button>
-        </div>
+        </form>
       </div>
 
       {scanning && !report && (
-        <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-6 text-center text-[#43505C]">
-          Paginating live Sui GraphQL objects, coin metadata, and exact `storageRebate` MIST…
+        <div className="py-10 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
+          Checking wallet objects and locked storage deposits…
         </div>
       )}
 
       {report && (
         <>
-          {/* Summary KPI Strip */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
-              <p className="text-[10px] text-[#43505C]">Objects Scanned</p>
-              <p className="tabular-mono mt-1 text-lg font-semibold text-[#1B2430]">
-                {report.totalObjectsSampled}
-                {report.hasMorePages ? '+' : ''}
-              </p>
-              <div className="mt-1">
-                <TruthBadge origin={report.live ? (report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX'} />
+          {/* Clean Single-Row Summary */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-4 border-y py-3.5"
+            style={{ borderColor: 'var(--glass-border)' }}
+          >
+            <div className="flex flex-wrap items-baseline gap-6">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Reclaimable</p>
+                <p className="tabular-mono mt-0.5 text-lg font-semibold" style={{ color: 'var(--ok)' }}>
+                  +{report.reclaimableRebateSui.toFixed(5)} SUI
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Ready to Clean</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {report.zeroBalanceCoins.length} empty · {report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)} extra copies
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Protected</p>
+                <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {report.protectedObjects.length} locked
+                </p>
               </div>
             </div>
-            <div className="rounded-xl border border-[#4D7EAF]/40 bg-[#EBF3F1] p-3">
-              <p className="text-[10px] text-[#43505C]">Gross Reclaimable</p>
-              <p className="tabular-mono mt-1 text-lg font-semibold text-[#4D7EAF]">
-                {report.reclaimableRebateSui.toFixed(5)} <span className="text-[11px] font-normal">SUI</span>
-              </p>
-              <p className="mt-1 text-[9px] text-[#43505C]">99.99% Sui Storage Fund</p>
-            </div>
-            <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
-              <p className="text-[10px] text-[#43505C]">Cleanup Targets</p>
-              <p className="tabular-mono mt-1 text-lg font-semibold text-[#3D7672]">
-                {report.zeroBalanceCoins.length + report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)}
-              </p>
-              <p className="mt-1 text-[9px] text-[#43505C]">
-                {report.zeroBalanceCoins.length} empty · {report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)} extra frags
-              </p>
-            </div>
-            <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
-              <p className="text-[10px] text-[#43505C]">Protected Locked</p>
-              <p className="tabular-mono mt-1 text-lg font-semibold text-[#1B2430]">
-                {report.protectedObjects.length}
-              </p>
-              <p className="mt-1 text-[9px] text-[#43505C]">Caps, domains, Kiosks, LP</p>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3.5 py-2 text-[11px] text-[#1B2430]">
-            <span>
-              {report.summary}{' '}
-              <span className="tabular-mono text-[#43505C]">
-                (Total locked: {report.totalLockedRebateSui.toFixed(5)} SUI · {report.latencyMs}ms)
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                void downloadShareCardPng({
-                  eyebrow: 'Sui Storage-Rebate Reclaimer',
-                  headline: `${report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable`,
-                  gradeOrBadge: report.reclaimableRebateSui > 0 ? 'CLAIM' : 'CLEAN',
-                  accentTone: report.reclaimableRebateSui > 0 ? 'lime' : 'teal',
-                  targetSnippet: report.address,
-                  provenanceLabel: report.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
-                  metrics: [
-                    { label: 'Objects', value: String(report.totalObjectsSampled) },
-                    { label: 'Empty', value: String(report.zeroBalanceCoins.length) },
-                    { label: 'Fragments', value: String(report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)) },
-                    { label: 'Protected', value: String(report.protectedObjects.length) },
-                  ],
-                  bullets: [
-                    report.summary,
-                    'Direct 0x2::coin mergeCoins + destroy_zero (99.99% Storage Fund refund)',
-                    'Zero custody · 0% fee · Verified before signing',
-                  ],
-                  footerNote: 'LOFI CITADEL Sui Incinerator · loficitadel.tgbakash64.workers.dev',
-                }, `sui-rebate-${report.address.slice(0, 10)}.png`)
-              }
-              className="shrink-0 rounded-lg border border-[#4D7EAF]/40 bg-[#EDE8DC] px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
-            >
-              Share PNG
-            </button>
-          </div>
-
-          {/* Animated Net-Profit Ratio Bar & 1-Click Safe Selection Presets */}
-          {(() => {
-            const estGasSui = selectedActionCount > 0 ? 0.0012 + selectedActionCount * 0.00015 : 0;
-            const grossSui = mistToSui(selectedGrossMist);
-            const netSui = grossSui - estGasSui;
-            const gasSharePct = grossSui > 0 ? Math.min(100, (estGasSui / grossSui) * 100) : 0;
-            return (
-              <div
-                className="space-y-2 rounded-xl p-3 text-[11px]"
-                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+            <div className="flex items-center gap-2">
+              <TruthBadge origin={report.live ? (report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX'} />
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadShareCardPng({
+                    eyebrow: 'Sui Rent Reclaimer',
+                    headline: `${report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable`,
+                    gradeOrBadge: report.reclaimableRebateSui > 0 ? 'REFUND' : 'CLEAN',
+                    accentTone: report.reclaimableRebateSui > 0 ? 'lime' : 'teal',
+                    targetSnippet: report.address,
+                    provenanceLabel: report.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
+                    metrics: [
+                      { label: 'Objects', value: String(report.totalObjectsSampled) },
+                      { label: 'Empty', value: String(report.zeroBalanceCoins.length) },
+                      { label: 'Copies', value: String(report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)) },
+                      { label: 'Locked', value: String(report.protectedObjects.length) },
+                    ],
+                    bullets: [
+                      report.summary,
+                      'Official Sui 99.99% storage refund rule',
+                      'Zero custody · 0% fee · Preview before signing',
+                    ],
+                    footerNote: 'LOFI CITADEL · loficitadel.tgbakash64.workers.dev',
+                  }, `sui-rent-${report.address.slice(0, 10)}.png`)
+                }
+                className="btn-secondary rounded-full px-3 py-1 text-[11px] font-medium"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
-                    Est. Net Refund:{' '}
-                    <strong style={{ color: netSui >= 0 ? 'var(--ok)' : 'var(--warn)' }}>
-                      {netSui >= 0 ? '+' : ''}{netSui.toFixed(5)} SUI
-                    </strong>{' '}
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      (gross {grossSui.toFixed(5)} − est. gas {estGasSui.toFixed(5)})
-                    </span>
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDryRunReceipt(null);
-                        setSelectedZeroIds(new Set(report.zeroBalanceCoins.map((z) => z.objectId)));
-                        setSelectedMergeTypes(new Set(report.fragmentedCoins.filter((g) => !g.suspicious).map((g) => g.coinType)));
-                        setSelectedSpamIds(new Set());
-                        setSelectedOtherIds(new Set());
-                      }}
-                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
-                    >
-                      Safe Rebate Only
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDryRunReceipt(null);
-                        setSelectedZeroIds(new Set(report.zeroBalanceCoins.map((z) => z.objectId)));
-                        setSelectedMergeTypes(new Set());
-                        setSelectedSpamIds(new Set());
-                        setSelectedOtherIds(new Set());
-                      }}
-                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
-                    >
-                      Empty Coins Only
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDryRunReceipt(null);
-                        setSelectedZeroIds(new Set());
-                        setSelectedMergeTypes(new Set());
-                        setSelectedSpamIds(new Set());
-                        setSelectedOtherIds(new Set());
-                      }}
-                      className="btn-secondary rounded-full px-2.5 py-0.5 text-[10px]"
-                    >
-                      Clear All
-                    </button>
-                  </div>
-                </div>
-                <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(61, 214, 140, 0.25)' }}>
-                  <div
-                    className="h-full transition-all duration-500"
-                    style={{ width: `${Math.max(0, 100 - gasSharePct)}%`, background: netSui >= 0 ? 'var(--ok)' : 'var(--warn)' }}
-                  />
-                  <div
-                    className="h-full transition-all duration-500"
-                    style={{ width: `${gasSharePct}%`, background: 'var(--danger)' }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
+                Share PNG
+              </button>
+            </div>
+          </div>
 
-          {/* 1. Zero-Balance Empty Coins (destroy_zero — real 99.99% rebate) */}
-          <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-                <Trash2 className="h-3.5 w-3.5 text-[#4D7EAF]" />
-                Empty Zero-Balance Coins (`0x2::coin::destroy_zero`)
-              </span>
-              <span className="tabular-mono text-[10px] text-[#3D7672]">
-                {report.zeroBalanceCoins.length} found · 99.99% rebate
-              </span>
+          {/* 1. Empty Coins (borderless rows) */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="inline-flex items-center gap-2 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                <Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                Empty Coins
+                <span className="tabular-mono text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  ({report.zeroBalanceCoins.length})
+                </span>
+              </h4>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Safe to remove · 99.99% refund</span>
             </div>
             {report.zeroBalanceCoins.length === 0 ? (
-              <p className="text-[11px] text-[#43505C]">Zero empty coin objects found.</p>
+              <p className="py-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>No empty coins found in this wallet.</p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
                 {report.zeroBalanceCoins.map((z) => {
                   const checked = selectedZeroIds.has(z.objectId);
                   return (
-                    <label
-                      key={z.objectId}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 transition ${
-                        checked ? 'border-[#4D7EAF]/45 bg-[#EBF3F1]' : 'border-[#D4CFC2] bg-[#FFFDF7]'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
+                    <label key={z.objectId} className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleInSet(setSelectedZeroIds, z.objectId)}
                         />
                         <div className="min-w-0">
-                          <p className="font-semibold text-[#1B2430]">{z.symbol} <span className="font-normal text-[#43505C]">(balance = 0)</span></p>
-                          <p className="tabular-mono truncate text-[10px] text-[#5E6A75]">{z.objectId}</p>
+                          <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {z.symbol} <span className="font-normal" style={{ color: 'var(--text-muted)' }}>· empty balance</span>
+                          </p>
+                          <a
+                            href={`https://suiscan.xyz/${report.network}/object/${z.objectId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="tabular-mono inline-flex items-center gap-1 text-[10px] hover:underline"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {z.objectId.slice(0, 12)}…{z.objectId.slice(-6)} <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
                         </div>
                       </div>
-                      <span className="tabular-mono shrink-0 text-[11px] font-semibold text-[#4D7EAF]">
+                      <span className="tabular-mono shrink-0 text-[12px] font-medium" style={{ color: 'var(--ok)' }}>
                         +{z.estimatedRefundSui.toFixed(6)} SUI
                       </span>
                     </label>
@@ -568,37 +457,29 @@ export const IncineratorPanel: React.FC = () => {
                 })}
               </div>
             )}
-          </div>
+          </section>
 
-          {/* 2. Fragmented Coin Consolidation (`mergeCoins` — real 99.99% rebate, 100% balance kept!) */}
-          <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-                <Layers className="h-3.5 w-3.5 text-[#3D7672]" />
-                Fragmented Coin Consolidation (`mergeCoins` — 100% Balance Kept)
-              </span>
-              <span className="tabular-mono text-[10px] text-[#3D7672]">
-                {report.fragmentedCoins.length} coin group(s)
-              </span>
+          {/* 2. Duplicate Coin Splits (borderless rows) */}
+          <section className="space-y-2 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="inline-flex items-center gap-2 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                <Layers className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                Duplicate Coin Splits
+                <span className="tabular-mono text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  ({report.fragmentedCoins.length})
+                </span>
+              </h4>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Merges into 1 coin · keeps 100% balance</span>
             </div>
             {report.fragmentedCoins.length === 0 ? (
-              <p className="text-[11px] text-[#43505C]">Every coin type is already consolidated into a single object.</p>
+              <p className="py-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>Every coin is already stored in a single object.</p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
                 {report.fragmentedCoins.map((g) => {
                   const checked = selectedMergeTypes.has(g.coinType);
                   return (
-                    <label
-                      key={g.coinType}
-                      className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition ${
-                        g.suspicious
-                          ? 'border-[#8B3850]/40 bg-[#F6ECEE]'
-                          : checked
-                            ? 'border-[#3D7672]/45 bg-[#EDE8DC]'
-                            : 'border-[#D4CFC2] bg-[#FFFDF7]'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
+                    <label key={g.coinType} className="flex cursor-pointer flex-wrap items-center justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -606,25 +487,22 @@ export const IncineratorPanel: React.FC = () => {
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-[#1B2430]">{renderHighlightedHomoglyph(g.symbol)}</span>
-                            <span className="tabular-mono rounded-full border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-0.5 text-[9px] text-[#1B2430]">
-                              {g.totalCoins} → 1 coin ({g.mergeCount} merged)
+                            <span className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                              {renderHighlightedHomoglyph(g.symbol)}
                             </span>
-                            {g.isSui && (
-                              <span className="rounded-full bg-[#4D7EAF]/15 px-2 py-0.5 text-[9px] font-semibold text-[#4D7EAF]">
-                                GAS SAFE
-                              </span>
-                            )}
+                            <span className="tabular-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                              {g.totalCoins} → 1 coin
+                            </span>
                           </div>
-                          <p className="tabular-mono mt-0.5 text-[10px] text-[#43505C]">
-                            Total kept: {g.formattedBalance.toLocaleString(undefined, { maximumFractionDigits: 4 })} {g.symbol} · keep {g.primaryKeep.objectId.slice(0, 10)}…
+                          <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            Total kept: {g.formattedBalance.toLocaleString(undefined, { maximumFractionDigits: 4 })} {g.symbol}
                           </p>
                           {g.suspicious && (
-                            <p className="mt-0.5 text-[10px] text-[#8B3850]">{g.suspiciousReason}</p>
+                            <p className="mt-0.5 text-[10px]" style={{ color: 'var(--danger)' }}>{g.suspiciousReason}</p>
                           )}
                         </div>
                       </div>
-                      <span className="tabular-mono shrink-0 text-[11px] font-semibold text-[#4D7EAF]">
+                      <span className="tabular-mono shrink-0 text-[12px] font-medium" style={{ color: 'var(--ok)' }}>
                         +{g.estimatedRefundSui.toFixed(6)} SUI
                       </span>
                     </label>
@@ -632,127 +510,152 @@ export const IncineratorPanel: React.FC = () => {
                 })}
               </div>
             )}
-          </div>
+          </section>
 
-          {/* 3. Suspicious Homoglyph / Spam Quarantine (`0x0` — HONEST 0 SUI rebate!) */}
-          {report.suspiciousJunk.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-[#B05C74] bg-[#F6ECEE] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B3850]">
-                  <Flame className="h-3.5 w-3.5" />
-                  Suspicious / Homoglyph Spam Quarantine (`0x0`)
-                </span>
-                <span className="tabular-mono rounded-full border border-[#8B3850]/40 px-2 py-0.5 text-[9px] font-semibold text-[#8B3850]">
-                  0 SUI REBATE (HIDES CLUTTER ONLY)
-                </span>
-              </div>
-              <p className="text-[10px] text-[#1B2430]/80">
-                Unchecked by default. Sending to `0x0` hides spam from your wallet UI but does <strong>not</strong> delete validator state or refund storage fees on Sui.
-              </p>
-              <div className="space-y-1.5">
-                {report.suspiciousJunk.map((s) => (
-                  <label
-                    key={s.objectId}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#B05C74] bg-[#F6ECEE] px-3 py-2"
+          {/* 3. Protected Objects (compact pill strip) */}
+          {report.protectedObjects.length > 0 && (
+            <section className="space-y-2 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              <h4 className="inline-flex items-center gap-2 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <Lock className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />
+                Protected items (locked — never removed)
+              </h4>
+              <div className="flex flex-wrap gap-1.5">
+                {report.protectedObjects.slice(0, 12).map((p) => (
+                  <a
+                    key={p.objectId}
+                    href={`https://suiscan.xyz/${report.network}/object/${p.objectId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`${p.reason} · Click to inspect on SuiScan`}
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] transition hover:opacity-85"
+                    style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={selectedSpamIds.has(s.objectId)}
-                        onChange={() => toggleInSet(setSelectedSpamIds, s.objectId)}
-                      />
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#1B2430]">{renderHighlightedHomoglyph(s.displayLabel)}</p>
-                        <p className="text-[10px] text-[#8B3850]">{s.reason}</p>
-                      </div>
-                    </div>
-                    <span className="tabular-mono shrink-0 text-[10px] text-[#43505C]">0 SUI</span>
-                  </label>
+                    <Lock className="h-2.5 w-2.5" style={{ color: 'var(--ok)' }} />
+                    {p.shortType}
+                  </a>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
-          {/* 4. Protected Valuables (LOCKED — impossible to burn!) */}
-          <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-                <Lock className="h-3.5 w-3.5 text-[#3D7672]" />
-                Protected High-Value Objects (Locked — Never Burned)
-              </span>
-              <span className="tabular-mono text-[10px] text-[#43505C]">{report.protectedObjects.length} protected</span>
-            </div>
-            {report.protectedObjects.length === 0 ? (
-              <p className="text-[11px] text-[#43505C]">No caps, Kiosks, domains, LP NFTs, or StakedSui in sampled objects.</p>
-            ) : (
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {report.protectedObjects.slice(0, 12).map((p) => (
-                  <div key={p.objectId} className="rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-                        <Lock className="h-3 w-3 text-[#3D7672]" /> {p.shortType}
-                      </span>
-                      <span className="tabular-mono text-[9px] text-[#43505C]">
-                        {mistToSui(p.storageRebateMist).toFixed(5)} SUI
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[10px] text-[#43505C]">{p.reason}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* 4. Unverified / Spam Hide List (COLLAPSED BY DEFAULT — honest 0 SUI refund!) */}
+          {report.suspiciousJunk.length > 0 && (
+            <section className="pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              <button
+                type="button"
+                onClick={() => setShowSpam((v) => !v)}
+                className="flex w-full items-center justify-between py-1 text-left text-[12px] font-medium transition hover:opacity-85"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} />
+                  Flagged spam or unverified drops ({report.suspiciousJunk.length}) — hides clutter only, 0 SUI refund
+                </span>
+                {showSpam ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
+              {showSpam && (
+                <div className="mt-2 space-y-1 divide-y" style={{ borderColor: 'var(--glass-border)' }}>
+                  <p className="pb-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Unchecked by default. Verify on SuiScan before hiding — hiding sends items out of your wallet with <strong>0 SUI</strong> refund.
+                  </p>
+                  {report.suspiciousJunk.map((s) => (
+                    <label key={s.objectId} className="flex cursor-pointer items-start justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={selectedSpamIds.has(s.objectId)}
+                          onChange={() => toggleInSet(setSelectedSpamIds, s.objectId)}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {renderHighlightedHomoglyph(s.displayLabel)}
+                          </p>
+                          <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>{s.reason}</p>
+                          <a
+                            href={`https://suiscan.xyz/${report.network}/object/${s.objectId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="tabular-mono mt-0.5 inline-flex items-center gap-1 text-[10px] hover:underline"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            Verify on SuiScan ({s.objectId.slice(0, 10)}…) <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        </div>
+                      </div>
+                      <span className="tabular-mono shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>0 SUI</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
-          {/* 5. Other Disposable Objects (Collapsed + Opt-In Only!) */}
+          {/* 5. Other Owned Objects (Collapsed + Opt-In) */}
           {report.otherObjects.length > 0 && (
-            <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+            <section className="pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
               <button
                 type="button"
                 onClick={() => setShowOther((v) => !v)}
-                className="flex w-full items-center justify-between text-left text-[11px] font-medium text-[#43505C] hover:text-[#1B2430]"
+                className="flex w-full items-center justify-between py-1 text-left text-[12px] font-medium transition hover:opacity-85"
+                style={{ color: 'var(--text-muted)' }}
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <Coins className="h-3.5 w-3.5" /> Other Owned Objects ({report.otherObjects.length}) — opt-in 0x0 quarantine (unchecked)
+                <span className="inline-flex items-center gap-2">
+                  <Coins className="h-3.5 w-3.5" /> Other owned objects ({report.otherObjects.length}) — optional hide (0 SUI)
                 </span>
                 {showOther ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
               {showOther && (
-                <div className="mt-2.5 space-y-1.5 border-t border-[#D4CFC2] pt-2.5">
-                  <p className="text-[10px] text-[#7A5E2A]">
-                    Careful: Only check objects you are 100% certain are worthless. Sending to `0x0` is irreversible and gives 0 SUI rebate.
-                  </p>
+                <div className="mt-2 divide-y" style={{ borderColor: 'var(--glass-border)' }}>
                   {report.otherObjects.slice(0, 20).map((o) => (
-                    <label key={o.objectId} className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-1.5">
-                      <div className="flex min-w-0 items-center gap-2">
+                    <label key={o.objectId} className="flex cursor-pointer items-center justify-between gap-3 py-2">
+                      <div className="flex min-w-0 items-center gap-3">
                         <input
                           type="checkbox"
                           checked={selectedOtherIds.has(o.objectId)}
                           onChange={() => toggleInSet(setSelectedOtherIds, o.objectId)}
                         />
-                        <span className="truncate text-[#1B2430]">{o.shortType}</span>
-                        <span className="tabular-mono truncate text-[9px] text-[#5E6A75]">{o.objectId.slice(0, 10)}…</span>
+                        <span className="truncate text-[12px]" style={{ color: 'var(--text-primary)' }}>{o.shortType}</span>
+                        <a
+                          href={`https://suiscan.xyz/${report.network}/object/${o.objectId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="tabular-mono inline-flex items-center gap-1 text-[10px] hover:underline"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          SuiScan <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
                       </div>
-                      <span className="tabular-mono shrink-0 text-[10px] text-[#43505C]">0 SUI</span>
+                      <span className="tabular-mono shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>0 SUI</span>
                     </label>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
           )}
 
-          {/* Optional Clean-Water Legacy Split + Atomic Dry-Run & Execute Bar */}
-          <div className="rounded-xl border border-[#8D959C] bg-[#FFFDF7] p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {/* Clean Bottom Action Bar */}
+          <div
+            className="space-y-3 rounded-2xl p-4"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-semibold text-[#1B2430]">
-                  Selected: {selectedActionCount} object action(s) · est. gross{' '}
-                  <span className="tabular-mono text-[#4D7EAF]">{mistToSui(selectedGrossMist).toFixed(6)} SUI</span>
+                <p className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {selectedActionCount} selected · est. net{' '}
+                  <span className="tabular-mono" style={{ color: estNetSui >= 0 ? 'var(--ok)' : 'var(--warn)' }}>
+                    {estNetSui >= 0 ? '+' : ''}{estNetSui.toFixed(5)} SUI
+                  </span>
                 </p>
-                <p className="text-[10px] text-[#43505C]">0% Citadel fee — always dry-run on Sui GraphQL before any signature.</p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Estimated gas ~{estGasSui.toFixed(5)} SUI · 0% Citadel fee
+                </p>
               </div>
-              <label className="flex items-center gap-2 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-1.5 text-[10px]">
-                <Droplets className="h-3.5 w-3.5 text-[#3D7672]" />
-                <span className="text-[#43505C]">Clean-water split:</span>
+              <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <Droplets className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                <span>Water split</span>
                 <input
                   type="range"
                   min={0}
@@ -763,10 +666,10 @@ export const IncineratorPanel: React.FC = () => {
                     setDryRunReceipt(null);
                     setWaterLegacyPct(Number(e.target.value));
                   }}
-                  aria-label="Optional clean-water donation percentage of rebate"
+                  aria-label="Optional clean-water donation percentage of refund"
                   className="w-16"
                 />
-                <span className="tabular-mono w-6 font-semibold text-[#3D7672]">{waterLegacyPct}%</span>
+                <span className="tabular-mono w-6" style={{ color: 'var(--text-primary)' }}>{waterLegacyPct}%</span>
               </label>
             </div>
 
@@ -775,86 +678,49 @@ export const IncineratorPanel: React.FC = () => {
                 type="button"
                 disabled={dryRunBusy || selectedActionCount === 0}
                 onClick={() => void handleDryRun()}
-                className="gold-cta inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-45"
+                className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold disabled:opacity-45"
               >
                 <ShieldCheck className="h-4 w-4" />
-                {dryRunBusy ? 'Simulating on Sui Validator…' : `Dry-Run Rebate PTB (${report.network.toUpperCase()})`}
+                {dryRunBusy ? 'Checking exact refund…' : 'Preview Refund (Free)'}
               </button>
               <button
                 type="button"
                 disabled={!canSignLive || execBusy}
                 onClick={() => void handleExecuteWallet()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3D7672]/45 bg-[#EDE8DC] px-4 py-2.5 text-xs font-semibold text-[#3D7672] disabled:opacity-40"
-                title={canSignLive ? 'Sign with connected Sui wallet' : 'Connect the matching wallet and run dry-run first'}
+                className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-semibold disabled:opacity-40"
+                title={canSignLive ? 'Sign with connected Sui wallet' : 'Connect the matching wallet and run preview first'}
               >
                 <Wallet className="h-4 w-4" />
-                {execBusy ? 'Waiting for Wallet…' : 'Sign & Execute'}
+                {execBusy ? 'Waiting for wallet…' : claimLabel}
               </button>
             </div>
 
             {dryRunReceipt && (
               <div
-                className={`mt-3 space-y-2 rounded-xl border p-3 ${
-                  !dryRunReceipt.ok
-                    ? 'border-[#B05C74] bg-[#F6ECEE]'
-                    : dryRunReceipt.isProfitable
-                      ? 'border-[#3D7672]/50 bg-[#EDE8DC]'
-                      : 'border-[#7A5E2A]/45 bg-[#2A220E]'
-                }`}
+                className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]"
+                style={{ borderColor: 'var(--glass-border)' }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
-                    {dryRunReceipt.ok ? (
-                      dryRunReceipt.isProfitable ? (
-                        <CheckCircle2 className="h-4 w-4 text-[#4D7EAF]" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 text-[#7A5E2A]" />
-                      )
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 text-[#8B3850]" />
-                    )}
-                    {dryRunReceipt.ok
-                      ? dryRunReceipt.isProfitable
-                        ? `Validator-Proven Net Profit: +${dryRunReceipt.netProfitSui.toFixed(6)} SUI`
-                        : `Valid Tx — Small Net Gas Cost (${dryRunReceipt.netProfitSui.toFixed(6)} SUI)`
-                      : `Simulation Failed: ${dryRunReceipt.error}`}
-                  </span>
-                  <TruthBadge origin={report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
-                </div>
-
-                {dryRunReceipt.ok && (
-                  <>
-                    <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4">
-                      <div className="rounded-lg bg-[#F7F4EC] p-2">
-                        <p className="text-[#43505C]">Storage Rebate</p>
-                        <p className="tabular-mono font-semibold text-[#4D7EAF]">+{dryRunReceipt.storageRebateSui.toFixed(6)} SUI</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F7F4EC] p-2">
-                        <p className="text-[#43505C]">Gas + Storage Fee</p>
-                        <p className="tabular-mono font-semibold text-[#1B2430]">-{dryRunReceipt.gasFeeGrossSui.toFixed(6)} SUI</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F7F4EC] p-2">
-                        <p className="text-[#43505C]">PTB Commands</p>
-                        <p className="tabular-mono font-semibold text-[#3D7672]">{dryRunReceipt.commandCount}</p>
-                      </div>
-                      <div className="rounded-lg bg-[#F7F4EC] p-2">
-                        <p className="text-[#43505C]">Objects Freed</p>
-                        <p className="tabular-mono font-semibold text-[#1B2430]">{dryRunReceipt.deletedEstimate}</p>
-                      </div>
-                    </div>
-                    {dryRunReceipt.txBytesB64 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64);
-                          pushToast({ tone: 'info', title: 'Copied Unsigned PTB Bytes', message: 'Inspect independently inside any Sui decoder.' });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[10px] text-[#43505C] hover:text-[#1B2430]"
-                      >
-                        <Copy className="h-3 w-3" /> Copy Unsigned Base64 PTB Bytes
-                      </button>
-                    )}
-                  </>
+                <span
+                  className="inline-flex items-center gap-1.5 font-medium"
+                  style={{ color: !dryRunReceipt.ok ? 'var(--danger)' : dryRunReceipt.isProfitable ? 'var(--ok)' : 'var(--warn)' }}
+                >
+                  {dryRunReceipt.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+                  {dryRunReceipt.ok
+                    ? `Verified refund +${dryRunReceipt.storageRebateSui.toFixed(6)} SUI · gas −${dryRunReceipt.gasFeeGrossSui.toFixed(6)} SUI · net ${dryRunReceipt.netProfitSui >= 0 ? '+' : ''}${dryRunReceipt.netProfitSui.toFixed(6)} SUI`
+                    : `Preview failed: ${dryRunReceipt.error}`}
+                </span>
+                {dryRunReceipt.ok && dryRunReceipt.txBytesB64 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64);
+                      pushToast({ tone: 'info', title: 'Copied unsigned transaction bytes' });
+                    }}
+                    className="inline-flex items-center gap-1 transition hover:opacity-80"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Copy className="h-3 w-3" /> Copy bytes
+                  </button>
                 )}
               </div>
             )}

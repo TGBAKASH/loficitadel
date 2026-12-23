@@ -43,8 +43,8 @@ const SquadWarTableWorld = React.lazy(() =>
 );
 
 const CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
-  sanctuary: { pos: [-3.4, 6.2, 18.2], target: [-3.4, 1.9, 0] },
-  squad: { pos: [-1.8, 6.8, 15.8], target: [-2.6, 1.75, 0] },
+  sanctuary: { pos: [-1.1, 4.8, 15.8], target: [-1.1, 2.55, 0.2] },
+  squad: { pos: [0, 6.2, 16.5], target: [0, 1.9, 0] },
   walrus: { pos: [-1.8, 5.8, 16.4], target: [-2.8, 2.5, 0] },
   vault: { pos: [-1.6, 3.8, 13.0], target: [-2.2, 1.95, 0.2] },
   deepbook: { pos: [-0.8, 13.2, 20.5], target: [-2.8, 1.2, 0] },

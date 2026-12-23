@@ -333,6 +333,217 @@ const PoolLiquidityPillar: React.FC<{
   );
 };
 
+/**
+ * Glowing Data Packet Orb (`FlyingPacketOrb`) that physically flies along a
+ * high parabolic arc between the sending Yeti and receiving Yeti/crystal core.
+ */
+const FlyingPacketOrb: React.FC<{
+  from: [number, number, number];
+  to: [number, number, number];
+  color: string;
+  arcHeight?: number;
+}> = ({ from, to, color, arcHeight = 2.4 }) => {
+  const orbRef = React.useRef<THREE.Mesh>(null);
+  const haloRef = React.useRef<THREE.Mesh>(null);
+  const tail1Ref = React.useRef<THREE.Mesh>(null);
+  const tail2Ref = React.useRef<THREE.Mesh>(null);
+  const progressRef = React.useRef(0.15);
+
+  const curve = React.useMemo(() => {
+    const p0 = new THREE.Vector3(from[0], from[1] + 1.5, from[2]);
+    const p2 = new THREE.Vector3(to[0], to[1] + 1.5, to[2]);
+    const mid = new THREE.Vector3().addVectors(p0, p2).multiplyScalar(0.5);
+    mid.y += arcHeight;
+    return new THREE.QuadraticBezierCurve3(p0, mid, p2);
+  }, [from, to, arcHeight]);
+
+  useFrame((_, delta) => {
+    progressRef.current = (progressRef.current + delta * 0.85) % 1;
+    const t = progressRef.current;
+    const pos = curve.getPoint(t);
+    const pulse = 1 + Math.sin(t * Math.PI) * 0.45;
+    if (orbRef.current) {
+      orbRef.current.position.copy(pos);
+      orbRef.current.scale.setScalar(pulse);
+    }
+    if (haloRef.current) {
+      haloRef.current.position.copy(pos);
+      haloRef.current.scale.setScalar(pulse * 2.1);
+    }
+    if (tail1Ref.current) {
+      tail1Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.08)));
+    }
+    if (tail2Ref.current) {
+      tail2Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.16)));
+    }
+  });
+
+  return (
+    <group userData={{ skipAO: true }}>
+      <mesh ref={orbRef}>
+        <sphereGeometry args={[0.26, 16, 16]} />
+        <meshBasicMaterial color="#FFFFFF" />
+      </mesh>
+      <mesh ref={haloRef}>
+        <sphereGeometry args={[0.34, 16, 16]} />
+        <meshBasicMaterial color={color} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+      <mesh ref={tail1Ref}>
+        <sphereGeometry args={[0.16, 12, 12]} />
+        <meshBasicMaterial color={color} transparent opacity={0.65} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+      <mesh ref={tail2Ref}>
+        <sphereGeometry args={[0.1, 10, 10]} />
+        <meshBasicMaterial color={color} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+};
+
+/**
+ * Single Focused 3D Speech Pop-Up Card (`HandoffSpeechPopUp`).
+ * Creates the DOM card ONCE and updates text/accent in place so switching steps
+ * NEVER destroys or hides the card between frames (zero flicker even on low-FPS GPUs).
+ */
+const HandoffSpeechPopUp: React.FC<{
+  position: [number, number, number];
+  from: string;
+  to: string;
+  topic: string;
+  detail: string;
+  badge: string;
+  accentColor: string;
+  visible: boolean;
+}> = ({ position, from, to, topic, detail, badge, accentColor, visible }) => {
+  const { camera, size } = useThree();
+  const anchorRef = React.useRef<THREE.Group>(null);
+  const cardRef = React.useRef<HTMLDivElement | null>(null);
+  const routeRef = React.useRef<HTMLSpanElement | null>(null);
+  const badgeRef = React.useRef<HTMLSpanElement | null>(null);
+  const titleRef = React.useRef<HTMLDivElement | null>(null);
+  const subRef = React.useRef<HTMLDivElement | null>(null);
+  const visibleRef = React.useRef(visible);
+  const projVec = React.useMemo(() => new THREE.Vector3(), []);
+  visibleRef.current = visible;
+
+  React.useEffect(() => {
+    const host = document.getElementById('citadel-callouts');
+    if (!host) return;
+    const card = document.createElement('div');
+    card.style.position = 'absolute';
+    card.style.left = '0';
+    card.style.top = '0';
+    card.style.zIndex = '40';
+    card.style.width = '232px';
+    card.style.padding = '10px 12px';
+    card.style.borderRadius = '14px';
+    card.style.background = 'rgba(11, 16, 23, 0.94)';
+    card.style.backdropFilter = 'blur(16px)';
+    card.style.pointerEvents = 'none';
+    card.style.opacity = '0';
+    card.style.willChange = 'transform, opacity';
+
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.justifyContent = 'space-between';
+    header.style.gap = '8px';
+    header.style.marginBottom = '4px';
+
+    const route = document.createElement('span');
+    route.className = 'tabular-mono';
+    route.style.fontSize = '10px';
+    route.style.fontWeight = '700';
+    route.style.letterSpacing = '0.06em';
+
+    const pill = document.createElement('span');
+    pill.className = 'tabular-mono';
+    pill.style.fontSize = '9px';
+    pill.style.fontWeight = '700';
+    pill.style.padding = '2px 6px';
+    pill.style.borderRadius = '999px';
+
+    header.appendChild(route);
+    header.appendChild(pill);
+
+    const title = document.createElement('div');
+    title.style.fontSize = '12px';
+    title.style.fontWeight = '600';
+    title.style.color = '#F4F7FA';
+    title.style.lineHeight = '1.3';
+
+    const sub = document.createElement('div');
+    sub.style.fontSize = '10.5px';
+    sub.style.color = '#A9B6C4';
+    sub.style.marginTop = '3px';
+    sub.style.lineHeight = '1.35';
+
+    card.appendChild(header);
+    card.appendChild(title);
+    card.appendChild(sub);
+
+    host.appendChild(card);
+    cardRef.current = card;
+    routeRef.current = route;
+    badgeRef.current = pill;
+    titleRef.current = title;
+    subRef.current = sub;
+    return () => {
+      card.remove();
+      if (cardRef.current === card) {
+        cardRef.current = null;
+        routeRef.current = null;
+        badgeRef.current = null;
+        titleRef.current = null;
+        subRef.current = null;
+      }
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const card = cardRef.current;
+    const route = routeRef.current;
+    const pill = badgeRef.current;
+    const title = titleRef.current;
+    const sub = subRef.current;
+    if (!card || !route || !pill || !title || !sub) return;
+    card.style.border = `1px solid ${accentColor}AA`;
+    card.style.boxShadow = `0 14px 36px rgba(0,0,0,0.58), 0 0 24px ${accentColor}38`;
+    route.style.color = accentColor;
+    route.textContent = `${from.toUpperCase()} → ${to === 'all' ? 'ALL' : to.toUpperCase()}`;
+    pill.style.background = `${accentColor}26`;
+    pill.style.color = accentColor;
+    pill.textContent = badge;
+    title.textContent = topic;
+    sub.textContent = detail;
+  }, [from, to, topic, detail, badge, accentColor]);
+
+  useFrame(() => {
+    const el = cardRef.current;
+    const anchor = anchorRef.current;
+    if (!el || !anchor) return;
+    if (!visibleRef.current) {
+      el.style.opacity = '0';
+      return;
+    }
+    anchor.getWorldPosition(projVec);
+    projVec.project(camera);
+    const inFront = projVec.z >= -1 && projVec.z <= 1;
+    const rawX = (projVec.x * 0.5 + 0.5) * size.width;
+    const rawY = (-projVec.y * 0.5 + 0.5) * size.height;
+    const x = THREE.MathUtils.clamp(rawX, 140, Math.max(140, size.width - 140));
+    const y = THREE.MathUtils.clamp(rawY, 76, Math.max(76, size.height - 135));
+    if (inFront) {
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      el.style.opacity = '1';
+    } else {
+      el.style.opacity = '0';
+    }
+  });
+
+  return <group ref={anchorRef} position={position} />;
+};
+
 export const SquadWarTableWorld: React.FC = () => {
   const mission = useCitadelStore((s) => s.squadMission);
   const playbackIdx = useCitadelStore((s) => s.squadPlaybackIndex);
@@ -349,6 +560,10 @@ export const SquadWarTableWorld: React.FC = () => {
   const camBasePosRef = React.useRef(new THREE.Vector3());
 
   const swarmActive = swarm.status === 'running' || swarm.status === 'done';
+  const activeHandoff =
+    swarmActive && swarm.handoffs.length > 0 && swarm.activeHandoffIndex >= 0
+      ? swarm.handoffs[Math.min(swarm.activeHandoffIndex, swarm.handoffs.length - 1)] ?? null
+      : null;
   const visiblePosts = mission ? mission.posts.slice(0, playbackIdx + 1) : [];
   const activePost = visiblePosts[visiblePosts.length - 1];
   const isTampered = tamperIndex !== null || mission?.integrityValid === false;
@@ -416,16 +631,34 @@ export const SquadWarTableWorld: React.FC = () => {
       ripple: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
     };
     if (swarmActive) {
+      if (swarm.handoffs.length > 0 && swarm.activeHandoffIndex >= 0) {
+        const upTo = swarm.handoffs.slice(0, swarm.activeHandoffIndex + 1);
+        for (const ho of upTo) {
+          if (ho.status === 'risk') status[ho.from] = { label: 'RISK', color: '#E06C75', action: 'shield_alert', combat: true };
+          else if (ho.status === 'warn') status[ho.from] = { label: 'WARN', color: '#F5B955', action: 'meditate_think', combat: false };
+          else status[ho.from] = { label: 'OK', color: '#3DD68C', action: 'grillz_flex', combat: false };
+        }
+        if (activeHandoff) {
+          status[activeHandoff.from] = {
+            label: swarm.handoffPlaying ? 'SENT' : activeHandoff.status === 'risk' ? 'RISK' : 'ACTIVE',
+            color: activeHandoff.status === 'risk' ? '#E06C75' : activeHandoff.status === 'warn' ? '#F5B955' : '#5CE1E6',
+            action: activeHandoff.status === 'risk' ? 'shield_alert' : 'strike_combo',
+            combat: true,
+          };
+          if (activeHandoff.to !== 'all' && status[activeHandoff.to].label === 'WAIT') {
+            status[activeHandoff.to] = { label: 'NEXT', color: '#7DD3FC', action: 'meditate_think', combat: false };
+          }
+        }
+        return status;
+      }
       for (const ev of swarm.events) {
-        if (ev.status === 'risk') status[ev.agent] = { label: 'RISK', color: '#B05C74', action: 'shield_alert', combat: true };
+        if (ev.status === 'risk') status[ev.agent] = { label: 'RISK', color: '#E06C75', action: 'shield_alert', combat: true };
         else if (ev.status === 'warn') status[ev.agent] = { label: 'WARN', color: '#F5B955', action: 'meditate_think', combat: false };
         else if (ev.status === 'ok') status[ev.agent] = { label: 'OK', color: '#3DD68C', action: 'grillz_flex', combat: false };
         else status[ev.agent] = { label: 'SCAN', color: '#5CE1E6', action: 'strike_combo', combat: true };
       }
       if (swarm.status === 'running' && swarm.activeAgent) {
         status[swarm.activeAgent] = { label: 'SCAN', color: '#5CE1E6', action: 'strike_combo', combat: true };
-      } else if (swarm.status === 'done' && status.glacier.label === 'SCAN') {
-        status.glacier = { label: 'OK', color: '#3DD68C', action: 'grillz_flex', combat: false };
       }
       return status;
     }
@@ -476,7 +709,30 @@ export const SquadWarTableWorld: React.FC = () => {
   });
 
   const beams: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
-  if (swarmActive && swarm.activeAgent) {
+  const packetOrbs: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
+  if (activeHandoff) {
+    const fromP = agentCoords[activeHandoff.from];
+    const hoColor =
+      activeHandoff.status === 'risk'
+        ? '#E06C75'
+        : activeHandoff.status === 'warn'
+          ? '#F5B955'
+          : activeHandoff.status === 'ok'
+            ? '#3DD68C'
+            : '#5CE1E6';
+    if (activeHandoff.to === 'all') {
+      beams.push({ key: `ho-core-${activeHandoff.id}`, from: fromP, to: [0, 1.95, 0], color: hoColor });
+      packetOrbs.push({ key: `orb-core-${activeHandoff.id}`, from: fromP, to: [0, 1.95, 0], color: hoColor });
+      SQUAD_AGENTS.filter((a) => a.id !== activeHandoff.from).forEach((t) => {
+        beams.push({ key: `ho-${activeHandoff.id}-${t.id}`, from: fromP, to: agentCoords[t.id], color: hoColor });
+        packetOrbs.push({ key: `orb-${activeHandoff.id}-${t.id}`, from: fromP, to: agentCoords[t.id], color: hoColor });
+      });
+    } else {
+      const toP = agentCoords[activeHandoff.to];
+      beams.push({ key: `ho-${activeHandoff.id}`, from: fromP, to: toP, color: hoColor });
+      packetOrbs.push({ key: `orb-${activeHandoff.id}`, from: fromP, to: toP, color: hoColor });
+    }
+  } else if (swarmActive && swarm.activeAgent) {
     const fromP = agentCoords[swarm.activeAgent];
     beams.push({
       key: `swarm-${swarm.activeAgent}-core`,
@@ -484,16 +740,12 @@ export const SquadWarTableWorld: React.FC = () => {
       to: [0, 1.95, 0],
       color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
     });
-    if (swarm.status === 'running') {
-      SQUAD_AGENTS.filter((a) => a.id !== swarm.activeAgent).forEach((t) => {
-        beams.push({
-          key: `swarm-sync-${t.id}`,
-          from: [0, 1.95, 0],
-          to: agentCoords[t.id],
-          color: AGENT_RIM_HEX[t.id],
-        });
-      });
-    }
+    packetOrbs.push({
+      key: `orb-swarm-${swarm.activeAgent}`,
+      from: fromP,
+      to: [0, 1.95, 0],
+      color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
+    });
   } else if (activePost) {
     const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from)!;
     const fromP = agentCoords[activePost.from];
@@ -612,11 +864,43 @@ export const SquadWarTableWorld: React.FC = () => {
         <FlowBeam key={`idle-${a.id}`} from={agentCoords[a.id]} to={[0, 1.55, 0]} arcHeight={0.35} color={AGENT_RIM_HEX[a.id]} radius={0.015} speed={0.4} opacity={0.3} />
       ))}
       {beams.map((b) => (
-        <FlowBeam key={b.key} from={b.from} to={b.to} arcHeight={1.25} color={b.color} radius={0.048} speed={1.9} opacity={0.95} />
+        <FlowBeam key={b.key} from={b.from} to={b.to} arcHeight={1.65} color={b.color} radius={0.056} speed={2.2} opacity={0.98} />
+      ))}
+      {packetOrbs.map((o) => (
+        <FlyingPacketOrb key={o.key} from={o.from} to={o.to} color={o.color} arcHeight={1.95} />
       ))}
 
+      {activeHandoff && (
+        <HandoffSpeechPopUp
+          position={[
+            agentCoords[activeHandoff.from][0],
+            agentCoords[activeHandoff.from][1] + 3.55,
+            agentCoords[activeHandoff.from][2],
+          ]}
+          from={activeHandoff.from}
+          to={activeHandoff.to}
+          topic={activeHandoff.topic}
+          detail={activeHandoff.detail}
+          badge={activeHandoff.badge}
+          accentColor={
+            activeHandoff.status === 'risk'
+              ? '#E06C75'
+              : activeHandoff.status === 'warn'
+                ? '#F5B955'
+                : activeHandoff.status === 'ok'
+                  ? '#3DD68C'
+                  : '#5CE1E6'
+          }
+          visible={showCallouts && !cinemaMode}
+        />
+      )}
+
       {SQUAD_AGENTS.map((a) => {
-        const isActive = swarmActive ? swarm.activeAgent === a.id : activePost?.from === a.id || activePost?.to === a.id;
+        const isActive = activeHandoff
+          ? activeHandoff.from === a.id
+          : swarmActive
+            ? swarm.activeAgent === a.id
+            : activePost?.from === a.id || activePost?.to === a.id;
         const st = agentStatus[a.id];
         return (
           <group
@@ -624,6 +908,19 @@ export const SquadWarTableWorld: React.FC = () => {
             ref={(el) => { droneRefs.current[a.id] = el; }}
             position={agentCoords[a.id]}
           >
+            {isActive && (
+              <mesh position={[0, 3.2, 0]} userData={{ skipAO: true }}>
+                <cylinderGeometry args={[0.18, 1.05, 6.4, 24, 1, true]} />
+                <meshBasicMaterial
+                  color={st.color}
+                  transparent
+                  opacity={0.14}
+                  side={THREE.DoubleSide}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                />
+              </mesh>
+            )}
             <CanonicalYetiActor
               agentId={a.id}
               activeAction={st.action}
@@ -631,19 +928,19 @@ export const SquadWarTableWorld: React.FC = () => {
               isActive={isActive}
               isVeto={isVetoNow && a.id === 'sentinel'}
               lookTarget={[0, 1.95, 0]}
-              scaleBase={1.0}
+              scaleBase={isActive ? 1.09 : 1.0}
               hitStopUntilRef={hitStopUntilRef}
             />
             <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.68, 0.84, 36]} />
-              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 1.8 : 0.6} side={THREE.DoubleSide} />
+              <ringGeometry args={[isActive ? 0.72 : 0.68, isActive ? 0.96 : 0.84, 36]} />
+              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 2.4 : 0.65} side={THREE.DoubleSide} />
             </mesh>
             <WorldAnchorCallout
               position={[0, 2.75, 0]}
               label={a.codename}
               value={st.label}
-              color={AGENT_RIM_HEX[a.id]}
-              visible={showCallouts && !cinemaMode}
+              color={isActive ? st.color : AGENT_RIM_HEX[a.id]}
+              visible={showCallouts && !cinemaMode && activeHandoff?.from !== a.id}
             />
           </group>
         );

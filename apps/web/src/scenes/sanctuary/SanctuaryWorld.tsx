@@ -2,7 +2,7 @@ import React from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
-import { auroraRibbons, curlSnowParticles, beerLambertIce, pqcLatticeShield } from '../../shaders';
+import { beerLambertIce, auroraRibbons, curlSnowParticles } from '../../shaders';
 import { CanonicalYetiAvatar, GlbModel } from '../shared/GlbAsset';
 import { FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { MountainFortress } from './MountainFortress';
@@ -97,9 +97,8 @@ export const SanctuaryWorld: React.FC<{
   const yetiLoadout = useCitadelStore((s) => s.yetiLoadout);
   const showCallouts = useCitadelStore((s) => s.showWorldCallouts);
   const cinemaMode = useCitadelStore((s) => s.cinemaMode);
-  const exposureScore = useCitadelStore((s) => s.quantumExposureScore);
-  const pqcPosture = useCitadelStore((s) => s.pqcPosture);
   const circuitBreakerPaused = useCitadelStore((s) => s.circuitBreakerPaused);
+  const entranceActive = useCitadelStore((s) => s.entranceActive);
   const entranceProgress = useCitadelStore((s) => s.entranceProgress);
   const iceMat = React.useMemo(
     () =>
@@ -112,38 +111,16 @@ export const SanctuaryWorld: React.FC<{
     [],
   );
 
-  const latticeMat = React.useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: pqcLatticeShield.VERTEX_SHADER,
-        fragmentShader: pqcLatticeShield.FRAGMENT_SHADER,
-        uniforms: pqcLatticeShield.createPqcLatticeUniforms({ exposure: 0.25, opacity: 0.22 }) as unknown as Record<string, THREE.IUniform>,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  );
-
   React.useEffect(() => () => {
     iceMat.dispose();
-    latticeMat.dispose();
-  }, [iceMat, latticeMat]);
+  }, [iceMat]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     if (iceMat.uniforms.uTime) iceMat.uniforms.uTime.value = t;
-    if (latticeMat.uniforms.uTime) latticeMat.uniforms.uTime.value = t;
-    if (latticeMat.uniforms.uExposure) {
-      latticeMat.uniforms.uExposure.value = circuitBreakerPaused ? 0.95 : pqcPosture === 'classical' ? exposureScore / 100 : 0.05;
-    }
-    if (latticeMat.uniforms.uTamper) {
-      latticeMat.uniforms.uTamper.value = circuitBreakerPaused ? 0.85 : 0.0;
-    }
     if (crystalRef.current) {
       crystalRef.current.rotation.y = t * 0.35;
-      crystalRef.current.position.y = 4.65 + Math.sin(t * 1.4) * 0.16;
+      crystalRef.current.position.y = 6.1 + Math.sin(t * 1.4) * 0.14;
     }
   });
 
@@ -165,7 +142,7 @@ export const SanctuaryWorld: React.FC<{
       <ArcticBackdrop particleCount={1700} />
 
       <MountainFortress
-        entranceProgress={entranceProgress}
+        entranceProgress={entranceActive ? entranceProgress : 1}
         circuitBreakerPaused={circuitBreakerPaused}
       />
 
@@ -176,25 +153,19 @@ export const SanctuaryWorld: React.FC<{
 
       <GlbModel url="/models/citadel_sanctuary_lod0.glb" position={[0, 0, 0]} scale={0.9} />
 
-      {/* AEGIS-Q Live Quantum Lattice Dome reactive to wallet exposure posture */}
-      <GlbModel url="/models/aegis_lattice_dome_lod0.glb" position={[0, 0.1, 0]} scale={1.55} />
-      <mesh position={[0, 1.5, 0]} material={latticeMat} userData={{ skipAO: true }}>
-        <sphereGeometry args={[8.1, 40, 28, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
-      </mesh>
-
-      {/* Hero Canonical Lofi Yeti grounded cleanly on central plinth clear of dome ribs */}
+      {/* Hero Canonical Lofi Yeti grounded cleanly on upper dais (surface y≈1.36) */}
       <CanonicalYetiAvatar
-        position={[0, 0.0, 2.25]}
+        position={[0, 1.36, 0.45]}
         rotation={[0, 0.0, 0]}
-        scale={1.22}
+        scale={1.2}
         loadout={yetiLoadout}
         props={equippedProps}
       />
 
-      {/* Ambient Lofi Guardians symmetrically grounded along inner floor ring */}
+      {/* Two symmetrical Lofi Guardians grounded cleanly on upper dais clear of arches */}
       <CanonicalYetiAvatar
-        position={[-4.2, 0.0, 3.6]}
-        rotation={[0, 0.58, 0]}
+        position={[-2.45, 1.36, 1.35]}
+        rotation={[0, 0.4, 0]}
         scale={0.86}
         lod="lod2"
         showAura={false}
@@ -211,8 +182,8 @@ export const SanctuaryWorld: React.FC<{
         }}
       />
       <CanonicalYetiAvatar
-        position={[4.2, 0.0, 3.6]}
-        rotation={[0, -0.58, 0]}
+        position={[2.45, 1.36, 1.35]}
+        rotation={[0, -0.4, 0]}
         scale={0.86}
         lod="lod2"
         showAura={false}
@@ -228,33 +199,15 @@ export const SanctuaryWorld: React.FC<{
           action: 'snowboard_stance',
         }}
       />
-      <CanonicalYetiAvatar
-        position={[0, 0.0, -3.4]}
-        rotation={[0, 0, 0]}
-        scale={0.82}
-        lod="lod2"
-        showAura={false}
-        loadout={{
-          archetypeId: 'classic_dp',
-          facePad: 'purple',
-          mouth: 'diamond_grillz',
-          eyes: 'chill_oval',
-          headGear: 'horns_only',
-          backGear: 'none',
-          aura: 'none',
-          renderStyle: yetiLoadout.renderStyle,
-          action: 'grillz_flex',
-        }}
-      />
 
-      <mesh ref={crystalRef} position={[0, 4.65, 0]} material={iceMat} castShadow>
-        <octahedronGeometry args={[1.15, 1]} />
+      <mesh ref={crystalRef} position={[0, 6.1, -0.6]} material={iceMat} castShadow>
+        <octahedronGeometry args={[1.0, 1]} />
       </mesh>
 
       {beacons.map((b) => (
         <group key={b.id}>
           <FlowBeam
-            from={[0, 4.3, 0]}
+            from={[0, 5.7, -0.6]}
             to={b.pos}
             arcHeight={1.1}
             color={b.color}

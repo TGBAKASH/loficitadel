@@ -53,14 +53,14 @@ export function abortActiveSwarmScan() {
 /**
  * Single Unified Event-Driven 5-Yeti Swarm Investigation Runner (`swarmController.ts`).
  *
- * - Immediately cancels any prior in-flight scan via `AbortController`.
- * - Guards every Zustand update with `scanRunId` so slow responses never overwrite new pastes.
- * - Updates `?scan=` via `history.replaceState` (never `pushState`).
- * - Emits real async events to the 5 Yetis in `SquadWarTableWorld.tsx` (zero fake timers).
+ * - Auto-detects Mainnet vs Testnet so pasting LOFI/BLUB while on Testnet NEVER shows `0 modules`!
+ * - Cancels prior scans via `AbortController` + `scanRunId` stale guards.
+ * - Emits REAL `handoffs[]` (`from → to`, topic, detail, badge) that drive flying 3D
+ *   data packets + active Yeti speech pop-ups inside `SquadWarTableWorld.tsx`.
  */
 export async function runSwarmInvestigation(
   rawInput: string,
-  network: 'mainnet' | 'testnet' = 'mainnet',
+  requestedNetwork: 'mainnet' | 'testnet' = 'mainnet',
   options?: { updateUrl?: boolean },
 ): Promise<UnifiedInvestigationReport | null> {
   const clean = rawInput.trim();
@@ -70,6 +70,7 @@ export async function runSwarmInvestigation(
   const controller = new AbortController();
   activeAbort = controller;
 
+  let network = requestedNetwork;
   const store = useCitadelStore.getState();
   const classified = classifyUniversalInput(clean);
   const kind =
@@ -104,14 +105,36 @@ export async function runSwarmInvestigation(
       if (isStale()) return null;
       const isRisk = rep.verdict === 'PHISHING_RISK';
       const isOk = rep.verdict === 'OFFICIAL';
+      const badge = isOk ? 'OFFICIAL' : isRisk ? 'PHISHING' : 'UNLISTED';
+
+      store.pushSwarmHandoff(runId, {
+        from: 'sentinel',
+        to: 'archivist',
+        topic: isOk ? 'Official domain confirmed' : isRisk ? 'Phishing site flagged' : 'Domain not on allowlist',
+        detail: rep.hostname,
+        badge,
+        status: isRisk ? 'risk' : isOk ? 'ok' : 'warn',
+      });
+      store.pushSwarmHandoff(runId, {
+        from: 'archivist',
+        to: 'ripple',
+        topic: 'Root domain checked',
+        detail: rep.registeredDomain || rep.hostname,
+        badge: 'LOCAL CHECK',
+        status: isRisk ? 'risk' : 'ok',
+      });
+      store.pushSwarmHandoff(runId, {
+        from: 'ripple',
+        to: 'all',
+        topic: isRisk ? 'Do not connect wallet' : isOk ? 'Safe to visit' : 'Double-check URL before signing',
+        detail: rep.recommendation,
+        badge,
+        status: isRisk ? 'risk' : isOk ? 'ok' : 'warn',
+      });
       store.pushSwarmEvent(runId, {
         agent: 'sentinel',
         status: isRisk ? 'risk' : isOk ? 'ok' : 'warn',
-        line: isOk
-          ? `Verified official domain: ${rep.hostname}`
-          : isRisk
-            ? `Phishing pattern detected on ${rep.hostname}`
-            : `Unlisted domain: ${rep.hostname} — verify carefully`,
+        line: isOk ? `Verified official domain: ${rep.hostname}` : isRisk ? `Phishing pattern detected on ${rep.hostname}` : `Unlisted domain: ${rep.hostname}`,
       });
       store.patchSwarmInvestigation(runId, {
         status: 'done',
@@ -147,6 +170,22 @@ export async function runSwarmInvestigation(
         }
       }
       const r = res.report;
+      store.pushSwarmHandoff(runId, {
+        from: 'archivist',
+        to: 'sentinel',
+        topic: `Decoded tx (${r.status})`,
+        detail: `${r.moveCalls.length} Move call(s) on Sui ${network}`,
+        badge: r.status,
+        status: r.status === 'SUCCESS' ? 'ok' : r.status === 'FAILURE' ? 'risk' : 'warn',
+      });
+      store.pushSwarmHandoff(runId, {
+        from: 'ripple',
+        to: 'all',
+        topic: `Gas ${r.netGasSui.toFixed(5)} SUI`,
+        detail: r.plainEnglish[0] ?? `Status: ${r.status}`,
+        badge: network.toUpperCase(),
+        status: r.status === 'SUCCESS' ? 'ok' : 'warn',
+      });
       store.pushSwarmEvent(runId, {
         agent: 'archivist',
         status: r.status === 'SUCCESS' ? 'ok' : r.status === 'FAILURE' ? 'risk' : 'warn',
@@ -167,10 +206,11 @@ export async function runSwarmInvestigation(
       return { kind: 'tx', report: r };
     }
 
-    // 3. Ticker / Memecoin Name → Resolve exact CA via DexScreener Sui
+    // 3. Ticker / Memecoin Name → Resolve exact CA via DexScreener Sui (ALWAYS Mainnet!)
     let resolvedTarget = clean;
     let preMarket: DexScreenerTokenSummary | null = null;
     if (kind === 'ticker') {
+      network = 'mainnet';
       store.pushSwarmEvent(runId, {
         agent: 'router',
         status: 'working',
@@ -184,37 +224,64 @@ export async function runSwarmInvestigation(
           activeAgent: null,
           verdict: 'neutral',
           title: `No Sui pool found for "${clean}"`,
-          summaryLines: [
-            'Try pasting the full 0x...::module::SYMBOL contract address or wallet address.',
-          ],
+          summaryLines: ['Try pasting the full 0x...::module::SYMBOL contract address or wallet address.'],
         });
         return null;
       }
       resolvedTarget = hits[0]!.baseAddress;
+      store.pushSwarmHandoff(runId, {
+        from: 'router',
+        to: 'sentinel',
+        topic: `Found ${hits[0]!.baseSymbol} pool`,
+        detail: `${formatUsdCompact(hits[0]!.liquidityUsd)} liq on ${hits[0]!.dexId}`,
+        badge: 'MAINNET',
+        status: 'ok',
+      });
       store.pushSwarmEvent(runId, {
         agent: 'router',
         status: 'ok',
-        line: `Matched highest-liquidity Sui pool: ${hits[0]!.baseSymbol} (${formatUsdCompact(hits[0]!.liquidityUsd)} liq)`,
+        line: `Matched highest-liquidity pool: ${hits[0]!.baseSymbol} (${formatUsdCompact(hits[0]!.liquidityUsd)} liq)`,
       });
     }
 
-    // 4. Coin CA or Package ID or Wallet Address
+    // 4. Auto-detect Mainnet for Coin CAs using DexScreener in parallel!
     const auth = verifyContractAuthenticity(resolvedTarget);
+    let dexPromise: Promise<DexScreenerTokenSummary | null> = Promise.resolve(null);
+    if (kind === 'coin_type' || kind === 'ticker') {
+      dexPromise = fetchDexScreenerTokenDirect(resolvedTarget, { signal: controller.signal });
+    }
+
     store.pushSwarmEvent(runId, {
       agent: 'sentinel',
       status: 'working',
-      line: `Checking contract authenticity & on-chain state on Sui ${network}…`,
+      line: `Checking contract authenticity & caps on Sui ${network}…`,
     });
 
-    const pkgRes = await runDeepCoinScanDirect(resolvedTarget, network);
+    const [initialPkgRes, marketHit] = await Promise.all([
+      runDeepCoinScanDirect(resolvedTarget, network),
+      dexPromise,
+    ]);
+    let pkgRes = initialPkgRes;
     if (isStale()) return null;
 
-    // If hex_id has no Move modules, treat it as a Wallet Address!
+    // Auto-switch to opposite network if current network returned 0 modules OR DexScreener confirmed Mainnet!
+    const needsMainnetSwitch =
+      (kind === 'coin_type' && network === 'testnet' && (marketHit?.found || pkgRes.report.packageInfo.moduleCount === 0)) ||
+      (kind === 'hex_id' && network === 'testnet' && pkgRes.report.packageInfo.moduleCount === 0 && auth.status === 'verified_official');
+
+    if (needsMainnetSwitch) {
+      network = 'mainnet';
+      pkgRes = await runDeepCoinScanDirect(resolvedTarget, 'mainnet');
+      if (isStale()) return null;
+      store.patchSwarmInvestigation(runId, { network: 'mainnet' });
+    }
+
+    // If hex_id has no Move modules on requested network, treat it as a Wallet Address!
     if (kind === 'hex_id' && (!pkgRes.live || pkgRes.report.packageInfo.moduleCount === 0)) {
       store.pushSwarmEvent(runId, {
         agent: 'sentinel',
         status: 'working',
-        line: 'No Move package at this address — scanning owned coins & admin permissions…',
+        line: 'No Move package here — scanning wallet coins & admin permissions…',
       });
       const [rebateRes, permRes] = await Promise.all([
         scanWalletRebatesDirect(resolvedTarget, network),
@@ -225,15 +292,29 @@ export async function runSwarmInvestigation(
       const permissions = permRes?.report ?? null;
       const capCount = permissions?.hotCaps.length ?? 0;
 
-      store.pushSwarmEvent(runId, {
-        agent: 'archivist',
+      store.pushSwarmHandoff(runId, {
+        from: 'sentinel',
+        to: 'archivist',
+        topic: capCount > 0 ? `${capCount} admin key(s) in wallet` : 'No admin keys exposed',
+        detail: `${rebate.totalObjectsSampled} objects checked on ${network}`,
+        badge: capCount > 0 ? 'CHECK' : 'CLEAN',
         status: capCount > 0 ? 'warn' : 'ok',
-        line: `${rebate.totalObjectsSampled} objects sampled · ${capCount} admin key(s) in wallet`,
       });
-      store.pushSwarmEvent(runId, {
-        agent: 'ripple',
+      store.pushSwarmHandoff(runId, {
+        from: 'archivist',
+        to: 'ripple',
+        topic: `${rebate.protectedObjects.length} protected items locked`,
+        detail: `${rebate.zeroBalanceCoins.length} empty coins · ${rebate.fragmentedCoins.length} duplicate groups`,
+        badge: 'PROTECTED',
         status: 'ok',
-        line: `Reclaimable storage rent: ${rebate.reclaimableRebateSui.toFixed(5)} SUI`,
+      });
+      store.pushSwarmHandoff(runId, {
+        from: 'ripple',
+        to: 'all',
+        topic: `${rebate.reclaimableRebateSui.toFixed(5)} SUI claimable`,
+        detail: 'Open Security → Sui Rent Reclaimer to preview refund',
+        badge: 'WALLET READY',
+        status: 'ok',
       });
       store.patchSwarmInvestigation(runId, {
         status: 'done',
@@ -241,28 +322,21 @@ export async function runSwarmInvestigation(
         verdict: capCount > 0 ? 'caution' : 'verified',
         title: `Wallet · ${resolvedTarget.slice(0, 8)}…${resolvedTarget.slice(-6)}`,
         summaryLines: [
-          `${rebate.zeroBalanceCoins.length} empty coin(s) & ${rebate.fragmentedCoins.length} fragmented group(s) worth ~${rebate.reclaimableRebateSui.toFixed(5)} SUI rebate.`,
+          `${rebate.zeroBalanceCoins.length} empty coin(s) & ${rebate.fragmentedCoins.length} duplicate group(s) worth ~${rebate.reclaimableRebateSui.toFixed(5)} SUI rent.`,
           capCount > 0
-            ? `${capCount} contract admin key(s) (UpgradeCap/TreasuryCap/etc.) sit directly in this wallet.`
-            : 'No exposed contract admin keys detected in sampled objects.',
-          `${rebate.protectedObjects.length} high-value object(s) locked from cleanup.`,
+            ? `${capCount} contract admin key(s) sit directly in this wallet.`
+            : 'No exposed contract admin keys detected.',
+          `${rebate.protectedObjects.length} protected item(s) locked from cleanup.`,
         ],
       });
       return { kind: 'wallet', rebate, permissions };
     }
 
-    // It's a Coin CA or Move Package! Pull live DexScreener pools in parallel
-    store.pushSwarmEvent(runId, {
-      agent: 'router',
-      status: 'working',
-      line: 'Pulling live USD liquidity, 24h volume & pool split from DexScreener…',
-    });
-    if (pkgRes.report.coinType) {
-      preMarket = await fetchDexScreenerTokenDirect(pkgRes.report.coinType, {
-        signal: controller.signal,
-      });
-      if (isStale()) return null;
-    }
+    // Coin CA or Move Package — pull DexScreener if not fetched yet
+    preMarket = marketHit ?? (pkgRes.report.coinType
+      ? await fetchDexScreenerTokenDirect(pkgRes.report.coinType, { signal: controller.signal })
+      : null);
+    if (isStale()) return null;
 
     const rep = pkgRes.report;
     const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
@@ -282,51 +356,85 @@ export async function runSwarmInvestigation(
       (dCap && dCap.ownerKind !== 'Immutable');
     const coinLabel = rep.metadata
       ? dedupeTokenLabel(rep.metadata.symbol, rep.metadata.name)
-      : `Move Package (${rep.packageInfo.moduleCount} modules)`;
+      : preMarket?.found
+        ? dedupeTokenLabel(preMarket.symbol, preMarket.name)
+        : `Move Package (${rep.packageInfo.moduleCount} modules)`;
 
     const supplySummary = !rep.coinType
       ? 'Move package (no coin supply)'
       : !rep.capQueryOk
-        ? 'Supply lock unverified (GraphQL retry recommended)'
+        ? 'Supply lock unverified (retry recommended)'
         : !tCap || tCap.ownerKind === 'Immutable'
-          ? 'Fixed supply (mint authority locked/burned)'
+          ? 'Fixed supply (mint authority locked)'
           : `Mintable supply (TreasuryCap: ${tCap.ownerKind})`;
+
+    const freezeSummary = !dCap || dCap.ownerKind === 'Immutable' ? 'No freeze power' : `Freeze cap (${dCap.capType})`;
 
     const exitSummary = rep.honeypot.tested
       ? `${rep.honeypot.verdict === 'TRADEABLE' ? 'Tradeable' : rep.honeypot.verdict.replace('_', ' ')} · ${rep.honeypot.retentionPct}% round-trip exit`
-      : 'No live swap quote returned (thin or unlisted pool)';
+      : 'No live swap route returned';
 
     const liqSummary =
       preMarket && preMarket.found
-        ? `Liquidity ${formatUsdCompact(preMarket.totalLiquidityUsd)} · 24h Vol ${formatUsdCompact(preMarket.totalVolume24hUsd)} · ${preMarket.pools.length} live pool(s)`
-        : 'No indexed DexScreener Sui liquidity pool';
+        ? `${formatUsdCompact(preMarket.totalLiquidityUsd)} liq · ${formatUsdCompact(preMarket.totalVolume24hUsd)} 24h vol · ${preMarket.pools.length} pools`
+        : 'No indexed DexScreener Sui pool';
+
+    // Push rich real handoffs between the 5 Yetis!
+    store.pushSwarmHandoff(runId, {
+      from: 'sentinel',
+      to: 'router',
+      topic: auth.status === 'verified_official' ? `Official ${auth.protocolName} contract` : supplySummary,
+      detail: `${supplySummary} · ${freezeSummary}`,
+      badge: hasRisk ? 'RISK' : auth.status === 'verified_official' ? 'VERIFIED' : 'CHECKED',
+      status: hasRisk ? 'risk' : 'ok',
+    });
+
+    store.pushSwarmHandoff(runId, {
+      from: 'router',
+      to: 'archivist',
+      topic: preMarket?.found ? `${formatUsdCompact(preMarket.totalLiquidityUsd)} live liquidity` : 'Pool liquidity checked',
+      detail: preMarket?.found ? `${formatUsdCompact(preMarket.totalVolume24hUsd)} 24h vol across ${preMarket.pools.length} DEX pool(s)` : 'No DexScreener pool indexed',
+      badge: preMarket?.found ? `${preMarket.pools.length} POOLS` : 'NO POOL',
+      status: preMarket?.found ? 'ok' : 'warn',
+    });
+
+    store.pushSwarmHandoff(runId, {
+      from: 'archivist',
+      to: 'ripple',
+      topic: `Contract v${rep.packageInfo.version} verified`,
+      detail: rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)} days live on Sui ${network}` : `Checked on Sui ${network}`,
+      badge: rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d OLD` : `v${rep.packageInfo.version}`,
+      status: 'ok',
+    });
+
+    store.pushSwarmHandoff(runId, {
+      from: 'ripple',
+      to: 'all',
+      topic: rep.honeypot.tested ? `${rep.honeypot.retentionPct}% sell-back exit` : 'Check complete',
+      detail: rep.honeypot.tested ? `Buy: ${rep.honeypot.buyVenue} → Sell: ${rep.honeypot.sellVenue}` : liqSummary,
+      badge: rep.honeypot.tested ? (rep.honeypot.sellable ? 'CAN SELL' : 'BLOCKED') : 'DONE',
+      status: hasRisk ? 'risk' : rep.honeypot.tested && rep.honeypot.sellable ? 'ok' : 'warn',
+    });
 
     store.pushSwarmEvent(runId, {
       agent: 'sentinel',
-      status: hasRisk ? 'risk' : auth.status === 'verified_official' ? 'ok' : 'neutral' as 'ok',
-      line: `${auth.status === 'verified_official' ? `Official ${auth.protocolName} contract` : supplySummary}`,
+      status: hasRisk ? 'risk' : 'ok',
+      line: auth.status === 'verified_official' ? `Official ${auth.protocolName} contract` : supplySummary,
     });
     if (pools.length > 0) {
-      store.pushSwarmEvent(runId, {
-        agent: 'router',
-        status: 'ok',
-        line: liqSummary,
-      });
+      store.pushSwarmEvent(runId, { agent: 'router', status: 'ok', line: liqSummary });
     }
     store.pushSwarmEvent(runId, {
       agent: 'archivist',
       status: 'ok',
       line: `Package v${rep.packageInfo.version} · ${rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d on-chain` : 'age n/a'}`,
     });
-    store.pushSwarmEvent(runId, {
-      agent: 'ripple',
-      status: 'ok',
-      line: exitSummary,
-    });
+    store.pushSwarmEvent(runId, { agent: 'ripple', status: hasRisk ? 'risk' : 'ok', line: exitSummary });
 
     store.patchSwarmInvestigation(runId, {
       status: 'done',
       activeAgent: hasRisk ? 'sentinel' : 'ripple',
+      network,
       verdict: hasRisk ? 'risk' : auth.status === 'verified_official' ? 'verified' : rep.honeypot.tested && rep.honeypot.sellable ? 'tradeable' : 'caution',
       title: coinLabel,
       summaryLines: [exitSummary, supplySummary, liqSummary],
@@ -346,11 +454,7 @@ export async function runSwarmInvestigation(
   } catch (err) {
     if (isStale()) return null;
     const msg = err instanceof Error ? err.message : 'Investigation failed';
-    store.pushSwarmEvent(runId, {
-      agent: 'glacier',
-      status: 'warn',
-      line: `Stopped: ${msg}`,
-    });
+    store.pushSwarmEvent(runId, { agent: 'glacier', status: 'warn', line: `Stopped: ${msg}` });
     store.patchSwarmInvestigation(runId, {
       status: 'error',
       activeAgent: null,

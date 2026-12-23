@@ -41,9 +41,10 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
     await page.waitForTimeout(450);
     return;
   }
-  await page.getByRole('button', { name: 'More workspaces' }).click();
+  await page.getByRole('button', { name: 'Search commands' }).click();
+  await expect(page.getByRole('dialog', { name: 'Command Palette' })).toBeVisible();
   await page.waitForTimeout(180);
-  await page.getByRole('button', { name: label, exact: true }).click();
+  await page.getByRole('dialog', { name: 'Command Palette' }).getByRole('button', { name: new RegExp(label, 'i') }).first().click();
   await page.waitForTimeout(450);
 }
 
@@ -62,11 +63,26 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByRole('button', { name: /Launch Citadel/i })).toBeVisible();
     await expect(page.getByText('Shield operational')).toBeVisible();
 
+    // Explore dropdown must be completely removed from top nav
+    if (!isMobile) {
+      await expect(page.getByRole('button', { name: 'More workspaces' })).toHaveCount(0);
+    }
+
     const noHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(noHorizontalOverflow).toBe(true);
     await page.screenshot({ path: `test-results/${prefix}01-overview-dark.png`, fullPage: false });
+
+    // Capture live 3D Sanctuary Overview alignment & HUD on desktop
+    if (!isMobile) {
+      await page.getByRole('button', { name: '3D View' }).click();
+      await page.waitForTimeout(1600);
+      await expect(page.getByText(/Live Sanctuary/i)).toBeVisible();
+      await page.screenshot({ path: 'test-results/01b-overview-3d.png', fullPage: false });
+      await page.getByRole('button', { name: 'Back to Overview' }).click();
+      await page.waitForTimeout(300);
+    }
 
     if (isMobile) {
       await page.getByRole('button', { name: 'Open navigation menu' }).click();
@@ -100,7 +116,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     if (!isMobile) {
       await page.getByRole('button', { name: 'Investigate LOFI' }).click();
       await expect(page.getByText(/live 3D pool pillar/i)).toBeVisible({ timeout: 15000 });
-      await page.waitForTimeout(1400);
+      await expect(page.getByRole('group', { name: 'Swarm handoff replay controls' })).toBeVisible();
+      await page.waitForTimeout(1800);
       await page.screenshot({ path: 'test-results/03-squad-3d-live.png' });
     }
 
@@ -181,10 +198,10 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText(/round-trip exit|Fixed supply|Liquidity/i).first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: `test-results/${prefix}05a-inspector.png` });
 
-    // Confirm Sui Rent Reclaimer tab works
+    // Confirm Sui Rent Reclaimer tab works cleanly
     await page.getByRole('button', { name: 'Sui Rent Reclaimer' }).click();
     await page.waitForTimeout(2000);
-    await expect(page.getByText(/Empty Zero-Balance Coins/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
     // Markets: searchable memecoin picker, official DEX links & 27 live DeepBook pools

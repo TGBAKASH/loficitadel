@@ -83,6 +83,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   const opponentHistory = useCitadelStore((s) => s.opponentHistory);
   const waterSplitBps = useCitadelStore((s) => s.waterSplitBps);
   const swarm = useCitadelStore((s) => s.swarmInvestigation);
+  const setSwarmHandoffCursor = useCitadelStore((s) => s.setSwarmHandoffCursor);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -141,6 +142,21 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
     }, delayMs);
     return () => window.clearInterval(id);
   }, [playing, mission, playbackIdx, speed, setPlaybackIdx, setPlaying]);
+
+  // Auto-step live 3D Swarm handoff packets + speech pop-ups every ~1.55s
+  React.useEffect(() => {
+    if (!is3DOverlay || !swarm.handoffPlaying || swarm.handoffs.length === 0) return;
+    const id = window.setInterval(() => {
+      const cur = useCitadelStore.getState().swarmInvestigation;
+      if (cur.handoffs.length === 0) return;
+      if (cur.activeHandoffIndex >= cur.handoffs.length - 1) {
+        if (cur.status !== 'running') setSwarmHandoffCursor(cur.handoffs.length - 1, false);
+        return;
+      }
+      setSwarmHandoffCursor(cur.activeHandoffIndex + 1, true);
+    }, 2200);
+    return () => window.clearInterval(id);
+  }, [is3DOverlay, swarm.handoffPlaying, swarm.handoffs.length, setSwarmHandoffCursor]);
 
   const handleLaunch = async (overridePreset?: SquadMissionPresetId, overrideTarget?: string, overrideQuery?: string) => {
     const p = overridePreset ?? presetDraft;
@@ -736,31 +752,23 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                 </div>
               )}
 
-              {swarm.events.length > 0 && (
-                <div className="mt-2.5 space-y-1 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
-                  {swarm.events.slice(-4).map((ev) => (
-                    <div key={ev.id} className="flex items-center gap-2 text-[10px]">
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${ev.status === 'working' ? 'animate-pulse' : ''}`}
-                        style={{
-                          background:
-                            ev.status === 'risk'
-                              ? 'var(--danger)'
-                              : ev.status === 'warn'
-                                ? 'var(--warn)'
-                                : ev.status === 'ok'
-                                  ? 'var(--ok)'
-                                  : 'var(--accent)',
-                        }}
-                      />
-                      <span className="tabular-mono shrink-0 uppercase" style={{ color: 'var(--text-muted)' }}>
-                        {ev.agent}
+              {swarm.handoffs.length > 0 && swarm.activeHandoffIndex >= 0 && (() => {
+                const ho = swarm.handoffs[Math.min(swarm.activeHandoffIndex, swarm.handoffs.length - 1)]!;
+                return (
+                  <div className="mt-2.5 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className="tabular-mono font-semibold uppercase" style={{ color: 'var(--accent)' }}>
+                        {ho.from} → {ho.to === 'all' ? 'all' : ho.to}
                       </span>
-                      <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{ev.line}</span>
+                      <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                        Step {swarm.activeHandoffIndex + 1}/{swarm.handoffs.length}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
+                    <p className="mt-1 text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>{ho.topic}</p>
+                    <p className="truncate text-[10px]" style={{ color: 'var(--text-secondary)' }}>{ho.detail}</p>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -803,8 +811,79 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           </button>
         )}
 
-        {/* Floating Live 3D Swarm Paste Bar & 1-Click Triggers */}
-        <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[540px] -translate-x-1/2 flex-col items-center gap-2 px-4 md:flex">
+        {/* Floating Live 3D Swarm Replay Controls + Paste Bar & 1-Click Triggers */}
+        <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[720px] -translate-x-1/2 flex-col items-center gap-2 px-4 md:flex">
+          {swarm.handoffs.length > 0 && (
+            <div
+              className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[10px]"
+              style={{
+                background: 'rgba(11, 13, 16, 0.84)',
+                backdropFilter: 'blur(20px)',
+                WebkitBackdropFilter: 'blur(20px)',
+                border: '1px solid var(--glass-border-strong)',
+              }}
+              role="group"
+              aria-label="Swarm handoff replay controls"
+            >
+              <button
+                type="button"
+                onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex - 1, false)}
+                disabled={swarm.activeHandoffIndex <= 0}
+                aria-label="Previous handoff"
+                className="p-1 transition hover:opacity-80 disabled:opacity-30"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <SkipBack className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const atEnd = swarm.activeHandoffIndex >= swarm.handoffs.length - 1;
+                  setSwarmHandoffCursor(atEnd ? 0 : swarm.activeHandoffIndex, !swarm.handoffPlaying || atEnd);
+                }}
+                aria-label={swarm.handoffPlaying ? 'Pause swarm handoffs' : 'Play swarm handoffs'}
+                className="btn-primary inline-flex h-6 w-6 items-center justify-center rounded-full"
+              >
+                {swarm.handoffPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex + 1, false)}
+                disabled={swarm.activeHandoffIndex >= swarm.handoffs.length - 1}
+                aria-label="Next handoff"
+                className="p-1 transition hover:opacity-80 disabled:opacity-30"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <SkipForward className="h-3 w-3" />
+              </button>
+              <span className="mx-1 h-3 w-px" style={{ background: 'var(--glass-border-strong)' }} />
+              {swarm.handoffs.map((ho, idx) => {
+                const active = idx === swarm.activeHandoffIndex;
+                return (
+                  <button
+                    key={ho.id}
+                    type="button"
+                    onClick={() => setSwarmHandoffCursor(idx, false)}
+                    className="tabular-mono rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase"
+                    style={{
+                      background: active ? '#5CE1E6' : 'transparent',
+                      color: active ? '#071214' : '#C8D3DF',
+                    }}
+                  >
+                    {idx + 1} {ho.from}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSwarmHandoffCursor(0, true)}
+                className="tabular-mono ml-1 rounded-full px-2 py-0.5 text-[10px] transition hover:opacity-90"
+                style={{ color: 'var(--accent)', border: '1px solid var(--accent-line)' }}
+              >
+                Replay
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {([
               ['Investigate LOFI', LOFI_COIN_TYPE],
@@ -838,7 +917,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
               const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
               void runSwarmInvestigation(clean, net);
             }}
-            className="flex w-full items-center gap-2 rounded-full p-1.5 pl-4"
+            className="flex w-full max-w-[560px] items-center gap-2 rounded-full p-1.5 pl-4"
             style={{
               background: 'rgba(11, 13, 16, 0.84)',
               backdropFilter: 'blur(22px)',

@@ -28,7 +28,7 @@ import { acousticDirector } from '../engine';
 import type { ToastItem } from '../design-system';
 import { citadelBus } from './citadelBus';
 import { runLocalSquadMission } from '../lib/squadPlanner';
-import { loadPersisted, savePersisted } from '../lib/persistence';
+import { savePersisted } from '../lib/persistence';
 
 export interface WalrusArtifactEntry {
   blobId: string;
@@ -85,6 +85,17 @@ export interface SwarmInvestigationEvent {
   readonly atMs: number;
 }
 
+export interface SwarmHandoffMessage {
+  readonly id: string;
+  readonly from: 'glacier' | 'sentinel' | 'router' | 'archivist' | 'ripple';
+  readonly to: 'glacier' | 'sentinel' | 'router' | 'archivist' | 'ripple' | 'all';
+  readonly topic: string;
+  readonly detail: string;
+  readonly badge: string;
+  readonly status: 'working' | 'ok' | 'warn' | 'risk';
+  readonly atMs: number;
+}
+
 export interface SwarmInvestigationState {
   readonly target: string;
   readonly kind: 'idle' | 'coin_type' | 'hex_id' | 'url' | 'tx_digest' | 'ticker';
@@ -103,6 +114,9 @@ export interface SwarmInvestigationState {
   readonly bestDexUrl?: string;
   readonly pools: SwarmPoolMetric[];
   readonly events: SwarmInvestigationEvent[];
+  readonly handoffs: SwarmHandoffMessage[];
+  readonly activeHandoffIndex: number;
+  readonly handoffPlaying: boolean;
   readonly officialContract?: { status: 'verified_official' | 'impersonator_suspect' | 'unverified'; protocolName?: string; officialUrl?: string; reason: string };
   readonly selectedPoolIndex: number | null;
   readonly updatedAtMs: number;
@@ -125,6 +139,9 @@ export const IDLE_SWARM_STATE: SwarmInvestigationState = {
   exitRetentionPct: null,
   pools: [],
   events: [],
+  handoffs: [],
+  activeHandoffIndex: -1,
+  handoffPlaying: false,
   selectedPoolIndex: null,
   updatedAtMs: 0,
 };
@@ -320,6 +337,8 @@ export interface CitadelStoreState {
   beginScanRun: (target: string, network: 'mainnet' | 'testnet', kind: SwarmInvestigationState['kind']) => number;
   patchSwarmInvestigation: (runId: number, patch: Partial<SwarmInvestigationState>) => void;
   pushSwarmEvent: (runId: number, event: Omit<SwarmInvestigationEvent, 'id' | 'atMs'>) => void;
+  pushSwarmHandoff: (runId: number, msg: Omit<SwarmHandoffMessage, 'id' | 'atMs'>) => void;
+  setSwarmHandoffCursor: (index: number, playing?: boolean) => void;
   setSwarmSelectedPool: (index: number | null) => void;
   clearSwarmInvestigation: () => void;
 }
@@ -344,8 +363,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   muted: true,
   audioChannels: { ambience: 0.35, foley: 0.65, alerts: 0.72, arena: 0.78 },
   tourActive: false,
-  entranceActive: !loadPersisted<boolean>('citadel.entrance.seen', 1, false),
-  entranceProgress: loadPersisted<boolean>('citadel.entrance.seen', 1, false) ? 1 : 0,
+  entranceActive: false,
+  entranceProgress: 1,
   commandOpen: false,
   copilotOpen: false,
   shortcutsOpen: false,
@@ -354,7 +373,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   showWorldCallouts: true,
   backendMode: 'sandbox',
   backendLatencyMs: 0,
-  networkMode: 'testnet',
+  networkMode: 'mainnet',
   pqcPosture: 'classical',
   quantumExposureScore: 56,
   scannedAddress: DEMO_PERSONAS[0]!.address,
@@ -911,6 +930,20 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
             atMs: Date.now(),
           },
         ],
+        handoffs: [
+          {
+            id: `ho-${nextId}-start`,
+            from: 'glacier',
+            to: kind === 'ticker' ? 'router' : kind === 'tx_digest' ? 'archivist' : 'sentinel',
+            topic: 'Dispatch check',
+            detail: `Checking ${target.length > 26 ? `${target.slice(0, 12)}…${target.slice(-6)}` : target}`,
+            badge: network.toUpperCase(),
+            status: 'working',
+            atMs: Date.now(),
+          },
+        ],
+        activeHandoffIndex: 0,
+        handoffPlaying: true,
         updatedAtMs: Date.now(),
       },
     });
@@ -943,6 +976,46 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
         updatedAtMs: Date.now(),
       },
     }));
+  },
+  pushSwarmHandoff: (runId, msg) => {
+    if (get().scanRunId !== runId) return;
+    set((s) => {
+      const next = [
+        ...s.swarmInvestigation.handoffs,
+        {
+          ...msg,
+          id: `ho-${runId}-${s.swarmInvestigation.handoffs.length}-${Date.now()}`,
+          atMs: Date.now(),
+        },
+      ];
+      return {
+        swarmInvestigation: {
+          ...s.swarmInvestigation,
+          handoffs: next,
+          activeAgent: msg.from,
+          // Keep playing from the current step so users SEE every handoff fly across the 3D scene!
+          activeHandoffIndex: s.swarmInvestigation.activeHandoffIndex < 0 ? 0 : s.swarmInvestigation.activeHandoffIndex,
+          handoffPlaying: true,
+          updatedAtMs: Date.now(),
+        },
+      };
+    });
+  },
+  setSwarmHandoffCursor: (index, playing) => {
+    set((s) => {
+      const len = s.swarmInvestigation.handoffs.length;
+      if (len === 0) return s;
+      const clamped = Math.max(0, Math.min(len - 1, index));
+      const ho = s.swarmInvestigation.handoffs[clamped];
+      return {
+        swarmInvestigation: {
+          ...s.swarmInvestigation,
+          activeHandoffIndex: clamped,
+          handoffPlaying: playing ?? s.swarmInvestigation.handoffPlaying,
+          activeAgent: ho?.from ?? s.swarmInvestigation.activeAgent,
+        },
+      };
+    });
   },
   setSwarmSelectedPool: (selectedPoolIndex) => {
     set((s) => ({

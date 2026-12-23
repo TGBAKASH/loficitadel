@@ -237,6 +237,9 @@ export const WorldAnchorCallout: React.FC<WorldAnchorCalloutProps> = ({
   const { camera, size } = useThree();
   const anchorRef = React.useRef<THREE.Group>(null);
   const elRef = React.useRef<HTMLButtonElement | null>(null);
+  const dotRef = React.useRef<HTMLSpanElement | null>(null);
+  const txtRef = React.useRef<HTMLSpanElement | null>(null);
+  const valRef = React.useRef<HTMLSpanElement | null>(null);
   const onClickRef = React.useRef(onClick);
   const visibleRef = React.useRef(visible);
   const projVec = React.useMemo(() => new THREE.Vector3(), []);
@@ -251,27 +254,20 @@ export const WorldAnchorCallout: React.FC<WorldAnchorCalloutProps> = ({
     btn.type = 'button';
     btn.className =
       'absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-[#05090F]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#EDF4FC] shadow-lg backdrop-blur-md hover:brightness-125';
-    btn.style.borderColor = `${color}66`;
     btn.style.opacity = '0';
     btn.style.pointerEvents = 'none';
     btn.style.willChange = 'transform, opacity';
 
     const dot = document.createElement('span');
     dot.className = 'h-1.5 w-1.5 rounded-full';
-    dot.style.backgroundColor = color;
     btn.appendChild(dot);
 
     const txt = document.createElement('span');
-    txt.textContent = label;
     btn.appendChild(txt);
 
-    if (value) {
-      const val = document.createElement('span');
-      val.className = 'tabular-mono opacity-85';
-      val.style.color = color;
-      val.textContent = value;
-      btn.appendChild(val);
-    }
+    const val = document.createElement('span');
+    val.className = 'tabular-mono opacity-85';
+    btn.appendChild(val);
 
     btn.onclick = () => {
       onClickRef.current?.();
@@ -279,10 +275,37 @@ export const WorldAnchorCallout: React.FC<WorldAnchorCalloutProps> = ({
 
     host.appendChild(btn);
     elRef.current = btn;
+    dotRef.current = dot;
+    txtRef.current = txt;
+    valRef.current = val;
     return () => {
       btn.remove();
-      if (elRef.current === btn) elRef.current = null;
+      if (elRef.current === btn) {
+        elRef.current = null;
+        dotRef.current = null;
+        txtRef.current = null;
+        valRef.current = null;
+      }
     };
+  }, []);
+
+  React.useEffect(() => {
+    const btn = elRef.current;
+    const dot = dotRef.current;
+    const txt = txtRef.current;
+    const val = valRef.current;
+    if (!btn || !dot || !txt || !val) return;
+    btn.style.borderColor = `${color}66`;
+    dot.style.backgroundColor = color;
+    txt.textContent = label;
+    if (value) {
+      val.style.display = 'inline';
+      val.style.color = color;
+      val.textContent = value;
+    } else {
+      val.style.display = 'none';
+      val.textContent = '';
+    }
   }, [label, value, color]);
 
   useFrame(() => {

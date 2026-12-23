@@ -8,7 +8,6 @@ import {
   Crown,
   Database,
   Globe,
-  Grid2x2,
   Keyboard,
   LayoutDashboard,
   Menu,
@@ -40,6 +39,7 @@ import { useCitadelStore } from './stores/useCitadelStore';
 import { useMissionStore } from './stores/useMissionStore';
 import { BootSplashController } from './components/BootSplash';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { Overview3DHud } from './components/Overview3DHud';
 import { SanctuaryOverview } from './modules/sanctuary/SanctuaryModule';
 import { MissionHubDrawer } from './modules/missions/MissionHubDrawer';
 import {
@@ -114,7 +114,6 @@ const NAV_ITEMS: NavEntry[] = [
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
-const SECONDARY_NAV = NAV_ITEMS.filter((n) => !n.primary);
 const THEME_STORAGE_KEY = 'lofi-citadel-theme';
 
 export const App: React.FC = () => {
@@ -160,7 +159,6 @@ export const App: React.FC = () => {
     return 'dark';
   });
   const [walletModalOpen, setWalletModalOpen] = React.useState(false);
-  const [moreOpen, setMoreOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   const [view3D, setView3D] = React.useState(false);
@@ -175,13 +173,16 @@ export const App: React.FC = () => {
   });
   const activeNavKey = PRIMARY_NAV.find(
     (n) => n.id === district || n.matchesDistricts?.includes(district),
-  )?.id ?? 'explore';
+  )?.id ?? null;
 
   React.useLayoutEffect(() => {
     const measure = () => {
       const container = navContainerRef.current;
-      const btn = navBtnRefs.current[activeNavKey];
-      if (!container || !btn) return;
+      const btn = activeNavKey ? navBtnRefs.current[activeNavKey] : null;
+      if (!container || !btn) {
+        setPillStyle((prev) => ({ ...prev, width: 0 }));
+        return;
+      }
       setPillStyle((prev) => ({
         left: btn.offsetLeft,
         width: btn.offsetWidth,
@@ -213,7 +214,6 @@ export const App: React.FC = () => {
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
   const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
-  const secondaryActive = SECONDARY_NAV.some((n) => n.id === district);
 
   React.useEffect(() => {
     if (readInitialScanParam()) setDistrict('shield');
@@ -257,7 +257,6 @@ export const App: React.FC = () => {
         setShortcutsOpen(false);
         setMixerOpen(false);
         setWalletModalOpen(false);
-        setMoreOpen(false);
         setMobileMenuOpen(false);
         setPrefsOpen(false);
         if (cinemaMode) setCinemaMode(false);
@@ -304,7 +303,6 @@ export const App: React.FC = () => {
   const selectDistrict = (id: CitadelDistrictId) => {
     setDistrict(id);
     setView3D(id === 'squad');
-    setMoreOpen(false);
     setMobileMenuOpen(false);
   };
 
@@ -387,71 +385,13 @@ export const App: React.FC = () => {
                   onClick={() => selectDistrict(item.id)}
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
-                  className="relative z-10 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors duration-200"
+                  className="relative z-10 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors duration-200"
                   style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
                 >
                   {item.label}
                 </button>
               );
             })}
-
-            {/* More Dropdown for Archive / Impact / Studio / Arena / SDK / Ops */}
-            <div className="relative z-10">
-              <button
-                ref={(el) => { navBtnRefs.current['explore'] = el; }}
-                type="button"
-                onClick={() => { setMoreOpen((v) => !v); setPrefsOpen(false); }}
-                aria-label="More workspaces"
-                aria-expanded={moreOpen}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-200"
-                style={{ color: secondaryActive || moreOpen ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-              >
-                <Grid2x2 className="h-3.5 w-3.5" />
-                <span>Explore</span>
-              </button>
-
-              {moreOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-                  <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-11 z-50 w-72 p-2">
-                    {SECONDARY_NAV.map((item) => {
-                      const Icon = item.icon;
-                      const active = district === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => selectDistrict(item.id)}
-                          aria-label={item.label}
-                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:opacity-100"
-                          style={{
-                            background: active ? 'var(--accent-soft)' : 'transparent',
-                            color: active ? 'var(--accent)' : 'var(--text-primary)',
-                          }}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-[13px] font-medium">{item.label}</p>
-                            <p className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>{item.desc}</p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                    <div className="mt-1 border-t pt-1" style={{ borderColor: 'var(--glass-border)' }}>
-                      <button
-                        type="button"
-                        onClick={() => { setMoreOpen(false); selectDistrict('vault'); }}
-                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <Crown className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                        <span>Yeti Runway (3D Lookbook)</span>
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
           </nav>
 
           {/* Right: Quiet Utilities (Search, Network, Dark/Light Mode, Prefs, Wallet) */}
@@ -482,7 +422,7 @@ export const App: React.FC = () => {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => { setPrefsOpen((v) => !v); setMoreOpen(false); }}
+                onClick={() => setPrefsOpen((v) => !v)}
                 aria-label="Workspace preferences"
                 aria-expanded={prefsOpen}
                 className="btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-full"
@@ -685,13 +625,15 @@ export const App: React.FC = () => {
               <div className="glass-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
                 <React.Suspense fallback={<PanelFallback />}>
                   {district === 'sanctuary' && (
-                    <div className="glass-deck w-[340px] p-5">
-                      <h3 className="display-heading text-base font-semibold">3D Glacier View</h3>
-                      <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>Drag to orbit the fortress. Close 3D to return to the glass command deck.</p>
-                      <button type="button" onClick={() => setView3D(false)} className="btn-primary mt-4 w-full rounded-full py-2.5 text-xs font-semibold">
-                        Back to Overview
-                      </button>
-                    </div>
+                    <Overview3DHud
+                      onBack={() => setView3D(false)}
+                      onLaunchSwarm={(raw) => {
+                        const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+                        void runSwarmInvestigation(raw, net);
+                        setDistrict('squad');
+                        setView3D(true);
+                      }}
+                    />
                   )}
                   {district === 'walrus' && <WalrusArchivePanel />}
                   {district === 'deepbook' && <DeepBookPanel />}

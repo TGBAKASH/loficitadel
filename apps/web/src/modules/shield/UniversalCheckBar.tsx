@@ -366,28 +366,104 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     )}
                   </div>
 
+                  {/* 5 Crisp Plain-English Checks (no AST jargon, no blue PASS blocks!) */}
                   <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
-                    {result.report.checks.map((ch) => (
-                      <div key={ch.id} className="grid grid-cols-[1fr_auto] gap-3 py-2">
-                        <div>
-                          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>{ch.title}</p>
-                          <p style={{ color: 'var(--text-secondary)' }}>{ch.evidence}</p>
-                        </div>
-                        <span
-                          className="tabular-mono text-[10px] font-semibold uppercase"
-                          style={{
-                            color:
-                              ch.status === 'pass'
-                                ? 'var(--ok)'
-                                : ch.status === 'fail'
-                                  ? 'var(--danger)'
-                                  : 'var(--warn)',
-                          }}
-                        >
-                          {ch.status}
-                        </span>
-                      </div>
-                    ))}
+                    {(() => {
+                      const tCap = result.report.capOwnership.find((c) => c.capType === 'TreasuryCap');
+                      const dCap = result.report.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+                      const rows: Array<{ title: string; detail: string; status: string; tone: 'ok' | 'warn' | 'risk' }> = [
+                        {
+                          title: 'Contract Verification',
+                          detail:
+                            result.authenticity.status === 'verified_official'
+                              ? `Matches official ${result.authenticity.protocolName} contract on Sui.`
+                              : result.authenticity.status === 'impersonator_suspect'
+                                ? result.authenticity.reason
+                                : 'Not on built-in official list — check SuiScan before interacting.',
+                          status:
+                            result.authenticity.status === 'verified_official'
+                              ? 'Verified'
+                              : result.authenticity.status === 'impersonator_suspect'
+                                ? 'Warning'
+                                : 'Unlisted',
+                          tone:
+                            result.authenticity.status === 'verified_official'
+                              ? 'ok'
+                              : result.authenticity.status === 'impersonator_suspect'
+                                ? 'risk'
+                                : 'warn',
+                        },
+                        {
+                          title: 'Supply Control',
+                          detail: !result.report.coinType
+                            ? 'Move package without a coin supply cap.'
+                            : !result.report.capQueryOk
+                              ? 'Could not confirm supply cap ownership right now.'
+                              : !tCap || tCap.ownerKind === 'Immutable'
+                                ? 'Fixed supply — nobody can mint extra tokens.'
+                                : `Mint authority held by ${tCap.ownerKind} owner.`,
+                          status: !result.report.capQueryOk
+                            ? 'Unknown'
+                            : !tCap || tCap.ownerKind === 'Immutable'
+                              ? 'Locked'
+                              : 'Mintable',
+                          tone: !result.report.capQueryOk
+                            ? 'warn'
+                            : !tCap || tCap.ownerKind === 'Immutable'
+                              ? 'ok'
+                              : 'warn',
+                        },
+                        {
+                          title: 'Wallet Freeze Power',
+                          detail: !dCap || dCap.ownerKind === 'Immutable'
+                            ? 'No entity can freeze your wallet balance or pause transfers.'
+                            : `Active ${dCap.capType} exists — issuer may restrict transfers.`,
+                          status: !dCap || dCap.ownerKind === 'Immutable' ? 'None' : 'Active',
+                          tone: !dCap || dCap.ownerKind === 'Immutable' ? 'ok' : 'risk',
+                        },
+                        {
+                          title: 'Can You Sell?',
+                          detail: result.report.honeypot.tested
+                            ? `${result.report.honeypot.retentionPct}% value retained in round-trip swap test (${result.report.honeypot.buyVenue} → ${result.report.honeypot.sellVenue}).`
+                            : 'No live swap route returned right now.',
+                          status: result.report.honeypot.tested
+                            ? result.report.honeypot.sellable
+                              ? 'Yes'
+                              : 'Blocked'
+                            : 'No route',
+                          tone: result.report.honeypot.tested
+                            ? result.report.honeypot.sellable
+                              ? 'ok'
+                              : 'risk'
+                            : 'warn',
+                        },
+                        {
+                          title: 'Contract Age & Version',
+                          detail:
+                            result.report.packageInfo.deployAgeDays !== null
+                              ? `Live for ${Math.floor(result.report.packageInfo.deployAgeDays)} day(s) · Package v${result.report.packageInfo.version}.`
+                              : `Package v${result.report.packageInfo.version} on Sui ${result.report.network}.`,
+                          status: `v${result.report.packageInfo.version}`,
+                          tone: result.report.packageInfo.version === 1 ? 'ok' : 'warn',
+                        },
+                      ];
+                      return rows.map((row) => {
+                        const dot =
+                          row.tone === 'ok' ? 'var(--ok)' : row.tone === 'risk' ? 'var(--danger)' : 'var(--warn)';
+                        return (
+                          <div key={row.title} className="grid grid-cols-[1fr_auto] items-center gap-3 py-2.5">
+                            <div>
+                              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>{row.title}</p>
+                              <p className="mt-0.5" style={{ color: 'var(--text-secondary)' }}>{row.detail}</p>
+                            </div>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: dot }}>
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ background: dot }} />
+                              {row.status}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               )}

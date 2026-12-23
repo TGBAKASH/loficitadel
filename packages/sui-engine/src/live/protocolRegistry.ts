@@ -215,14 +215,20 @@ export function verifyContractAuthenticity(
 
   const combined = `${typeOrPackageId} ${displayText}`.toLowerCase();
   for (const proto of OFFICIAL_SUI_PROTOCOLS) {
-    const mentionsBrand = proto.keywords.some((kw) => kw.length >= 3 && combined.includes(kw));
-    if (mentionsBrand && /(voucher|airdrop|claim|reward|free|gift)/i.test(combined)) {
+    // Use strict word-boundary match so "sui" never matches inside "asui.io"
+    // and "wal" never matches inside "wallet" or "walnut".
+    const mentionsBrand = proto.keywords.some((kw) => {
+      if (kw.length < 3 || kw === 'sui') return false;
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`\\b${escaped}\\b`, 'i').test(combined);
+    });
+    if (mentionsBrand && /\b(voucher|airdrop|claim|reward|free|gift)\b/i.test(combined)) {
       return {
         status: 'impersonator_suspect',
         protocolName: proto.name,
         officialUrl: proto.officialUrl,
         packageId: pkgId,
-        reason: `References "${proto.name}" with claim/voucher text, but package ${pkgId.slice(0, 10)}… does NOT match the official contract.`,
+        reason: `Uses "${proto.name}" name with claim/airdrop text from an unrecognized contract (${pkgId.slice(0, 10)}…).`,
       };
     }
   }
