@@ -41,24 +41,24 @@ export const SdkHubPanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel eyebrow="OPEN-SOURCE ECOSYSTEM SDKS" title={translate(locale, 'sdk.title')} subtitle={translate(locale, 'sdk.subtitle')} variant="elevated">
-        <div className="flex items-center gap-3 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5">
+        <div className="flex items-center gap-3 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div ref={crystalBoxRef} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#4D7EAF]">
-              <Code2 className="h-3.5 w-3.5" /> Live Embed Preview
+            <p className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+              <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> Live Embed Preview
             </p>
-            <p className="tabular-mono mt-0.5 truncate text-[10px] text-[#43505C]">{activeBlobId}</p>
-            <label className="mt-2 block text-[10px] text-[#43505C]">
+            <p className="tabular-mono mt-0.5 truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{activeBlobId}</p>
+            <label className="mt-2 block text-[10px]" style={{ color: 'var(--text-secondary)' }}>
               Explode Slivers ({Math.round(explode * 100)}%)
-              <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full accent-[#4D7EAF]" />
+              <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full" style={{ accentColor: 'var(--accent)' }} />
             </label>
           </div>
         </div>
 
         {/* Interactive Yeti Shield Embed Badge Preview (@lofi-citadel/embed-sui-shield) */}
-        <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#3D7672]/25 bg-[#F7F4EC] p-2.5">
+        <div className="mt-2.5 space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex items-center justify-between gap-2">
-            <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full border border-[#3D7672]/40 bg-[#FFFDF7] px-2.5 py-1 text-[10px] font-semibold text-[#3D7672]">
+            <span className="tabular-mono inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[10px] font-medium" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ok)' }}>
               <ShieldCheck className="h-3 w-3" /> {endpoint.includes('walrus') ? 'WALRUS CRYSTAL SDK' : 'YETI SHIELD · VERIFIED'}
             </span>
             <button
@@ -68,22 +68,22 @@ export const SdkHubPanel: React.FC = () => {
                 void navigator.clipboard?.writeText(snippet);
                 setHmacStatus('Copied embed snippet');
               }}
-              className="rounded-lg border border-[#4D7EAF]/35 px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF] hover:bg-[#4D7EAF]/10"
+              className="btn-secondary rounded-[4px] px-2.5 py-1 text-[10px] font-medium"
             >
               Copy Snippet
             </button>
           </div>
-          <p className="tabular-mono text-[9px] text-[#43505C]">
-            Workspace packages: <span className="text-[#1B2430]">@lofi-citadel/embed-walrus-3d</span> · <span className="text-[#1B2430]">@lofi-citadel/embed-sui-shield</span> (local workspace, npm publish pending)
+          <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            Workspace packages: <span style={{ color: 'var(--text-primary)' }}>@lofi-citadel/embed-walrus-3d</span> · <span style={{ color: 'var(--text-primary)' }}>@lofi-citadel/embed-sui-shield</span> (local workspace, npm publish pending)
           </p>
         </div>
 
         {/* Live WebCrypto HMAC Signer & Tamper Verifier */}
-        <div className="mt-3 space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
-          <p className="font-semibold text-[#3D7672]">HMAC-SHA256 Webhook Signer & Tamper Test</p>
-          <input value={hmacBody} onChange={(e) => setHmacBody(e.target.value)} className="tabular-mono w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#1B2430]" />
+        <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>HMAC-SHA256 Webhook Signer & Tamper Test</p>
+          <input value={hmacBody} onChange={(e) => setHmacBody(e.target.value)} className="tabular-mono w-full rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }} />
           <div className="flex gap-1.5">
-            <input value={hmacSecret} onChange={(e) => setHmacSecret(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#43505C]" />
+            <input value={hmacSecret} onChange={(e) => setHmacSecret(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-secondary)' }} />
             <button
               type="button"
               onClick={async () => {
@@ -91,7 +91,7 @@ export const SdkHubPanel: React.FC = () => {
                 setHmacSig(sig);
                 setHmacStatus('Signed & Valid');
               }}
-              className="rounded-lg bg-[#3D7672] px-2.5 py-1 font-semibold text-[#F7F4EC]"
+              className="btn-primary rounded-[4px] px-2.5 py-1 font-medium"
             >
               Sign
             </button>
@@ -101,22 +101,22 @@ export const SdkHubPanel: React.FC = () => {
                 const expected = await hmacSha256HexBrowser(hmacSecret, hmacBody);
                 setHmacStatus(expected === hmacSig ? 'VERIFIED MATCH' : 'TAMPER DETECTED');
               }}
-              className="rounded-lg border border-[#D4CFC2] px-2 py-1 text-[#1B2430]"
+              className="btn-secondary rounded-[4px] px-2.5 py-1"
             >
               Verify
             </button>
           </div>
-          {hmacSig && <p className="tabular-mono truncate text-[#43505C]">sig={hmacSig}</p>}
+          {hmacSig && <p className="tabular-mono truncate" style={{ color: 'var(--text-muted)' }}>sig={hmacSig}</p>}
           {hmacStatus && (
-            <p className={`font-bold ${hmacStatus === 'TAMPER DETECTED' ? 'text-[#B05C74]' : 'text-[#3D7672]'}`}>{hmacStatus}</p>
+            <p className="font-medium" style={{ color: hmacStatus === 'TAMPER DETECTED' ? 'var(--danger)' : 'var(--ok)' }}>{hmacStatus}</p>
           )}
         </div>
 
         {/* Live OpenAPI Endpoint Tester */}
-        <div className="mt-3 space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
-          <p className="font-semibold text-[#4D7EAF]">OpenAPI Gateway Tester</p>
+        <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
-            <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#1B2430]">
+            <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
               <option value="/api/health">GET /api/health</option>
               <option value="/api/openapi.json">GET /api/openapi.json</option>
               <option value="/api/squad/presets">GET /api/squad/presets</option>
@@ -129,12 +129,12 @@ export const SdkHubPanel: React.FC = () => {
                 const res = await probeOpenApiEndpoint(endpoint, 'GET');
                 setApiOut(`${res.status || 'OFFLINE'} · ${res.latencyMs}ms\n${JSON.stringify(res.data, null, 2).slice(0, 320)}`);
               }}
-              className="rounded-lg bg-[#4D7EAF] px-3 py-1 font-semibold text-[#F7F4EC]"
+              className="btn-primary rounded-[4px] px-3 py-1 font-medium"
             >
               Run
             </button>
           </div>
-          {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-lg bg-[#F7F4EC] p-2 text-[9px] text-[#1B2430]">{apiOut}</pre>}
+          {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-[4px] border p-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{apiOut}</pre>}
         </div>
       </FrostPanel>
     </div>

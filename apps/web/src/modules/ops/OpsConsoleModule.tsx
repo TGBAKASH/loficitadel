@@ -124,7 +124,8 @@ export const OpsConsolePanel: React.FC = () => {
             onChange={(e) => setAdminTokenDraft(e.target.value)}
             placeholder="Optional x-admin-token (syncs gateway circuit breaker)"
             aria-label="Gateway admin token for remote circuit breaker sync"
-            className="tabular-mono w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[9px] text-[#1B2430]"
+            className="tabular-mono w-full rounded-[4px] border px-2.5 py-1.5 text-[10px] outline-none"
+            style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}
           />
           <button
             type="button"
@@ -139,41 +140,44 @@ export const OpsConsolePanel: React.FC = () => {
                 setCbSyncStatus(IS_GATEWAY_CONFIGURED ? 'Local toggle (no admin token)' : 'Local toggle (browser-only mode)');
               }
             }}
-            className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              paused ? 'bg-[#B05C74] text-white' : 'border border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]'
-            }`}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-[4px] border px-4 py-2 text-xs font-medium transition"
+            style={
+              paused
+                ? { borderColor: 'var(--danger)', background: 'var(--danger)', color: '#ffffff' }
+                : { borderColor: 'var(--warn)', background: 'transparent', color: 'var(--warn)' }
+            }
           >
             <Activity className="h-4 w-4" />
             {paused ? 'Circuit Breaker ACTIVE (Click to Resume)' : translate(locale, 'ops.circuitBreaker')}
           </button>
-          <p className="tabular-mono text-center text-[9px] text-[#43505C]">{cbSyncStatus}</p>
+          <p className="tabular-mono text-center text-[10px]" style={{ color: 'var(--text-muted)' }}>{cbSyncStatus}</p>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-1.5 text-[9px]">
-          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+        <div className="mt-3 grid grid-cols-2 gap-1.5 text-[10px]">
+          <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             CSP · Strict Allowlist
           </div>
-          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+          <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             Direct Sui · GraphQL
           </div>
-          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+          <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             API · {IS_GATEWAY_CONFIGURED ? 'Configured' : 'Browser-only'}
           </div>
-          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+          <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             Posture · {pqcPosture.toUpperCase()}
           </div>
         </div>
 
         {/* Live CitadelBus Event Tail */}
-        <div className="mt-3 border-t border-[#D4CFC2] pt-2">
-          <p className="tabular-mono mb-1.5 flex items-center gap-1.5 text-[10px] text-[#43505C]">
+        <div className="mt-3 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+          <p className="tabular-mono mb-1.5 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
             <Terminal className="h-3 w-3" /> Live Nervous System Bus ({busFeed.length})
           </p>
-          <div className="tabular-mono max-h-28 space-y-1 overflow-y-auto text-[9px]">
+          <div className="tabular-mono max-h-28 space-y-1 overflow-y-auto text-[10px]">
             {busFeed.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between gap-2 rounded bg-[#F7F4EC] px-2 py-1">
-                <span className="text-[#4D7EAF]">{ev.event.type}</span>
-                <span className="text-[#43505C]">{new Date(ev.timestampMs).toLocaleTimeString()}</span>
+              <div key={ev.id} className="flex items-center justify-between gap-2 rounded-[4px] border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+                <span style={{ color: 'var(--accent)' }}>{ev.event.type}</span>
+                <span style={{ color: 'var(--text-muted)' }}>{new Date(ev.timestampMs).toLocaleTimeString()}</span>
               </div>
             ))}
           </div>
