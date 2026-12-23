@@ -11,7 +11,9 @@ import {
 import type { DustCoin } from '@lofi-citadel/shared-types';
 import {
   SWAP_ROUTE_PAIRS,
+  analyzeMultiDexRouteSafety,
   simulateDustForgePtb,
+  type DeepCoinSecurityReport,
   type MultiDexComparisonResult,
   type SwapRoutePair,
 } from '@lofi-citadel/sui-engine';
@@ -20,7 +22,9 @@ import {
   fetchDeepBookDirect,
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
+  runDeepCoinScanDirect,
 } from '../../lib/liveDataClient';
+import { downloadShareCardPng } from '../../lib/shareCardPng';
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { translate } from '../../i18n';
 import { citadelBus } from '../../stores/citadelBus';
@@ -55,11 +59,21 @@ export const DeepBookPanel: React.FC = () => {
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
   const [liveRoute, setLiveRoute] = React.useState<MultiDexComparisonResult | null>(null);
+  const [targetTokenAudit, setTargetTokenAudit] = React.useState<DeepCoinSecurityReport | null>(null);
   const [expandedVenue, setExpandedVenue] = React.useState<string | null>(null);
   const [liveSuiUsd, setLiveSuiUsd] = React.useState<number>(0.56);
   const [liveSuiUsdConfirmed, setLiveSuiUsdConfirmed] = React.useState(false);
   const [excludeSpam, setExcludeSpam] = React.useState(true);
   const [anomalyNote, setAnomalyNote] = React.useState<string | null>(null);
+  const [curveBusy, setCurveBusy] = React.useState(false);
+  const [slippageCurve, setSlippageCurve] = React.useState<Array<{
+    multiplier: string;
+    amountIn: number;
+    bestOut: number;
+    effectiveRate: number;
+    impactPct: number;
+    bestVenue: string;
+  }> | null>(null);
 
   const activePair: SwapRoutePair =
     SWAP_ROUTE_PAIRS.find((p) => p.id === selectedPairId) ?? SWAP_ROUTE_PAIRS[0]!;
@@ -71,14 +85,18 @@ export const DeepBookPanel: React.FC = () => {
       return;
     }
     setRoutingBusy(true);
+    setTargetTokenAudit(null);
     try {
-      const [res, suiUsd] = await Promise.all([
+      const scanTarget = pair.to.symbol !== 'SUI' ? pair.to.coinType : pair.from.coinType;
+      const [res, suiUsd, safetyRes] = await Promise.all([
         fetchMultiDexDirect({ from: pair.from, to: pair.to, amountIn: parsed }),
         fetchLiveSuiUsdPrice(),
+        scanTarget !== '0x2::sui::SUI' ? runDeepCoinScanDirect(scanTarget, 'mainnet').catch(() => null) : Promise.resolve(null),
       ]);
       setLiveRoute(res);
       setLiveSuiUsd(suiUsd.price);
       setLiveSuiUsdConfirmed(suiUsd.live);
+      if (safetyRes?.live) setTargetTokenAudit(safetyRes.report);
       if (res.live) {
         const best = res.quotes.find((q) => q.isBest);
         setExpandedVenue(best?.venueId ?? null);
@@ -98,6 +116,48 @@ export const DeepBookPanel: React.FC = () => {
       setRoutingBusy(false);
     }
   }, [pushToast]);
+
+  const runSlippageCurve = async () => {
+    const baseAmt = Number(amountDraft);
+    if (!Number.isFinite(baseAmt) || baseAmt <= 0) return;
+    setCurveBusy(true);
+    try {
+      const steps = [
+        { label: '0.2×', amt: Math.max(0.1, Number((baseAmt * 0.2).toFixed(4))) },
+        { label: '1×', amt: baseAmt },
+        { label: '5×', amt: Number((baseAmt * 5).toFixed(4)) },
+        { label: '25×', amt: Number((baseAmt * 25).toFixed(4)) },
+      ];
+      const quotes = await Promise.all(
+        steps.map((s) => fetchMultiDexDirect({ from: activePair.from, to: activePair.to, amountIn: s.amt })),
+      );
+      const valid = quotes
+        .map((q, i) => ({ q, s: steps[i]! }))
+        .filter((x) => x.q.live && x.q.bestAmountOut > 0);
+      if (valid.length === 0) {
+        setSlippageCurve(null);
+        pushToast({ tone: 'warning', title: 'Curve Unavailable', message: 'Live DEX routers did not return curve quotes.' });
+        return;
+      }
+      const baselineRate = valid[0]!.q.bestAmountOut / valid[0]!.s.amt;
+      const rows = valid.map(({ q, s }) => {
+        const eff = q.bestAmountOut / s.amt;
+        const impact = baselineRate > 0 ? Math.max(0, ((baselineRate - eff) / baselineRate) * 100) : 0;
+        return {
+          multiplier: s.label,
+          amountIn: s.amt,
+          bestOut: q.bestAmountOut,
+          effectiveRate: eff,
+          impactPct: Number(impact.toFixed(3)),
+          bestVenue: q.bestVenue.replace(' (Cetus v3)', ''),
+        };
+      });
+      setSlippageCurve(rows);
+      pushToast({ tone: 'info', title: 'Live Slippage Curve Ready', message: `Measured price impact across ${rows.length} trade sizes.` });
+    } finally {
+      setCurveBusy(false);
+    }
+  };
 
   // Auto-fetch live multi-DEX comparison & DeepBook SUI_USDC on first open
   const autoFetchedRef = React.useRef(false);
@@ -139,6 +199,18 @@ export const DeepBookPanel: React.FC = () => {
   }, [replayPlaying, replayIdx, setReplayIdx]);
 
   const selectedCoins = SAMPLE_DUST.filter((c) => !(excludeSpam && c.isSuspicious));
+  const routeAdvisory = React.useMemo(
+    () =>
+      liveRoute
+        ? analyzeMultiDexRouteSafety(liveRoute, {
+            isRegulatedDenyCap: targetTokenAudit?.isRegulated,
+            honeypotRetentionPct: targetTokenAudit?.honeypot.tested
+              ? targetTokenAudit.honeypot.retentionPct
+              : undefined,
+          })
+        : null,
+    [liveRoute, targetTokenAudit],
+  );
 
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-3">
@@ -180,6 +252,7 @@ export const DeepBookPanel: React.FC = () => {
                     setSelectedPairId(p.id);
                     const nextAmt = String(p.defaultAmountIn);
                     setAmountDraft(nextAmt);
+                    setSlippageCurve(null);
                     void runLiveMultiDex(p, nextAmt);
                   }}
                   className={`tabular-mono rounded-lg border px-2.5 py-1 text-[10px] font-semibold transition ${
@@ -246,6 +319,136 @@ export const DeepBookPanel: React.FC = () => {
               <div className="flex items-start gap-2 rounded-xl border border-[#F43F5E]/40 bg-[#F43F5E]/12 px-3 py-2 text-[11px] text-[#EDF4FC]">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F43F5E]" />
                 <span>{liveRoute.anomalyWarning}</span>
+              </div>
+            )}
+
+            {/* CoW-Style Surplus Proof, Slippage & MEV Risk Advisor */}
+            {liveRoute && routeAdvisory && liveRoute.live && (
+              <div className="space-y-2.5 rounded-xl border border-[#2DD4BF]/35 bg-[#05090F]/75 p-3.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#2DD4BF]" />
+                    <span className="font-semibold text-[#EDF4FC]">
+                      Surplus Proof &amp; MEV / Slippage Advisor
+                    </span>
+                    <span
+                      className={`tabular-mono rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                        routeAdvisory.mevRisk === 'LOW'
+                          ? 'bg-[#2DD4BF]/20 text-[#2DD4BF]'
+                          : routeAdvisory.mevRisk === 'MEDIUM'
+                            ? 'bg-[#F59E0B]/20 text-[#F59E0B]'
+                            : 'bg-[#F43F5E]/20 text-[#F43F5E]'
+                      }`}
+                    >
+                      MEV {routeAdvisory.mevRisk} ({routeAdvisory.mevScore}/100)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadShareCardPng({
+                        eyebrow: 'Surplus Proof & MEV Receipt',
+                        headline: `${routeAdvisory.recommendedVenue} Won`,
+                        gradeOrBadge: `+${routeAdvisory.surplusVsWorstPct}%`,
+                        accentTone: 'lime',
+                        targetSnippet: `${amountDraft} ${activePair.from.symbol} → ${liveRoute.bestAmountOut.toLocaleString()} ${activePair.to.symbol}`,
+                        provenanceLabel: 'LIVE MAINNET',
+                        metrics: [
+                          { label: 'Rec. Slippage', value: `${routeAdvisory.recommendedSlippagePct}%` },
+                          { label: 'Min Out', value: String(routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 3 })) },
+                          { label: 'MEV Risk', value: routeAdvisory.mevRisk },
+                          { label: 'Strategy', value: routeAdvisory.strategy === 'SINGLE_SHOT' ? '1-Shot' : `${routeAdvisory.recommendedChunks}x Split` },
+                        ],
+                        bullets: [
+                          routeAdvisory.actionAdvice,
+                          `Surplus vs worst pool: +${routeAdvisory.surplusVsWorst.toLocaleString()} ${activePair.to.symbol}`,
+                          ...(targetTokenAudit ? [`AEGIS v2 Token Check: Grade ${targetTokenAudit.grade} (${targetTokenAudit.score}/100)`] : []),
+                        ],
+                        footerNote: 'Cetus v3 + Aftermath SOR · Zero batch wait · loficitadel.tgbakash64.workers.dev',
+                      }, `surplus-proof-${activePair.id.toLowerCase()}.png`)
+                    }
+                    className="rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/15 px-2.5 py-1 text-[10px] font-semibold text-[#38BDF8]"
+                  >
+                    Share Proof PNG
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4">
+                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
+                    <p className="text-[#7B95B5]">Recommended Slippage</p>
+                    <p className="tabular-mono font-semibold text-[#38BDF8]">{routeAdvisory.recommendedSlippagePct}% ({routeAdvisory.recommendedSlippageBps} bps)</p>
+                  </div>
+                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
+                    <p className="text-[#7B95B5]">Min Guaranteed Out</p>
+                    <p className="tabular-mono font-semibold text-[#EDF4FC]">
+                      {routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {activePair.to.symbol}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
+                    <p className="text-[#7B95B5]">Surplus vs Median</p>
+                    <p className="tabular-mono font-semibold text-[#2DD4BF]">
+                      +{routeAdvisory.surplusVsMedian.toLocaleString(undefined, { maximumFractionDigits: 3 })} ({routeAdvisory.surplusVsMedianPct}%)
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
+                    <p className="text-[#7B95B5]">Execution Mode</p>
+                    <p className="tabular-mono font-semibold text-[#EDF4FC]">
+                      {routeAdvisory.strategy === 'SINGLE_SHOT' ? 'Single Swap' : `${routeAdvisory.recommendedChunks}x Split`}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="leading-relaxed text-[#EDF4FC]">{routeAdvisory.actionAdvice}</p>
+                {targetTokenAudit && (
+                  <p className="tabular-mono text-[10px] text-[#7B95B5]">
+                    AEGIS v2 token check ({targetTokenAudit.metadata?.symbol ?? activePair.to.symbol}):{' '}
+                    <strong className={targetTokenAudit.score >= 85 ? 'text-[#2DD4BF]' : targetTokenAudit.score >= 60 ? 'text-[#F59E0B]' : 'text-[#F43F5E]'}>
+                      Grade {targetTokenAudit.grade} ({targetTokenAudit.score}/100)
+                    </strong>
+                    {targetTokenAudit.isRegulated ? ' · REGULATED DenyCap active!' : ' · Zero DenyCap freeze authority'}
+                  </p>
+                )}
+                {routeAdvisory && liveRoute.live && (
+                  <div className="space-y-2 border-t border-[#BADCFF]/10 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#7B95B5]">
+                        Price impact changes sharply with order size — test live Mainnet depth across 4 sizes:
+                      </span>
+                      <button
+                        type="button"
+                        disabled={curveBusy}
+                        onClick={() => void runSlippageCurve()}
+                        className="rounded-lg border border-[#BADCFF]/20 bg-[#05090F] px-2.5 py-1 text-[10px] font-semibold text-[#EDF4FC] hover:border-[#38BDF8]/50 disabled:opacity-50"
+                      >
+                        {curveBusy ? 'Measuring 4 Sizes…' : 'Measure Slippage Curve'}
+                      </button>
+                    </div>
+                    {slippageCurve && slippageCurve.length > 0 && (
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {slippageCurve.map((pt) => {
+                          const barPct = Math.min(100, Math.max(8, pt.impactPct * 12));
+                          const tone = pt.impactPct >= 2 ? 'bg-[#F43F5E]' : pt.impactPct >= 0.6 ? 'bg-[#F59E0B]' : 'bg-[#2DD4BF]';
+                          return (
+                            <div key={pt.multiplier} className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2 text-[10px]">
+                              <div className="flex items-center justify-between tabular-mono">
+                                <span className="font-semibold text-[#EDF4FC]">{pt.multiplier} ({pt.amountIn} {activePair.from.symbol})</span>
+                                <span className={pt.impactPct >= 2 ? 'text-[#F43F5E]' : pt.impactPct >= 0.6 ? 'text-[#F59E0B]' : 'text-[#2DD4BF]'}>
+                                  -{pt.impactPct}%
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0B121D]">
+                                <div className={`h-full rounded-full ${tone}`} style={{ width: `${barPct}%` }} />
+                              </div>
+                              <p className="tabular-mono mt-1 text-[9px] text-[#7B95B5]">
+                                {pt.bestOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {activePair.to.symbol} · {pt.bestVenue}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

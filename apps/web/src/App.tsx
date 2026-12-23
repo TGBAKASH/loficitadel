@@ -48,6 +48,7 @@ import {
   SquadLivePill,
   WalletConnectModal,
 } from './components/GlobalOverlays';
+import { readInitialScanParam } from './lib/universalInput';
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
@@ -159,6 +160,13 @@ export const App: React.FC = () => {
 
   const activeMeta = NAV_ITEMS.find((n) => n.id === district) ?? NAV_ITEMS[0]!;
   const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
+
+  // Auto-open Security Shield Universal Checker when visiting via `?scan=...` shareable link
+  React.useEffect(() => {
+    if (readInitialScanParam()) {
+      setDistrict('shield');
+    }
+  }, [setDistrict]);
 
   // Close 3D view when switching into Runway or pure-tool tabs
   React.useEffect(() => {

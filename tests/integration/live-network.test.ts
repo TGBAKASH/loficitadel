@@ -12,12 +12,18 @@ import {
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  inspectTxDigestLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
   scanWalletRebatesLive,
 } from '@lofi-citadel/sui-engine';
 import { sha256HexAsync, utf8ToBytes } from '@lofi-citadel/pqc-core';
 import { dryRunIncineratorPtb } from '../../apps/web/src/lib/incineratorPtb';
+import {
+  fetchDemoPolicyVaultLive,
+  simulatePolicyVaultSpend,
+  simulatePolicyVaultUnauthorizedPause,
+} from '../../apps/web/src/lib/policyVaultClient';
 
 const runLive = process.env.RUN_LIVE_TESTS === '1';
 
@@ -166,4 +172,49 @@ describe.skipIf(!runLive)('REAL LIVE-WORLD SUI, MULTI-DEX & WALRUS TESTS', () =>
     expect(sim.ok).toBe(true);
     expect(Number(sim.storageRebateMist)).toBeGreaterThan(0);
   }, 35_000);
+
+  it('verifies live Sui Testnet aegis_vault PolicyVault VM aborts (valid spend, rogue spend #7, stranger pause #1)', async () => {
+    const state = await fetchDemoPolicyVaultLive();
+    expect(state.live).toBe(true);
+    expect(state.dailySpendCapMist).toBe('500000000');
+
+    const okSpend = await simulatePolicyVaultSpend(100_000_000n, 'Valid 0.10 SUI spend');
+    const rogueSpend = await simulatePolicyVaultSpend(5_000_000_000n, 'Rogue AI 5.00 SUI spend', 7);
+    const strangerPause = await simulatePolicyVaultUnauthorizedPause();
+
+    console.info('[LIVE AEGIS_VAULT TESTNET]', {
+      cap: state.dailySpendCapMist,
+      okPassed: okSpend.passed,
+      rogueAbort: rogueSpend.abortCodeDetected,
+      rogueErr: rogueSpend.errorName,
+      pauseAbort: strangerPause.abortCodeDetected,
+      pauseErr: strangerPause.errorName,
+    });
+    expect(okSpend.live).toBe(true);
+    expect(okSpend.passed).toBe(true);
+    expect(rogueSpend.live).toBe(true);
+    expect(rogueSpend.passed).toBe(false);
+    expect(rogueSpend.abortCodeDetected).toBe(7);
+    expect(strangerPause.live).toBe(true);
+    expect(strangerPause.passed).toBe(false);
+    expect(Boolean(strangerPause.blockedByOwnershipGuard) || strangerPause.abortCodeDetected === 1).toBe(true);
+  }, 35_000);
+
+  it('decodes live Sui Testnet aegis_vault publish transaction digest via GraphQL forensics', async () => {
+    const report = await inspectTxDigestLive(
+      CITADEL_TESTNET_DEPLOYMENTS.packages.aegis_vault.txDigest,
+      'testnet',
+    );
+    console.info('[LIVE TX FORENSICS]', {
+      status: report.status,
+      checkpoint: report.checkpoint,
+      netGasSui: report.netGasSui,
+      deltas: report.balanceDeltas.length,
+      flags: report.riskFlags.map((f) => f.title),
+    });
+    expect(report.live).toBe(true);
+    expect(report.status).toBe('SUCCESS');
+    expect(report.checkpoint).toBe(421142162);
+    expect(report.balanceDeltas.length).toBeGreaterThanOrEqual(1);
+  }, 25_000);
 });

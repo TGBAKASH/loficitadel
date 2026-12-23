@@ -142,7 +142,7 @@ export interface CitadelStoreState {
   selectedSiteId: string;
   shieldSelectedNodeId: string | null;
   shieldViewMode: 'capabilities' | 'whales';
-  shieldTab: 'cleaner' | 'deep' | 'wallet' | 'firewall' | 'xray' | 'quantum' | 'bench';
+  shieldTab: 'cleaner' | 'vault' | 'deep' | 'wallet' | 'firewall' | 'xray' | 'quantum' | 'bench';
   flurryStage: 'GlacierPeak' | 'TokyoAlley' | 'SolarWellSite' | 'LunarOrbit';
   flurryLens: '35' | '50' | '85';
   flurryPose: YetiAnimationAction;

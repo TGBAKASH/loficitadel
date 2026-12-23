@@ -5,15 +5,17 @@
 Built for **CLAY Hackathon III** (`Track 2: AI Product`, `hackathon.lofitheyeti.com`), uniting **55 Blender 4.2 LTS `.glb` assets (`29/55` full-baked 1024px PBR + Cycles studio HDRI)**, **14 custom GLSL shaders**, **8 Sui Move 2024 packages (`33/33` passing tests on `sui 1.86.1`, `yeti_pass.move` on Display V2, `citadel_core` LIVE on Sui Testnet)**, **real NIST FIPS 203/204/205 post-quantum cryptography (`AEGIS-Q`)**, **real GF(2⁸) 2D Walrus Red Stuff erasure coding**, **incremental SSE `ML-DSA-65` hash-chained `YETI SQUAD` 5-agent 3D swarm** (Gemini `gemini-3.5-flash-lite` + free offline `Ollama` + deterministic fallback), **7 verifiable cross-district Missions**, **real `@mysten/sui` v3.2 GraphQL transaction builder**, and **Cloudflare Workers Static Assets / Pages deployment (`wrangler.jsonc`)**.
 
 ## Live On-Chain Proof (Sui Testnet · Epoch 1322)
-- **`citadel_core` Package:** [`0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6`](https://suiscan.xyz/testnet/object/0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6)
-- **Publish Tx (`SUCCESS`):** [`5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6`](https://suiscan.xyz/testnet/tx/5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6) (`1.160364 SUI` gas; full IDs in [docs/TESTNET_DEPLOYMENTS.md](docs/TESTNET_DEPLOYMENTS.md))
+- **`citadel_core` Package:** [`0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6`](https://suiscan.xyz/testnet/object/0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6) (Tx [`5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6`](https://suiscan.xyz/testnet/tx/5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6), `1.160364 SUI` gas)
+- **`aegis_vault` PolicyVault Package:** [`0x3d275c08ebc2536688222d801c9cae73a54a0cef1644e34d037a63e035f6d770`](https://suiscan.xyz/testnet/object/0x3d275c08ebc2536688222d801c9cae73a54a0cef1644e34d037a63e035f6d770) (Tx [`77uUh65vAmKvEggRPAmJquu1SXcCdwiK3pj9mUS8qYn`](https://suiscan.xyz/testnet/tx/77uUh65vAmKvEggRPAmJquu1SXcCdwiK3pj9mUS8qYn), `1.085019 SUI` gas, Checkpoint `421142162`)
+- **Live Demo `PolicyVault` Object:** `0x51e639448410f28b8878b36804057e123476b84c82e69487b2d6163fd94254c9` (`0.50 SUI/24h` cap, `1.50%` max slippage — live Testnet validator dry-runs prove `0.10 SUI → SUCCESS`, `5.00 SUI → MoveAbort #7 ESpendCapExceeded`, stranger pause → `OBJECT_OWNERSHIP_GUARD`)
+- **Live Site (Cloudflare Workers Static Assets):** https://loficitadel.tgbakash64.workers.dev (full deployment IDs in [docs/TESTNET_DEPLOYMENTS.md](docs/TESTNET_DEPLOYMENTS.md))
 - **Display V2:** `move/yeti_legends/sources/yeti_pass.move` uses `sui::display_registry` (zero Display V1 deprecation warnings).
 
 ## 2-Minute Judge Demo Path
-1. **0:00 – Entrance & Sanctuary:** Scroll or click **Play Flythrough** through the animated Mountain Fortress gates into the **Grand Glacial Sanctuary**, then open **Missions (`0/7`)** to inspect the persistent progression hub.
-2. **0:30 – Flagship `YETI SQUAD`:** Jump to **Yeti Squad**, click **Test Rug Veto** (watch `SENTINEL` override with `FlowBeam` animations), then click **Simulate Tamper (1-byte)** to watch real in-browser `ML-DSA-65` catch forgery immediately.
-3. **1:15 – Verifiable Storage & PQC:** In **Walrus Archive**, test Red Stuff outage recovery or drag-drop a file (≤256 KB) for Testnet upload + SHA-256 verification. In **Yeti Shield → Quantum**, sign a real Hybrid `Ed25519 + ML-DSA-65` certificate.
-4. **1:50 – Clean Water & Studio Export:** Open **The Wellspring → Solar Cutaway** (`$230K+` funded, 5 countries), then export a `3840×2160` 4K PNG, looping GIF, WebM, or X-style Builder Card in **Flurry Studio**.
+1. **0:00 – Overview & Universal Safety Check:** Paste any website URL, `0x...::mod::COIN`, wallet, or Sui tx digest — or hit **Reclaim Locked SUI** straight into the **Sui Incinerator** (`0%` fee, 3-step read-only → validator dry-run → connect wallet & claim; verified `+0.027697 SUI` net profit on Lofi Foundation Mainnet wallet).
+2. **0:30 – On-Chain Guardrail Vault (Live Testnet):** Open **Security Shield → Guardrail Vault**, click **Test Valid (0.10 SUI)**, then **Try Rogue AI (5.00 SUI)** to watch real Sui Testnet validators abort with `ESpendCapExceeded #7`, plus **Verify Our Deployer Caps** for honest self-audit transparency.
+3. **1:00 – Multi-DEX Router, Surplus Proof & Slippage Curve:** Open **DeepBook Market → Live Multi-DEX Router** (`Cetus v3`, `Aftermath SOR`, `Turbos`, `Bluefin`, `FlowX`, `DeepBook v3`), inspect CoW-style **Surplus Proof & MEV / Slippage Advisor**, and hit **Measure Slippage Curve** (`0.2× / 1× / 5× / 25×`).
+4. **1:30 – Flagship `YETI SQUAD` & Yeti Runway:** Test **Test Rug Veto** + **Simulate Tamper (1-byte)** (`ML-DSA-65`), browse the 6 canonical Yetis on **Yeti Runway**, and export `1200×630` PNG proof cards or `4K` renders in **Flurry Studio**.
 
 *Honest Data Provenance:* Every view displays live source badges (`LIVE MAINNET`, `LIVE TESTNET`, `LIVE LLM`, `REAL PQC CRYPTO`, `ENGINE · DETERMINISTIC`, or `SANDBOX`). Simulated previews are never presented as executed on-chain transactions.
 
@@ -70,11 +72,12 @@ npx wrangler deploy   # uses root wrangler.jsonc -> ./apps/web/dist
 | :--- | :--- |
 | `npm run lint` | **PASS** (`0 errors, 0 warnings`) |
 | `build:packages` / `build:services` / `build:web` | **PASS** |
-| `npx vitest run` | **PASS** (`6/6` files, `30/30` tests) |
+| `npx vitest run` | **PASS** (`10/10` unit+api files, `48/48` tests) |
+| `RUN_LIVE_TESTS=1 npx vitest run tests/integration/live-network.test.ts` | **PASS** (`9/9` real Mainnet + Testnet + Walrus tests) |
 | `python -m pytest -q` | **PASS** (`25 passed, 1 warning`) |
-| `sui move test` (8 packages, `sui 1.86.1`) | **PASS** (`8/8`, `33/33` tests) |
-| `verify:shaders` / `verify:secrets` / `npm audit` | **PASS** (`14/14` shaders, `0` secrets, `0` vulns) |
-| Playwright E2E (`desktop` + `mobile`, all 11 districts) | **PASS** (`0` 404s, `0` console errors, `0` pageerrors) |
+| `sui move test` (8 packages, `sui 1.86.1`) | **PASS** (`aegis_vault 9/9`, total `36/36` tests) |
+| `verify:shaders` / `verify:secrets` / `npm audit --omit=dev` | **PASS** (`14/14` shaders, `0` secrets, `0` vulns) |
+| Playwright E2E (`desktop` + `mobile`, all 11 districts) | **PASS** (`4/4` tests, `0` 404s, `0` console errors, `0` pageerrors) |
 
 Test all 8 Sui Move 2024 packages (requires Sui CLI `1.86.1+`):
 ```bash

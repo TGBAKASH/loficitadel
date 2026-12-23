@@ -107,9 +107,26 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
 
     await openNav(page, isMobile, 'Security Shield');
     await expect(page.getByText(/Sui Incinerator & Storage-Rebate Reclaimer/i)).toBeVisible();
+    await expect(page.getByText('Paste Address (Read-Only)')).toBeVisible();
+    await expect(page.getByText('Connect Wallet & Claim')).toBeVisible();
     await page.waitForTimeout(3000);
     await expect(page.getByText(/Empty Zero-Balance Coins/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}05a-rebate-cleaner.png` });
+
+    // Universal URL phishing check (100% client-side, zero network SSRF)
+    await page.getByRole('button', { name: 'Fake Cetus Phish URL' }).click();
+    await expect(page.getByText(/PHISHING RISK/i)).toBeVisible();
+
+    // Switch to live Sui Testnet Guardrail Vault tab and verify validator enforcement
+    await page.getByRole('button', { name: 'Guardrail Vault' }).click();
+    await expect(page.getByText(/On-Chain Guardrail Policy/i)).toBeVisible();
+    await page.getByRole('button', { name: /Test Valid \(0\.10 SUI\)/i }).click();
+    await expect(page.getByText(/VALIDATOR: SUCCESS/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Try Rogue AI \(5\.00 SUI\)/i }).click();
+    await expect(page.getByText(/ESpendCapExceeded/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Verify Our Deployer Caps/i }).click();
+    await expect(page.getByText(/UpgradeCap\(s\)/i)).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: `test-results/${prefix}05-guardrail-vault.png` });
 
     // Switch to Deep Scan v2 tab
     await page.getByRole('button', { name: 'Deep Scan v2' }).click();
@@ -124,7 +141,8 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
     await page.waitForTimeout(2200);
     await page.screenshot({ path: `test-results/${prefix}05b-shield-hotcaps.png` });
 
-    // Switch to Tx Firewall tab and verify spoofed drainer triggers DENY policy
+    // Expand Advanced drawer -> Tx Firewall and verify spoofed drainer triggers DENY policy
+    await page.getByRole('button', { name: /Advanced/i }).click();
     await page.getByRole('button', { name: 'Tx Firewall' }).click();
     await page.getByRole('button', { name: /Test Spoofed Drainer/i }).click();
     await expect(page.getByText(/DENY · Risk/i)).toBeVisible();
@@ -132,7 +150,10 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
 
     await openNav(page, isMobile, 'DeepBook Market');
     await expect(page.getByText('Live Sui Swap Router & DeepBook Terminal')).toBeVisible();
-    await page.waitForTimeout(2200);
+    await expect(page.getByText(/Surplus Proof & MEV \/ Slippage Advisor/i)).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: /Measure Slippage Curve/i }).click();
+    await expect(page.getByText(/0\.2×/i)).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
     await openNav(page, isMobile, 'Clean Water');

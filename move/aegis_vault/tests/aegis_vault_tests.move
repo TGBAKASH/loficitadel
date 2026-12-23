@@ -112,6 +112,49 @@ fun test_blocks_sybil_repeat_dispute() {
     scenario.end();
 }
 
+#[test, expected_failure(abort_code = 7, location = policy_vault)]
+fun test_blocks_spend_cap_exceeded() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let mut clk = clock::create_for_testing(scenario.ctx());
+    clk.set_for_testing(1_000);
+    let mut vault = policy_vault::create_vault(GUARDIAN, 500_000_000, 150, &clk, scenario.ctx());
+    vault.check_and_consume_budget(200_000_000, &clk, scenario.ctx());
+    vault.check_and_consume_budget(400_000_000, &clk, scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 6, location = policy_vault)]
+fun test_paused_vault_blocks_spend() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let mut clk = clock::create_for_testing(scenario.ctx());
+    clk.set_for_testing(1_000);
+    let mut vault = policy_vault::create_vault(GUARDIAN, 500_000_000, 150, &clk, scenario.ctx());
+    vault.set_paused(true, scenario.ctx());
+    vault.check_and_consume_budget(10_000, &clk, scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 1, location = policy_vault)]
+fun test_guardian_cannot_resume() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let clk = clock::create_for_testing(scenario.ctx());
+    let mut vault = policy_vault::create_vault(GUARDIAN, 100_000, 100, &clk, scenario.ctx());
+    transfer::public_transfer(vault, OWNER);
+
+    scenario.next_tx(GUARDIAN);
+    vault = scenario.take_from_address<policy_vault::PolicyVault>(OWNER);
+    vault.set_paused(true, scenario.ctx());
+    // Guardian attempts to unpause — MUST abort with ENotOwner (1)!
+    vault.set_paused(false, scenario.ctx());
+    test_scenario::return_to_address(OWNER, vault);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
 #[test]
 fun test_threat_registry_verify_and_anti_poison_dispute() {
     let mut scenario = test_scenario::begin(OWNER);

@@ -17,15 +17,19 @@ import {
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  inspectTxDigestLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
   scanWalletRebatesLive,
+  scanWebsiteUrlSafety,
   type DeepCoinSecurityReport,
   type DexTokenSpec,
   type LiveAddressExposure,
   type LiveFoundationSummary,
   type MultiDexComparisonResult,
   type SuiNetwork,
+  type TxForensicReport,
+  type UrlSafetyReport,
   type WalletHygieneReport,
   type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
@@ -296,6 +300,22 @@ export async function scanWalletRebatesDirect(
     dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',
     report,
   };
+}
+
+export async function inspectTxDigestDirect(
+  digest: string,
+  network: SuiNetwork,
+): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: TxForensicReport }> {
+  const report = await inspectTxDigestLive(digest, network);
+  return {
+    live: report.live,
+    dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',
+    report,
+  };
+}
+
+export function scanWebsiteUrlDirect(rawUrl: string): UrlSafetyReport {
+  return scanWebsiteUrlSafety(rawUrl);
 }
 
 export async function fetchWalrusBlobDirect(blobId: string): Promise<LiveDirectWalrusFetch> {

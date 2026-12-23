@@ -38,6 +38,8 @@ import { citadelBus } from '../../stores/citadelBus';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { renderHighlightedHomoglyph } from '../shared/securityHelpers';
 import { DeepCoinScanPanel, FirewallPolicyPanel, WalletHotCapPanel } from './DeepSecurityPanels';
+import { GuardrailVaultPanel } from './GuardrailVaultPanel';
+import { UniversalCheckBar } from './UniversalCheckBar';
 import { IncineratorPanel } from '../incinerator/IncineratorPanel';
 
 export const YetiShieldPanel: React.FC = () => {
@@ -62,7 +64,9 @@ export const YetiShieldPanel: React.FC = () => {
 
   const tab = useCitadelStore((s) => s.shieldTab);
   const setTab = useCitadelStore((s) => s.setShieldTab);
+  const [showAdvancedTabs, setShowAdvancedTabs] = React.useState(false);
   const [targetPkg, setTargetPkg] = React.useState<string>(LOFI_PACKAGE_ID);
+  const isAdvancedTab = tab === 'firewall' || tab === 'xray' || tab === 'quantum' || tab === 'bench';
   const [liveAudit, setLiveAudit] = React.useState<ReturnType<typeof buildPresetLofiAudit> | null>(null);
   const [showDiff, setShowDiff] = React.useState(false);
   const [outboundTxCount, setOutboundTxCount] = React.useState(9);
@@ -269,36 +273,40 @@ export const YetiShieldPanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="AEGIS-Q v2 · REBATE INCINERATOR + DEEP COIN SCAN + HOT-CAP SHIELD"
+        eyebrow="AEGIS v2 · REBATE CLEANER + GUARDRAIL VAULT + DEEP SECURITY"
         title={
           tab === 'cleaner'
             ? 'Sui Incinerator & Storage-Rebate Reclaimer'
-            : tab === 'deep'
-              ? 'AEGIS v2 — Deep Coin & Honeypot Scanner'
-              : tab === 'wallet'
-                ? 'AEGIS v2 — Wallet Hot-Cap Hygiene'
-                : tab === 'quantum'
-                  ? 'AEGIS-Q — Quantum Readiness'
-                  : tab === 'bench'
-                    ? 'AEGIS-Q — Live PQC Benchmark'
-                    : tab === 'firewall'
-                      ? 'AEGIS-Q — Tx & Clipper Firewall'
-                      : translate(locale, 'shield.title')
+            : tab === 'vault'
+              ? 'On-Chain Move Guardrail Vault (Live Testnet)'
+              : tab === 'deep'
+                ? 'AEGIS v2 — Deep Coin & Honeypot Scanner'
+                : tab === 'wallet'
+                  ? 'AEGIS v2 — Wallet Hot-Cap Hygiene'
+                  : tab === 'quantum'
+                    ? 'AEGIS-Q — Quantum Readiness'
+                    : tab === 'bench'
+                      ? 'AEGIS-Q — Live PQC Benchmark'
+                      : tab === 'firewall'
+                        ? 'AEGIS-Q — Tx & Clipper Firewall'
+                        : translate(locale, 'shield.title')
         }
         subtitle={
           tab === 'cleaner'
-            ? 'Reclaim 99.99% Sui Storage Fund rebates from fragmented coins & empty objects, quarantine spam honestly (0 SUI rebate), and lock high-value caps.'
-            : tab === 'deep'
-              ? 'Live Sui GraphQL TreasuryCap/DenyCapV2 proof, Move entry traps, Cetus v3 + Aftermath round-trip honeypot sim & ML-DSA-65 signed passports.'
-              : tab === 'wallet'
-                ? 'Detect exposed UpgradeCap, TreasuryCap, DenyCap, MintCap & AdminCap objects sitting inside hot wallets plus homoglyph coin bait.'
-                : tab === 'quantum'
-                  ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
-                  : tab === 'bench'
-                    ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
-                    : tab === 'firewall'
-                      ? 'Programmable ALLOW/WARN/DENY policy engine backed by live Sui GraphQL dry-runs and vanity-clipper detection.'
-                      : translate(locale, 'shield.subtitle')
+            ? 'Reclaim 99.99% Sui Storage Fund rebates from fragmented coins & empty objects, lock high-value caps, and verify before signing.'
+            : tab === 'vault'
+              ? 'Real deployed aegis_vault::policy_vault on Sui Testnet — watch validators enforce spend caps & reject rogue AI calls on-chain.'
+              : tab === 'deep'
+                ? 'Live Sui GraphQL TreasuryCap/DenyCapV2 proof, Move entry traps, Cetus v3 + Aftermath round-trip honeypot sim & ML-DSA-65 passports.'
+                : tab === 'wallet'
+                  ? 'Detect exposed UpgradeCap, TreasuryCap, DenyCap, MintCap & AdminCap objects sitting inside hot wallets plus homoglyph coin bait.'
+                  : tab === 'quantum'
+                    ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
+                    : tab === 'bench'
+                      ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
+                      : tab === 'firewall'
+                        ? 'Programmable ALLOW/WARN/DENY policy engine backed by live Sui GraphQL dry-runs and vanity-clipper detection.'
+                        : translate(locale, 'shield.subtitle')
         }
         variant={audit.overallScore < 50 || quantumReport.priority === 'IMMEDIATE' ? 'danger' : 'elevated'}
         action={
@@ -309,30 +317,65 @@ export const YetiShieldPanel: React.FC = () => {
           ) : undefined
         }
       >
-        <div className="mb-3 flex flex-wrap gap-1 rounded-xl bg-[#05090F]/65 p-1">
-          {([
-            ['cleaner', 'Rebate Cleaner'],
-            ['deep', 'Deep Scan v2'],
-            ['wallet', 'Hot-Cap Shield'],
-            ['firewall', 'Tx Firewall'],
-            ['xray', 'X-Ray'],
-            ['quantum', 'Quantum'],
-            ['bench', 'Benchmark'],
-          ] as const).map(([k, label]) => (
+        <div className="mb-3 space-y-2">
+          <UniversalCheckBar />
+          {/* Lean Core 4-Tab Bar + Collapsible Advanced Tools */}
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#05090F]/65 p-1">
+            {([
+              ['cleaner', 'Rebate Cleaner'],
+              ['vault', 'Guardrail Vault'],
+              ['deep', 'Deep Scan v2'],
+              ['wallet', 'Hot-Cap Shield'],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTab(k)}
+                className={`min-w-[92px] flex-1 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition ${
+                  tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
             <button
-              key={k}
               type="button"
-              onClick={() => setTab(k)}
-              className={`min-w-[82px] flex-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold transition ${
-                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+              onClick={() => setShowAdvancedTabs((v) => !v)}
+              className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-medium transition ${
+                showAdvancedTabs || isAdvancedTab
+                  ? 'border-[#38BDF8]/45 text-[#38BDF8]'
+                  : 'border-transparent text-[#7B95B5] hover:text-[#EDF4FC]'
               }`}
             >
-              {label}
+              {showAdvancedTabs || isAdvancedTab ? 'Advanced ▴' : 'Advanced ▾'}
             </button>
-          ))}
+          </div>
+          {(showAdvancedTabs || isAdvancedTab) && (
+            <div className="flex flex-wrap gap-1 rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/45 p-1">
+              {([
+                ['firewall', 'Tx Firewall'],
+                ['xray', 'Move X-Ray'],
+                ['quantum', 'Quantum'],
+                ['bench', 'PQC Bench'],
+              ] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setTab(k)}
+                  className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+                    tab === k ? 'bg-[#2DD4BF] text-[#05090F] font-semibold' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {tab === 'cleaner' && <IncineratorPanel />}
+
+        {tab === 'vault' && <GuardrailVaultPanel />}
 
         {tab === 'deep' && <DeepCoinScanPanel />}
 

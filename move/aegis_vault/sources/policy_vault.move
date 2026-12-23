@@ -64,6 +64,19 @@ public struct ReceiptAnchoredEvent has copy, drop {
     receipt_sha256: vector<u8>,
 }
 
+/// Convenience entry wrapper allowing wallets & CLI to mint an owned PolicyVault in 1 call.
+#[allow(lint(self_transfer))]
+public fun create_vault_entry(
+    guardian: address,
+    daily_spend_cap_mist: u64,
+    max_slippage_bps: u64,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let vault = create_vault(guardian, daily_spend_cap_mist, max_slippage_bps, clock, ctx);
+    transfer::public_transfer(vault, ctx.sender());
+}
+
 public fun create_vault(
     guardian: address,
     daily_spend_cap_mist: u64,

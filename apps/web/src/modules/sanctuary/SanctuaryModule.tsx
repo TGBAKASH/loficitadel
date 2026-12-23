@@ -52,7 +52,7 @@ const GUIDE_TABS = [
     label: 'Live on Testnet',
     headline: 'Verified Sui Testnet contract & live public GraphQL / DEX endpoints.',
     points: [
-      { title: 'citadel_core Package', desc: '0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6 (Published Epoch 1322).' },
+      { title: 'citadel_core & aegis_vault', desc: 'citadel_core (0x116b99ae…dba6) & aegis_vault PolicyVault (0x3d275c08…d770) live on Testnet Epoch 1322.' },
       { title: 'Sui GraphQL', desc: 'Reads account balances, caps, and Move modules directly from graphql.testnet.sui.io & mainnet.' },
       { title: 'Walrus Testnet', desc: 'Uploads and SHA-256 verifies decentralized evidence blobs via Walrus publisher/aggregator.' },
       { title: 'Client PQC Crypto', desc: 'Browser-side NIST FIPS 204 ML-DSA-65 hash-chained signing — zero secrets ever leave your device.' },
@@ -86,6 +86,11 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
     const cleaned = quickTarget.trim();
     if (cleaned.startsWith('0x') && !cleaned.includes('::')) {
       setScannedAddress(cleaned);
+    }
+    if (cleaned) {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('scan', cleaned);
+      window.history.replaceState(null, '', nextUrl.toString());
     }
     setShieldTab('deep');
     setDistrict('shield');
@@ -176,7 +181,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                 <input
                   value={quickTarget}
                   onChange={(e) => setQuickTarget(e.target.value)}
-                  placeholder="Paste 0x... CA or wallet address"
+                  placeholder="Paste URL, 0x... CA, wallet, or tx digest"
                   className="tabular-mono w-full bg-transparent text-xs text-[#EEF5F2] placeholder:text-[#5E868A] outline-none"
                   aria-label="Quick scan Sui coin or wallet address"
                 />

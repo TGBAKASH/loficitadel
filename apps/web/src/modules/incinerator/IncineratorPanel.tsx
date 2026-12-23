@@ -33,6 +33,7 @@ import {
 import {
   clearSignAndSubmitBuiltTx,
 } from '../../lib/suiTxBuilder';
+import { downloadShareCardPng } from '../../lib/shareCardPng';
 import {
   discoverSuiWallets,
   normalizeSuiAddress,
@@ -227,8 +228,40 @@ export const IncineratorPanel: React.FC = () => {
     }
   };
 
+  const step1Done = Boolean(report?.live);
+  const step2Done = Boolean(dryRunReceipt?.ok);
+  const step3Ready = canSignLive;
+
   return (
     <div className="space-y-4 text-xs">
+      {/* Crystal-Clear 3-Step Workflow Stepper */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {[
+          { num: 1, title: 'Paste Address (Read-Only)', desc: 'Zero wallet connect — inspect locked rebates safely.', done: step1Done },
+          { num: 2, title: 'Dry-Run Validator Proof', desc: 'Confirm exact net SUI profit before any signature.', done: step2Done },
+          { num: 3, title: 'Connect Wallet & Claim', desc: 'Match wallet to sign 1 atomic 0% fee PTB.', done: step3Ready },
+        ].map((st) => (
+          <div
+            key={st.num}
+            className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 ${
+              st.done ? 'border-[#B6F92B]/45 bg-[#0F2F22]' : 'border-[#16424B] bg-[#06191F]'
+            }`}
+          >
+            <span
+              className={`tabular-mono mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                st.done ? 'bg-[#B6F92B] text-[#041418]' : 'border border-[#235E6B] text-[#8FB2B4]'
+              }`}
+            >
+              {st.num}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-[#EEF5F2]">{st.title}</p>
+              <p className="text-[10px] text-[#8FB2B4]">{st.desc}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Why Trust Us? Proof Strip */}
       <div className="rounded-xl border border-[#235E6B] bg-[#06191F] p-3">
         <button
@@ -378,12 +411,42 @@ export const IncineratorPanel: React.FC = () => {
             </div>
           </div>
 
-          <p className="rounded-xl border border-[#16424B] bg-[#06191F]/80 px-3.5 py-2 text-[11px] text-[#EEF5F2]">
-            {report.summary}{' '}
-            <span className="tabular-mono text-[#8FB2B4]">
-              (Total locked across all objects: {report.totalLockedRebateSui.toFixed(5)} SUI · {report.latencyMs}ms)
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#16424B] bg-[#06191F]/80 px-3.5 py-2 text-[11px] text-[#EEF5F2]">
+            <span>
+              {report.summary}{' '}
+              <span className="tabular-mono text-[#8FB2B4]">
+                (Total locked: {report.totalLockedRebateSui.toFixed(5)} SUI · {report.latencyMs}ms)
+              </span>
             </span>
-          </p>
+            <button
+              type="button"
+              onClick={() =>
+                void downloadShareCardPng({
+                  eyebrow: 'Sui Storage-Rebate Reclaimer',
+                  headline: `${report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable`,
+                  gradeOrBadge: report.reclaimableRebateSui > 0 ? 'CLAIM' : 'CLEAN',
+                  accentTone: report.reclaimableRebateSui > 0 ? 'lime' : 'teal',
+                  targetSnippet: report.address,
+                  provenanceLabel: report.network === 'mainnet' ? 'LIVE MAINNET' : 'LIVE TESTNET',
+                  metrics: [
+                    { label: 'Objects', value: String(report.totalObjectsSampled) },
+                    { label: 'Empty', value: String(report.zeroBalanceCoins.length) },
+                    { label: 'Fragments', value: String(report.fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)) },
+                    { label: 'Protected', value: String(report.protectedObjects.length) },
+                  ],
+                  bullets: [
+                    report.summary,
+                    'Direct 0x2::coin mergeCoins + destroy_zero (99.99% Storage Fund refund)',
+                    'Zero custody · 0% fee · Verified before signing',
+                  ],
+                  footerNote: 'LOFI CITADEL Sui Incinerator · loficitadel.tgbakash64.workers.dev',
+                }, `sui-rebate-${report.address.slice(0, 10)}.png`)
+              }
+              className="shrink-0 rounded-lg border border-[#B6F92B]/40 bg-[#123A24] px-2.5 py-1 text-[10px] font-semibold text-[#B6F92B]"
+            >
+              Share PNG
+            </button>
+          </div>
 
           {/* 1. Zero-Balance Empty Coins (destroy_zero — real 99.99% rebate) */}
           <div className="space-y-2 rounded-xl border border-[#16424B] bg-[#06191F]/70 p-3.5">

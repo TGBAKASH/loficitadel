@@ -107,3 +107,19 @@ All entries record **actual executed changes and exact verification results**. N
 - **Remaining 7 Move Testnet Packages:** `citadel_core` is published live on Testnet (`1.160364 SUI` gas). Remaining balance is `0.854 SUI` (gasCoin) + `0.788 SUI` (address balance); Sui 2026 Testnet charges `~1.051 SUI` minimum computation + storage (`~1.16–1.25 SUI` per publish), so publishing the remaining 7 packages requires topping up Testnet faucet gas per package.
 - **External Upstream Note:** DeepBook testnet indexer returned HTTP 500 during the live smoke test; gateway properly surfaced `live: false, dataOrigin: LOCAL_SANDBOX`.
 - **Deployment / npm Publish:** Oracle VM deployment and npm package publishing remain manual post-hackathon steps.
+
+## AEGIS v2, UI Redesign, Incinerator, Live `aegis_vault`, Forensics & Surplus Advisor (2026-12-23T15:20+05:30)
+- **Palette & UI Transformation (`eb3b16e`):** Deep Midnight Teal (`#041418`/`#071E24`/`#0B272E`/`#16424B`) + Soft Pearl (`#EEF5F2`/`#8FB2B4`) + Vibrant Neon Lime (`#B6F92B`/`#CCFF5E`) across the shell, Yeti Runway, AI Squad, Security Shield, DeepBook, and modals. Zero legacy obsidian/gold remnants.
+- **Sui Incinerator & Storage-Rebate Reclaimer (`f8ef4d3` + 3-step stepper):** Read-only Sui GraphQL scanner -> validator dry-run proof -> connect wallet & claim (`0%` fee, direct `0x2::coin` PTB, protects `UpgradeCap`, `walrus_names::NameCap`, Kiosk, LP). Verified live on Mainnet Lofi Foundation wallet: `58` objects, `3` empty coins, `21` extra fragments, `3` protected `walrus_names::NameCap`, **`+0.035352 SUI` rebate - `0.007654 SUI` gas = `+0.027697 SUI` net profit**.
+- **Live `aegis_vault` Published on Sui Testnet:** Package `0x3d275c08ebc2536688222d801c9cae73a54a0cef1644e34d037a63e035f6d770` (Tx `77uUh65vAmKvEggRPAmJquu1SXcCdwiK3pj9mUS8qYn`, Checkpoint `421142162`, `1.085019 SUI` gas) + live demo `PolicyVault` `0x51e639448410f28b8878b36804057e123476b84c82e69487b2d6163fd94254c9` (`0.50 SUI/24h` cap, `1.50%` max slippage). Fixed `policyVaultClient.ts` to detect real `SimulationError` / `MoveAbort` thrown during `tx.build({ client })` and honest `OBJECT_OWNERSHIP_GUARD` rejection on unauthorized owned-object pause.
+- **Universal Check Bar, URL Phishing Scanner & Tx Forensics:** Client-side SSRF-free URL scanner (punycode, `@`-spoofing `-65` -> `PHISHING_RISK`, Levenshtein typosquat, fake subdomain, raw IP, dangerous schemes), bare-domain classifier fix, live Sui GraphQL `transaction(digest)` forensic decoder, `?scan=` deep-link sharing, and `1200x630` PNG Share Cards.
+- **Decluttered Security Shield + Surplus Proof / MEV / Slippage Curve:** Reduced Security Shield to 4 core tabs (`Rebate Cleaner`, `Guardrail Vault`, `Deep Scan v2`, `Hot-Cap Shield`) + collapsible `Advanced` drawer (`Tx Firewall`, `Move X-Ray`, `Quantum`, `PQC Bench`). Added `Surplus Proof & MEV / Slippage Advisor` + **Live Multi-Size Slippage Curve (`0.2x / 1x / 5x / 25x`)** in DeepBook Router + **Deployer Cap Self-Audit** in `GuardrailVaultPanel`.
+- **Verified Live Results:**
+  - `build:packages` / `build:services` / `build:web`: **PASS**
+  - `eslint .`: **PASS** (`0 errors, 0 warnings`)
+  - `verify:secrets` / `verify:shaders` / `npm audit --omit=dev`: **PASS** (`0` secrets, `14/14` shaders, `0` vulns)
+  - `vitest` unit+api: **PASS** (`48/48`)
+  - `RUN_LIVE_TESTS=1 vitest tests/integration/live-network.test.ts`: **PASS (`9/9`)**
+  - `python -m pytest -q`: **PASS** (`25 passed, 1 warning`)
+  - `sui move test --path move/aegis_vault`: **PASS** (`9/9`)
+  - Playwright E2E (`desktop` + `mobile`): **PASS** (`4/4`, `0` 404s, `0` console errors, `0` pageerrors)

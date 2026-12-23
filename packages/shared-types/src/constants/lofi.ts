@@ -52,6 +52,17 @@ export const CITADEL_TESTNET_DEPLOYMENTS = {
       adminCapId: '0x776b99e2ecfb5daa693dc12bc69fb4ad4a2723d86d8f7b46410c074c25daffb1',
       protocolConfigId: '0xfa684fe0696775dcb6e95b6c77bbc5883587541fe6235b7f05e58c90ef3e9d26',
     },
+    aegis_vault: {
+      packageId: '0x3d275c08ebc2536688222d801c9cae73a54a0cef1644e34d037a63e035f6d770',
+      txDigest: '77uUh65vAmKvEggRPAmJquu1SXcCdwiK3pj9mUS8qYn',
+      upgradeCapId: '0x5b643c0ca420bf4a8387d5150ff5b167c20de09068ca3db45d48374cd62357f1',
+      registryAdminCapId: '0x5c5fa7fa04d41d726bba230faa1dc943f43f39a1e85106a9506ca31d31f86d47',
+      threatRegistryId: '0xd67e23da3f79d917bbb391a93aec97d73e0f5e46257f7271c1da0c757b8284f3',
+      demoPolicyVaultId: '0x51e639448410f28b8878b36804057e123476b84c82e69487b2d6163fd94254c9',
+      demoPolicyVaultTxDigest: '56jTfWRyxzQFwS7A1YvetFmiYaWbZspwvPfZk3rjrPNB',
+      demoDailyCapMist: '500000000',
+      demoMaxSlippageBps: 150,
+    },
   },
 } as const;
 
