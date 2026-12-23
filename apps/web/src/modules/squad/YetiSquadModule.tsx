@@ -695,13 +695,12 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
 
           {(swarm.status === 'running' || swarm.status === 'done') && (
             <div
-              className="pointer-events-auto rounded-2xl p-3.5 text-xs"
+              className="pointer-events-auto p-3.5 text-xs"
               style={{
-                background: 'rgba(11, 13, 16, 0.78)',
-                backdropFilter: 'blur(20px)',
-                WebkitBackdropFilter: 'blur(20px)',
-                border: `1px solid ${swarm.verdict === 'risk' ? 'var(--danger)' : swarm.verdict === 'verified' || swarm.verdict === 'tradeable' ? 'var(--ok)' : 'var(--glass-border-strong)'}`,
-                color: 'var(--text-primary)',
+                background: 'rgba(13, 14, 16, 0.92)',
+                border: '1px solid #2b3036',
+                borderRadius: '4px',
+                color: '#f0f1ed',
               }}
             >
               <div className="flex items-center justify-between gap-2">
@@ -780,14 +779,13 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
             onClick={() => setDrawerOpen(true)}
             aria-label="Open Agents drawer"
             aria-expanded="false"
-            className="pointer-events-auto absolute right-0 top-1/2 z-30 flex h-32 w-11 -translate-y-1/2 flex-col items-center justify-center gap-2 rounded-l-2xl transition hover:opacity-100"
+            className="pointer-events-auto absolute right-0 top-1/2 z-30 flex h-32 w-10 -translate-y-1/2 flex-col items-center justify-center gap-2 transition hover:bg-[#191c20]"
             style={{
-              background: 'rgba(11, 13, 16, 0.82)',
-              backdropFilter: 'blur(24px)',
-              WebkitBackdropFilter: 'blur(24px)',
-              border: '1px solid var(--glass-border-strong)',
+              background: 'rgba(13, 14, 16, 0.92)',
+              border: '1px solid #2b3036',
               borderRight: 'none',
-              color: 'var(--text-primary)',
+              borderRadius: '4px 0 0 4px',
+              color: '#f0f1ed',
             }}
           >
             <span
@@ -804,7 +802,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           <button
             type="button"
             onClick={onOpen3D}
-            className="btn-secondary pointer-events-auto absolute bottom-5 left-5 z-20 inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium backdrop-blur-md sm:left-7"
+            className="pointer-events-auto absolute bottom-5 left-5 z-20 inline-flex h-8 items-center gap-1.5 rounded-[4px] border px-3 text-[12px] font-medium transition hover:bg-[#191c20] sm:left-7"
+            style={{ background: 'rgba(13, 14, 16, 0.92)', borderColor: '#2b3036', color: '#f0f1ed' }}
           >
             <ChevronRight className="h-3.5 w-3.5" />
             Editorial View
@@ -815,12 +814,10 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
         <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[720px] -translate-x-1/2 flex-col items-center gap-2 px-4 md:flex">
           {swarm.handoffs.length > 0 && (
             <div
-              className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[10px]"
+              className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-[4px] px-2.5 py-1.5 text-[10px]"
               style={{
-                background: 'rgba(11, 13, 16, 0.84)',
-                backdropFilter: 'blur(20px)',
-                WebkitBackdropFilter: 'blur(20px)',
-                border: '1px solid var(--glass-border-strong)',
+                background: 'rgba(13, 14, 16, 0.94)',
+                border: '1px solid #2b3036',
               }}
               role="group"
               aria-label="Swarm handoff replay controls"
@@ -842,7 +839,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                   setSwarmHandoffCursor(atEnd ? 0 : swarm.activeHandoffIndex, !swarm.handoffPlaying || atEnd);
                 }}
                 aria-label={swarm.handoffPlaying ? 'Pause swarm handoffs' : 'Play swarm handoffs'}
-                className="btn-primary inline-flex h-6 w-6 items-center justify-center rounded-full"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[3px]"
+                style={{ background: '#f0f1ed', color: '#0d0e10' }}
               >
                 {swarm.handoffPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               </button>
@@ -864,10 +862,10 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                     key={ho.id}
                     type="button"
                     onClick={() => setSwarmHandoffCursor(idx, false)}
-                    className="tabular-mono rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase"
+                    className="tabular-mono rounded-[3px] px-2.5 py-0.5 text-[10px] font-medium uppercase"
                     style={{
-                      background: active ? '#5CE1E6' : 'transparent',
-                      color: active ? '#071214' : '#C8D3DF',
+                      background: active ? '#f0f1ed' : 'transparent',
+                      color: active ? '#0d0e10' : '#a0a6ad',
                     }}
                   >
                     {idx + 1} {ho.from}
@@ -877,8 +875,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
               <button
                 type="button"
                 onClick={() => setSwarmHandoffCursor(0, true)}
-                className="tabular-mono ml-1 rounded-full px-2 py-0.5 text-[10px] transition hover:opacity-90"
-                style={{ color: 'var(--accent)', border: '1px solid var(--accent-line)' }}
+                className="tabular-mono ml-1 rounded-[3px] border px-2 py-0.5 text-[10px] transition hover:bg-white/10"
+                style={{ color: '#f0f1ed', borderColor: '#393f47' }}
               >
                 Replay
               </button>
@@ -898,11 +896,11 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                   setSwarmPaste(label === 'Investigate LOFI' ? LOFI_COIN_TYPE : value);
                   void runSwarmInvestigation(value, 'mainnet');
                 }}
-                className="rounded-full px-3 py-1 text-[10px] font-medium backdrop-blur-md transition hover:opacity-100"
+                className="rounded-[4px] px-2.5 py-1 text-[10px] font-medium transition hover:bg-[#1f2328]"
                 style={{
-                  background: 'rgba(11, 13, 16, 0.72)',
-                  border: '1px solid var(--glass-border-strong)',
-                  color: 'var(--text-primary)',
+                  background: 'rgba(13, 14, 16, 0.92)',
+                  border: '1px solid #2b3036',
+                  color: '#d4d8dc',
                 }}
               >
                 {label}
@@ -917,13 +915,10 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
               const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
               void runSwarmInvestigation(clean, net);
             }}
-            className="flex w-full max-w-[560px] items-center gap-2 rounded-full p-1.5 pl-4"
+            className="flex w-full max-w-[560px] items-center gap-2 rounded-[4px] p-1 pl-3"
             style={{
-              background: 'rgba(11, 13, 16, 0.84)',
-              backdropFilter: 'blur(22px)',
-              WebkitBackdropFilter: 'blur(22px)',
-              border: '1px solid var(--glass-border-strong)',
-              boxShadow: '0 16px 40px rgba(0,0,0,0.45)',
+              background: 'rgba(13, 14, 16, 0.95)',
+              border: '1px solid #393f47',
             }}
           >
             <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
@@ -938,7 +933,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
             <button
               type="submit"
               disabled={swarm.status === 'running'}
-              className="btn-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-4 text-[11px] font-semibold disabled:opacity-50"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] px-3.5 text-[11px] font-medium disabled:opacity-50"
+              style={{ background: '#f0f1ed', color: '#0d0e10' }}
             >
               <Radio className="h-3 w-3" />
               {swarm.status === 'running' ? 'Scanning…' : 'Run Swarm'}
@@ -946,7 +942,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           </form>
         </div>
 
-        {/* Collapsible Right Frosted Drawer (zero scrim, guaranteed composite over WebGL2!) */}
+        {/* Collapsible Right Matte Inspector Drawer */}
         {drawerOpen && (
           <aside
             data-drawer="open"
@@ -954,11 +950,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
             className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-5 py-5"
             style={{
               width: 'clamp(320px, 32vw, 420px)',
-              background: 'rgba(11, 13, 16, 0.88)',
-              backdropFilter: 'blur(24px)',
-              WebkitBackdropFilter: 'blur(24px)',
-              borderLeft: '1px solid var(--glass-border-strong)',
-              boxShadow: '-16px 0 48px rgba(0, 0, 0, 0.45)',
+              background: '#0d0e10',
+              borderLeft: '1px solid #2b3036',
             }}
           >
             <div className="mb-3 flex items-center justify-end">
@@ -966,7 +959,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close Agents drawer"
-                className="btn-ghost inline-flex h-8 w-8 items-center justify-center rounded-full"
+                className="btn-ghost inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
               >
                 <X className="h-4 w-4" />
               </button>

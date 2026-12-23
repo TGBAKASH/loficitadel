@@ -163,38 +163,6 @@ export const App: React.FC = () => {
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   const [view3D, setView3D] = React.useState(false);
 
-  // Spring-gliding active nav pill (Astra 6.3: offsetLeft/offsetWidth + ResizeObserver)
-  const navContainerRef = React.useRef<HTMLElement>(null);
-  const navBtnRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const [pillStyle, setPillStyle] = React.useState<{ left: number; width: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    ready: false,
-  });
-  const activeNavKey = PRIMARY_NAV.find(
-    (n) => n.id === district || n.matchesDistricts?.includes(district),
-  )?.id ?? null;
-
-  React.useLayoutEffect(() => {
-    const measure = () => {
-      const container = navContainerRef.current;
-      const btn = activeNavKey ? navBtnRefs.current[activeNavKey] : null;
-      if (!container || !btn) {
-        setPillStyle((prev) => ({ ...prev, width: 0 }));
-        return;
-      }
-      setPillStyle((prev) => ({
-        left: btn.offsetLeft,
-        width: btn.offsetWidth,
-        ready: prev.ready || btn.offsetWidth > 0,
-      }));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    if (navContainerRef.current) ro.observe(navContainerRef.current);
-    return () => ro.disconnect();
-  }, [activeNavKey]);
-
   const handleMainScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const norm = Math.min(1, e.currentTarget.scrollTop / 180);
     document.documentElement.style.setProperty('--sy', norm.toFixed(3));
@@ -311,99 +279,80 @@ export const App: React.FC = () => {
       <AmbientBackdrop />
       <BootSplashController />
 
-      {/* Top 56px Floating Cinematic Glass Utility Rail (NO heavy sidebar!) */}
+      {/* Flat 56px Architectural Header — hairline rule, underline nav, zero glowing pills */}
       {!cinemaMode && (
-        <header className="glass-rail relative z-40 flex h-14 shrink-0 items-center justify-between gap-3 px-4 sm:px-6">
-          {/* Left: Brand */}
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="btn-secondary inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => selectDistrict('sanctuary')}
-              className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-85"
-              aria-label="LOFI CITADEL"
-            >
-              <img
-                src="/logo-1024.png"
-                alt="LOFI CITADEL"
-                className="h-7 w-7 shrink-0 rounded-lg object-cover"
-                style={{ boxShadow: '0 4px 14px rgba(0,0,0,0.28)' }}
-              />
-              <span className="display-heading hidden truncate text-[15px] font-semibold tracking-tight sm:inline" style={{ color: 'var(--text-primary)' }}>
-                LOFI CITADEL
-              </span>
-            </button>
-            {circuitBreakerPaused && (
+        <header className="glass-rail relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Left: Brand + Desktop Underline Navigation */}
+          <div className="flex h-full min-w-0 items-center gap-7">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => selectDistrict('ops')}
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                style={{ background: 'rgba(255,107,107,0.16)', color: 'var(--danger)' }}
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] lg:hidden"
               >
-                Paused
+                <Menu className="h-4 w-4" />
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => selectDistrict('sanctuary')}
+                className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-75"
+                aria-label="LOFI CITADEL"
+              >
+                <img
+                  src="/logo-1024.png"
+                  alt="LOFI CITADEL"
+                  className="h-6 w-6 shrink-0 rounded-[4px] object-cover"
+                />
+                <span className="hidden truncate text-[13px] font-semibold tracking-[0.04em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                  LOFI CITADEL
+                </span>
+              </button>
+              {circuitBreakerPaused && (
+                <button
+                  type="button"
+                  onClick={() => selectDistrict('ops')}
+                  className="rounded-[4px] border px-2 py-0.5 text-[11px] font-medium"
+                  style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                >
+                  Paused
+                </button>
+              )}
+            </div>
+
+            <nav aria-label="Citadel Districts" className="hidden h-full items-center gap-6 lg:flex">
+              {PRIMARY_NAV.map((item) => {
+                const active = district === item.id || Boolean(item.matchesDistricts?.includes(district));
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectDistrict(item.id)}
+                    aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    className="flex h-full items-center border-b-2 text-[13px] font-medium transition-colors"
+                    style={{
+                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      borderBottomColor: active ? 'var(--text-primary)' : 'transparent',
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          {/* Center: Spring-Gliding Pill Navigation (desktop) */}
-          <nav
-            ref={navContainerRef}
-            aria-label="Citadel Districts"
-            className="relative hidden items-center gap-1 rounded-full p-1 lg:flex"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
-          >
-            {pillStyle.width > 0 && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-1 top-1 left-0 rounded-full"
-                style={{
-                  transform: `translate3d(${pillStyle.left}px, 0, 0)`,
-                  width: `${pillStyle.width}px`,
-                  background: 'var(--glass-bg-strong)',
-                  boxShadow: 'inset 0 1px 0 var(--glass-specular), 0 4px 14px rgba(0,0,0,0.16)',
-                  transition: pillStyle.ready
-                    ? 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), width 420ms cubic-bezier(0.22, 1, 0.36, 1)'
-                    : 'none',
-                  willChange: 'transform, width',
-                }}
-              />
-            )}
-            {PRIMARY_NAV.map((item) => {
-              const active = district === item.id || Boolean(item.matchesDistricts?.includes(district));
-              return (
-                <button
-                  key={item.id}
-                  ref={(el) => { navBtnRefs.current[item.id] = el; }}
-                  type="button"
-                  onClick={() => selectDistrict(item.id)}
-                  aria-label={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  className="relative z-10 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors duration-200"
-                  style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right: Quiet Utilities (Search, Network, Dark/Light Mode, Prefs, Wallet) */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Right: Quiet Flat Utilities */}
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search commands"
-              className="btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-full xl:w-auto xl:gap-2 xl:px-3"
+              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px] xl:w-auto xl:gap-2 xl:px-2.5"
             >
               <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} />
-              <span className="hidden text-xs xl:inline" style={{ color: 'var(--text-secondary)' }}>Search</span>
+              <span className="hidden text-[12px] xl:inline" style={{ color: 'var(--text-secondary)' }}>Search</span>
               <kbd className="tabular-mono hidden text-[10px] xl:inline" style={{ color: 'var(--text-muted)' }}>⌘K</kbd>
             </button>
 
@@ -414,7 +363,7 @@ export const App: React.FC = () => {
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-full"
+              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
             >
               {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -425,14 +374,14 @@ export const App: React.FC = () => {
                 onClick={() => setPrefsOpen((v) => !v)}
                 aria-label="Workspace preferences"
                 aria-expanded={prefsOpen}
-                className="btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-full"
+                className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
               >
                 <Settings2 className="h-3.5 w-3.5" />
               </button>
               {prefsOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setPrefsOpen(false)} aria-hidden="true" />
-                  <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-11 z-50 w-64 space-y-3 p-3.5">
+                  <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-10 z-50 w-64 space-y-3 p-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mode</span>
                       <ModeSwitch
@@ -451,10 +400,10 @@ export const App: React.FC = () => {
                             type="button"
                             onClick={() => setLocale(code)}
                             title={LOCALE_META[code].nativeLabel}
-                            className="tabular-mono rounded-full px-2 py-0.5 text-[10px] uppercase transition"
+                            className="tabular-mono rounded-[3px] px-2 py-0.5 text-[10px] uppercase transition"
                             style={
                               locale === code
-                                ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
+                                ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
                                 : { color: 'var(--text-muted)' }
                             }
                           >
@@ -463,29 +412,29 @@ export const App: React.FC = () => {
                         ))}
                       </div>
                     </div>
-                    <div className="space-y-0.5 border-t pt-2" style={{ borderColor: 'var(--glass-border)' }}>
+                    <div className="space-y-0.5 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
                       {supports3D && (
-                        <button type="button" onClick={() => { setView3D((v) => !v); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
-                          <span className="inline-flex items-center gap-2"><Box className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> 3D World</span>
+                        <button type="button" onClick={() => { setView3D((v) => !v); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                          <span className="inline-flex items-center gap-2"><Box className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> 3D World</span>
                           <span style={{ color: 'var(--text-muted)' }}>{view3D ? 'On' : 'Off'}</span>
                         </button>
                       )}
-                      <button type="button" onClick={() => { setMissionHubOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
+                      <button type="button" onClick={() => { setMissionHubOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2"><Trophy className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Missions</span>
                         <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>{missionProfile.completedMissionIds.length}/7</span>
                       </button>
-                      <button type="button" onClick={() => { const next = !muted; setMuted(next); acousticDirector.setMuted(next); }} className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
+                      <button type="button" onClick={() => { const next = !muted; setMuted(next); acousticDirector.setMuted(next); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2">{muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />} Audio</span>
                         <span style={{ color: 'var(--text-muted)' }}>{muted ? 'Muted' : 'Live'}</span>
                       </button>
-                      <button type="button" onClick={() => { setMixerOpen(!mixerOpen); setPrefsOpen(false); }} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
+                      <button type="button" onClick={() => { setMixerOpen(!mixerOpen); setPrefsOpen(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <SlidersHorizontal className="h-3.5 w-3.5" /> Audio Mixer
                       </button>
-                      <button type="button" onClick={() => { setCopilotOpen(!copilotOpen); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
+                      <button type="button" onClick={() => { setCopilotOpen(!copilotOpen); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2"><Bot className="h-3.5 w-3.5" /> AI Copilot</span>
                         <span style={{ color: 'var(--text-muted)' }}>{copilotOpen ? 'Open' : 'Closed'}</span>
                       </button>
-                      <button type="button" onClick={() => { setShortcutsOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs transition hover:bg-white/10">
+                      <button type="button" onClick={() => { setShortcutsOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2"><Keyboard className="h-3.5 w-3.5" /> Shortcuts</span>
                         <kbd className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>?</kbd>
                       </button>
@@ -499,7 +448,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => setWalletModalOpen(true)}
               aria-label={walletConnected ? (connectedWalletName ?? persona.suins) : 'Guest wallet menu'}
-              className="btn-primary inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full text-xs font-semibold sm:w-auto sm:px-4"
+              className="btn-primary inline-flex h-8 w-8 items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium sm:w-auto sm:px-3.5"
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden max-w-[110px] truncate sm:inline">
@@ -556,37 +505,35 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Contextual Glass Sub-Nav when inside Agents / Yeti Runway */}
+      {/* Contextual Sub-Nav when inside Agents / Yeti Runway */}
       {!cinemaMode && (district === 'squad' || district === 'vault') && (
-        <div className="glass-rail flex h-11 shrink-0 items-center justify-center gap-1 px-4">
+        <div className="glass-rail flex h-10 shrink-0 items-center justify-start gap-6 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => { setDistrict('squad'); setView3D(true); }}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition"
-            style={
-              district === 'squad'
-                ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
-                : { color: 'var(--text-secondary)' }
-            }
+            className="flex h-full items-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors"
+            style={{
+              color: district === 'squad' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: district === 'squad' ? 'var(--text-primary)' : 'transparent',
+            }}
           >
             <Radio className="h-3.5 w-3.5" /> AI Squad
           </button>
           <button
             type="button"
             onClick={() => setDistrict('vault')}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition"
-            style={
-              district === 'vault'
-                ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
-                : { color: 'var(--text-secondary)' }
-            }
+            className="flex h-full items-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors"
+            style={{
+              color: district === 'vault' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: district === 'vault' ? 'var(--text-primary)' : 'transparent',
+            }}
           >
             <Crown className="h-3.5 w-3.5" /> Yeti Runway
           </button>
           <button
             type="button"
             onClick={() => setMissionHubOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition"
+            className="flex h-full items-center gap-1.5 border-b-2 border-transparent text-[12px] font-medium transition-colors"
             style={{ color: 'var(--text-secondary)' }}
           >
             <Trophy className="h-3.5 w-3.5" /> Missions ({missionProfile.completedMissionIds.length}/7)

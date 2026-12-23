@@ -111,7 +111,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 key={ex.label}
                 type="button"
                 onClick={() => void runCheck(ex.value, ex.net)}
-                className="btn-secondary rounded-full px-2.5 py-1 text-[10px] font-medium"
+                className="btn-secondary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
               >
                 {ex.label}
               </button>
@@ -130,16 +130,16 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
           <select
             value={net}
             onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-            className="rounded-xl px-3 py-2.5 text-xs outline-none"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            className="rounded-[4px] px-3 py-2 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
             aria-label="Network"
           >
             <option value="mainnet">Mainnet</option>
             <option value="testnet">Testnet</option>
           </select>
           <div
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3.5 py-2.5"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-[4px] px-3 py-2"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)' }}
           >
             <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <input
@@ -154,7 +154,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
           <button
             type="submit"
             disabled={busy}
-            className="btn-primary inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
+            className="btn-primary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[4px] px-5 text-xs font-medium disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
             {busy ? 'Checking…' : 'Check Live'}
@@ -165,16 +165,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       {/* Live Brief Summary Card (zero grades/scores!) */}
       {(busy || swarm.status === 'done') && (
         <div
-          className="space-y-3 rounded-2xl p-4 sm:p-5"
+          className="space-y-3 rounded-[4px] p-4 sm:p-5"
           style={{
             background: 'var(--glass-inset)',
-            border: `1px solid ${
-              swarm.verdict === 'risk'
-                ? 'var(--danger)'
-                : swarm.verdict === 'verified' || swarm.verdict === 'tradeable'
-                  ? 'var(--ok)'
-                  : 'var(--glass-border)'
-            }`,
+            border: '1px solid var(--line-strong)',
           }}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -210,7 +204,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 <button
                   type="button"
                   onClick={onLaunch3DSwarm}
-                  className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+                  className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-medium"
                 >
                   <Box className="h-3.5 w-3.5" /> 3D Swarm View
                 </button>
@@ -218,7 +212,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="btn-secondary inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px]"
+                className="btn-secondary inline-flex h-8 items-center gap-1 rounded-[4px] px-3 text-[11px]"
               >
                 <Link2 className="h-3 w-3" /> Copy Link
               </button>

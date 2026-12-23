@@ -68,18 +68,17 @@ export const CommandPalette: React.FC<{
   return createPortal(
     <div
       className="fixed inset-0 z-[120] flex items-start justify-center px-4 pt-20 sm:pt-24"
-      style={{ background: 'rgba(5, 8, 12, 0.72)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(0, 0, 0, 0.55)' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette"
     >
       <div
-        className="animate-citadel-in w-full max-w-xl overflow-hidden rounded-2xl"
+        className="animate-citadel-in w-full max-w-xl overflow-hidden rounded-md"
         style={{
-          background: 'var(--bg)',
-          border: '1px solid var(--glass-border-strong)',
-          boxShadow: '0 28px 80px rgba(0, 0, 0, 0.65)',
+          background: 'var(--surface)',
+          border: '1px solid var(--line-strong)',
           color: 'var(--text-primary)',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -236,13 +235,10 @@ export const ToastStack: React.FC<{
         return (
           <div
             key={t.id}
-            className="animate-citadel-in pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl px-3.5 py-2.5"
+            className="animate-citadel-in pointer-events-auto flex items-start justify-between gap-2.5 rounded-md px-3.5 py-2.5"
             style={{
-              background: 'var(--glass-bg-strong)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-              border: '1px solid var(--glass-border-strong)',
-              boxShadow: '0 14px 36px rgba(0,0,0,0.35)',
+              background: 'var(--surface-raised)',
+              border: '1px solid var(--line-strong)',
               color: 'var(--text-primary)',
             }}
           >

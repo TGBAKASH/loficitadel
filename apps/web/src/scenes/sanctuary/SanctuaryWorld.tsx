@@ -153,19 +153,19 @@ export const SanctuaryWorld: React.FC<{
 
       <GlbModel url="/models/citadel_sanctuary_lod0.glb" position={[0, 0, 0]} scale={0.9} />
 
-      {/* Hero Canonical Lofi Yeti grounded cleanly on upper dais (surface y≈1.36) */}
+      {/* Hero Canonical Lofi Yeti standing cleanly in front of central obelisk on upper dais (surface y≈1.36) */}
       <CanonicalYetiAvatar
-        position={[0, 1.36, 0.45]}
+        position={[0, 1.36, 1.65]}
         rotation={[0, 0.0, 0]}
         scale={1.2}
         loadout={yetiLoadout}
         props={equippedProps}
       />
 
-      {/* Two symmetrical Lofi Guardians grounded cleanly on upper dais clear of arches */}
+      {/* Two symmetrical Lofi Guardians grounded cleanly on upper dais clear of obelisk and arches */}
       <CanonicalYetiAvatar
-        position={[-2.45, 1.36, 1.35]}
-        rotation={[0, 0.4, 0]}
+        position={[-2.5, 1.36, 1.95]}
+        rotation={[0, 0.35, 0]}
         scale={0.86}
         lod="lod2"
         showAura={false}
@@ -182,8 +182,8 @@ export const SanctuaryWorld: React.FC<{
         }}
       />
       <CanonicalYetiAvatar
-        position={[2.45, 1.36, 1.35]}
-        rotation={[0, -0.4, 0]}
+        position={[2.5, 1.36, 1.95]}
+        rotation={[0, -0.35, 0]}
         scale={0.86}
         lod="lod2"
         showAura={false}

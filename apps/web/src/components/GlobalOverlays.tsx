@@ -5,21 +5,28 @@ import { connectSuiWallet, discoverSuiWallets, isValidSuiAddress, type Discovere
 import { useCitadelStore } from '../stores/useCitadelStore';
 
 export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string }> = ({ origin, className = '' }) => {
-  const styles: Record<DataOriginBadge, string> = {
-    LIVE_MAINNET: 'border-[#3D7672]/30 bg-[#3D7672]/10 text-[#2F6663]',
-    LIVE_TESTNET: 'border-[#4D7EAF]/30 bg-[#4D7EAF]/10 text-[#305780]',
-    CLIENT_REAL_CRYPTO: 'border-[#4D7EAF]/30 bg-[#4D7EAF]/10 text-[#305780]',
-    LOCAL_SANDBOX: 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C]',
+  const dotColors: Record<DataOriginBadge, string> = {
+    LIVE_MAINNET: 'var(--ok)',
+    LIVE_TESTNET: 'var(--accent)',
+    CLIENT_REAL_CRYPTO: 'var(--accent)',
+    LOCAL_SANDBOX: 'var(--text-muted)',
   };
   const labels: Record<DataOriginBadge, string> = {
-    LIVE_MAINNET: 'LIVE MAINNET',
-    LIVE_TESTNET: 'LIVE TESTNET',
-    CLIENT_REAL_CRYPTO: 'REAL PQC CRYPTO',
-    LOCAL_SANDBOX: 'SANDBOX',
+    LIVE_MAINNET: 'Live Mainnet',
+    LIVE_TESTNET: 'Live Testnet',
+    CLIENT_REAL_CRYPTO: 'Real PQC',
+    LOCAL_SANDBOX: 'Sandbox',
   };
   return (
-    <span className={`tabular-mono inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-medium ${styles[origin]} ${className}`}>
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+    <span
+      className={`tabular-mono inline-flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 text-[10px] font-medium ${className}`}
+      style={{
+        border: '1px solid var(--line)',
+        background: 'transparent',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: dotColors[origin] }} />
       {labels[origin]}
     </span>
   );
@@ -32,10 +39,10 @@ export const NetworkSwitchPill: React.FC = () => {
 
   const dot =
     networkMode === 'mainnet'
-      ? 'bg-[#3D7672]'
+      ? 'bg-[#46a874]'
       : networkMode === 'testnet'
-        ? 'bg-[#4D7EAF]'
-        : 'bg-[#5E6A75]';
+        ? 'bg-[#6ea8e0]'
+        : 'bg-[#858a90]';
 
   const options: Array<{ id: NetworkMode; label: string; meta: string }> = [
     { id: 'testnet', label: 'Testnet', meta: 'Sui Testnet contracts' },
@@ -48,7 +55,7 @@ export const NetworkSwitchPill: React.FC = () => {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium sm:px-3"
+        className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px] font-medium"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Network: ${networkMode}`}

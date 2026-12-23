@@ -225,17 +225,12 @@ export const IncineratorPanel: React.FC = () => {
 
   return (
     <div className="space-y-5 text-xs">
-      {/* Simple Header + Search */}
+      {/* Simple Safety Info + Address Lookup */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h3 className="display-heading text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Sui Rent Reclaimer
-            </h3>
-            <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-              Close empty coins and merge duplicate copies to get your SUI storage deposit back. 0% fee · Read-only first.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+            0% fee · Read-only first · Preview exact refund minus gas before signing.
+          </p>
           <button
             type="button"
             onClick={() => setShowHowItWorks((v) => !v)}
@@ -279,11 +274,11 @@ export const IncineratorPanel: React.FC = () => {
                   setNet(p.network);
                   void runScan(p.address, p.network);
                 }}
-                className="rounded-full px-3 py-1 text-[11px] font-medium transition"
+                className="rounded-[4px] px-3 py-1 text-[11px] font-medium transition"
                 style={{
-                  background: active ? 'var(--accent-soft)' : 'transparent',
-                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                  border: `1px solid ${active ? 'var(--accent-line)' : 'var(--glass-border)'}`,
+                  background: active ? 'var(--btn-bg)' : 'transparent',
+                  color: active ? 'var(--btn-fg)' : 'var(--text-secondary)',
+                  border: `1px solid ${active ? 'var(--btn-bg)' : 'var(--line)'}`,
                 }}
               >
                 {p.label}
@@ -314,8 +309,8 @@ export const IncineratorPanel: React.FC = () => {
           <select
             value={net}
             onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-            className="rounded-xl px-3 py-2 text-xs outline-none"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            className="rounded-[4px] px-3 py-2 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
             aria-label="Network"
           >
             <option value="mainnet">Mainnet</option>
@@ -325,14 +320,14 @@ export const IncineratorPanel: React.FC = () => {
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Paste any 0x... Sui wallet address"
-            className="tabular-mono min-w-0 flex-1 rounded-xl px-3.5 py-2 text-xs outline-none"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            className="tabular-mono min-w-0 flex-1 rounded-[4px] px-3 py-2 text-xs outline-none"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
             aria-label="Sui wallet address to scan for storage rebates"
           />
           <button
             type="submit"
             disabled={scanning}
-            className="btn-primary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
+            className="btn-primary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[4px] px-5 text-xs font-medium disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
             {scanning ? 'Scanning…' : 'Check Wallet'}
@@ -638,8 +633,8 @@ export const IncineratorPanel: React.FC = () => {
 
           {/* Clean Bottom Action Bar */}
           <div
-            className="space-y-3 rounded-2xl p-4"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+            className="space-y-3 rounded-[4px] p-4"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--line)' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -678,7 +673,7 @@ export const IncineratorPanel: React.FC = () => {
                 type="button"
                 disabled={dryRunBusy || selectedActionCount === 0}
                 onClick={() => void handleDryRun()}
-                className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold disabled:opacity-45"
+                className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-xs font-medium disabled:opacity-45"
               >
                 <ShieldCheck className="h-4 w-4" />
                 {dryRunBusy ? 'Checking exact refund…' : 'Preview Refund (Free)'}
@@ -687,7 +682,7 @@ export const IncineratorPanel: React.FC = () => {
                 type="button"
                 disabled={!canSignLive || execBusy}
                 onClick={() => void handleExecuteWallet()}
-                className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-semibold disabled:opacity-40"
+                className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-5 py-2.5 text-xs font-medium disabled:opacity-40"
                 title={canSignLive ? 'Sign with connected Sui wallet' : 'Connect the matching wallet and run preview first'}
               >
                 <Wallet className="h-4 w-4" />

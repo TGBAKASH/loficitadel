@@ -436,9 +436,8 @@ const HandoffSpeechPopUp: React.FC<{
     card.style.zIndex = '40';
     card.style.width = '232px';
     card.style.padding = '10px 12px';
-    card.style.borderRadius = '14px';
-    card.style.background = 'rgba(11, 16, 23, 0.94)';
-    card.style.backdropFilter = 'blur(16px)';
+    card.style.borderRadius = '4px';
+    card.style.background = 'rgba(13, 14, 16, 0.95)';
     card.style.pointerEvents = 'none';
     card.style.opacity = '0';
     card.style.willChange = 'transform, opacity';
@@ -507,8 +506,8 @@ const HandoffSpeechPopUp: React.FC<{
     const title = titleRef.current;
     const sub = subRef.current;
     if (!card || !route || !pill || !title || !sub) return;
-    card.style.border = `1px solid ${accentColor}AA`;
-    card.style.boxShadow = `0 14px 36px rgba(0,0,0,0.58), 0 0 24px ${accentColor}38`;
+    card.style.border = `1px solid ${accentColor}`;
+    card.style.boxShadow = '0 10px 28px rgba(0,0,0,0.45)';
     route.style.color = accentColor;
     route.textContent = `${from.toUpperCase()} → ${to === 'all' ? 'ALL' : to.toUpperCase()}`;
     pill.style.background = `${accentColor}26`;

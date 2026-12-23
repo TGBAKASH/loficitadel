@@ -388,21 +388,22 @@ export const DeepBookPanel: React.FC = () => {
       />
 
       <FrostPanel
-        eyebrow={`LIVE MAINNET · ${allPools.length} DEEPBOOK POOLS`}
         title="Sui Swap Router & DeepBook Orderbook"
-        subtitle="Compare live quotes across Cetus, Turbos, Bluefin, DeepBook v3, FlowX, and Aftermath — with official DEX links and full memecoin search."
-        variant="elevated"
+        subtitle="Compare live quotes across Cetus, Turbos, Bluefin, DeepBook v3, FlowX, and Aftermath with official DEX links."
         action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
       >
         <div
-          className="mb-4 flex gap-1 rounded-full p-1"
-          style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+          className="mb-6 flex items-center gap-6"
+          style={{ borderBottom: '1px solid var(--line)' }}
         >
           <button
             type="button"
             onClick={() => setTab('router')}
-            className="flex-1 rounded-full py-1.5 text-xs font-medium transition"
-            style={tab === 'router' ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : { color: 'var(--text-secondary)' }}
+            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
+            style={{
+              color: tab === 'router' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: tab === 'router' ? 'var(--text-primary)' : 'transparent',
+            }}
           >
             Swap Router
           </button>
@@ -412,8 +413,11 @@ export const DeepBookPanel: React.FC = () => {
               setTab('canyon');
               if (book.source !== 'deepbook_v3_live') void handleRefreshLiveBook('SUI_USDC');
             }}
-            className="flex-1 rounded-full py-1.5 text-xs font-medium transition"
-            style={tab === 'canyon' ? { background: 'var(--accent)', color: 'var(--accent-ink)' } : { color: 'var(--text-secondary)' }}
+            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
+            style={{
+              color: tab === 'canyon' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: tab === 'canyon' ? 'var(--text-primary)' : 'transparent',
+            }}
           >
             DeepBook Orderbook ({allPools.length})
           </button>
@@ -424,8 +428,8 @@ export const DeepBookPanel: React.FC = () => {
             {/* Coin A -> Coin B Bar with Searchable Memecoin Picker */}
             <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_36px_1fr_auto]">
               <div
-                className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5"
-                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+                className="flex items-center gap-2 rounded-[4px] px-3 py-2"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)' }}
               >
                 <input
                   type="number"
@@ -440,7 +444,7 @@ export const DeepBookPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPickerSlot('from')}
-                  className="btn-secondary shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
+                  className="btn-secondary shrink-0 rounded-[3px] px-2.5 py-1 text-xs font-medium"
                 >
                   {fromToken.symbol} ▾
                 </button>
@@ -450,14 +454,14 @@ export const DeepBookPanel: React.FC = () => {
                 type="button"
                 onClick={handleFlipPair}
                 aria-label="Flip swap pair"
-                className="btn-secondary mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full"
+                className="btn-secondary mx-auto inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
               </button>
 
               <div
-                className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
-                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+                className="flex items-center justify-between gap-2 rounded-[4px] px-3 py-2"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)' }}
               >
                 <span className="tabular-mono truncate text-sm font-medium" style={{ color: liveRoute?.bestAmountOut ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                   {liveRoute?.bestAmountOut
@@ -467,7 +471,7 @@ export const DeepBookPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPickerSlot('to')}
-                  className="btn-secondary shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
+                  className="btn-secondary shrink-0 rounded-[3px] px-2.5 py-1 text-xs font-medium"
                 >
                   {toToken.symbol} ▾
                 </button>
@@ -477,7 +481,7 @@ export const DeepBookPanel: React.FC = () => {
                 type="button"
                 disabled={routingBusy}
                 onClick={() => void runLiveMultiDex(fromToken, toToken, amountDraft)}
-                className="btn-primary inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
+                className="btn-primary inline-flex h-[42px] items-center justify-center gap-1.5 rounded-[4px] px-5 text-xs font-medium disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${routingBusy ? 'animate-spin' : ''}`} />
                 Compare
@@ -700,11 +704,11 @@ export const DeepBookPanel: React.FC = () => {
                       setPoolKey(pk);
                       void handleRefreshLiveBook(pk);
                     }}
-                    className="tabular-mono rounded-full px-3 py-1 text-[11px] font-medium transition"
+                    className="tabular-mono rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition"
                     style={
                       active
-                        ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : { background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-secondary)' }
+                        ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
+                        : { background: 'var(--glass-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
                     }
                   >
                     {pk.replace('_', '/')}
@@ -746,23 +750,23 @@ export const DeepBookPanel: React.FC = () => {
 
             {/* Live Order-Fill & Slippage Simulator */}
             <div
-              className="space-y-2.5 rounded-2xl p-3.5 text-xs"
-              style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+              className="space-y-2.5 rounded-[4px] p-3.5 text-xs"
+              style={{ background: 'var(--glass-inset)', border: '1px solid var(--line)' }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1 rounded-full p-0.5" style={{ background: 'var(--bg)', border: '1px solid var(--glass-border)' }}>
+                <div className="flex items-center gap-1 rounded-[4px] p-0.5" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
                   <button
                     type="button"
                     onClick={() => setSimSide('buy')}
-                    className="rounded-full px-3 py-1 text-[11px] font-medium transition"
-                    style={simSide === 'buy' ? { background: 'var(--ok)', color: '#071214' } : { color: 'var(--text-secondary)' }}
+                    className="rounded-[3px] px-3 py-1 text-[11px] font-medium transition"
+                    style={simSide === 'buy' ? { background: 'var(--ok)', color: '#0d0e10' } : { color: 'var(--text-secondary)' }}
                   >
                     Buy {book.baseSymbol}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSimSide('sell')}
-                    className="rounded-full px-3 py-1 text-[11px] font-medium transition"
+                    className="rounded-[3px] px-3 py-1 text-[11px] font-medium transition"
                     style={simSide === 'sell' ? { background: 'var(--danger)', color: '#fff' } : { color: 'var(--text-secondary)' }}
                   >
                     Sell {book.baseSymbol}
