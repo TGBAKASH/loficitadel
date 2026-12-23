@@ -147,6 +147,64 @@ describe('AEGIS Core Security v2 — PTB Firewall Policy Engine', () => {
     expect(res.plainEnglish.some((l) => l.includes('You send 0.01 SUI'))).toBe(true);
   });
 
+  it('catches BigInt >2^53 outflow, ignores spoofed 0xevil::sui::SUI, and denies bidi/isolate spoofing', () => {
+    const sender = `0x${'1'.repeat(64)}`;
+    const recipient = `0x${'2'.repeat(64)}`;
+
+    // 1. Huge outflow > 2^53 MIST must trigger DENY via BigInt cap check
+    const big = evaluateTxFirewallPolicy({
+      senderAddress: sender,
+      expectedRecipient: recipient,
+      actualRecipient: recipient,
+      dryRun: {
+        ok: true,
+        network: 'mainnet',
+        txBytesB64: 'AAAABBBBCCCCDDDD',
+        gasComputationMist: '1000000',
+        gasStorageMist: '0',
+        netGasMist: '1000000',
+        balanceChanges: [{ owner: sender, coinType: '0x2::sui::SUI', amount: '-100000000000000000' }],
+      },
+    });
+    expect(big.action).toBe('DENY');
+    expect(big.triggeredRules.some((r) => r.id === 'outflow-limit')).toBe(true);
+
+    // 2. Spoofed 0xevil::sui::SUI must NOT count as native SUI delta
+    const spoof = evaluateTxFirewallPolicy({
+      senderAddress: sender,
+      expectedRecipient: recipient,
+      actualRecipient: recipient,
+      dryRun: {
+        ok: true,
+        network: 'mainnet',
+        txBytesB64: 'AAAABBBBCCCCDDDD',
+        gasComputationMist: '1000000',
+        gasStorageMist: '0',
+        netGasMist: '1000000',
+        balanceChanges: [{ owner: sender, coinType: '0xdead::sui::SUI', amount: '-100000000000' }],
+      },
+    });
+    expect(spoof.netSuiDelta).toBe(0);
+
+    // 3. Unicode bidi/isolate characters in coinType must trigger DENY
+    const bidi = evaluateTxFirewallPolicy({
+      senderAddress: sender,
+      expectedRecipient: recipient,
+      actualRecipient: recipient,
+      dryRun: {
+        ok: true,
+        network: 'mainnet',
+        txBytesB64: 'AAAABBBBCCCCDDDD',
+        gasComputationMist: '1000000',
+        gasStorageMist: '0',
+        netGasMist: '1000000',
+        balanceChanges: [{ owner: sender, coinType: '0xabc::fake::\u2066SUI\u2069\u202E', amount: '100' }],
+      },
+    });
+    expect(bidi.action).toBe('DENY');
+    expect(bidi.triggeredRules.some((r) => r.id === 'homoglyph-coin')).toBe(true);
+  });
+
   it('returns DENY for simulated vanity-clipper + large outflow + homoglyph + DenyCap attack', () => {
     const sender = `0x${'1'.repeat(64)}`;
     const expected = `0xabcd${'3'.repeat(56)}ef01`;

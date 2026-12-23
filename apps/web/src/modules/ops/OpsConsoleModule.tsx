@@ -87,7 +87,13 @@ export const OpsConsolePanel: React.FC = () => {
         subtitle={translate(locale, 'ops.subtitle')}
         variant="elevated"
         action={
-          <span className={`tabular-mono inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${backendMode === 'live_sqlite' ? 'border-[#3D7672]/40 bg-[#3D7672]/12 text-[#3D7672]' : 'border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]'}`}>
+          <span
+            className="tabular-mono inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[9px] font-medium"
+            style={{
+              borderColor: backendMode === 'live_sqlite' ? 'var(--ok)' : 'var(--warn)',
+              color: backendMode === 'live_sqlite' ? 'var(--ok)' : 'var(--warn)',
+            }}
+          >
             <Radio className="h-2.5 w-2.5" />
             {backendMode === 'live_sqlite' ? `LIVE ${backendLatencyMs}ms` : 'SANDBOX'}
           </span>
