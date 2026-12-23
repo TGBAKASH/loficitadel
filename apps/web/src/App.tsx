@@ -214,6 +214,11 @@ export const App: React.FC = () => {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
+      if ((e.metaKey || e.ctrlKey) && e.key === '/') {
+        e.preventDefault();
+        setCopilotOpen(!copilotOpen);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen(!commandOpen);
@@ -245,7 +250,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [commandOpen, shortcutsOpen, cinemaMode, mode, muted, setCommandOpen, setShortcutsOpen, setMixerOpen, setCinemaMode, setMode, setMuted, setDistrict]);
+  }, [commandOpen, copilotOpen, shortcutsOpen, cinemaMode, mode, muted, setCommandOpen, setCopilotOpen, setShortcutsOpen, setMixerOpen, setCinemaMode, setMode, setMuted, setDistrict]);
 
   const commands: CommandItem[] = React.useMemo(
     () => [
@@ -356,6 +361,18 @@ export const App: React.FC = () => {
             </button>
 
             <NetworkSwitchPill />
+
+            <button
+              type="button"
+              onClick={() => setCopilotOpen(!copilotOpen)}
+              aria-label="Toggle Command Bot"
+              aria-pressed={copilotOpen}
+              title="Command Bot (Ctrl+/)"
+              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
+              style={copilotOpen ? { borderColor: 'var(--text-primary)', color: 'var(--text-primary)' } : undefined}
+            >
+              <Bot className="h-3.5 w-3.5" />
+            </button>
 
             <button
               type="button"

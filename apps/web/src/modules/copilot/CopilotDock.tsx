@@ -1,39 +1,247 @@
 import React from 'react';
 import {
-  Send,
+  ArrowUp,
   Bot,
-  X,
-  Sparkles,
-  CheckCircle2,
+  Copy,
+  Maximize2,
   Mic,
+  Minimize2,
+  Square,
+  Terminal,
+  Trash2,
+  X,
 } from 'lucide-react';
-import { type CopilotPersona } from '@lofi-citadel/shared-types';
 import { acousticDirector } from '../../engine';
-import { askCopilotLive } from '../../lib/apiClient';
-import { runLocalSquadMission } from '../../lib/squadPlanner';
+import {
+  BOT_SLASH_COMMANDS,
+  executeBotIntent,
+  type BotCard,
+  type BotToolStep,
+} from '../../lib/copilotEngine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
-import { isClientBlockedPrompt } from '../shared/securityHelpers';
+import { BotCardView, type BotCardActions } from './BotCards';
+
+interface TranscriptEntry {
+  id: string;
+  query: string;
+  timestampMs: number;
+  card: BotCard;
+  steps: BotToolStep[];
+  followUps: string[];
+  fromCache?: boolean;
+}
+
+const STORAGE_KEY = 'lofi_citadel_bot_transcript_v2';
+const MAX_SAVED_ENTRIES = 25;
+const TRANSCRIPT_TTL_MS = 24 * 60 * 60 * 1000;
+
+function loadTranscript(): TranscriptEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const cutoff = Date.now() - TRANSCRIPT_TTL_MS;
+    return parsed
+      .filter(
+        (e): e is TranscriptEntry =>
+          Boolean(
+            e &&
+              typeof e === 'object' &&
+              'id' in e &&
+              'card' in e &&
+              'timestampMs' in e &&
+              typeof (e as TranscriptEntry).timestampMs === 'number' &&
+              (e as TranscriptEntry).timestampMs >= cutoff,
+          ),
+      )
+      .slice(-MAX_SAVED_ENTRIES);
+  } catch {
+    return [];
+  }
+}
+
+function saveTranscript(entries: TranscriptEntry[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-MAX_SAVED_ENTRIES)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const QUICK_STARTERS = [
+  '/check LOFI',
+  '/swap 10 SUI to LOFI',
+  '/depth SUI/USDC',
+  '/compare LOFI vs WAL',
+  '/rent',
+  '/foundation',
+];
+
+function formatTime(ms: number): string {
+  try {
+    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
 
 export const CopilotDock: React.FC = () => {
   const open = useCitadelStore((s) => s.copilotOpen);
   const setOpen = useCitadelStore((s) => s.setCopilotOpen);
-  const mode = useCitadelStore((s) => s.mode);
+  const district = useCitadelStore((s) => s.activeDistrict);
+  const networkMode = useCitadelStore((s) => s.networkMode);
+  const activeScanTarget = useCitadelStore((s) => s.activeScanTarget);
+  const walletConnected = useCitadelStore((s) => s.walletConnected);
+  const connectedAddress = useCitadelStore((s) => s.walletAddress);
   const setDistrict = useCitadelStore((s) => s.setDistrict);
-  const setShowSolarCutaway = useCitadelStore((s) => s.setShowSolarCutaway);
-  const setFlurryStage = useCitadelStore((s) => s.setFlurryStage);
-  const applyOutageScenario = useCitadelStore((s) => s.applyOutageScenario);
+  const setShieldTab = useCitadelStore((s) => s.setShieldTab);
+  const requestCheckTarget = useCitadelStore((s) => s.requestCheckTarget);
+  const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
+  const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
+  const setPendingDeepBookPool = useCitadelStore((s) => s.setPendingDeepBookPool);
   const launchSquadMission = useCitadelStore((s) => s.launchSquadMission);
   const pinArtifact = useCitadelStore((s) => s.pinArtifact);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [persona, setPersona] = React.useState<CopilotPersona>('auditor');
+  const [entries, setEntries] = React.useState<TranscriptEntry[]>(() => loadTranscript());
   const [input, setInput] = React.useState('');
+  const [expanded, setExpanded] = React.useState(false);
+  const [running, setRunning] = React.useState(false);
+  const [liveSteps, setLiveSteps] = React.useState<BotToolStep[]>([]);
+  const [liveQuery, setLiveQuery] = React.useState('');
+  const [slashIdx, setSlashIdx] = React.useState(0);
   const [listening, setListening] = React.useState(false);
+
+  const abortRef = React.useRef<AbortController | null>(null);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
   const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
 
-  React.useEffect(() => () => {
-    recognitionRef.current?.stop();
-  }, []);
+  React.useEffect(() => {
+    saveTranscript(entries);
+  }, [entries]);
+
+  React.useEffect(() => {
+    if (open) {
+      window.setTimeout(() => inputRef.current?.focus(), 60);
+    }
+  }, [open]);
+
+  React.useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [entries.length, liveSteps.length, running]);
+
+  React.useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      recognitionRef.current?.stop();
+    },
+    [],
+  );
+
+  // Slash-command autocomplete matches
+  const slashSuggestions = React.useMemo(() => {
+    if (!input.startsWith('/') || input.includes(' ')) return [];
+    const q = input.toLowerCase();
+    return BOT_SLASH_COMMANDS.filter((c) => c.cmd.startsWith(q));
+  }, [input]);
+
+  React.useEffect(() => {
+    setSlashIdx(0);
+  }, [slashSuggestions.length]);
+
+  const cancelRunning = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setRunning(false);
+    setLiveSteps([]);
+    setLiveQuery('');
+  };
+
+  const runPrompt = React.useCallback(
+    async (rawText: string) => {
+      const clean = rawText.trim();
+      if (!clean) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setInput('');
+      setLiveQuery(clean);
+      setLiveSteps([]);
+      setRunning(true);
+
+      try {
+        const res = await executeBotIntent(
+          clean,
+          {
+            defaultNetwork: networkMode === 'mainnet' ? 'mainnet' : 'testnet',
+            connectedAddress: walletConnected ? connectedAddress : null,
+            activeScanTarget,
+            activeDistrict: district,
+          },
+          {
+            signal: controller.signal,
+            onSteps: (steps) => {
+              if (!controller.signal.aborted) setLiveSteps(steps);
+            },
+          },
+        );
+        if (controller.signal.aborted) return;
+
+        if (res.intent.kind === 'clear') {
+          setEntries([]);
+          return;
+        }
+        if (res.intent.kind === 'blocked') {
+          acousticDirector.playSentinelVetoHorn();
+        } else {
+          acousticDirector.playUiClick('confirm');
+        }
+        if (res.intent.kind === 'navigate') {
+          setDistrict(res.intent.district);
+        }
+        if (res.squadMission) {
+          launchSquadMission(res.squadMission);
+        }
+
+        const entry: TranscriptEntry = {
+          id: `bot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          query: clean,
+          timestampMs: Date.now(),
+          card: res.card,
+          steps: res.steps,
+          followUps: res.followUps,
+          fromCache: res.fromCache,
+        };
+        setEntries((prev) => [...prev.slice(-(MAX_SAVED_ENTRIES - 1)), entry]);
+      } catch {
+        if (!controller.signal.aborted) {
+          setEntries((prev) => [
+            ...prev.slice(-(MAX_SAVED_ENTRIES - 1)),
+            {
+              id: `bot_err_${Date.now().toString(36)}`,
+              query: clean,
+              timestampMs: Date.now(),
+              card: { kind: 'text', provenance: 'LOCAL', text: 'Request failed before completing. Check network and retry.' },
+              steps: [],
+              followUps: ['/check LOFI', '/help'],
+            },
+          ]);
+        }
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setRunning(false);
+        setLiveSteps([]);
+        setLiveQuery('');
+      }
+    },
+    [networkMode, walletConnected, connectedAddress, activeScanTarget, district, setDistrict, launchSquadMission],
+  );
 
   const toggleVoice = () => {
     if (listening && recognitionRef.current) {
@@ -61,7 +269,7 @@ export const CopilotDock: React.FC = () => {
     };
     const Ctor = win.SpeechRecognition ?? win.webkitSpeechRecognition;
     if (!Ctor) {
-      pushToast({ tone: 'info', title: 'Voice Unsupported', message: 'Browser Web Speech API unavailable here — type instead.' });
+      pushToast({ tone: 'info', title: 'Voice unavailable', message: 'Browser Web Speech API is not available here.' });
       return;
     }
     const rec = new Ctor();
@@ -85,200 +293,360 @@ export const CopilotDock: React.FC = () => {
     } catch {
       setListening(false);
       recognitionRef.current = null;
-      pushToast({ tone: 'warning', title: 'Microphone Unavailable', message: 'Allow mic permission or type your prompt.' });
     }
   };
-  const [messages, setMessages] = React.useState<Array<{ role: 'user' | 'ai'; text: string; warning?: boolean; actionLabel?: string }>>([
-    {
-      role: 'ai',
-      text: 'Citadel AI Director ready. Try: "launch squad rug check", "crash walrus nodes", "open solar cutaway", "tokyo flurry", or ask any persona.',
-    },
-  ]);
 
-  const send = async () => {
-    const text = input.trim();
-    if (!text) return;
-    setInput('');
-    if (isClientBlockedPrompt(text)) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'user', text },
-        {
-          role: 'ai',
-          text: 'Quarantined unsafe instruction (Unicode tags / MCP poisoning / drain / override blocked). Lofi Citadel never skips PTB dry-run verification or reveals keys.',
-          warning: true,
-        },
-      ]);
-      acousticDirector.playSentinelVetoHorn();
-      return;
-    }
+  const actions: BotCardActions = React.useMemo(
+    () => ({
+      onOpenInspector: (target, net) => requestCheckTarget(target, net),
+      onOpenSwarm: (target, net) => {
+        requestCheckTarget(target, net);
+        setDistrict('squad');
+      },
+      onOpenRefund: (address) => {
+        setPendingRefundAddress(address);
+        setShieldTab('cleaner');
+        setDistrict('shield');
+      },
+      onOpenSwap: (coinType) => {
+        setPendingSwapCoinType(coinType);
+        setDistrict('deepbook');
+      },
+      onOpenOrderbook: (poolName) => {
+        setPendingDeepBookPool(poolName);
+        setDistrict('deepbook');
+      },
+      onNavigate: (d) => setDistrict(d),
+      onRunCommand: (cmd) => void runPrompt(cmd),
+      onCopy: (label, text) => {
+        void navigator.clipboard?.writeText(text);
+        pushToast({ tone: 'success', title: `${label} copied`, message: text.slice(0, 48) });
+      },
+      onPinProof: (title, payload) => {
+        const blobId = `bot_${Date.now().toString(36)}`;
+        pinArtifact({ blobId, title, kind: 'audit', entropyScore: 0.72 });
+        void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2)).catch(() => {});
+        pushToast({ tone: 'success', title: 'Pinned to Archive', message: `${blobId} saved to Walrus Archive.` });
+      },
+    }),
+    [requestCheckTarget, setDistrict, setPendingRefundAddress, setShieldTab, setPendingSwapCoinType, setPendingDeepBookPool, pushToast, pinArtifact, runPrompt],
+  );
 
-    const low = text.toLowerCase();
-    let reply = '';
-    let actionLabel: string | undefined;
+  const handleCopyTranscript = () => {
+    const md = entries.map((e) => `> ${e.query}\n[${e.card.provenance}] ${e.card.kind}`).join('\n\n');
+    void navigator.clipboard?.writeText(md);
+    pushToast({ tone: 'success', title: 'Transcript copied', message: `${entries.length} command(s) copied.` });
+  };
 
-    if (/(squad|rug|veto|swarm)/.test(low)) {
-      const m = runLocalSquadMission({
-        preset: 'check_before_ape',
-        query: text,
-        targetId: /bad|rug|scam/.test(low) ? '0xbad0000000000000000000000000000000000000000000000000000000000bad' : undefined,
-      });
-      launchSquadMission(m);
-      setDistrict('squad');
-      actionLabel = 'Dispatched YETI SQUAD';
-      reply = `Launched 5-agent mission on the 3D War Table (${m.verdict}). Watch the live FlowBeams & @mention debate!`;
-    } else if (/crash|outage|walrus|sliver/.test(low)) {
-      setDistrict('walrus');
-      applyOutageScenario([1, 4, 8, 12, 17]);
-      actionLabel = 'Simulated 5-Node Outage';
-      reply = 'Jumped to Walrus Archive and downed 5 storage nodes. Red Stuff 2D parity remains recoverable!';
-    } else if (/solar|well|water|cutaway/.test(low)) {
-      setDistrict('wellspring');
-      setShowSolarCutaway(true);
-      actionLabel = 'Opened Solar Cutaway';
-      reply = 'Opened the 7-stage Pakistan Solar Well cutaway. Use the UTC solar slider to inspect daytime vs night output.';
-    } else if (/tokyo|flurry|photo|card/.test(low)) {
-      setDistrict('flurry');
-      setFlurryStage('TokyoAlley');
-      actionLabel = 'Set Flurry → TokyoAlley';
-      reply = 'Moved Yeti hero into TokyoAlley 3D studio stage with live rim lighting & DOF bokeh ready for export.';
-    } else if (/deepbook|swap|dust/.test(low)) {
-      setDistrict('deepbook');
-      actionLabel = 'Opened DeepBook Glacier';
-      reply = 'DeepBook v3 leads with 5 bps fee vs Cetus (25 bps). Try Dust-to-$LOFI Forge with a 2% clean-water split.';
-    } else if (/trial|duel|arena|fight/.test(low)) {
-      setDistrict('trials');
-      actionLabel = 'Opened Glacial Trials';
-      reply = 'Entered the Glacial Trials 3D Arena — pick a stance or seal a SHA-256 commit-reveal move.';
-    } else {
-      const live = await askCopilotLive({ persona, mode, message: text });
-      if (live?.answer) {
-        reply = live.answer;
-        if (live.warnings?.length) actionLabel = 'PromptGuard Active';
-      } else {
-        reply =
-          persona === 'auditor'
-            ? mode === 'simple'
-              ? '$LOFI passed immutable safety checks: 1B fixed supply, TreasuryCap burned, zero DenyCap freeze risk (Grade A+).'
-              : 'Auditor: pkg 0xf22d…7503 score=100/100 (A+). TreasuryCap burned, DenyCap absent, UpgradeCap immutable.'
-            : persona === 'strategist'
-              ? 'DeepBook v3 leads with 5 bps fees. Preview Dust-to-$LOFI + 2% clean-water split inside the Balance-Diff Firewall.'
-              : persona === 'chronicler'
-                ? 'Lofi Foundation funds 12 wells across Pakistan, Nigeria, Ghana, Niger & Puerto Rico ($230K+ raised, 25,000+ lives, 6 solar facilities @ 65,000 L/day).'
-                : 'Flurry Studio brief: GlacierPeak stage, 50mm lens, f/2.8 bokeh, celebrate_water pose with live telemetry overlay.';
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (slashSuggestions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSlashIdx((i) => (i + 1) % slashSuggestions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSlashIdx((i) => (i - 1 + slashSuggestions.length) % slashSuggestions.length);
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const pick = slashSuggestions[slashIdx];
+        if (pick) setInput(`${pick.cmd} `);
+        return;
+      }
+      if (e.key === 'Enter' && slashSuggestions[slashIdx]) {
+        const pick = slashSuggestions[slashIdx]!;
+        if (pick.cmd === '/clear' || pick.cmd === '/help' || pick.cmd === '/foundation' || pick.cmd === '/rent') {
+          e.preventDefault();
+          void runPrompt(pick.cmd);
+          return;
+        }
+        e.preventDefault();
+        setInput(`${pick.cmd} `);
+        return;
       }
     }
-
-    setMessages((prev) => [...prev, { role: 'user', text }, { role: 'ai', text: reply, actionLabel }]);
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void runPrompt(input);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
   };
 
   if (!open) return null;
 
   return (
-    <div className="frost-panel-elevated animate-citadel-in pointer-events-auto fixed bottom-16 right-3 z-50 flex h-[430px] w-[340px] max-w-[calc(100vw-24px)] flex-col rounded-2xl p-4 sm:bottom-4 sm:right-4">
-      <div className="flex items-center justify-between border-b border-[#D4CFC2] pb-2.5">
-        <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-[#4D7EAF]" />
-          <span className="display-heading text-sm font-semibold text-[#1B2430]">Citadel AI Director</span>
+    <aside
+      role="dialog"
+      aria-label="Citadel Command Bot"
+      className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[4px] border sm:bottom-4 sm:right-4"
+      style={{
+        width: expanded ? 'min(560px, calc(100vw - 32px))' : '390px',
+        height: expanded ? 'min(680px, calc(100vh - 96px))' : 'min(540px, calc(100vh - 96px))',
+        background: 'var(--surface)',
+        borderColor: 'var(--line-strong)',
+      }}
+    >
+      {/* Header */}
+      <header
+        className="flex h-11 shrink-0 items-center justify-between gap-2 px-3"
+        style={{ borderBottom: '1px solid var(--line)', background: 'var(--bg)' }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <Bot className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-primary)' }} />
+          <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            Command Bot
+          </span>
+          <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            v3 · {networkMode === 'mainnet' ? 'Mainnet' : 'Testnet'}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
+          {entries.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyTranscript}
+                title="Copy transcript"
+                aria-label="Copy transcript"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] transition hover:bg-white/5"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntries([])}
+                title="Clear transcript"
+                aria-label="Clear transcript"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] transition hover:bg-white/5"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
           <button
             type="button"
-            onClick={() => {
-              const blobId = `ai_dag_${Date.now().toString(36)}`;
-              pinArtifact({ blobId, title: `AI Director Trace (${persona})`, kind: 'audit', entropyScore: 0.69 });
-              pushToast({ tone: 'success', title: 'Reasoning DAG Pinned', message: `${blobId} added to Walrus Archive.` });
-            }}
-            className="rounded-lg border border-[#3D7672]/35 px-2 py-0.5 text-[9px] font-semibold text-[#3D7672]"
-            title="Pin AI Reasoning DAG to Walrus"
+            onClick={() => setExpanded((v) => !v)}
+            title={expanded ? 'Compact panel' : 'Expand panel'}
+            aria-label={expanded ? 'Compact panel' : 'Expand panel'}
+            className="hidden h-7 w-7 items-center justify-center rounded-[4px] transition hover:bg-white/5 sm:inline-flex"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            Pin DAG
+            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
-          <button type="button" onClick={() => setOpen(false)} className="text-[#43505C] hover:text-[#1B2430]">
-            <X className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close Command Bot"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] transition hover:bg-white/5"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
+      </header>
+
+      {/* Active context rail */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+        style={{ borderBottom: '1px solid var(--line)', color: 'var(--text-muted)' }}
+      >
+        <span className="truncate">
+          View: <span style={{ color: 'var(--text-secondary)' }}>{district}</span>
+          {activeScanTarget ? ` · Target: ${activeScanTarget.slice(0, 12)}…` : ''}
+        </span>
+        <span className="tabular-mono shrink-0 text-[10px]">Ctrl+/</span>
       </div>
 
-      <div className="mt-2.5 flex gap-1">
-        {(['auditor', 'strategist', 'chronicler', 'creative_director'] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setPersona(p)}
-            className={`flex-1 rounded-lg px-1.5 py-1 text-[9px] font-semibold uppercase ${
-              persona === p ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'bg-[#F7F4EC] text-[#43505C]'
-            }`}
-          >
-            {p.split('_')[0]}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1 text-xs">
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={`rounded-xl px-3 py-2 leading-relaxed ${
-              m.role === 'user'
-                ? 'ml-6 bg-[#4D7EAF]/18 text-[#1B2430]'
-                : m.warning
-                  ? 'mr-4 border border-[#B05C74]/40 bg-[#B05C74]/12 text-[#1B2430]'
-                  : 'mr-4 border border-[#D4CFC2] bg-[#F7F4EC] text-[#1B2430]'
-            }`}
-          >
-            {m.actionLabel && (
-              <span className="tabular-mono mb-1 inline-flex items-center gap-1 rounded bg-[#3D7672]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#3D7672]">
-                <CheckCircle2 className="h-2.5 w-2.5" /> {m.actionLabel}
-              </span>
-            )}
-            <p>{m.text}</p>
+      {/* Transcript rows (flat hairline layout — no chat bubbles) */}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        {entries.length === 0 && !running ? (
+          <div className="space-y-4 p-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> Live Sui command runner
+              </div>
+              <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Paste any coin CA, wallet address, URL, tx digest — or type <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>/</span> for live commands. All calls run browser-direct.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
+                Try
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_STARTERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => void runPrompt(s)}
+                    className="btn-secondary tabular-mono rounded-[4px] px-2.5 py-1 text-[11px]"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        ))}
+        ) : (
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {entries.map((entry) => (
+              <section key={entry.id} className="space-y-2 px-3 py-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="tabular-mono truncate text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                    &gt; {entry.query}
+                  </span>
+                  <span className="tabular-mono shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {entry.fromCache ? 'cached · ' : ''}{formatTime(entry.timestampMs)}
+                  </span>
+                </div>
+
+                {entry.steps.length > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {entry.steps.map((st) => (
+                      <span key={st.id} className="tabular-mono">
+                        {st.state === 'error' ? '×' : '✓'} {st.label}
+                        {st.durationMs ? ` (${st.durationMs}ms)` : ''}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <BotCardView card={entry.card} actions={actions} />
+
+                {entry.followUps.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {entry.followUps.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => void runPrompt(f)}
+                        className="tabular-mono rounded-[4px] border px-1.5 py-0.5 text-[10px] transition hover:bg-white/5"
+                        style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ))}
+
+            {running && (
+              <section className="space-y-1.5 px-3 py-3" aria-live="polite" aria-busy="true">
+                <div className="tabular-mono text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                  &gt; {liveQuery}
+                </div>
+                <div className="space-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {liveSteps.length === 0 ? (
+                    <span>Routing command…</span>
+                  ) : (
+                    liveSteps.map((st) => (
+                      <div key={st.id} className="tabular-mono flex items-center justify-between gap-2">
+                        <span>
+                          {st.state === 'running' ? '·' : st.state === 'error' ? '×' : '✓'} {st.label}
+                        </span>
+                        <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          {st.detail ?? (st.state === 'running' ? 'running' : `${st.durationMs ?? 0}ms`)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="mt-2.5 flex flex-wrap gap-1 pt-1">
-        {['Squad rug check', 'Solar cutaway', 'Crash Walrus'].map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() => setInput(chip)}
-            className="inline-flex items-center gap-1 rounded-full border border-[#D4CFC2] px-2 py-0.5 text-[9px] text-[#43505C] hover:text-[#1B2430]"
-          >
-            <Sparkles className="h-2.5 w-2.5 text-[#4D7EAF]" /> {chip}
-          </button>
-        ))}
-      </div>
+      {/* Slash autocomplete popover */}
+      {slashSuggestions.length > 0 && (
+        <div
+          className="shrink-0 divide-y px-1 py-1"
+          style={{ borderTop: '1px solid var(--line)', borderColor: 'var(--line)', background: 'var(--bg)' }}
+        >
+          {slashSuggestions.slice(0, 6).map((c, idx) => (
+            <button
+              key={c.cmd}
+              type="button"
+              onClick={() => {
+                if (c.cmd === '/clear' || c.cmd === '/help' || c.cmd === '/foundation' || c.cmd === '/rent') {
+                  void runPrompt(c.cmd);
+                } else {
+                  setInput(`${c.cmd} `);
+                  inputRef.current?.focus();
+                }
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-[4px] px-2 py-1.5 text-left text-[11px]"
+              style={{
+                background: idx === slashIdx ? 'var(--surface-hover)' : 'transparent',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <span className="tabular-mono font-medium" style={{ color: 'var(--accent)' }}>{c.usage}</span>
+              <span className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{c.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div className="mt-2 flex gap-2">
+      {/* Input row */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void runPrompt(input);
+        }}
+        className="flex shrink-0 items-center gap-1.5 p-2"
+        style={{ borderTop: '1px solid var(--line)', background: 'var(--bg)' }}
+      >
         <input
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void send(); }}
-          placeholder="Ask Auditor, Strategist..."
-          className="min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
+          onKeyDown={handleKeyDown}
+          aria-label="Command Bot input"
+          placeholder="Type / for commands or paste CA, wallet, URL…"
+          className="h-8 min-w-0 flex-1 rounded-[4px] border px-2.5 text-[12px] outline-none"
+          style={{
+            background: 'var(--surface)',
+            borderColor: 'var(--line)',
+            color: 'var(--text-primary)',
+          }}
         />
         <button
           type="button"
           onClick={toggleVoice}
           aria-label="Voice input"
-          className={`inline-flex items-center justify-center rounded-xl border px-2.5 transition ${
-            listening
-              ? 'border-[#B05C74]/60 bg-[#B05C74]/20 text-[#B05C74] animate-pulse'
-              : 'border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
-          }`}
+          className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
+          style={listening ? { borderColor: 'var(--danger)', color: 'var(--danger)' } : undefined}
         >
           <Mic className="h-3.5 w-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={() => void send()}
-          className="inline-flex items-center justify-center rounded-xl bg-[#4D7EAF] px-3 text-[#F7F4EC]"
-          aria-label="Send message"
-        >
-          <Send className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
+        {running ? (
+          <button
+            type="button"
+            onClick={cancelRunning}
+            aria-label="Stop running command"
+            className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
+          >
+            <Square className="h-3 w-3" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!input.trim()}
+            aria-label="Run command"
+            className="btn-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] disabled:opacity-40"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </form>
+    </aside>
   );
 };
