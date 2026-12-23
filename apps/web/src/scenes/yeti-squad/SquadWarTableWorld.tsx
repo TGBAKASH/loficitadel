@@ -1,11 +1,20 @@
 import React from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SQUAD_AGENTS, type SquadAgentId } from '@lofi-citadel/shared-types';
 import { GlbModel } from '../shared/GlbAsset';
 import { BurstParticles, FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { ArcticBackdrop } from '../sanctuary/SanctuaryWorld';
 import { pqcLatticeShield } from '../../shaders';
+import {
+  ASTRA_FILL_HEX,
+  ASTRA_KEY_HEX,
+  ASTRA_SSS_RIM_HEX,
+  createYetiOutlineMaterial,
+  createYetiToonSssMaterial,
+} from '../../shaders/yetiInkShader';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const TRIBUNAL_STATION_DEGREES: Record<SquadAgentId, number> = {
@@ -16,18 +25,231 @@ const TRIBUNAL_STATION_DEGREES: Record<SquadAgentId, number> = {
   sentinel: 8,
 };
 
-function agentPos(angleDeg: number, radius = 5.4, y = 0.0): [number, number, number] {
+const AGENT_RIM_HEX: Record<SquadAgentId, string> = {
+  glacier: '#4D7EAF',
+  sentinel: '#B05C74',
+  router: '#A5844A',
+  archivist: '#766FA1',
+  ripple: '#4B8E8A',
+};
+
+function agentPos(angleDeg: number, radius = 5.15, y = 0.08): [number, number, number] {
   const rad = (angleDeg * Math.PI) / 180;
   return [Math.cos(rad) * radius, y, Math.sin(rad) * radius];
 }
 
+const sharedGltfLoader = new GLTFLoader();
+const specialistCache = new Map<string, Promise<GLTF | null>>();
+
+function loadSpecialistGlb(url: string): Promise<GLTF | null> {
+  let p = specialistCache.get(url);
+  if (!p) {
+    p = new Promise((resolve) => {
+      sharedGltfLoader.load(url, resolve, undefined, () => resolve(null));
+    });
+    specialistCache.set(url, p);
+  }
+  return p;
+}
+
 /**
- * YETI SQUAD — Live Autonomous 3D Mission Swarm War Table (`SquadWarTableWorld.tsx`):
- *  - Sculpted Blender **`squad_war_table_lod0.glb`** holographic command table
- *  - 5 orbiting **`squad_drone_avatar_lod0.glb`** specialists (`GLACIER`, `SENTINEL`, `ROUTER`, `ARCHIVIST`, `RIPPLE`)
- *  - Animated **`FlowBeam` hand-off energy packets** firing between exact active `@mention` agents!
- *  - Live **Verdict Core Crystal** shifting cobalt/aqua/rose (`SAFE`/`READY`/`AVOID` veto!)
- *  - `BurstParticles` flare on `SENTINEL VETO` or mission completion!
+ * Astra 6 Canonical Yeti Specialist Actor (`CanonicalYetiActor`):
+ *  - Applies unified inverted-hull comic ink outline (#1B2430, clamp(0.0015*d, 0.001, 0.004))
+ *  - Applies 3-step half-Lambert Toon-SSS shader (0.35 / 0.65, #B05C74 rim)
+ *  - Animation crossfades: 180ms idle/locomotion, 120ms alert/veto/combat
+ *  - Blink pulse every 3.5–6.0s for 90ms
+ *  - Clamped head/neck look-at (damp 0.12s, ±55° yaw, ±25° pitch)
+ *  - Secondary spring physics (stiffness 180, damping 22)
+ */
+const CanonicalYetiActor: React.FC<{
+  agentId: SquadAgentId;
+  activeAction: string;
+  isCombat: boolean;
+  isActive: boolean;
+  isVeto: boolean;
+  lookTarget: [number, number, number];
+  scaleBase: number;
+  hitStopUntilRef: React.MutableRefObject<number>;
+}> = ({ agentId, activeAction, isCombat, isActive, isVeto, lookTarget, scaleBase, hitStopUntilRef }) => {
+  const [gltf, setGltf] = React.useState<GLTF | null>(null);
+  const mixerRef = React.useRef<THREE.AnimationMixer | null>(null);
+  const activeClipRef = React.useRef<THREE.AnimationAction | null>(null);
+  const rootRef = React.useRef<THREE.Group>(null);
+  const headBoneRef = React.useRef<THREE.Bone | null>(null);
+  const eyeMatsRef = React.useRef<THREE.ShaderMaterial[]>([]);
+  const blinkTimerRef = React.useRef({ nextAt: 2.4 + Math.random() * 2.5, closeUntil: 0 });
+  const springRef = React.useRef({ y: 0, vy: 0, pitch: 0, yaw: 0 });
+  const recoilRef = React.useRef(0);
+
+  React.useEffect(() => {
+    let alive = true;
+    void loadSpecialistGlb(`/models/tribunal_agent_${agentId}_lod0.glb`).then((res) => {
+      if (alive) setGltf(res);
+    });
+    return () => { alive = false; };
+  }, [agentId]);
+
+  React.useEffect(() => {
+    if (isVeto) recoilRef.current = 0.25;
+  }, [isVeto]);
+
+  const built = React.useMemo(() => {
+    if (!gltf) return null;
+    const obj = cloneSkinned(gltf.scene);
+    const outlineMat = createYetiOutlineMaterial();
+    const toonMats: THREE.ShaderMaterial[] = [];
+    const eyeMats: THREE.ShaderMaterial[] = [];
+    let headBone: THREE.Bone | null = null;
+    const hullAddList: Array<{ parent: THREE.Object3D; hull: THREE.Object3D }> = [];
+
+    obj.traverse((child) => {
+      if ((child as THREE.Bone).isBone && child.name.toLowerCase() === 'head') {
+        headBone = child as THREE.Bone;
+      }
+      if (!(child as THREE.Mesh).isMesh) return;
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const origMat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      const baseColor = origMat?.color ? origMat.color.clone() : new THREE.Color('#EDF2F4');
+      const isEye = /sclera|eyechill/i.test(mesh.name);
+      const isEmissive = Boolean(origMat?.emissive && origMat.emissive.r + origMat.emissive.g + origMat.emissive.b > 0.2);
+
+      const toon = createYetiToonSssMaterial({
+        baseColor,
+        rimColor: AGENT_RIM_HEX[agentId],
+        emissiveColor: isEmissive && origMat?.emissive ? origMat.emissive : '#000000',
+        emissiveStrength: isEmissive ? 0.55 : 0.0,
+        isEye,
+      });
+      toonMats.push(toon);
+      if (isEye) eyeMats.push(toon);
+      mesh.material = toon;
+
+      // Clone inverted-hull ink outline sharing skinning skeleton for skinned meshes
+      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        const sm = mesh as THREE.SkinnedMesh;
+        const hull = new THREE.SkinnedMesh(sm.geometry, outlineMat);
+        hull.bind(sm.skeleton, sm.bindMatrix);
+        hull.frustumCulled = false;
+        hullAddList.push({ parent: sm.parent ?? obj, hull });
+      } else {
+        const hull = new THREE.Mesh(mesh.geometry, outlineMat);
+        hull.position.copy(mesh.position);
+        hull.rotation.copy(mesh.rotation);
+        hull.scale.copy(mesh.scale);
+        hullAddList.push({ parent: mesh.parent ?? obj, hull });
+      }
+    });
+
+    for (const item of hullAddList) {
+      item.parent.add(item.hull);
+    }
+
+    return { obj, outlineMat, toonMats, eyeMats, headBone };
+  }, [gltf, agentId]);
+
+  React.useEffect(() => {
+    if (!built) return;
+    headBoneRef.current = built.headBone;
+    eyeMatsRef.current = built.eyeMats;
+    return () => {
+      built.outlineMat.dispose();
+      built.toonMats.forEach((m) => m.dispose());
+    };
+  }, [built]);
+
+  React.useEffect(() => {
+    if (!gltf || !built || gltf.animations.length === 0) return;
+    const mixer = mixerRef.current ?? new THREE.AnimationMixer(built.obj);
+    mixerRef.current = mixer;
+
+    const match =
+      gltf.animations.find((a) => a.name.toLowerCase().includes(activeAction.toLowerCase())) ||
+      gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) ||
+      gltf.animations[0];
+
+    if (match) {
+      const next = mixer.clipAction(match);
+      const fadeSec = isCombat ? 0.12 : 0.18; // Astra 6: 120ms combat / 180ms locomotion
+      if (activeClipRef.current && activeClipRef.current !== next) {
+        activeClipRef.current.fadeOut(fadeSec);
+      }
+      next.reset().fadeIn(fadeSec).play();
+      activeClipRef.current = next;
+    }
+  }, [gltf, built, activeAction, isCombat]);
+
+  React.useEffect(() => () => {
+    mixerRef.current?.stopAllAction();
+    mixerRef.current = null;
+  }, []);
+
+  useFrame((state, rawDelta) => {
+    const t = state.clock.elapsedTime;
+    const nowMs = performance.now();
+    // Respect Astra 6 70ms hit-stop freeze on Veto impact
+    const dt = nowMs < hitStopUntilRef.current ? 0.0 : Math.min(rawDelta, 0.05);
+    mixerRef.current?.update(dt);
+
+    // Secondary spring (stiffness=180, damping=22)
+    const sp = springRef.current;
+    const targetY = isActive ? 0.09 + Math.sin(t * 2.1) * 0.025 : Math.sin(t * 1.4) * 0.015;
+    const acc = 180 * (targetY - sp.y) - 22 * sp.vy;
+    sp.vy += acc * dt;
+    sp.y += sp.vy * dt;
+
+    if (rootRef.current) {
+      const recoilZ = recoilRef.current > 0 ? -Math.sin((recoilRef.current / 0.25) * Math.PI) * 0.18 : 0;
+      if (recoilRef.current > 0) recoilRef.current = Math.max(0, recoilRef.current - rawDelta);
+      rootRef.current.position.set(0, sp.y, recoilZ);
+      rootRef.current.scale.setScalar(scaleBase * (isActive ? 1.04 : 0.96));
+    }
+
+    // Randomized blink every 3.5–6.0s for 90ms
+    const bl = blinkTimerRef.current;
+    if (t >= bl.nextAt) {
+      bl.closeUntil = t + 0.09;
+      bl.nextAt = t + 3.5 + Math.random() * 2.5;
+    }
+    const blinking = t < bl.closeUntil ? 1.0 : 0.0;
+    for (const em of eyeMatsRef.current) {
+      if (em.uniforms.uBlinkFactor) em.uniforms.uBlinkFactor.value = blinking;
+    }
+
+    // Clamped head look-at (damp 0.12s, ±55° yaw, ±25° pitch)
+    if (headBoneRef.current && rootRef.current) {
+      const worldHead = new THREE.Vector3();
+      headBoneRef.current.getWorldPosition(worldHead);
+      const dx = lookTarget[0] - worldHead.x;
+      const dy = lookTarget[1] - worldHead.y;
+      const dz = lookTarget[2] - worldHead.z;
+      const maxYaw = (55 * Math.PI) / 180;
+      const maxPitch = (25 * Math.PI) / 180;
+      const desiredYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz) * 0.15, -maxYaw, maxYaw);
+      const desiredPitch = THREE.MathUtils.clamp(-Math.atan2(dy, Math.hypot(dx, dz)) * 0.35, -maxPitch, maxPitch);
+      const k = 1 - Math.exp(-rawDelta / 0.12);
+      sp.yaw += (desiredYaw - sp.yaw) * k;
+      sp.pitch += (desiredPitch - sp.pitch) * k;
+      headBoneRef.current.rotation.y += sp.yaw * 0.35;
+      headBoneRef.current.rotation.x += sp.pitch * 0.35;
+    }
+  });
+
+  if (!built) return null;
+  return (
+    <group ref={rootRef}>
+      <primitive object={built.obj} />
+    </group>
+  );
+};
+
+/**
+ * YETI SQUAD — Astra 6 Styled Tribunal Chamber & Canonical @lofitheyeti Diorama (`SquadWarTableWorld.tsx`):
+ *  - Chamber colors: walls #202A36, floor #141B24, rim #4D7EAF
+ *  - Lighting rig: warm key #FFE8C7 (3200K), cool fill #6F8FB5, practical #B05C74
+ *  - Sentinel Veto: 70ms hit-stop, 0.18s camera shake (decay 8), 0.25s recoil
  */
 export const SquadWarTableWorld: React.FC = () => {
   const mission = useCitadelStore((s) => s.squadMission);
@@ -35,22 +257,45 @@ export const SquadWarTableWorld: React.FC = () => {
   const showCallouts = useCitadelStore((s) => s.showWorldCallouts);
   const cinemaMode = useCitadelStore((s) => s.cinemaMode);
   const tamperIndex = useCitadelStore((s) => s.squadTamperIndex);
+  const { camera } = useThree();
 
   const coreRef = React.useRef<THREE.Mesh>(null);
   const droneRefs = React.useRef<Record<string, THREE.Group | null>>({});
+  const hitStopUntilRef = React.useRef(0);
+  const shakeRef = React.useRef({ t: 0, active: false });
+  const camBasePosRef = React.useRef(new THREE.Vector3());
 
   const visiblePosts = mission ? mission.posts.slice(0, playbackIdx + 1) : [];
   const activePost = visiblePosts[visiblePosts.length - 1];
   const isTampered = tamperIndex !== null || mission?.integrityValid === false;
-  const isVetoNow = isTampered || activePost?.kind === 'veto' || (mission?.vetoed && playbackIdx === (mission?.posts.length ?? 1) - 1);
-  const coreColor = isVetoNow ? '#F43F5E' : mission?.verdict === 'SAFE' ? '#2DD4BF' : '#38BDF8';
+  const isVetoNow = Boolean(
+    isTampered ||
+      activePost?.kind === 'veto' ||
+      (mission?.vetoed && playbackIdx === (mission?.posts.length ?? 1) - 1),
+  );
+  const coreColor = isVetoNow ? '#B05C74' : mission?.verdict === 'SAFE' ? '#4B8E8A' : '#4D7EAF';
+
+  // Trigger Astra 6 Sentinel Veto hit-stop (70ms) + camera shake (0.18s, decay 8)
+  const prevVetoRef = React.useRef(false);
+  React.useEffect(() => {
+    if (isVetoNow && !prevVetoRef.current) {
+      hitStopUntilRef.current = performance.now() + 70;
+      shakeRef.current = { t: 0.18, active: true };
+      camBasePosRef.current.copy(camera.position);
+    }
+    prevVetoRef.current = isVetoNow;
+  }, [isVetoNow, camera]);
 
   const shieldMat = React.useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: pqcLatticeShield.VERTEX_SHADER,
         fragmentShader: pqcLatticeShield.FRAGMENT_SHADER,
-        uniforms: pqcLatticeShield.createPqcLatticeUniforms({ exposure: 0.1, tamper: 0.0, opacity: 0.42 }) as unknown as Record<string, THREE.IUniform>,
+        uniforms: pqcLatticeShield.createPqcLatticeUniforms({
+          exposure: 0.1,
+          tamper: 0.0,
+          opacity: 0.42,
+        }) as unknown as Record<string, THREE.IUniform>,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -62,13 +307,7 @@ export const SquadWarTableWorld: React.FC = () => {
   React.useEffect(() => () => shieldMat.dispose(), [shieldMat]);
 
   const agentCoords = React.useMemo(() => {
-    const map: Record<SquadAgentId, [number, number, number]> = {
-      glacier: [0, 2.5, 0],
-      sentinel: [0, 2.5, 0],
-      router: [0, 2.5, 0],
-      archivist: [0, 2.5, 0],
-      ripple: [0, 2.5, 0],
-    };
+    const map = {} as Record<SquadAgentId, [number, number, number]>;
     SQUAD_AGENTS.forEach((a) => {
       map[a.id] = agentPos(TRIBUNAL_STATION_DEGREES[a.id], 5.15, 0.08);
     });
@@ -76,54 +315,66 @@ export const SquadWarTableWorld: React.FC = () => {
   }, []);
 
   const agentStatus = React.useMemo(() => {
-    const status: Record<SquadAgentId, { label: string; color: string }> = {
-      glacier: { label: 'WAIT', color: '#7B95B5' },
-      sentinel: { label: 'WAIT', color: '#7B95B5' },
-      router: { label: 'WAIT', color: '#7B95B5' },
-      archivist: { label: 'WAIT', color: '#7B95B5' },
-      ripple: { label: 'WAIT', color: '#7B95B5' },
+    const status: Record<SquadAgentId, { label: string; color: string; action: string; combat: boolean }> = {
+      glacier: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
+      sentinel: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
+      router: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
+      archivist: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
+      ripple: { label: 'WAIT', color: '#5E6A75', action: 'idle_breathe', combat: false },
     };
     for (const p of visiblePosts) {
-      if (p.kind === 'veto') status[p.from] = { label: 'VETO', color: '#F43F5E' };
-      else if (p.status === 'verified') status[p.from] = { label: 'DONE', color: '#2DD4BF' };
-      else if (p.status === 'needs_you') status[p.from] = { label: 'YOU', color: '#F59E0B' };
-      else status[p.from] = { label: 'WORK', color: '#38BDF8' };
+      if (p.kind === 'veto') status[p.from] = { label: 'VETO', color: '#B05C74', action: 'shield_alert', combat: true };
+      else if (p.status === 'verified') status[p.from] = { label: 'DONE', color: '#4B8E8A', action: 'grillz_flex', combat: false };
+      else if (p.status === 'needs_you') status[p.from] = { label: 'YOU', color: '#A5844A', action: 'meditate_think', combat: false };
+      else status[p.from] = { label: 'WORK', color: '#4D7EAF', action: 'strike_combo', combat: true };
     }
     return status;
   }, [visiblePosts]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
     if (shieldMat.uniforms.uTime) shieldMat.uniforms.uTime.value = t;
     if (shieldMat.uniforms.uTamper) shieldMat.uniforms.uTamper.value = isTampered ? 1.0 : 0.0;
     if (shieldMat.uniforms.uExposure) shieldMat.uniforms.uExposure.value = isVetoNow && !isTampered ? 0.65 : 0.08;
+
     if (coreRef.current) {
       coreRef.current.rotation.y = t * 0.45;
-      coreRef.current.position.y = 1.95 + Math.sin(t * 1.5) * 0.1;
+      coreRef.current.position.y = 1.95 + Math.sin(t * 1.5) * 0.09;
     }
-    SQUAD_AGENTS.forEach((a, idx) => {
+
+    SQUAD_AGENTS.forEach((a) => {
       const grp = droneRefs.current[a.id];
       if (!grp) return;
       const base = agentCoords[a.id];
-      const isActive = activePost?.from === a.id || activePost?.to === a.id;
-      grp.position.set(base[0], base[1] + Math.sin(t * 1.4 + idx * 1.2) * (isActive ? 0.06 : 0.02), base[2]);
+      grp.position.set(base[0], base[1], base[2]);
       grp.lookAt(0, 1.5, 0);
     });
+
+    // Camera shake decay (0.18s duration, decay=8)
+    const sh = shakeRef.current;
+    if (sh.active) {
+      sh.t -= delta;
+      if (sh.t <= 0) {
+        sh.active = false;
+        camera.position.copy(camBasePosRef.current);
+      } else {
+        const strength = 0.085 * Math.exp(-8 * (0.18 - sh.t));
+        camera.position.set(
+          camBasePosRef.current.x + (Math.random() - 0.5) * strength,
+          camBasePosRef.current.y + (Math.random() - 0.5) * strength * 0.6,
+          camBasePosRef.current.z,
+        );
+      }
+    }
   });
 
-  // Active hand-off beams
   const beams: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
   if (activePost) {
     const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from)!;
     const fromP = agentCoords[activePost.from];
     if (activePost.to === 'all') {
       SQUAD_AGENTS.filter((a) => a.id !== activePost.from).forEach((target) => {
-        beams.push({
-          key: `${activePost.id}-${target.id}`,
-          from: fromP,
-          to: agentCoords[target.id],
-          color: fromSpec.colorHex,
-        });
+        beams.push({ key: `${activePost.id}-${target.id}`, from: fromP, to: agentCoords[target.id], color: AGENT_RIM_HEX[fromSpec.id] });
       });
     } else if (activePost.to === 'user') {
       beams.push({ key: `${activePost.id}-core`, from: fromP, to: [0, 1.95, 0], color: coreColor });
@@ -132,34 +383,40 @@ export const SquadWarTableWorld: React.FC = () => {
         key: `${activePost.id}-${activePost.to}`,
         from: fromP,
         to: agentCoords[activePost.to],
-        color: activePost.kind === 'veto' ? '#F43F5E' : fromSpec.colorHex,
+        color: activePost.kind === 'veto' ? ASTRA_SSS_RIM_HEX : AGENT_RIM_HEX[fromSpec.id],
       });
     }
   }
 
   return (
     <group>
-      <fog attach="fog" args={['#05090F', 18, 46]} />
-      <ArcticBackdrop particleCount={1200} />
+      {/* Astra 6 Chamber Palette: walls #202A36, floor #141B24, rim #4D7EAF */}
+      <color attach="background" args={['#202A36']} />
+      <fog attach="fog" args={['#202A36', 18, 46]} />
+      <ArcticBackdrop particleCount={900} />
+
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
         <circleGeometry args={[48, 72]} />
-        <meshStandardMaterial color="#070F1B" roughness={0.86} metalness={0.12} />
+        <meshStandardMaterial color="#141B24" roughness={0.78} metalness={0.1} />
       </mesh>
 
-      {/* Monumental Glacial Noir Blender 4.2 Tribunal Chamber + Alpine Ring */}
+      {/* Tribunal Chamber + Astra 6 Lighting Rig (Key #FFE8C7 3200K, Fill #6F8FB5, Practical #B05C74) */}
       <GlbModel url="/models/tribunal_chamber_lod0.glb" position={[0, 0, 0]} scale={1.0} />
-      <pointLight position={[0, 3.2, 0]} color={isVetoNow ? '#E04A4F' : '#F2B84B'} intensity={isVetoNow ? 26 : 16} distance={18} decay={2} />
-      <pointLight position={[0, 8.5, 2.0]} color="#9FD3E5" intensity={18} distance={26} decay={2} />
+      <directionalLight position={[8, 12, 6]} color={ASTRA_KEY_HEX} intensity={2.4} castShadow />
+      <hemisphereLight args={[ASTRA_FILL_HEX, '#141B24', 1.1]} />
+      <pointLight position={[0, 3.2, 0]} color={isVetoNow ? ASTRA_SSS_RIM_HEX : ASTRA_KEY_HEX} intensity={isVetoNow ? 26 : 16} distance={18} decay={2} />
+      <pointLight position={[-6, 4.2, -4]} color={ASTRA_SSS_RIM_HEX} intensity={10} distance={18} decay={2} />
+      <pointLight position={[0, 8.5, 2.0]} color="#4D7EAF" intensity={18} distance={26} decay={2} />
 
-      {/* Central Floating Verdict Core Crystal wrapped in compact ML-DSA-65 Integrity Lattice */}
+      {/* Verdict Crystal + Integrity Lattice */}
       <mesh ref={coreRef} position={[0, 1.95, 0]} castShadow>
         <octahedronGeometry args={[0.56, 1]} />
         <meshStandardMaterial
           color={coreColor}
           emissive={coreColor}
-          emissiveIntensity={isVetoNow ? 2.1 : 1.25}
-          roughness={0.12}
-          metalness={0.25}
+          emissiveIntensity={isVetoNow ? 2.0 : 1.15}
+          roughness={0.14}
+          metalness={0.22}
           transparent
           opacity={0.92}
         />
@@ -168,57 +425,43 @@ export const SquadWarTableWorld: React.FC = () => {
         <sphereGeometry args={[1.05, 28, 20]} />
       </mesh>
 
-      <BurstParticles
-        origin={[0, 1.95, 0]}
-        color={coreColor}
-        count={80}
-        trigger={playbackIdx + (isVetoNow ? 50 : 1)}
-        speed={4.5}
-      />
+      <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={70} trigger={playbackIdx + (isVetoNow ? 50 : 1)} speed={4.2} />
 
-      {/* Ambient table links + active blazing hand-off FlowBeams */}
       {SQUAD_AGENTS.map((a) => (
-        <FlowBeam
-          key={`idle-${a.id}`}
-          from={agentCoords[a.id]}
-          to={[0, 1.55, 0]}
-          arcHeight={0.35}
-          color={a.colorHex}
-          radius={0.015}
-          speed={0.4}
-          opacity={0.28}
-        />
+        <FlowBeam key={`idle-${a.id}`} from={agentCoords[a.id]} to={[0, 1.55, 0]} arcHeight={0.35} color={AGENT_RIM_HEX[a.id]} radius={0.015} speed={0.4} opacity={0.3} />
       ))}
       {beams.map((b) => (
         <FlowBeam key={b.key} from={b.from} to={b.to} arcHeight={1.25} color={b.color} radius={0.048} speed={1.9} opacity={0.95} />
       ))}
 
-      {/* 5 Distinct Sculpted Glacial Noir Specialist Agents (`tribunal_agent_*.glb`) */}
       {SQUAD_AGENTS.map((a) => {
         const isActive = activePost?.from === a.id || activePost?.to === a.id;
         const st = agentStatus[a.id];
         return (
           <group
             key={a.id}
-            ref={(el) => {
-              droneRefs.current[a.id] = el;
-            }}
+            ref={(el) => { droneRefs.current[a.id] = el; }}
             position={agentCoords[a.id]}
           >
-            <GlbModel
-              url={`/models/tribunal_agent_${a.id}_lod0.glb`}
-              position={[0, 0, 0]}
-              scale={isActive ? 1.05 : 0.94}
+            <CanonicalYetiActor
+              agentId={a.id}
+              activeAction={st.action}
+              isCombat={st.combat}
+              isActive={isActive}
+              isVeto={isVetoNow && a.id === 'sentinel'}
+              lookTarget={[0, 1.95, 0]}
+              scaleBase={1.0}
+              hitStopUntilRef={hitStopUntilRef}
             />
             <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <ringGeometry args={[0.68, 0.84, 36]} />
-              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 2.0 : 0.65} side={THREE.DoubleSide} />
+              <meshStandardMaterial color={st.color} emissive={st.color} emissiveIntensity={isActive ? 1.8 : 0.6} side={THREE.DoubleSide} />
             </mesh>
             <WorldAnchorCallout
-              position={[0, 2.65, 0]}
+              position={[0, 2.75, 0]}
               label={a.codename}
               value={st.label}
-              color={a.colorHex}
+              color={AGENT_RIM_HEX[a.id]}
               visible={showCallouts && !cinemaMode}
             />
           </group>

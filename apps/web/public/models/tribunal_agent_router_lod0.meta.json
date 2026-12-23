@@ -2,44 +2,69 @@
   "asset": "tribunal_agent_router",
   "lod": "lod0",
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_router_lod0.glb",
-  "triangles": 2048,
-  "vertices": 1042,
-  "file_bytes": 180968,
+  "triangles": 16520,
+  "vertices": 8545,
+  "file_bytes": 1367792,
   "bounds_min": [
-    -0.6056,
-    -0.32,
+    -0.58115,
+    -0.73436,
     0.0
   ],
   "bounds_max": [
-    0.6056,
-    0.32,
-    2.12851
+    0.43189,
+    0.28033,
+    2.27686
   ],
   "size": [
-    1.2112,
-    0.64,
-    2.12851
+    1.01304,
+    1.01469,
+    2.27686
   ],
   "materials": [
-    "Ag2_Amber",
-    "Ag2_Obsidian",
-    "Ag2_Titanium"
+    "arctic_emission_rose",
+    "brushed_solar_aluminum",
+    "honed_obsidian",
+    "lofi_yeti_grillz",
+    "lofi_yeti_sclera",
+    "packed_snow",
+    "router_accent",
+    "router_brass",
+    "router_fur",
+    "router_lips",
+    "router_skin",
+    "router_titanium"
   ],
   "bones": [
-    "Root",
-    "Pelvis",
-    "Spine",
-    "Head",
-    "Halo",
-    "ArmL",
-    "ArmR"
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
   ],
   "actions": [
-    "router_alert",
-    "router_fail",
-    "router_idle",
-    "router_success",
-    "router_work"
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
   ],
   "baked_textures": {}
 }

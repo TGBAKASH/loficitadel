@@ -127,7 +127,7 @@ export const YetiVaultPanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="5,555 MYSTIC YETIS · CANONICAL 3D ATELIER"
         title={translate(locale, 'vault.title')}
@@ -139,7 +139,7 @@ export const YetiVaultPanel: React.FC = () => {
           <TelemetryMetric label="Floor (TradePort)" value={`${TRADEPORT_COLLECTION_SNAPSHOT.floorSui} SUI`} accent="ice" caption={`${unlockedSet.size}/${YETI_ARCHETYPES.length} unlocked`} />
         </div>
 
-        <div className="mb-2.5 flex gap-1 rounded-xl bg-[#05090F]/60 p-1">
+        <div className="mb-2.5 flex gap-1 rounded-xl bg-[#F7F4EC] p-1">
           {([
             ['atelier', 'Atelier'],
             ['reveal', 'Reveal'],
@@ -151,7 +151,7 @@ export const YetiVaultPanel: React.FC = () => {
               type="button"
               onClick={() => setTab(k)}
               className={`flex-1 rounded-lg py-1 text-[10px] font-semibold transition-colors duration-100 ${
-                tab === k ? 'bg-[#F59E0B] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                tab === k ? 'bg-[#A5844A] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
               }`}
             >
               {label}
@@ -161,19 +161,19 @@ export const YetiVaultPanel: React.FC = () => {
 
         {tab === 'atelier' && (
           <div className="max-h-[46vh] space-y-2.5 overflow-y-auto pr-1 text-[10px]">
-            <div className="flex items-center justify-between rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/55 px-2.5 py-1.5">
-              <span className="font-semibold text-[#EDF4FC]">Render Style</span>
+            <div className="flex items-center justify-between rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1.5">
+              <span className="font-semibold text-[#1B2430]">Render Style</span>
               <button
                 type="button"
                 onClick={toggleRenderStyle}
-                className="rounded-lg bg-[#38BDF8] px-2.5 py-1 text-[10px] font-bold text-[#05090F]"
+                className="rounded-lg bg-[#4D7EAF] px-2.5 py-1 text-[10px] font-bold text-[#F7F4EC]"
               >
                 {yetiLoadout.renderStyle === 'comic_cel' ? 'Comic Ink Cel' : 'Studio PBR'}
               </button>
             </div>
 
             <div>
-              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#7B95B5]">
+              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#43505C]">
                 12 Top-Tier Archetypes (TradePort 1/1 &amp; X Posts)
               </p>
               <div className="grid grid-cols-2 gap-1">
@@ -188,15 +188,15 @@ export const YetiVaultPanel: React.FC = () => {
                       title={unlocked ? `${a.name} — Permanently unlocked` : `${a.name} — Sandbox preview (unlock via Missions)`}
                       className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-left transition ${
                         active
-                          ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#EDF4FC]'
-                          : 'border-[#BADCFF]/10 bg-[#05090F]/45 text-[#7B95B5] hover:text-[#EDF4FC]'
+                          ? 'border-[#A5844A] bg-[#A5844A]/15 text-[#1B2430]'
+                          : 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25" style={{ backgroundColor: a.furHex }} />
                         <span className="truncate font-semibold">{a.name}</span>
                       </span>
-                      {unlocked && <CheckCircle2 className="h-2.5 w-2.5 shrink-0 text-[#2DD4BF]" />}
+                      {unlocked && <CheckCircle2 className="h-2.5 w-2.5 shrink-0 text-[#3D7672]" />}
                     </button>
                   );
                 })}
@@ -204,7 +204,7 @@ export const YetiVaultPanel: React.FC = () => {
             </div>
 
             <div>
-              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#7B95B5]">Face Pads (TradePort Share)</p>
+              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#43505C]">Face Pads (TradePort Share)</p>
               <div className="flex flex-wrap gap-1">
                 {YETI_FACE_PAD_IDS.map((pid) => {
                   const spec = YETI_FACE_PAD_HEX[pid];
@@ -214,7 +214,7 @@ export const YetiVaultPanel: React.FC = () => {
                       type="button"
                       onClick={() => setYetiLoadout({ facePad: pid as YetiFacePadId })}
                       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${
-                        yetiLoadout.facePad === pid ? 'border-white text-[#EDF4FC]' : 'border-[#BADCFF]/15 text-[#7B95B5]'
+                        yetiLoadout.facePad === pid ? 'border-white text-[#1B2430]' : 'border-[#D4CFC2] text-[#43505C]'
                       }`}
                     >
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: spec.hex }} />
@@ -227,11 +227,11 @@ export const YetiVaultPanel: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Mouth</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Mouth</span>
                 <select
                   value={yetiLoadout.mouth}
                   onChange={(e) => setYetiLoadout({ mouth: e.target.value as YetiMouthTrait })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_MOUTH_TRAITS.map((m) => (
                     <option key={m} value={m}>{m.replace('_', ' ')}</option>
@@ -239,11 +239,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Eyes</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Eyes</span>
                 <select
                   value={yetiLoadout.eyes}
                   onChange={(e) => setYetiLoadout({ eyes: e.target.value as YetiEyeTrait })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_EYE_TRAITS.map((m) => (
                     <option key={m} value={m}>{m.replace('_', ' ')}</option>
@@ -251,11 +251,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Head Gear</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Head Gear</span>
                 <select
                   value={yetiLoadout.headGear}
                   onChange={(e) => setYetiLoadout({ headGear: e.target.value as YetiHeadGearTrait })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_HEADGEAR_TRAITS.map((m) => (
                     <option key={m} value={m}>{m.replace('_', ' ')}</option>
@@ -263,11 +263,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Apparel / Back</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Apparel / Back</span>
                 <select
                   value={yetiLoadout.backGear}
                   onChange={(e) => setYetiLoadout({ backGear: e.target.value as YetiBackTrait })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_BACK_TRAITS.map((m) => (
                     <option key={m} value={m}>{m.replace('_', ' ')}</option>
@@ -275,11 +275,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Aura</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Aura</span>
                 <select
                   value={yetiLoadout.aura}
                   onChange={(e) => setYetiLoadout({ aura: e.target.value as YetiAuraTrait })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_AURA_TRAITS.map((m) => (
                     <option key={m} value={m}>{m.replace('_', ' ')}</option>
@@ -287,11 +287,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-0.5">
-                <span className="text-[9px] uppercase text-[#7B95B5]">Pose</span>
+                <span className="text-[9px] uppercase text-[#43505C]">Pose</span>
                 <select
                   value={yetiLoadout.action}
                   onChange={(e) => setYetiLoadout({ action: e.target.value as YetiAnimationAction })}
-                  className="w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[10px] text-[#EDF4FC]"
+                  className="w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[10px] text-[#1B2430]"
                 >
                   {YETI_ANIMATION_ACTIONS.map((m) => (
                     <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>
@@ -304,14 +304,14 @@ export const YetiVaultPanel: React.FC = () => {
 
         {tab === 'reveal' && (
           <div className="space-y-2.5 text-xs">
-            <p className="text-[11px] text-[#7B95B5]">
+            <p className="text-[11px] text-[#43505C]">
               Recreates Mystic Yetis&apos; Frozen → Reveal mechanic. Encase the 3D monolith, then crack it open deterministically!
             </p>
             <input
               value={revealSeed}
               onChange={(e) => setRevealSeed(e.target.value)}
               placeholder="Seed / Wallet / Walrus Blob ID..."
-              className="tabular-mono w-full rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 px-3 py-2 text-[10px] text-[#EDF4FC]"
+              className="tabular-mono w-full rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-[10px] text-[#1B2430]"
             />
             <div className="flex gap-1.5">
               <button
@@ -320,25 +320,25 @@ export const YetiVaultPanel: React.FC = () => {
                   setVaultThawState(false, revealSeed, null);
                   acousticDirector.playNodeOutage();
                 }}
-                className="flex-1 rounded-xl border border-[#38BDF8]/40 bg-[#38BDF8]/12 py-2 text-[11px] font-semibold text-[#38BDF8]"
+                className="flex-1 rounded-xl border border-[#4D7EAF]/40 bg-[#4D7EAF]/12 py-2 text-[11px] font-semibold text-[#4D7EAF]"
               >
                 {vaultThawed ? 'Freeze Monolith' : 'Frozen Ready'}
               </button>
               <button
                 type="button"
                 onClick={handleThawReveal}
-                className="flex-1 rounded-xl bg-[#F59E0B] py-2 text-[11px] font-bold text-[#05090F]"
+                className="flex-1 rounded-xl bg-[#A5844A] py-2 text-[11px] font-bold text-[#F7F4EC]"
               >
                 Thaw &amp; Reveal
               </button>
             </div>
             {lastRevealTraits.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-[#2DD4BF]/25 bg-[#05090F]/65 p-2.5">
+              <div className="space-y-1.5 rounded-xl border border-[#3D7672]/25 bg-[#F7F4EC] p-2.5">
                 <div className="grid grid-cols-2 gap-1 text-[9px]">
                   {lastRevealTraits.slice(0, 6).map((tr) => (
                     <div key={tr.category} className="rounded bg-white/5 px-2 py-1">
-                      <span className="text-[#7B95B5]">{tr.category}: </span>
-                      <span className="font-semibold text-[#EDF4FC]">{tr.value}</span>
+                      <span className="text-[#43505C]">{tr.category}: </span>
+                      <span className="font-semibold text-[#1B2430]">{tr.value}</span>
                     </div>
                   ))}
                 </div>
@@ -349,7 +349,7 @@ export const YetiVaultPanel: React.FC = () => {
                     pinArtifact({ blobId: bid, title: `Thaw Reveal (${yetiLoadout.editionLabel ?? 'Yeti'})`, kind: 'certificate', entropyScore: 0.81 });
                     pushToast({ tone: 'success', title: 'Reveal Proof Pinned', message: `${bid} anchored in Walrus DAG.` });
                   }}
-                  className="w-full rounded-lg bg-[#2DD4BF] py-1.5 text-[10px] font-semibold text-[#05090F]"
+                  className="w-full rounded-lg bg-[#3D7672] py-1.5 text-[10px] font-semibold text-[#F7F4EC]"
                 >
                   Pin Reveal Proof to Walrus
                 </button>
@@ -366,20 +366,20 @@ export const YetiVaultPanel: React.FC = () => {
                 href={LOFI_OFFICIAL_LINKS.tradeportMysticYetis}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[10px] font-semibold text-[#38BDF8] underline"
+                className="text-[10px] font-semibold text-[#4D7EAF] underline"
               >
                 TradePort ↗
               </a>
             </div>
-            <p className="tabular-mono text-[9px] text-[#7B95B5]">
+            <p className="tabular-mono text-[9px] text-[#43505C]">
               Snapshot {TRADEPORT_COLLECTION_SNAPSHOT.snapshotDate}: {TRADEPORT_COLLECTION_SNAPSHOT.supply.toLocaleString()} supply ·{' '}
               {TRADEPORT_COLLECTION_SNAPSHOT.listedCount} listed ({TRADEPORT_COLLECTION_SNAPSHOT.listedPct}%) · Top Bid {TRADEPORT_COLLECTION_SNAPSHOT.topBidSui} SUI
             </p>
             <div className="grid grid-cols-5 gap-1">
               {tiers.map((t) => (
-                <div key={t.tier} className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/55 p-1.5 text-center">
+                <div key={t.tier} className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-1.5 text-center">
                   <p className="truncate text-[8px] font-bold" style={{ color: t.accent }}>{t.tier}</p>
-                  <p className="tabular-mono text-[9px] text-[#EDF4FC]">{t.sharePct}%</p>
+                  <p className="tabular-mono text-[9px] text-[#1B2430]">{t.sharePct}%</p>
                 </div>
               ))}
             </div>
@@ -387,30 +387,30 @@ export const YetiVaultPanel: React.FC = () => {
               <input
                 value={nftAddress}
                 onChange={(e) => setNftAddress(e.target.value)}
-                className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 px-2.5 py-1.5 text-[9px] text-[#EDF4FC]"
+                className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1.5 text-[9px] text-[#1B2430]"
                 aria-label="Sui wallet for MysticYeti lookup"
               />
               <button
                 type="button"
                 onClick={() => void handleLoadLiveYetis()}
-                className="rounded-xl bg-[#38BDF8] px-2.5 py-1.5 text-[10px] font-semibold text-[#05090F]"
+                className="rounded-xl bg-[#4D7EAF] px-2.5 py-1.5 text-[10px] font-semibold text-[#F7F4EC]"
               >
                 Load Real NFT
               </button>
             </div>
-            {nftStatus && <p className="tabular-mono text-[9px] text-[#2DD4BF]">{nftStatus}</p>}
+            {nftStatus && <p className="tabular-mono text-[9px] text-[#3D7672]">{nftStatus}</p>}
             {ownedYetis.map((y) => (
               <button
                 key={y.objectId}
                 type="button"
                 onClick={() => setYetiLoadout(y.loadout)}
-                className="flex w-full items-center justify-between rounded-lg border border-[#2DD4BF]/35 bg-[#2DD4BF]/10 px-2.5 py-1.5 text-left"
+                className="flex w-full items-center justify-between rounded-lg border border-[#3D7672]/35 bg-[#3D7672]/10 px-2.5 py-1.5 text-left"
               >
-                <span className="font-semibold text-[#EDF4FC]">{y.name}</span>
-                <span className="tabular-mono text-[9px] text-[#2DD4BF]">WEAR</span>
+                <span className="font-semibold text-[#1B2430]">{y.name}</span>
+                <span className="tabular-mono text-[9px] text-[#3D7672]">WEAR</span>
               </button>
             ))}
-            <p className="pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#7B95B5]">
+            <p className="pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#43505C]">
               Sample Presets (TradePort Rank #1 Tributes)
             </p>
             <div className="grid grid-cols-1 gap-1">
@@ -419,22 +419,22 @@ export const YetiVaultPanel: React.FC = () => {
                   key={p.edition}
                   type="button"
                   onClick={() => applyYetiArchetype(p.archetypeId, p.label)}
-                  className="flex items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/55 px-2.5 py-1.5 text-left hover:border-[#F59E0B]/40"
+                  className="flex items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1.5 text-left hover:border-[#A5844A]/40"
                 >
-                  <span className="truncate font-semibold text-[#EDF4FC]">{p.label}</span>
-                  <span className="tabular-mono ml-2 shrink-0 text-[9px] text-[#F59E0B]">{p.tier}</span>
+                  <span className="truncate font-semibold text-[#1B2430]">{p.label}</span>
+                  <span className="tabular-mono ml-2 shrink-0 text-[9px] text-[#A5844A]">{p.tier}</span>
                 </button>
               ))}
             </div>
-            <label className="mt-1 flex cursor-pointer items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/45 px-2.5 py-1.5 text-[10px] text-[#EDF4FC]">
+            <label className="mt-1 flex cursor-pointer items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1.5 text-[10px] text-[#1B2430]">
               <span>{translate(locale, 'vault.kioskToggle')}</span>
-              <input type="checkbox" checked={kioskOnly} onChange={(e) => setKioskOnly(e.target.checked)} className="accent-[#38BDF8]" />
+              <input type="checkbox" checked={kioskOnly} onChange={(e) => setKioskOnly(e.target.checked)} className="accent-[#4D7EAF]" />
             </label>
             <div className="grid grid-cols-2 gap-1.5">
               {items.slice(0, 4).map((item) => (
-                <div key={item.objectId} className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/55 p-2">
-                  <p className="truncate text-[10px] font-semibold text-[#EDF4FC]">{item.name}</p>
-                  <p className="tabular-mono text-[8px] text-[#7B95B5]">{item.tier} · #{item.rarityRank}</p>
+                <div key={item.objectId} className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
+                  <p className="truncate text-[10px] font-semibold text-[#1B2430]">{item.name}</p>
+                  <p className="tabular-mono text-[8px] text-[#43505C]">{item.tier} · #{item.rarityRank}</p>
                 </div>
               ))}
             </div>
@@ -447,20 +447,20 @@ export const YetiVaultPanel: React.FC = () => {
               const done = Boolean(completedQuests[q.id]);
               const claimed = Boolean(claimedQuests[q.id]);
               return (
-                <div key={q.id} className="flex items-center justify-between rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/45 px-3 py-2">
-                  <p className="flex min-w-0 items-center gap-1.5 pr-2 text-[11px] font-medium text-[#EDF4FC]">
-                    {done || claimed ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2DD4BF]" /> : <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />}
+                <div key={q.id} className="flex items-center justify-between rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2">
+                  <p className="flex min-w-0 items-center gap-1.5 pr-2 text-[11px] font-medium text-[#1B2430]">
+                    {done || claimed ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#3D7672]" /> : <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#A5844A]" />}
                     <span className="truncate">{q.title}</span>
                   </p>
                   {claimed ? (
-                    <span className="tabular-mono shrink-0 rounded-lg bg-[#2DD4BF]/15 px-2 py-1 text-[10px] font-semibold text-[#2DD4BF]">
+                    <span className="tabular-mono shrink-0 rounded-lg bg-[#3D7672]/15 px-2 py-1 text-[10px] font-semibold text-[#3D7672]">
                       DONE
                     </span>
                   ) : done ? (
                     <button
                       type="button"
                       onClick={() => claimQuest(q.id, q.xpReward)}
-                      className="tabular-mono shrink-0 rounded-lg bg-[#F59E0B] px-2 py-1 text-[10px] font-semibold text-[#05090F] hover:brightness-110"
+                      className="tabular-mono shrink-0 rounded-lg bg-[#A5844A] px-2 py-1 text-[10px] font-semibold text-[#F7F4EC] hover:brightness-110"
                     >
                       Claim +{q.xpReward}
                     </button>
@@ -468,7 +468,7 @@ export const YetiVaultPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setDistrict(q.districtId as CitadelDistrictId)}
-                      className="tabular-mono shrink-0 rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/12 px-2 py-1 text-[10px] font-semibold text-[#38BDF8] hover:bg-[#38BDF8]/22"
+                      className="tabular-mono shrink-0 rounded-lg border border-[#4D7EAF]/40 bg-[#4D7EAF]/12 px-2 py-1 text-[10px] font-semibold text-[#4D7EAF] hover:bg-[#4D7EAF]/22"
                     >
                       Go →
                     </button>
@@ -476,11 +476,11 @@ export const YetiVaultPanel: React.FC = () => {
                 </div>
               );
             })}
-            <div className="mt-2 space-y-1 border-t border-[#BADCFF]/10 pt-2">
+            <div className="mt-2 space-y-1 border-t border-[#D4CFC2] pt-2">
               {leaders.slice(0, 3).map((l) => (
                 <div key={l.rank} className="flex items-center justify-between text-[11px]">
-                  <span className="tabular-mono text-[#7B95B5]">#{l.rank} <span className="text-[#EDF4FC]">{l.suins}</span></span>
-                  <span className="tabular-mono text-[#2DD4BF]">{l.totalXp.toLocaleString()} XP</span>
+                  <span className="tabular-mono text-[#43505C]">#{l.rank} <span className="text-[#1B2430]">{l.suins}</span></span>
+                  <span className="tabular-mono text-[#3D7672]">{l.totalXp.toLocaleString()} XP</span>
                 </div>
               ))}
             </div>

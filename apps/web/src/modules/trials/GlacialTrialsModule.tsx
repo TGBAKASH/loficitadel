@@ -165,14 +165,14 @@ export const GlacialTrialsPanel: React.FC = () => {
   const activeReplay = trialReplays[activeReplayIdx];
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="COMMIT-REVEAL PVP · ADAPTIVE AI ARENA"
         title={translate(locale, 'trials.title')}
         subtitle={translate(locale, 'trials.subtitle')}
         variant="elevated"
       >
-        <div className="mb-2.5 flex gap-1 rounded-xl bg-[#05090F]/65 p-1">
+        <div className="mb-2.5 flex gap-1 rounded-xl bg-[#F7F4EC] p-1">
           {([
             ['arena', 'AI Spar'],
             ['commit', 'Commit-Reveal'],
@@ -183,7 +183,7 @@ export const GlacialTrialsPanel: React.FC = () => {
               type="button"
               onClick={() => setTab(k)}
               className={`flex-1 rounded-lg py-1 text-[10px] font-semibold ${
-                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                tab === k ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
               }`}
             >
               {label}
@@ -193,12 +193,12 @@ export const GlacialTrialsPanel: React.FC = () => {
 
         {tab === 'arena' && (
           <>
-            <div className="mb-2 rounded-xl border-2 border-[#38BDF8]/40 bg-[#05090F]/80 p-2">
+            <div className="mb-2 rounded-xl border-2 border-[#4D7EAF]/40 bg-[#F7F4EC] p-2">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="font-bold tracking-wider text-[#EDF4FC]">[LOFI] {playerSpec.name.toUpperCase()}</span>
-                <span className="tabular-mono text-[#F59E0B]">VS {bossMeta.title.toUpperCase()}</span>
+                <span className="font-bold tracking-wider text-[#1B2430]">[LOFI] {playerSpec.name.toUpperCase()}</span>
+                <span className="tabular-mono text-[#A5844A]">VS {bossMeta.title.toUpperCase()}</span>
               </div>
-              <div className="tabular-mono mt-1 flex justify-between text-[9px] text-[#2DD4BF]">
+              <div className="tabular-mono mt-1 flex justify-between text-[9px] text-[#3D7672]">
                 <span>STAMINA [{playerSpec.stats.stamina}]</span>
                 <span>SPEED [{playerSpec.stats.speed}]</span>
                 <span>BIAS [{bossMeta.bias.toUpperCase()}]</span>
@@ -219,7 +219,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                       setLog(`Facing ${boss.title} (${boss.bias} specialist) — pick a stance.`);
                     }}
                     className={`flex-1 rounded py-0.5 text-[8px] font-bold ${
-                      i === bossIdx ? 'bg-[#F59E0B] text-[#05090F]' : beaten ? 'border border-[#2DD4BF]/50 text-[#2DD4BF]' : 'border border-[#BADCFF]/15 text-[#7B95B5]'
+                      i === bossIdx ? 'bg-[#A5844A] text-[#FFFDF7]' : beaten ? 'border border-[#3D7672]/50 text-[#3D7672]' : 'border border-[#D4CFC2] text-[#43505C]'
                     }`}
                   >
                     B{i + 1}{beaten ? '✓' : ''}
@@ -236,7 +236,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                   type="button"
                   onClick={() => setDifficulty(d)}
                   className={`flex-1 rounded-md py-1 text-[9px] font-bold uppercase ${
-                    difficulty === d ? 'bg-[#2DD4BF] text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#7B95B5]'
+                    difficulty === d ? 'bg-[#3D7672] text-[#FFFDF7]' : 'border border-[#D4CFC2] text-[#43505C]'
                   }`}
                 >
                   {d}
@@ -247,7 +247,7 @@ export const GlacialTrialsPanel: React.FC = () => {
               <TelemetryMetric label="Your Yeti HP" value={playerHp} accent="aqua" />
               <TelemetryMetric label="Rival AI HP" value={aiHp} accent="gold" />
             </div>
-            <p className="mt-2.5 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/55 px-3 py-2 text-xs text-[#EDF4FC]">
+            <p className="mt-2.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430]">
               {log}
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -256,26 +256,26 @@ export const GlacialTrialsPanel: React.FC = () => {
                   key={s}
                   type="button"
                   onClick={() => playStance(s)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3 py-2 text-xs font-semibold text-[#EDF4FC] transition hover:bg-[#38BDF8]/25"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4D7EAF]/30 bg-[#4D7EAF]/10 px-3 py-2 text-xs font-semibold text-[#1B2430] transition hover:bg-[#4D7EAF]/25"
                 >
-                  <Swords className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  <Swords className="h-3.5 w-3.5 text-[#4D7EAF]" />
                   {s}
                 </button>
               ))}
             </div>
             {/* AI Coach Expected Value Bars */}
-            <div className="mt-3 space-y-1 border-t border-[#BADCFF]/10 pt-2">
-              <p className="text-[9px] uppercase tracking-[0.12em] text-[#7B95B5]">AI Coach EV Estimate</p>
+            <div className="mt-3 space-y-1 border-t border-[#D4CFC2] pt-2">
+              <p className="text-[9px] uppercase tracking-[0.12em] text-[#43505C]">AI Coach EV Estimate</p>
               {evByStance.map(({ stance, ev }) => (
                 <div key={stance} className="flex items-center gap-2 text-[10px]">
-                  <span className="w-16 text-[#EDF4FC]">{stance}</span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#05090F]">
+                  <span className="w-16 text-[#1B2430]">{stance}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F7F4EC]">
                     <div
-                      className={`h-full ${ev >= 0 ? 'bg-[#2DD4BF]' : 'bg-[#F43F5E]'}`}
+                      className={`h-full ${ev >= 0 ? 'bg-[#3D7672]' : 'bg-[#B05C74]'}`}
                       style={{ width: `${Math.min(100, Math.max(8, (ev + 1) * 50))}%` }}
                     />
                   </div>
-                  <span className="tabular-mono w-10 text-right text-[#7B95B5]">{ev >= 0 ? `+${ev.toFixed(2)}` : ev.toFixed(2)}</span>
+                  <span className="tabular-mono w-10 text-right text-[#43505C]">{ev >= 0 ? `+${ev.toFixed(2)}` : ev.toFixed(2)}</span>
                 </div>
               ))}
             </div>
@@ -290,7 +290,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                     setTurns([]);
                     setLog(`Arena reset — facing ${bossMeta.title}.`);
                   }}
-                  className="flex-1 rounded-xl bg-[#2DD4BF] py-2 text-xs font-semibold text-[#05090F]"
+                  className="flex-1 rounded-xl bg-[#3D7672] py-2 text-xs font-semibold text-[#F7F4EC]"
                 >
                   Rematch
                 </button>
@@ -300,7 +300,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                     setFlurryPose('strike_combo');
                     setDistrict('flurry');
                   }}
-                  className="flex-1 rounded-xl border border-[#38BDF8]/40 py-2 text-xs font-semibold text-[#38BDF8]"
+                  className="flex-1 rounded-xl border border-[#4D7EAF]/40 py-2 text-xs font-semibold text-[#4D7EAF]"
                 >
                   Send to Flurry
                 </button>
@@ -311,7 +311,7 @@ export const GlacialTrialsPanel: React.FC = () => {
 
         {tab === 'commit' && (
           <div className="space-y-2.5 text-xs">
-            <p className="text-[11px] text-[#7B95B5]">
+            <p className="text-[11px] text-[#43505C]">
               Seal your move using WebCrypto SHA-256 (`stance||salt`) before your rival picks — matching Move `glacial_trials::arena`.
             </p>
             <div className="grid grid-cols-2 gap-1.5">
@@ -320,7 +320,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                   key={s}
                   type="button"
                   onClick={() => setCommitStance(s)}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${commitStance === s ? 'bg-[#38BDF8] text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#EDF4FC]'}`}
+                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${commitStance === s ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] text-[#1B2430]'}`}
                 >
                   {s}
                 </button>
@@ -329,7 +329,7 @@ export const GlacialTrialsPanel: React.FC = () => {
             <input
               value={commitSalt}
               onChange={(e) => setCommitSalt(e.target.value)}
-              className="tabular-mono w-full rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 px-3 py-1.5 text-[10px] text-[#EDF4FC]"
+              className="tabular-mono w-full rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-1.5 text-[10px] text-[#1B2430]"
             />
             <button
               type="button"
@@ -342,22 +342,22 @@ export const GlacialTrialsPanel: React.FC = () => {
                 setRevealed(false);
                 acousticDirector.playUiClick('confirm');
               }}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#38BDF8] py-2 text-xs font-semibold text-[#05090F]"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#4D7EAF] py-2 text-xs font-semibold text-[#F7F4EC]"
             >
               <Lock className="h-3.5 w-3.5" /> Seal SHA-256 Commitment
             </button>
             {commitHash && (
-              <div className="space-y-2 rounded-xl border border-[#2DD4BF]/30 bg-[#05090F]/75 p-2.5">
-                <p className="tabular-mono break-all text-[10px] text-[#2DD4BF]">{commitHash}</p>
+              <div className="space-y-2 rounded-xl border border-[#3D7672]/30 bg-[#F7F4EC] p-2.5">
+                <p className="tabular-mono break-all text-[10px] text-[#3D7672]">{commitHash}</p>
                 <input
                   value={revealSalt}
                   onChange={(e) => setRevealSalt(e.target.value)}
                   placeholder="Reveal salt"
-                  className="tabular-mono w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F] px-2 py-1 text-[9px] text-[#EDF4FC]"
+                  className="tabular-mono w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[9px] text-[#1B2430]"
                   aria-label="Reveal salt preimage"
                 />
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="tabular-mono text-[10px] text-[#F59E0B]">TTL: {countdown}s</span>
+                  <span className="tabular-mono text-[10px] text-[#A5844A]">TTL: {countdown}s</span>
                   <div className="flex gap-1">
                     <button
                       type="button"
@@ -366,7 +366,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                         setVerifyMsg(bad === commitHash ? 'Unexpected match' : 'REJECTED: Wrong salt fails SHA-256 preimage check.');
                         acousticDirector.playSentinelVetoHorn();
                       }}
-                      className="rounded-lg border border-[#F43F5E]/40 px-2 py-1 text-[9px] font-semibold text-[#F43F5E]"
+                      className="rounded-lg border border-[#B05C74]/40 px-2 py-1 text-[9px] font-semibold text-[#B05C74]"
                     >
                       Test Wrong Salt
                     </button>
@@ -383,14 +383,14 @@ export const GlacialTrialsPanel: React.FC = () => {
                         setVerifyMsg(`VERIFIED: Preimage matches committed hash (${commitStance}).`);
                         triggerTrialClash(commitStance, bossMeta.bias, PAYOFF[commitStance][bossMeta.bias]);
                       }}
-                      className="rounded-lg bg-[#2DD4BF] px-2.5 py-1 text-[10px] font-semibold text-[#05090F]"
+                      className="rounded-lg bg-[#3D7672] px-2.5 py-1 text-[10px] font-semibold text-[#F7F4EC]"
                     >
                       {revealed ? `Revealed` : 'Reveal Move'}
                     </button>
                   </div>
                 </div>
                 {verifyMsg && (
-                  <p className={`tabular-mono text-[9px] ${verifyMsg.startsWith('REJECTED') ? 'text-[#F43F5E]' : 'text-[#2DD4BF]'}`}>{verifyMsg}</p>
+                  <p className={`tabular-mono text-[9px] ${verifyMsg.startsWith('REJECTED') ? 'text-[#B05C74]' : 'text-[#3D7672]'}`}>{verifyMsg}</p>
                 )}
               </div>
             )}
@@ -400,7 +400,7 @@ export const GlacialTrialsPanel: React.FC = () => {
         {tab === 'replays' && (
           <div className="space-y-2 text-xs">
             {trialReplays.length === 0 ? (
-              <p className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 p-3 text-[11px] text-[#7B95B5]">
+              <p className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3 text-[11px] text-[#43505C]">
                 Finish an AI Spar match to auto-archive a Walrus 3D Replay here.
               </p>
             ) : (
@@ -411,23 +411,23 @@ export const GlacialTrialsPanel: React.FC = () => {
                       key={rep.id}
                       type="button"
                       onClick={() => { setActiveReplayIdx(idx); setReplayStep(0); setReplayPlaying(false); }}
-                      className={`tabular-mono rounded-lg px-2 py-1 text-[10px] ${idx === activeReplayIdx ? 'bg-[#38BDF8] text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#7B95B5]'}`}
+                      className={`tabular-mono rounded-lg px-2 py-1 text-[10px] ${idx === activeReplayIdx ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] text-[#43505C]'}`}
                     >
                       #{idx + 1} ({rep.winner})
                     </button>
                   ))}
                 </div>
                 {activeReplay && (
-                  <div className="rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-2.5">
-                    <p className="tabular-mono text-[10px] text-[#2DD4BF]">Blob: {activeReplay.walrusBlobId}</p>
-                    <p className="mt-1 text-[11px] text-[#EDF4FC]">
+                  <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5">
+                    <p className="tabular-mono text-[10px] text-[#3D7672]">Blob: {activeReplay.walrusBlobId}</p>
+                    <p className="mt-1 text-[11px] text-[#1B2430]">
                       Turn {replayStep + 1}/{activeReplay.turns.length}: {activeReplay.turns[replayStep]?.playerStance} vs {activeReplay.turns[replayStep]?.aiStance}
                     </p>
                     <div className="mt-2 flex gap-1.5">
                       <button
                         type="button"
                         onClick={() => setReplayPlaying((v) => !v)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#38BDF8] py-1.5 text-[10px] font-semibold text-[#05090F]"
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#4D7EAF] py-1.5 text-[10px] font-semibold text-[#F7F4EC]"
                       >
                         {replayPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                         {replayPlaying ? 'Pause' : 'Play'}
@@ -440,7 +440,7 @@ export const GlacialTrialsPanel: React.FC = () => {
                           const t = activeReplay.turns[next];
                           if (t) triggerTrialClash(t.playerStance, t.aiStance, t.outcome);
                         }}
-                        className="inline-flex items-center justify-center rounded-lg border border-[#BADCFF]/20 px-3 py-1.5 text-[10px] text-[#EDF4FC]"
+                        className="inline-flex items-center justify-center rounded-lg border border-[#D4CFC2] px-3 py-1.5 text-[10px] text-[#1B2430]"
                       >
                         <SkipForward className="h-3 w-3" />
                       </button>

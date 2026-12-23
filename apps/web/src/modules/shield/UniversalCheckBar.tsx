@@ -204,10 +204,10 @@ export const UniversalCheckBar: React.FC = () => {
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-[#235E6B] bg-[#06191F] p-3.5 text-xs">
+    <div className="space-y-2.5 rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#EEF5F2]">
-          <Globe className="h-3.5 w-3.5 text-[#B6F92B]" />
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1B2430]">
+          <Globe className="h-3.5 w-3.5 text-[#4D7EAF]" />
           Quick Safety Check: Paste Website URL, Coin CA, Wallet, or Tx Digest
         </span>
         <div className="flex flex-wrap gap-1">
@@ -220,7 +220,7 @@ export const UniversalCheckBar: React.FC = () => {
                 if (ex.net) setNet(ex.net);
                 void runUniversal(ex.value, ex.net);
               }}
-              className="rounded-full border border-[#16424B] bg-[#071E24] px-2.5 py-0.5 text-[9px] font-medium text-[#8FB2B4] transition hover:border-[#B6F92B]/45 hover:text-[#EEF5F2]"
+              className="rounded-full border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-0.5 text-[9px] font-medium text-[#43505C] transition hover:border-[#4D7EAF]/45 hover:text-[#1B2430]"
             >
               {ex.label}
             </button>
@@ -238,19 +238,19 @@ export const UniversalCheckBar: React.FC = () => {
         <select
           value={net}
           onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-          className="rounded-xl border border-[#16424B] bg-[#071E24] px-2.5 py-2 text-[11px] text-[#EEF5F2]"
+          className="rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-2 text-[11px] text-[#1B2430]"
           aria-label="Universal check network"
         >
           <option value="mainnet">Mainnet</option>
           <option value="testnet">Testnet</option>
         </select>
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#16424B] bg-[#071E24] px-3 py-2 focus-within:border-[#B6F92B]/60">
-          <Search className="h-3.5 w-3.5 shrink-0 text-[#8FB2B4]" />
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 focus-within:border-[#4D7EAF]/60">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[#43505C]" />
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="URL, 0x... CA, wallet, or tx"
-            className="tabular-mono w-full bg-transparent text-[11px] text-[#EEF5F2] placeholder:text-[#5E868A] outline-none"
+            className="tabular-mono w-full bg-transparent text-[11px] text-[#1B2430] placeholder:text-[#5E6A75] outline-none"
             aria-label="Universal URL, CA, wallet, or transaction checker"
           />
         </div>
@@ -265,19 +265,19 @@ export const UniversalCheckBar: React.FC = () => {
       </form>
 
       {result && (
-        <div className="space-y-2 rounded-xl border border-[#16424B] bg-[#071E24] p-3">
+        <div className="space-y-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {result.kind === 'url' && (
                 <>
                   {result.report.verdict === 'OFFICIAL' ? (
-                    <ShieldCheck className="h-4 w-4 text-[#B6F92B]" />
+                    <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
                   ) : result.report.verdict === 'PHISHING_RISK' ? (
-                    <ShieldAlert className="h-4 w-4 text-[#FB7185]" />
+                    <ShieldAlert className="h-4 w-4 text-[#8B3850]" />
                   ) : (
-                    <AlertTriangle className="h-4 w-4 text-[#FBBF24]" />
+                    <AlertTriangle className="h-4 w-4 text-[#7A5E2A]" />
                   )}
-                  <span className="font-semibold text-[#EEF5F2]">
+                  <span className="font-semibold text-[#1B2430]">
                     URL {result.report.grade} ({result.report.score}/100) · {result.report.verdict.replace('_', ' ')}
                   </span>
                 </>
@@ -285,11 +285,11 @@ export const UniversalCheckBar: React.FC = () => {
               {result.kind === 'tx' && (
                 <>
                   {result.report.status === 'SUCCESS' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#2DD4BF]" />
+                    <CheckCircle2 className="h-4 w-4 text-[#3D7672]" />
                   ) : (
-                    <AlertTriangle className="h-4 w-4 text-[#FB7185]" />
+                    <AlertTriangle className="h-4 w-4 text-[#8B3850]" />
                   )}
-                  <span className="font-semibold text-[#EEF5F2]">
+                  <span className="font-semibold text-[#1B2430]">
                     Tx {result.report.status} · Net Gas {result.report.netGasSui.toFixed(6)} SUI
                   </span>
                   <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
@@ -297,8 +297,8 @@ export const UniversalCheckBar: React.FC = () => {
               )}
               {result.kind === 'coin' && (
                 <>
-                  <ShieldCheck className="h-4 w-4 text-[#B6F92B]" />
-                  <span className="font-semibold text-[#EEF5F2]">
+                  <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
+                  <span className="font-semibold text-[#1B2430]">
                     Coin {result.report.grade} ({result.report.score}/100) · {result.report.riskVerdict}
                   </span>
                   <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
@@ -306,8 +306,8 @@ export const UniversalCheckBar: React.FC = () => {
               )}
               {result.kind === 'wallet' && (
                 <>
-                  <ShieldCheck className="h-4 w-4 text-[#2DD4BF]" />
-                  <span className="font-semibold text-[#EEF5F2]">
+                  <ShieldCheck className="h-4 w-4 text-[#3D7672]" />
+                  <span className="font-semibold text-[#1B2430]">
                     Wallet: {result.report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable
                   </span>
                   <TruthBadge origin={result.report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} />
@@ -318,14 +318,14 @@ export const UniversalCheckBar: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#16424B] bg-[#06191F] px-2.5 py-1 text-[10px] text-[#8FB2B4] hover:text-[#EEF5F2]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[10px] text-[#43505C] hover:text-[#1B2430]"
               >
                 <Link2 className="h-3 w-3" /> Link
               </button>
               <button
                 type="button"
                 onClick={() => void handleExportPng()}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#B6F92B]/40 bg-[#123A24] px-2.5 py-1 text-[10px] font-semibold text-[#B6F92B]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#4D7EAF]/40 bg-[#EDE8DC] px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
               >
                 <Download className="h-3 w-3" /> Share PNG
               </button>
@@ -334,24 +334,24 @@ export const UniversalCheckBar: React.FC = () => {
 
           {result.kind === 'url' && (
             <div className="space-y-1.5 text-[11px]">
-              <p className={result.report.verdict === 'PHISHING_RISK' ? 'font-medium text-[#FB7185]' : 'text-[#EEF5F2]'}>
+              <p className={result.report.verdict === 'PHISHING_RISK' ? 'font-medium text-[#8B3850]' : 'text-[#1B2430]'}>
                 {result.report.recommendation}
               </p>
               {result.report.findings.map((f) => (
-                <p key={f.id} className="tabular-mono text-[10px] text-[#8FB2B4]">
-                  [{f.severity.toUpperCase()}] <strong className="text-[#EEF5F2]">{f.title}:</strong> {f.detail}
+                <p key={f.id} className="tabular-mono text-[10px] text-[#43505C]">
+                  [{f.severity.toUpperCase()}] <strong className="text-[#1B2430]">{f.title}:</strong> {f.detail}
                 </p>
               ))}
             </div>
           )}
 
           {result.kind === 'tx' && (
-            <div className="space-y-1 text-[11px] text-[#EEF5F2]">
+            <div className="space-y-1 text-[11px] text-[#1B2430]">
               {result.report.plainEnglish.map((line, i) => (
                 <p key={i}>• {line}</p>
               ))}
               {result.report.riskFlags.map((fl, i) => (
-                <p key={i} className="tabular-mono text-[10px] text-[#FBBF24]">
+                <p key={i} className="tabular-mono text-[10px] text-[#7A5E2A]">
                   [{fl.severity.toUpperCase()}] {fl.title}: {fl.detail}
                 </p>
               ))}
@@ -359,14 +359,14 @@ export const UniversalCheckBar: React.FC = () => {
           )}
 
           {result.kind === 'coin' && (
-            <p className="text-[11px] text-[#8FB2B4]">
+            <p className="text-[11px] text-[#43505C]">
               {result.report.metadata ? `${result.report.metadata.symbol} (${result.report.metadata.name})` : result.report.packageId.slice(0, 14) + '…'} ·{' '}
               {result.report.honeypot.tested ? `Round-trip exit ${result.report.honeypot.retentionPct}% (${result.report.honeypot.verdict})` : 'Move package checked'}
             </p>
           )}
 
           {result.kind === 'wallet' && (
-            <p className="text-[11px] text-[#8FB2B4]">{result.report.summary}</p>
+            <p className="text-[11px] text-[#43505C]">{result.report.summary}</p>
           )}
         </div>
       )}

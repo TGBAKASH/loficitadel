@@ -84,24 +84,24 @@ const WALLET_PRESETS: ReadonlyArray<{
 ];
 
 function statusIcon(status: DeepSecurityCheck['status']) {
-  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2DD4BF]" />;
-  if (status === 'fail') return <ShieldOff className="h-4 w-4 shrink-0 text-[#F43F5E]" />;
-  if (status === 'warn') return <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />;
-  return <Info className="h-4 w-4 shrink-0 text-[#38BDF8]" />;
+  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3D7672]" />;
+  if (status === 'fail') return <ShieldOff className="h-4 w-4 shrink-0 text-[#B05C74]" />;
+  if (status === 'warn') return <AlertTriangle className="h-4 w-4 shrink-0 text-[#A5844A]" />;
+  return <Info className="h-4 w-4 shrink-0 text-[#4D7EAF]" />;
 }
 
 function statusPillClass(status: DeepSecurityCheck['status']): string {
-  if (status === 'pass') return 'border-[#2DD4BF]/35 bg-[#2DD4BF]/10 text-[#2DD4BF]';
-  if (status === 'fail') return 'border-[#F43F5E]/40 bg-[#F43F5E]/12 text-[#F43F5E]';
-  if (status === 'warn') return 'border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]';
-  return 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#38BDF8]';
+  if (status === 'pass') return 'border-[#3D7672]/35 bg-[#3D7672]/10 text-[#3D7672]';
+  if (status === 'fail') return 'border-[#B05C74]/40 bg-[#B05C74]/12 text-[#B05C74]';
+  if (status === 'warn') return 'border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]';
+  return 'border-[#4D7EAF]/35 bg-[#4D7EAF]/10 text-[#4D7EAF]';
 }
 
 function verdictBadgeClass(verdict: DeepCoinSecurityReport['riskVerdict']): string {
-  if (verdict === 'SAFE') return 'border-[#2DD4BF]/40 bg-[#2DD4BF]/15 text-[#2DD4BF]';
-  if (verdict === 'LOW_RISK') return 'border-[#38BDF8]/40 bg-[#38BDF8]/15 text-[#38BDF8]';
-  if (verdict === 'CAUTION') return 'border-[#F59E0B]/45 bg-[#F59E0B]/15 text-[#F59E0B]';
-  return 'border-[#F43F5E]/45 bg-[#F43F5E]/15 text-[#F43F5E]';
+  if (verdict === 'SAFE') return 'border-[#3D7672]/40 bg-[#3D7672]/15 text-[#3D7672]';
+  if (verdict === 'LOW_RISK') return 'border-[#4D7EAF]/40 bg-[#4D7EAF]/15 text-[#4D7EAF]';
+  if (verdict === 'CAUTION') return 'border-[#A5844A]/45 bg-[#A5844A]/15 text-[#A5844A]';
+  return 'border-[#B05C74]/45 bg-[#B05C74]/15 text-[#B05C74]';
 }
 
 function formatCompactSupply(value: number): string {
@@ -247,8 +247,8 @@ export const DeepCoinScanPanel: React.FC = () => {
               }}
               className={`rounded-full border px-3 py-1 text-[10px] font-semibold transition ${
                 target === p.target && scanNet === p.network
-                  ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]'
-                  : 'border-[#BADCFF]/15 text-[#7B95B5] hover:text-[#EDF4FC]'
+                  ? 'border-[#4D7EAF] bg-[#4D7EAF]/15 text-[#4D7EAF]'
+                  : 'border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
               }`}
             >
               {p.label}
@@ -260,7 +260,7 @@ export const DeepCoinScanPanel: React.FC = () => {
           <select
             value={scanNet}
             onChange={(e) => setScanNet(e.target.value as 'mainnet' | 'testnet')}
-            className="rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/80 px-2.5 py-2 text-[11px] text-[#EDF4FC]"
+            className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-2 text-[11px] text-[#1B2430]"
             aria-label="Scan Sui network"
           >
             <option value="mainnet">Mainnet</option>
@@ -270,14 +270,14 @@ export const DeepCoinScanPanel: React.FC = () => {
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="Paste 0x...::mod::COIN or 0x... package ID"
-            className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/80 px-3 py-2 text-[11px] text-[#EDF4FC]"
+            className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-[11px] text-[#1B2430]"
             aria-label="Sui coinType or package ID for Deep Scan v2"
           />
           <button
             type="button"
             disabled={loading}
             onClick={() => void runScan()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#05090F] disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4D7EAF] px-4 py-2 text-xs font-semibold text-[#F7F4EC] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             {loading ? 'Scanning…' : 'Scan Live'}
@@ -287,7 +287,7 @@ export const DeepCoinScanPanel: React.FC = () => {
 
       {/* Live Report Summary */}
       {loading && !report && (
-        <div className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/60 p-6 text-center text-[#7B95B5]">
+        <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-6 text-center text-[#43505C]">
           Querying Sui GraphQL + Cap Ownership + Live Mainnet Round-Trip Honeypot…
         </div>
       )}
@@ -296,10 +296,10 @@ export const DeepCoinScanPanel: React.FC = () => {
         <>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             {/* Grade Hero Card */}
-            <div className="flex items-center gap-4 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4 md:col-span-5">
-              <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border border-[#38BDF8]/35 bg-[#0A1320]">
-                <span className="tabular-mono text-2xl font-bold text-[#EEF5F2]">{report.grade}</span>
-                <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B]">{report.score}/100</span>
+            <div className="flex items-center gap-4 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-4 md:col-span-5">
+              <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border border-[#4D7EAF]/35 bg-[#FFFDF7]">
+                <span className="tabular-mono text-2xl font-bold text-[#1B2430]">{report.grade}</span>
+                <span className="tabular-mono text-[10px] font-semibold text-[#4D7EAF]">{report.score}/100</span>
               </div>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -308,10 +308,10 @@ export const DeepCoinScanPanel: React.FC = () => {
                     {report.riskVerdict}
                   </span>
                 </div>
-                <p className="truncate text-sm font-semibold text-[#EDF4FC]">
+                <p className="truncate text-sm font-semibold text-[#1B2430]">
                   {report.metadata ? `${report.metadata.symbol} · ${report.metadata.name}` : `Package (${report.packageInfo.moduleCount} mods)`}
                 </p>
-                <p className="tabular-mono text-[10px] text-[#7B95B5]">
+                <p className="tabular-mono text-[10px] text-[#43505C]">
                   v{report.packageInfo.version} · {report.packageInfo.deployAgeDays !== null ? `${Math.floor(report.packageInfo.deployAgeDays)}d old` : 'age n/a'} · {report.latencyMs}ms
                 </p>
               </div>
@@ -319,31 +319,31 @@ export const DeepCoinScanPanel: React.FC = () => {
 
             {/* Key Authority Proof Chips */}
             <div className="grid grid-cols-2 gap-2.5 md:col-span-7 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-3">
-                <p className="text-[9px] uppercase tracking-[0.12em] text-[#7B95B5]">TreasuryCap</p>
+              <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-[#43505C]">TreasuryCap</p>
                 <p className={`mt-1 text-xs font-semibold ${
-                  !report.capQueryOk ? 'text-[#F59E0B]' : !tCap || tCap.ownerKind === 'Immutable' ? 'text-[#2DD4BF]' : 'text-[#F43F5E]'
+                  !report.capQueryOk ? 'text-[#A5844A]' : !tCap || tCap.ownerKind === 'Immutable' ? 'text-[#3D7672]' : 'text-[#B05C74]'
                 }`}>
                   {!report.coinType ? 'N/A (Pkg)' : !report.capQueryOk ? 'Unverified' : tCap ? tCap.ownerKind : 'Burned'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-3">
-                <p className="text-[9px] uppercase tracking-[0.12em] text-[#7B95B5]">DenyCap</p>
+              <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-[#43505C]">DenyCap</p>
                 <p className={`mt-1 text-xs font-semibold ${
-                  !report.capQueryOk ? 'text-[#F59E0B]' : !dCap || dCap.ownerKind === 'Immutable' ? 'text-[#2DD4BF]' : 'text-[#F43F5E]'
+                  !report.capQueryOk ? 'text-[#A5844A]' : !dCap || dCap.ownerKind === 'Immutable' ? 'text-[#3D7672]' : 'text-[#B05C74]'
                 }`}>
                   {!report.coinType ? 'N/A (Pkg)' : !report.capQueryOk ? 'Unverified' : dCap ? dCap.capType : 'Absent'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-3">
-                <p className="text-[9px] uppercase tracking-[0.12em] text-[#7B95B5]">Supply</p>
-                <p className="tabular-mono mt-1 text-xs font-semibold text-[#EDF4FC]">
+              <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-[#43505C]">Supply</p>
+                <p className="tabular-mono mt-1 text-xs font-semibold text-[#1B2430]">
                   {report.metadata ? formatCompactSupply(report.metadata.supplyFormatted) : '—'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-3">
-                <p className="text-[9px] uppercase tracking-[0.12em] text-[#7B95B5]">Deployer</p>
-                <p className="tabular-mono mt-1 text-xs font-semibold text-[#EDF4FC]">
+              <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-[#43505C]">Deployer</p>
+                <p className="tabular-mono mt-1 text-xs font-semibold text-[#1B2430]">
                   {report.packageInfo.deployerAddress ? `${report.packageInfo.deployerAddress.slice(0, 6)}…${report.packageInfo.deployerAddress.slice(-4)}` : '—'}
                 </p>
               </div>
@@ -351,44 +351,44 @@ export const DeepCoinScanPanel: React.FC = () => {
           </div>
 
           {/* Live Round-Trip Honeypot Simulation Card */}
-          <div className="rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4">
+          <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#38BDF8]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4D7EAF]">
                   Live Round-Trip Honeypot Simulator (10 SUI → Token → SUI)
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#7B95B5]">{report.honeypot.note}</p>
+                <p className="mt-0.5 text-[11px] text-[#43505C]">{report.honeypot.note}</p>
               </div>
               <span className={`tabular-mono rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
                 report.honeypot.verdict === 'TRADEABLE'
-                  ? 'border-[#2DD4BF]/40 bg-[#2DD4BF]/15 text-[#2DD4BF]'
+                  ? 'border-[#3D7672]/40 bg-[#3D7672]/15 text-[#3D7672]'
                   : report.honeypot.verdict === 'HIGH_SLIPPAGE'
-                    ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B]'
+                    ? 'border-[#A5844A]/40 bg-[#A5844A]/15 text-[#A5844A]'
                     : report.honeypot.verdict === 'HONEYPOT_RISK'
-                      ? 'border-[#F43F5E]/40 bg-[#F43F5E]/15 text-[#F43F5E]'
-                      : 'border-[#BADCFF]/20 text-[#7B95B5]'
+                      ? 'border-[#B05C74]/40 bg-[#B05C74]/15 text-[#B05C74]'
+                      : 'border-[#D4CFC2] text-[#43505C]'
               }`}>
                 {report.honeypot.tested ? `${report.honeypot.retentionPct}% RETAINED · ${report.honeypot.verdict}` : 'NOT APPLICABLE'}
               </span>
             </div>
             {report.honeypot.tested && (
               <div className="mt-3 space-y-1.5">
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#0E1826]">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#FFFDF7]">
                   <div
                     className={`h-full transition-all ${
                       report.honeypot.retentionPct >= 92
-                        ? 'bg-[#2DD4BF]'
+                        ? 'bg-[#3D7672]'
                         : report.honeypot.retentionPct >= 55
-                          ? 'bg-[#F59E0B]'
-                          : 'bg-[#F43F5E]'
+                          ? 'bg-[#A5844A]'
+                          : 'bg-[#B05C74]'
                     }`}
                     style={{ width: `${Math.min(100, Math.max(2, report.honeypot.retentionPct))}%` }}
                   />
                 </div>
-                <div className="tabular-mono flex flex-wrap justify-between gap-2 text-[10px] text-[#7B95B5]">
-                  <span>Buy venue: <strong className="text-[#EDF4FC]">{report.honeypot.buyVenue}</strong></span>
-                  <span>Sell venue: <strong className="text-[#EDF4FC]">{report.honeypot.sellVenue}</strong></span>
-                  <span>Cross-DEX delta: <strong className="text-[#EDF4FC]">{report.honeypot.crossDeltaPct}%</strong></span>
+                <div className="tabular-mono flex flex-wrap justify-between gap-2 text-[10px] text-[#43505C]">
+                  <span>Buy venue: <strong className="text-[#1B2430]">{report.honeypot.buyVenue}</strong></span>
+                  <span>Sell venue: <strong className="text-[#1B2430]">{report.honeypot.sellVenue}</strong></span>
+                  <span>Cross-DEX delta: <strong className="text-[#1B2430]">{report.honeypot.crossDeltaPct}%</strong></span>
                 </div>
               </div>
             )}
@@ -397,39 +397,39 @@ export const DeepCoinScanPanel: React.FC = () => {
           {/* Explicit Evidence Checks Grid */}
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {report.checks.map((c) => (
-              <div key={c.id} className="flex gap-2.5 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/70 p-3">
+              <div key={c.id} className="flex gap-2.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
                 {statusIcon(c.status)}
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-[#EDF4FC]">{c.title}</p>
+                    <p className="font-semibold text-[#1B2430]">{c.title}</p>
                     <span className={`tabular-mono shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusPillClass(c.status)}`}>
                       {c.status}{c.scoreDelta !== 0 ? ` ${c.scoreDelta}` : ''}
                     </span>
                   </div>
-                  <p className="tabular-mono break-words text-[10px] text-[#EDF4FC]/85">{c.evidence}</p>
-                  <p className="text-[10px] text-[#7B95B5]">{c.explanation}</p>
+                  <p className="tabular-mono break-words text-[10px] text-[#1B2430]/85">{c.evidence}</p>
+                  <p className="text-[10px] text-[#43505C]">{c.explanation}</p>
                 </div>
               </div>
             ))}
           </div>
 
           {/* ML-DSA-65 Signed Security Passport + Walrus Pinning */}
-          <div className="rounded-xl border border-[#38BDF8]/30 bg-[#05090F]/80 p-4">
+          <div className="rounded-xl border border-[#4D7EAF]/30 bg-[#F7F4EC] p-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-[#2DD4BF]" />
-                <span className="font-semibold text-[#EDF4FC]">Portable NIST ML-DSA-65 Security Passport</span>
+                <Lock className="h-4 w-4 text-[#3D7672]" />
+                <span className="font-semibold text-[#1B2430]">Portable NIST ML-DSA-65 Security Passport</span>
               </div>
               <TruthBadge origin="CLIENT_REAL_CRYPTO" />
             </div>
-            <p className="mb-3 text-[11px] text-[#7B95B5]">
+            <p className="mb-3 text-[11px] text-[#43505C]">
               Unlike centralized API scores (GoPlus / RugCheck / TokenSniffer), every scan seals into a post-quantum FIPS-204 signed JSON receipt you can verify offline or anchor permanently to Walrus Testnet.
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void handleSignPassport()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-3 py-2 text-[11px] font-semibold text-[#05090F]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4D7EAF] px-3 py-2 text-[11px] font-semibold text-[#F7F4EC]"
               >
                 <FileCheck2 className="h-3.5 w-3.5" /> Sign Passport
               </button>
@@ -437,7 +437,7 @@ export const DeepCoinScanPanel: React.FC = () => {
                 type="button"
                 disabled={walrusBusy}
                 onClick={() => void handlePinPassportToWalrus()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2DD4BF] px-3 py-2 text-[11px] font-semibold text-[#05090F] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-[11px] font-semibold text-[#F7F4EC] disabled:opacity-50"
               >
                 <Database className="h-3.5 w-3.5" /> {walrusBusy ? 'Pinning…' : 'Pin & Verify on Walrus Testnet'}
               </button>
@@ -446,21 +446,21 @@ export const DeepCoinScanPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void handleVerifyPassport()}
-                    className="rounded-xl border border-[#2DD4BF]/40 px-3 py-2 text-[11px] font-semibold text-[#2DD4BF]"
+                    className="rounded-xl border border-[#3D7672]/40 px-3 py-2 text-[11px] font-semibold text-[#3D7672]"
                   >
                     Verify Offline
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleTamperPassport()}
-                    className="rounded-xl border border-[#F43F5E]/40 px-3 py-2 text-[11px] font-semibold text-[#F43F5E]"
+                    className="rounded-xl border border-[#B05C74]/40 px-3 py-2 text-[11px] font-semibold text-[#B05C74]"
                   >
                     Tamper 1-Byte
                   </button>
                   <button
                     type="button"
                     onClick={handleDownloadPassport}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#BADCFF]/20 px-3 py-2 text-[11px] text-[#EDF4FC]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#D4CFC2] px-3 py-2 text-[11px] text-[#1B2430]"
                   >
                     <Download className="h-3.5 w-3.5" /> JSON
                   </button>
@@ -470,8 +470,8 @@ export const DeepCoinScanPanel: React.FC = () => {
             {verifyMsg && (
               <p className={`tabular-mono mt-2.5 rounded-lg border p-2 text-[10px] ${
                 verifyMsg.ok
-                  ? 'border-[#2DD4BF]/40 bg-[#2DD4BF]/10 text-[#2DD4BF]'
-                  : 'border-[#F43F5E]/45 bg-[#F43F5E]/12 text-[#F43F5E]'
+                  ? 'border-[#3D7672]/40 bg-[#3D7672]/10 text-[#3D7672]'
+                  : 'border-[#B05C74]/45 bg-[#B05C74]/12 text-[#B05C74]'
               }`}>
                 {verifyMsg.text}
               </p>
@@ -479,44 +479,44 @@ export const DeepCoinScanPanel: React.FC = () => {
           </div>
 
           {/* Concise Competitor Advantage Strip */}
-          <div className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 p-3.5">
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7B95B5]">
+          <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#43505C]">
               Why LOFI AEGIS v2 Outclasses Standard Scanners (Zero Paid API Keys)
             </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[540px] text-left text-[10px]">
                 <thead>
-                  <tr className="border-b border-[#BADCFF]/10 text-[#7B95B5]">
+                  <tr className="border-b border-[#D4CFC2] text-[#43505C]">
                     <th className="py-1.5 pr-3">Security Capability</th>
-                    <th className="py-1.5 pr-3 text-[#2DD4BF]">AEGIS v2 (Live)</th>
+                    <th className="py-1.5 pr-3 text-[#3D7672]">AEGIS v2 (Live)</th>
                     <th className="py-1.5 pr-3">GoPlus / RugCheck</th>
                     <th className="py-1.5">Blockaid / De.Fi</th>
                   </tr>
                 </thead>
-                <tbody className="text-[#EDF4FC]/85">
-                  <tr className="border-b border-[#BADCFF]/5">
+                <tbody className="text-[#1B2430]/85">
+                  <tr className="border-b border-[#D4CFC2]">
                     <td className="py-1.5 pr-3">Direct GraphQL TreasuryCap + DenyCapV2 owner</td>
-                    <td className="py-1.5 pr-3 text-[#2DD4BF]">Live Sui-native</td>
-                    <td className="py-1.5 pr-3 text-[#7B95B5]">Delayed / partial</td>
-                    <td className="py-1.5 text-[#7B95B5]">EVM-first</td>
+                    <td className="py-1.5 pr-3 text-[#3D7672]">Live Sui-native</td>
+                    <td className="py-1.5 pr-3 text-[#43505C]">Delayed / partial</td>
+                    <td className="py-1.5 text-[#43505C]">EVM-first</td>
                   </tr>
-                  <tr className="border-b border-[#BADCFF]/5">
+                  <tr className="border-b border-[#D4CFC2]">
                     <td className="py-1.5 pr-3">Multi-DEX Round-Trip BUY→SELL Honeypot test</td>
-                    <td className="py-1.5 pr-3 text-[#2DD4BF]">Cetus v3 + Aftermath</td>
-                    <td className="py-1.5 pr-3 text-[#7B95B5]">Single pool / none</td>
-                    <td className="py-1.5 text-[#7B95B5]">Paid API</td>
+                    <td className="py-1.5 pr-3 text-[#3D7672]">Cetus v3 + Aftermath</td>
+                    <td className="py-1.5 pr-3 text-[#43505C]">Single pool / none</td>
+                    <td className="py-1.5 text-[#43505C]">Paid API</td>
                   </tr>
-                  <tr className="border-b border-[#BADCFF]/5">
+                  <tr className="border-b border-[#D4CFC2]">
                     <td className="py-1.5 pr-3">`public(package) entry` &amp; OTW DROP audit</td>
-                    <td className="py-1.5 pr-3 text-[#2DD4BF]">Yes (Live AST)</td>
-                    <td className="py-1.5 pr-3 text-[#7B95B5]">No</td>
-                    <td className="py-1.5 text-[#7B95B5]">No</td>
+                    <td className="py-1.5 pr-3 text-[#3D7672]">Yes (Live AST)</td>
+                    <td className="py-1.5 pr-3 text-[#43505C]">No</td>
+                    <td className="py-1.5 text-[#43505C]">No</td>
                   </tr>
                   <tr>
                     <td className="py-1.5 pr-3">ML-DSA-65 Signed Passport + Walrus proof</td>
-                    <td className="py-1.5 pr-3 text-[#2DD4BF]">FIPS-204 + Testnet</td>
-                    <td className="py-1.5 pr-3 text-[#7B95B5]">Centralized JSON</td>
-                    <td className="py-1.5 text-[#7B95B5]">Centralized API</td>
+                    <td className="py-1.5 pr-3 text-[#3D7672]">FIPS-204 + Testnet</td>
+                    <td className="py-1.5 pr-3 text-[#43505C]">Centralized JSON</td>
+                    <td className="py-1.5 text-[#43505C]">Centralized API</td>
                   </tr>
                 </tbody>
               </table>
@@ -571,8 +571,8 @@ export const WalletHotCapPanel: React.FC = () => {
             }}
             className={`rounded-full border px-3 py-1 text-[10px] font-semibold ${
               address === p.address && net === p.network
-                ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]'
-                : 'border-[#BADCFF]/15 text-[#7B95B5] hover:text-[#EDF4FC]'
+                ? 'border-[#4D7EAF] bg-[#4D7EAF]/15 text-[#4D7EAF]'
+                : 'border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
             }`}
           >
             {p.label}
@@ -584,7 +584,7 @@ export const WalletHotCapPanel: React.FC = () => {
         <select
           value={net}
           onChange={(e) => setNet(e.target.value as 'mainnet' | 'testnet')}
-          className="rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/80 px-2.5 py-2 text-[11px] text-[#EDF4FC]"
+          className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-2 text-[11px] text-[#1B2430]"
           aria-label="Wallet scan network"
         >
           <option value="testnet">Testnet</option>
@@ -594,14 +594,14 @@ export const WalletHotCapPanel: React.FC = () => {
           value={address}
           onChange={(e) => setAddress(e.target.value)}
           placeholder="0x... wallet address"
-          className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/80 px-3 py-2 text-[11px] text-[#EDF4FC]"
+          className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-[11px] text-[#1B2430]"
           aria-label="Sui wallet address for Hot-Cap scan"
         />
         <button
           type="button"
           disabled={loading}
           onClick={() => void runHygiene()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#05090F] disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4D7EAF] px-4 py-2 text-xs font-semibold text-[#F7F4EC] disabled:opacity-50"
         >
           <Wallet className="h-3.5 w-3.5" /> {loading ? 'Scanning…' : 'Scan Wallet'}
         </button>
@@ -609,16 +609,16 @@ export const WalletHotCapPanel: React.FC = () => {
 
       {report && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border border-[#16424B] bg-[#06191F]">
-                <span className="tabular-mono text-xl font-bold text-[#EEF5F2]">{report.grade}</span>
-                <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B]">{report.riskScore}</span>
+              <div className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border border-[#D4CFC2] bg-[#F7F4EC]">
+                <span className="tabular-mono text-xl font-bold text-[#1B2430]">{report.grade}</span>
+                <span className="tabular-mono text-[10px] font-semibold text-[#4D7EAF]">{report.riskScore}</span>
               </div>
               <div>
                 <TruthBadge origin={report.live ? (report.network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX'} />
-                <p className="mt-1 text-sm font-semibold text-[#EDF4FC]">{report.summary}</p>
-                <p className="tabular-mono text-[10px] text-[#7B95B5]">
+                <p className="mt-1 text-sm font-semibold text-[#1B2430]">{report.summary}</p>
+                <p className="tabular-mono text-[10px] text-[#43505C]">
                   {report.totalObjectsSampled} object(s) sampled · {report.hotCaps.length} authority cap(s) · {report.coinTypesHeld.length} coin type(s)
                 </p>
               </div>
@@ -626,11 +626,11 @@ export const WalletHotCapPanel: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F59E0B]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A5844A]">
               Exposed Hot-Wallet Authority Caps (De.Fi-Shield Style)
             </p>
             {report.hotCaps.length === 0 ? (
-              <p className="rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 p-3 text-[#2DD4BF]">
+              <p className="rounded-xl border border-[#3D7672]/25 bg-[#3D7672]/10 p-3 text-[#3D7672]">
                 Clean — zero UpgradeCap / TreasuryCap / DenyCap / AdminCap objects found in sampled objects.
               </p>
             ) : (
@@ -639,29 +639,29 @@ export const WalletHotCapPanel: React.FC = () => {
                   key={cap.objectId}
                   className={`rounded-xl border p-3 ${
                     cap.severity === 'critical'
-                      ? 'border-[#F43F5E]/40 bg-[#F43F5E]/10'
+                      ? 'border-[#B05C74]/40 bg-[#B05C74]/10'
                       : cap.severity === 'high'
-                        ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10'
-                        : 'border-[#BADCFF]/15 bg-[#05090F]/70'
+                        ? 'border-[#A5844A]/40 bg-[#A5844A]/10'
+                        : 'border-[#D4CFC2] bg-[#F7F4EC]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#EDF4FC]">
-                      <KeyRound className="h-3.5 w-3.5 text-[#F59E0B]" /> {cap.capKind}
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
+                      <KeyRound className="h-3.5 w-3.5 text-[#A5844A]" /> {cap.capKind}
                     </span>
-                    <span className="tabular-mono rounded-full border border-[#BADCFF]/20 px-2 py-0.5 text-[9px] uppercase text-[#EDF4FC]">
+                    <span className="tabular-mono rounded-full border border-[#D4CFC2] px-2 py-0.5 text-[9px] uppercase text-[#1B2430]">
                       {cap.severity}
                     </span>
                   </div>
-                  <p className="tabular-mono mt-1 break-all text-[10px] text-[#7B95B5]">{cap.objectId}</p>
-                  <p className="mt-1 text-[11px] text-[#EDF4FC]/90">{cap.recommendation}</p>
+                  <p className="tabular-mono mt-1 break-all text-[10px] text-[#43505C]">{cap.objectId}</p>
+                  <p className="mt-1 text-[11px] text-[#1B2430]/90">{cap.recommendation}</p>
                 </div>
               ))
             )}
           </div>
 
           <div className="space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#38BDF8]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4D7EAF]">
               Held Coin Types &amp; Homoglyph / Bait Check
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -669,16 +669,16 @@ export const WalletHotCapPanel: React.FC = () => {
                 <div
                   key={c.coinType}
                   className={`rounded-xl border p-2.5 ${
-                    c.flaggedBait ? 'border-[#F43F5E]/40 bg-[#F43F5E]/10' : 'border-[#BADCFF]/12 bg-[#05090F]/70'
+                    c.flaggedBait ? 'border-[#B05C74]/40 bg-[#B05C74]/10' : 'border-[#D4CFC2] bg-[#F7F4EC]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#EDF4FC]">{renderHighlightedHomoglyph(c.symbol)}</span>
-                    <span className={`tabular-mono text-[10px] ${c.flaggedBait ? 'text-[#F43F5E]' : 'text-[#2DD4BF]'}`}>
+                    <span className="font-semibold text-[#1B2430]">{renderHighlightedHomoglyph(c.symbol)}</span>
+                    <span className={`tabular-mono text-[10px] ${c.flaggedBait ? 'text-[#B05C74]' : 'text-[#3D7672]'}`}>
                       {c.flaggedBait ? c.flagReason ?? 'SUSPICIOUS' : 'OK'}
                     </span>
                   </div>
-                  <p className="tabular-mono mt-0.5 truncate text-[9px] text-[#7B95B5]">raw={c.totalBalance}</p>
+                  <p className="tabular-mono mt-0.5 truncate text-[9px] text-[#43505C]">raw={c.totalBalance}</p>
                 </div>
               ))}
             </div>
@@ -747,44 +747,44 @@ export const FirewallPolicyPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/75 p-4 text-xs">
+    <div className="space-y-3 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#EDF4FC]">
-          <ShieldCheck className="h-4 w-4 text-[#2DD4BF]" /> Programmable PTB Policy Engine (ALLOW / WARN / DENY)
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
+          <ShieldCheck className="h-4 w-4 text-[#3D7672]" /> Programmable PTB Policy Engine (ALLOW / WARN / DENY)
         </span>
-        <span className="tabular-mono text-[10px] text-[#7B95B5]">max={policy.maxSuiOutflow} SUI</span>
+        <span className="tabular-mono text-[10px] text-[#43505C]">max={policy.maxSuiOutflow} SUI</span>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="flex items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#0A1320] px-3 py-2 text-[11px]">
-          <span className="text-[#EDF4FC]">Max SUI Outflow</span>
+        <label className="flex items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 text-[11px]">
+          <span className="text-[#1B2430]">Max SUI Outflow</span>
           <input
             type="number"
             min={0.1}
             step={5}
             value={policy.maxSuiOutflow}
             onChange={(e) => setPolicy((p) => ({ ...p, maxSuiOutflow: Math.max(0.1, Number(e.target.value) || 25) }))}
-            className="tabular-mono w-20 rounded border border-[#BADCFF]/20 bg-[#05090F] px-2 py-0.5 text-right text-[#EDF4FC]"
+            className="tabular-mono w-20 rounded border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-0.5 text-right text-[#1B2430]"
           />
         </label>
-        <label className="flex items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#0A1320] px-3 py-2 text-[11px]">
-          <span className="text-[#EDF4FC]">Block DenyCap Coins</span>
+        <label className="flex items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 text-[11px]">
+          <span className="text-[#1B2430]">Block DenyCap Coins</span>
           <input
             type="checkbox"
             checked={policy.blockDenyCapCoins}
             onChange={(e) => setPolicy((p) => ({ ...p, blockDenyCapCoins: e.target.checked }))}
           />
         </label>
-        <label className="flex items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#0A1320] px-3 py-2 text-[11px]">
-          <span className="text-[#EDF4FC]">Strict Address Match</span>
+        <label className="flex items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 text-[11px]">
+          <span className="text-[#1B2430]">Strict Address Match</span>
           <input
             type="checkbox"
             checked={policy.strictAddressBookMatch}
             onChange={(e) => setPolicy((p) => ({ ...p, strictAddressBookMatch: e.target.checked }))}
           />
         </label>
-        <label className="flex items-center justify-between rounded-lg border border-[#BADCFF]/10 bg-[#0A1320] px-3 py-2 text-[11px]">
-          <span className="text-[#EDF4FC]">Block Upgraded Pkgs</span>
+        <label className="flex items-center justify-between rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2 text-[11px]">
+          <span className="text-[#1B2430]">Block Upgraded Pkgs</span>
           <input
             type="checkbox"
             checked={policy.blockUpgradeablePackages}
@@ -798,14 +798,14 @@ export const FirewallPolicyPanel: React.FC = () => {
           type="button"
           disabled={busy}
           onClick={() => void handleRunLiveTestnetCheck()}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-3 py-2 text-[11px] font-semibold text-[#05090F] disabled:opacity-50"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-[11px] font-semibold text-[#F7F4EC] disabled:opacity-50"
         >
           <ShieldCheck className="h-3.5 w-3.5" /> {busy ? 'Simulating…' : 'Run Live Testnet Dry-Run'}
         </button>
         <button
           type="button"
           onClick={handleSimulateAttack}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#F43F5E]/45 bg-[#F43F5E]/15 px-3 py-2 text-[11px] font-semibold text-[#F43F5E]"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#B05C74]/45 bg-[#B05C74]/15 px-3 py-2 text-[11px] font-semibold text-[#B05C74]"
         >
           <ShieldAlert className="h-3.5 w-3.5" /> Test Spoofed Drainer (DENY)
         </button>
@@ -815,30 +815,30 @@ export const FirewallPolicyPanel: React.FC = () => {
         <div
           className={`space-y-2 rounded-xl border p-3 ${
             decision.result.action === 'DENY'
-              ? 'border-[#F43F5E]/45 bg-[#F43F5E]/12'
+              ? 'border-[#B05C74]/45 bg-[#B05C74]/12'
               : decision.result.action === 'WARN'
-                ? 'border-[#F59E0B]/45 bg-[#F59E0B]/12'
-                : 'border-[#2DD4BF]/40 bg-[#2DD4BF]/12'
+                ? 'border-[#A5844A]/45 bg-[#A5844A]/12'
+                : 'border-[#3D7672]/40 bg-[#3D7672]/12'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-[#EDF4FC]">{decision.label}</span>
+            <span className="font-semibold text-[#1B2430]">{decision.label}</span>
             <div className="flex items-center gap-1.5">
               <TruthBadge origin={decision.origin} />
-              <span className="tabular-mono rounded-full bg-[#05090F]/80 px-2.5 py-0.5 text-[10px] font-bold text-[#EDF4FC]">
+              <span className="tabular-mono rounded-full bg-[#F7F4EC] px-2.5 py-0.5 text-[10px] font-bold text-[#1B2430]">
                 {decision.result.action} · Risk {decision.result.riskScore}/100
               </span>
             </div>
           </div>
-          <ul className="space-y-0.5 text-[11px] text-[#EDF4FC]/90">
+          <ul className="space-y-0.5 text-[11px] text-[#1B2430]/90">
             {decision.result.plainEnglish.map((line, i) => (
               <li key={i}>• {line}</li>
             ))}
           </ul>
           {decision.result.triggeredRules.length > 0 && (
-            <div className="space-y-1 border-t border-[#BADCFF]/15 pt-2">
+            <div className="space-y-1 border-t border-[#D4CFC2] pt-2">
               {decision.result.triggeredRules.map((r) => (
-                <p key={r.id} className="tabular-mono text-[10px] text-[#EDF4FC]">
+                <p key={r.id} className="tabular-mono text-[10px] text-[#1B2430]">
                   [{r.severity.toUpperCase()}] <strong>{r.title}:</strong> {r.detail}
                 </p>
               ))}

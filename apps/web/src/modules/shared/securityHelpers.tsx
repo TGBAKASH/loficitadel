@@ -60,7 +60,7 @@ export function renderHighlightedHomoglyph(text: string): React.ReactNode {
   return Array.from(text).map((ch, idx) => {
     const isConfusable = /[\u0400-\u04FF\u0370-\u03FF]/.test(ch);
     return isConfusable ? (
-      <mark key={idx} className="rounded bg-[#F43F5E]/35 px-0.5 text-[#F43F5E] ring-1 ring-[#F43F5E]/60">
+      <mark key={idx} className="rounded bg-[#B05C74]/20 px-0.5 text-[#8B3850] ring-1 ring-[#B05C74]/45">
         {ch}
       </mark>
     ) : (

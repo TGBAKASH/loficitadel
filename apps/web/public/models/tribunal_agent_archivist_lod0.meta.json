@@ -2,44 +2,67 @@
   "asset": "tribunal_agent_archivist",
   "lod": "lod0",
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_archivist_lod0.glb",
-  "triangles": 1532,
-  "vertices": 782,
-  "file_bytes": 146276,
+  "triangles": 13092,
+  "vertices": 6807,
+  "file_bytes": 1128112,
   "bounds_min": [
-    -0.58,
-    -0.4532,
+    -0.58115,
+    -0.73436,
     0.0
   ],
   "bounds_max": [
-    0.58,
-    0.4532,
-    2.424
+    0.68731,
+    0.28033,
+    2.27686
   ],
   "size": [
-    1.16,
-    0.9064,
-    2.424
+    1.26846,
+    1.01469,
+    2.27686
   ],
   "materials": [
-    "Ag2_Ice",
-    "Ag2_Obsidian",
-    "Ag2_Turq"
+    "archivist_brass",
+    "archivist_fur",
+    "archivist_glass",
+    "archivist_lips",
+    "archivist_skin",
+    "archivist_titanium",
+    "arctic_emission_gold",
+    "honed_obsidian",
+    "lofi_yeti_sclera",
+    "packed_snow"
   ],
   "bones": [
-    "Root",
-    "Pelvis",
-    "Spine",
-    "Head",
-    "Halo",
-    "ArmL",
-    "ArmR"
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
   ],
   "actions": [
-    "archivist_alert",
-    "archivist_fail",
-    "archivist_idle",
-    "archivist_success",
-    "archivist_work"
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
   ],
   "baked_textures": {}
 }

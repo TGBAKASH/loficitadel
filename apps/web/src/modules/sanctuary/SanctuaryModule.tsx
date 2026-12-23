@@ -3,90 +3,73 @@ import {
   ArrowRight,
   ArrowUpRight,
   Box,
+  Crown,
   Database,
   Droplets,
   Radio,
   Search,
   Shield,
-  Sparkles,
-  Trophy,
 } from 'lucide-react';
 import { useCitadelStore } from '../../stores/useCitadelStore';
-import { useMissionStore } from '../../stores/useMissionStore';
-import { citadelBus } from '../../stores/citadelBus';
+import { useGlassTilt } from '../../design-system/useGlassTilt';
 
-const WELL_SERIES = [
-  { label: 'Tharparkar', liters: 40.8, pct: 92 },
-  { label: 'Kano', liters: 28.4, pct: 66 },
-  { label: 'Mekelle', liters: 22.1, pct: 52 },
-  { label: 'Turkana', liters: 17.6, pct: 42 },
-  { label: 'Oaxaca', liters: 12.9, pct: 32 },
-  { label: 'Sindh', liters: 9.4, pct: 23 },
-];
+const DEPLOYED_EXPLORER =
+  'https://suiscan.xyz/testnet/object/0x7fff882917f0125c24c76a080180c74309ac71a1836628d15b227ede7c8b0f35';
 
-const GUIDE_TABS = [
-  {
-    id: 'what',
-    label: 'What it does',
-    headline: 'One clear workspace for Sui security, live DEX routing, collectibles, and real-world impact.',
-    points: [
-      { title: 'Security Shield v2', desc: 'Paste any coin CA or wallet to verify TreasuryCap/DenyCapV2, honeypot BUY→SELL exit %, hot-wallet UpgradeCaps, and sign ML-DSA-65 passports.' },
-      { title: 'Live Multi-DEX Router', desc: 'Compare real Mainnet swap routes head-to-head across Cetus v3, Aftermath SOR, Turbos, Bluefin, and FlowX with zero paid API keys.' },
-      { title: 'Yeti Runway', desc: 'Browse 6 canonical LOFI Yetis on an interactive 3D ring, inspect trait pins, and build a custom loadout.' },
-      { title: 'AI Squad & Walrus', desc: 'Run 5 specialist verification agents with real NIST ML-DSA-65 tamper-proof signing and permanent Walrus Testnet proof blobs.' },
-    ],
-  },
-  {
-    id: 'start',
-    label: 'How to start',
-    headline: 'Three quick steps — no wallet or payment required to explore.',
-    points: [
-      { title: '1. Scan a token or wallet', desc: 'Open Security Shield to live-audit $LOFI (A+, 99.43% round-trip exit) or inspect hot UpgradeCaps on the Testnet deployer.' },
-      { title: '2. Inspect a Yeti look', desc: 'Open Yeti Runway from the sidebar, drag the carousel ring, and tap the front character to view its pins.' },
-      { title: '3. Run a safety check', desc: 'Open AI Squad and press “Test Rug Veto” or “Simulate Tamper (1-byte)” to see live cryptographic verification.' },
-      { title: '4. Optional: connect wallet', desc: 'Watch any 0x Sui address read-only or connect a browser wallet extension when ready to dry-run transactions.' },
-    ],
-  },
-  {
-    id: 'testnet',
-    label: 'Live on Testnet',
-    headline: 'Verified Sui Testnet contract & live public GraphQL / DEX endpoints.',
-    points: [
-      { title: 'citadel_core & aegis_vault', desc: 'citadel_core (0x116b99ae…dba6) & aegis_vault PolicyVault (0x3d275c08…d770) live on Testnet Epoch 1322.' },
-      { title: 'Sui GraphQL', desc: 'Reads account balances, caps, and Move modules directly from graphql.testnet.sui.io & mainnet.' },
-      { title: 'Walrus Testnet', desc: 'Uploads and SHA-256 verifies decentralized evidence blobs via Walrus publisher/aggregator.' },
-      { title: 'Client PQC Crypto', desc: 'Browser-side NIST FIPS 204 ML-DSA-65 hash-chained signing — zero secrets ever leave your device.' },
-    ],
-  },
+const HERO_LOOKS = [
+  { code: '01', name: 'The City Classic', img: '/runway/look-1-1080.webp', orb: '#22d3ee' },
+  { code: '02', name: 'Vibe Coder', img: '/runway/look-2-1080.webp', orb: '#e8c474' },
+  { code: '03', name: 'Volcanic Inferno', img: '/runway/look-3-1080.webp', orb: '#df7b3e' },
+  { code: '04', name: 'Glitch Snowboard', img: '/runway/look-4-1080.webp', orb: '#8ea8bd' },
+  { code: '05', name: 'Prophecy Paladin', img: '/runway/look-5-1080.webp', orb: '#4fae7b' },
+  { code: '06', name: 'Cryo Sovereign', img: '/runway/look-6-1080.webp', orb: '#60a5fa' },
 ] as const;
 
 /**
- * Sanctuary Overview (`SanctuaryModule.tsx`) — Deep Midnight Teal, Soft Pearl & Neon Lime
- * command overview with instant Quick-Scan launcher, crisp KPI medallions, and stepped lime chart.
+ * Overview (`SanctuaryModule.tsx`) — Astra 6.3 **Cinematic Glass Deck (Round 2)**.
+ *  1. Airy AAA Hero Stage with live 6-look canonical @lofitheyeti switcher
+ *     (crossfade + blur-to-sharp + ambient orb hue shift across 420ms)
+ *  2. Single Frosted Glass Deck (3 status orbs + inline universal inspect bar)
+ *  3. Quiet Bottom Ambient Strip (direct launches + live Testnet contract link)
  */
 export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
   const setScannedAddress = useCitadelStore((s) => s.setScannedAddress);
-  const waterLiters = useCitadelStore((s) => s.cumulativeWaterLiters);
+  const networkMode = useCitadelStore((s) => s.networkMode);
+  const circuitBreakerPaused = useCitadelStore((s) => s.circuitBreakerPaused);
+  const squadMission = useCitadelStore((s) => s.squadMission);
+  const squadPlaying = useCitadelStore((s) => s.squadPlaying);
+  const squadTamperIndex = useCitadelStore((s) => s.squadTamperIndex);
   const artifacts = useCitadelStore((s) => s.artifacts);
-  const threats = useCitadelStore((s) => s.threats);
-  const setHubOpen = useMissionStore((s) => s.setHubOpen);
-  const completedMissions = useMissionStore((s) => s.profile.completedMissionIds.length);
-  const totalXp = useMissionStore((s) => s.profile.totalXp);
-  const recent = citadelBus.getHistory(5);
 
-  const [guideTab, setGuideTab] = React.useState<'what' | 'start' | 'testnet'>('what');
-  const [quickTarget, setQuickTarget] = React.useState('');
-  const activeGuide = GUIDE_TABS.find((t) => t.id === guideTab)!;
-  const missionPct = Math.round((completedMissions / 7) * 100);
+  const [query, setQuery] = React.useState('');
+  const [lookIdx, setLookIdx] = React.useState(0);
+  const tilt = useGlassTilt(3.5);
+  const activeLook = HERO_LOOKS[lookIdx]!;
 
-  const handleQuickScan = (e: React.FormEvent) => {
+  // Smoothly shift living backdrop orb accent when swapping hero Yeti look
+  React.useEffect(() => {
+    document.documentElement.style.setProperty('--ambient-accent', activeLook.orb);
+  }, [activeLook.orb]);
+
+  const squadTampered = squadTamperIndex !== null || squadMission?.integrityValid === false;
+  const squadVetoed = Boolean(squadMission?.vetoed);
+  const squadState = squadTampered
+    ? { label: 'Tamper caught', color: 'var(--danger)' }
+    : squadPlaying
+      ? { label: 'Running', color: 'var(--accent)' }
+      : squadVetoed
+        ? { label: 'Vetoed', color: 'var(--danger)' }
+        : { label: '5 Yetis ready', color: 'var(--ok)' };
+
+  const networkLabel =
+    networkMode === 'mainnet' ? 'Mainnet' : networkMode === 'testnet' ? 'Testnet' : 'Sandbox';
+
+  const handleInspect = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = quickTarget.trim();
-    if (cleaned.startsWith('0x') && !cleaned.includes('::')) {
-      setScannedAddress(cleaned);
-    }
+    const cleaned = query.trim();
+    if (cleaned.startsWith('0x') && !cleaned.includes('::')) setScannedAddress(cleaned);
     if (cleaned) {
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set('scan', cleaned);
@@ -97,358 +80,198 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-5 pb-10">
-      {/* Row 1: Crisp Midnight Teal KPI Strip with Icon Medallions & Mission Bar */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="frost-panel rounded-2xl px-4 py-4 transition hover:border-[#B6F92B]/40">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium text-[#8FB2B4]">Clean Water Funded</p>
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2DD4BF]/14 text-[#2DD4BF]">
-              <Droplets className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <p className="tabular-mono mt-2.5 text-2xl font-semibold tracking-tight text-[#EEF5F2]">
-            {(waterLiters / 1000).toFixed(1)}K <span className="text-sm font-normal text-[#8FB2B4]">L</span>
+    <div className="mx-auto flex min-h-full w-full max-w-[1160px] flex-col justify-between gap-10 pb-4 pt-2 sm:gap-12 sm:pt-6">
+      {/* Zone 1: Airy AAA Hero Stage */}
+      <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <h1
+            className="display-heading text-[44px] font-semibold leading-[1.02] tracking-[-0.025em] sm:text-[64px]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Lofi Citadel
+          </h1>
+          <p
+            className="mt-4 max-w-lg text-[16px] leading-relaxed sm:text-[18px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            The Sui security deck built with five canonical Yeti agents, live DEX routing, Walrus proofs, and real clean-water impact.
           </p>
-          <p className="mt-1 text-[10px] text-[#5E868A]">5 solar borehole regions</p>
-        </div>
 
-        <div className="frost-panel rounded-2xl px-4 py-4 transition hover:border-[#B6F92B]/40">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium text-[#8FB2B4]">Sealed Proofs</p>
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#B6F92B]/14 text-[#B6F92B]">
-              <Database className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <p className="tabular-mono mt-2.5 text-2xl font-semibold tracking-tight text-[#EEF5F2]">
-            {artifacts.length} <span className="text-sm font-normal text-[#8FB2B4]">blobs</span>
-          </p>
-          <p className="mt-1 text-[10px] text-[#5E868A]">Walrus SHA-256 verified</p>
-        </div>
-
-        <div className="frost-panel rounded-2xl px-4 py-4 transition hover:border-[#B6F92B]/40">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium text-[#8FB2B4]">Threats Logged</p>
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FB7185]/14 text-[#FB7185]">
-              <Shield className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <p className="tabular-mono mt-2.5 text-2xl font-semibold tracking-tight text-[#EEF5F2]">
-            {threats.length} <span className="text-sm font-normal text-[#8FB2B4]">items</span>
-          </p>
-          <p className="mt-1 text-[10px] text-[#5E868A]">AEGIS v2 live protection</p>
-        </div>
-
-        <div className="frost-panel rounded-2xl px-4 py-4 transition hover:border-[#B6F92B]/40">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium text-[#8FB2B4]">Mission Progress</p>
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#B6F92B]/14 text-[#B6F92B]">
-              <Trophy className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <p className="tabular-mono mt-2.5 text-2xl font-semibold tracking-tight text-[#EEF5F2]">
-            {completedMissions}/7 <span className="text-sm font-medium text-[#B6F92B]">{totalXp} XP</span>
-          </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#06191F]">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#B6F92B] transition-all duration-300"
-              style={{ width: `${Math.max(6, missionPct)}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Highlighted Core Purpose Hero + Instant Quick-Scan Launcher */}
-      <div className="relative overflow-hidden rounded-2xl border border-[#235E6B] bg-gradient-to-br from-[#0D343D] via-[#09272F] to-[#061B21] p-5 shadow-[0_18px_46px_rgba(0,10,14,0.45)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#B6F92B]/12 blur-3xl"
-        />
-        <div className="relative flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#B6F92B]/35 bg-[#B6F92B]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B6F92B]">
-              <Sparkles className="h-3 w-3" /> Core Purpose · Guest Sandbox Ready
-            </span>
-            <h2 className="mt-2.5 text-lg font-semibold tracking-tight text-[#EEF5F2] sm:text-xl">
-              Audit Sui tokens live, route across 6 DEXes, verify with 5 AI Yetis, and fund clean water.
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#8FB2B4]">
-              Paste a coin CA or wallet below to jump straight into AEGIS v2 — zero wallet sign-in or paid API keys required.
-            </p>
-            <form onSubmit={handleQuickScan} className="mt-3.5 flex flex-col gap-2 sm:flex-row">
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#1E545F] bg-[#05181D]/90 px-3 py-2 focus-within:border-[#B6F92B]/70">
-                <Search className="h-3.5 w-3.5 shrink-0 text-[#B6F92B]" />
-                <input
-                  value={quickTarget}
-                  onChange={(e) => setQuickTarget(e.target.value)}
-                  placeholder="Paste URL, 0x... CA, wallet, or tx digest"
-                  className="tabular-mono w-full bg-transparent text-xs text-[#EEF5F2] placeholder:text-[#5E868A] outline-none"
-                  aria-label="Quick scan Sui coin or wallet address"
-                />
-              </div>
-              <button
-                type="submit"
-                className="gold-cta inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition"
-              >
-                Open Shield Scan
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </form>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => { setShieldTab('cleaner'); setDistrict('shield'); }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#B6F92B]/50 bg-[#123A24] px-4 py-2.5 text-xs font-semibold text-[#B6F92B] transition hover:bg-[#194E30]"
+              onClick={() => (onOpen3D ? onOpen3D() : setDistrict('squad'))}
+              className="btn-primary inline-flex h-12 items-center gap-2 rounded-full px-7 text-[14px] font-semibold"
             >
-              Reclaim Locked SUI
-              <ArrowRight className="h-3.5 w-3.5" />
+              Launch Citadel
+              <ArrowRight className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => setDistrict('vault')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#235E6B] bg-[#0B2A32] px-4 py-2 text-xs font-semibold text-[#EEF5F2] transition hover:border-[#B6F92B]/55 hover:text-[#B6F92B]"
+              className="btn-secondary inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-medium"
             >
-              Open Yeti Runway
+              <Crown className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              Yeti Runway
             </button>
-            <button
-              type="button"
-              onClick={() => setDistrict('squad')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#16424B] bg-[#071E24] px-4 py-2 text-xs font-medium text-[#8FB2B4] transition hover:border-[#235E6B] hover:text-[#EEF5F2]"
-            >
-              Launch AI Squad
-            </button>
+          </div>
+        </div>
+
+        {/* Floating Hero Character Showcase + Live 6-Look Ambient Switcher */}
+        <div className="flex flex-col items-center gap-3 lg:col-span-5 lg:items-end">
+          <div
+            ref={tilt.ref}
+            onMouseMove={tilt.onMouseMove}
+            onMouseLeave={tilt.onMouseLeave}
+            className="glass-deck glass-tilt relative flex h-[300px] w-full max-w-[348px] items-end justify-center sm:h-[360px]"
+            style={{
+              background: `radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, ${activeLook.orb} 22%, transparent), var(--glass-bg) 78%)`,
+              transition: 'background 420ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+            }}
+          >
+            <img
+              key={activeLook.code}
+              src={activeLook.img}
+              alt={`${activeLook.name} @lofitheyeti`}
+              className="hero-look-in pointer-events-none h-[92%] w-auto select-none object-contain drop-shadow-[0_24px_40px_rgba(0,0,0,0.42)]"
+            />
             {onOpen3D && (
               <button
                 type="button"
                 onClick={onOpen3D}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#16424B] bg-[#06191F] px-3 py-2 text-xs font-medium text-[#8FB2B4] transition hover:border-[#2DD4BF]/50 hover:text-[#2DD4BF]"
+                className="btn-secondary absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium backdrop-blur-md"
               >
-                <Box className="h-3.5 w-3.5 text-[#2DD4BF]" /> 3D View
+                <Box className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                3D View
               </button>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Row 3: Main 2-Column Content (Guide Tabs + Stepped Neon-Lime Chart | Latest Activity) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="flex flex-col gap-5 lg:col-span-8">
-          {/* Interactive Tabbed Guide Card */}
-          <div className="frost-panel rounded-2xl p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#16424B] pb-3">
-              <div>
-                <h3 className="text-[15px] font-semibold text-[#EEF5F2]">Guide &amp; Platform Overview</h3>
-                <p className="mt-0.5 text-xs text-[#8FB2B4]">{activeGuide.headline}</p>
-              </div>
-              <div className="flex gap-1 rounded-xl border border-[#16424B] bg-[#06191F] p-0.5" role="tablist">
-                {GUIDE_TABS.map((t) => (
+          {/* Minimal 6-Look Switcher Strip */}
+          <div
+            className="flex w-full max-w-[348px] items-center justify-between gap-2 px-1"
+            role="tablist"
+            aria-label="Hero Yeti look switcher"
+          >
+            <span className="truncate text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <span className="tabular-mono mr-1.5" style={{ color: 'var(--text-muted)' }}>
+                {activeLook.code}
+              </span>
+              {activeLook.name}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {HERO_LOOKS.map((look, idx) => {
+                const selected = idx === lookIdx;
+                return (
                   <button
-                    key={t.id}
+                    key={look.code}
                     type="button"
                     role="tab"
-                    aria-selected={guideTab === t.id}
-                    onClick={() => setGuideTab(t.id)}
-                    className={`rounded-lg px-3 py-1.5 text-[11px] font-medium transition ${
-                      guideTab === t.id
-                        ? 'bg-[#B6F92B] font-semibold text-[#041418]'
-                        : 'text-[#8FB2B4] hover:text-[#EEF5F2]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {activeGuide.points.map((pt) => (
-                <div
-                  key={pt.title}
-                  className="rounded-xl border border-[#16424B] bg-[#06191F] p-3.5 transition hover:border-[#235E6B]"
-                >
-                  <p className="text-xs font-semibold text-[#EEF5F2]">{pt.title}</p>
-                  <p className="mt-1 break-words text-[11px] leading-relaxed text-[#8FB2B4]">{pt.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Stepped Neon-Lime → Deep-Teal Solar Well Capacity Chart */}
-          <div className="frost-panel rounded-2xl p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-[15px] font-semibold text-[#EEF5F2]">Solar Well Capacity</h3>
-                <p className="text-xs text-[#8FB2B4]">Clean water distribution model (thousand liters · sandbox baseline)</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDistrict('wellspring')}
-                className="inline-flex items-center gap-1 rounded-full border border-[#16424B] bg-[#06191F] px-3 py-1 text-[11px] font-medium text-[#2DD4BF] transition hover:border-[#2DD4BF]/50"
-              >
-                Open map <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="relative flex h-44 items-end gap-2.5 border-b border-[#16424B] pb-0.5 pt-4">
-              {WELL_SERIES.map((bar) => (
-                <div key={bar.label} className="group flex flex-1 flex-col items-center gap-1.5">
-                  <span className="tabular-mono text-[10px] font-semibold text-[#B6F92B] opacity-0 transition group-hover:opacity-100">
-                    {bar.liters}K
-                  </span>
-                  <div
-                    className="gold-bar-fill w-full rounded-t-[6px] border-t border-[#ECFFB5]/80 transition-all duration-300 group-hover:brightness-110"
-                    style={{ height: `${Math.max(20, bar.pct * 1.42)}px` }}
+                    aria-selected={selected}
+                    aria-label={`Preview ${look.name}`}
+                    onClick={() => setLookIdx(idx)}
+                    className="h-2.5 rounded-full transition-all duration-300"
+                    style={{
+                      width: selected ? '20px' : '10px',
+                      background: selected ? look.orb : 'var(--glass-border-strong)',
+                    }}
                   />
-                </div>
-              ))}
-            </div>
-            <div className="mt-2.5 flex gap-2.5">
-              {WELL_SERIES.map((bar) => (
-                <span key={bar.label} className="flex-1 truncate text-center text-[10px] font-medium text-[#8FB2B4]">
-                  {bar.label}
-                </span>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
+      </section>
 
-        {/* Right Activity & Status Column */}
-        <div className="flex flex-col gap-5 lg:col-span-4">
-          <div className="frost-panel flex flex-1 flex-col rounded-2xl p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold text-[#EEF5F2]">Latest Activity</h3>
-              <button
-                type="button"
-                onClick={() => setHubOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B6F92B] hover:underline"
-              >
-                <Trophy className="h-3 w-3" /> Missions
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div className="border-b border-[#133A43] pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-xs font-medium text-[#EEF5F2]">
-                    <span className="h-2 w-2 rounded-full bg-[#B6F92B] shadow-[0_0_8px_rgba(182,249,43,0.6)]" />
-                    AEGIS v2 Live
-                  </span>
-                  <span className="text-[10px] text-[#5E868A]">Mainnet</span>
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#8FB2B4]">
-                  Live TreasuryCap, DenyCapV2, round-trip honeypot test &amp; Wallet Hot-Cap Shield ready.
-                </p>
-              </div>
-              <div className="border-b border-[#133A43] pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-xs font-medium text-[#EEF5F2]">
-                    <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
-                    Testnet Contract Live
-                  </span>
-                  <span className="text-[10px] text-[#5E868A]">Epoch 1322</span>
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#8FB2B4]">
-                  citadel_core verified on Sui Testnet via GraphQL (0x116b…dba6).
-                </p>
-              </div>
-              <div className="border-b border-[#133A43] pb-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-xs font-medium text-[#EEF5F2]">
-                    <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
-                    Yeti Runway Ready
-                  </span>
-                  <span className="text-[10px] text-[#5E868A]">6 looks</span>
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#8FB2B4]">
-                  Studio-rendered canonical Yetis with pin inspection and custom loadout saving.
-                </p>
-              </div>
-              {recent.slice(0, 3).map((ev) => (
-                <div key={ev.id} className="border-b border-[#133A43] pb-3 last:border-b-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-medium text-[#EEF5F2]">{ev.event.type}</span>
-                    <span className="text-[10px] text-[#B6F92B]">Live</span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] text-[#8FB2B4]">Synced across workspace modules.</p>
-                </div>
-              ))}
-            </div>
+      {/* Zone 2: Single Frosted Glass Deck (3 Status Orbs + Inline Universal Inspect) */}
+      <section aria-labelledby="inspect-deck-title" className="glass-deck p-5 sm:p-7">
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 pb-5"
+          style={{ borderBottom: '1px solid var(--glass-border)' }}
+        >
+          <h2 id="inspect-deck-title" className="sr-only">
+            Inspect Sui address, token, wallet, or transaction
+          </h2>
+          <div className="flex flex-wrap items-center gap-6 text-[13px]">
+            <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ background: circuitBreakerPaused ? 'var(--danger)' : 'var(--ok)' }}
+              />
+              {circuitBreakerPaused ? 'Shield paused' : 'Shield operational'}
+            </span>
+            <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="h-2 w-2 rounded-full" style={{ background: squadState.color }} />
+              {squadState.label}
+            </span>
+            <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} />
+              Sui {networkLabel}
+            </span>
           </div>
-
-          <div className="frost-panel rounded-2xl p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#EEF5F2]">Network Status</span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B6F92B]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#B6F92B]" /> Operational
-              </span>
-            </div>
-            <p className="mt-1.5 text-[11px] text-[#8FB2B4]">
-              GraphQL &amp; 6 DEX quotes live · PQC signing runs locally in your browser · Zero keys stored.
-            </p>
-          </div>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Read-only safe · No wallet required
+          </span>
         </div>
-      </div>
 
-      {/* Row 4: Bottom 4-Tile Core Workspaces Launchpad */}
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#EEF5F2]">Core Workspaces</h3>
-          <button
-            type="button"
-            onClick={() => setHubOpen(true)}
-            className="inline-flex items-center gap-1 text-[11px] text-[#8FB2B4] hover:text-[#B6F92B]"
+        <form onSubmit={handleInspect} className="mt-5 flex flex-col gap-3 sm:flex-row">
+          <div
+            className="flex flex-1 items-center gap-3 rounded-2xl px-4 py-3 transition"
+            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
           >
-            View Missions <ArrowUpRight className="h-3.5 w-3.5" />
+            <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Paste URL, 0x... coin type, wallet address, or transaction digest"
+              aria-label="Inspect Sui address, token, URL, or transaction digest"
+              className="tabular-mono w-full bg-transparent text-[13px] outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
+          <button
+            type="submit"
+            className="btn-primary inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl px-7 text-[13px] font-semibold"
+          >
+            Inspect
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </form>
+      </section>
+
+      {/* Zone 3: Quiet Bottom Ambient Strip */}
+      <footer
+        className="flex flex-wrap items-center justify-between gap-4 pt-4 text-[13px]"
+        style={{ borderTop: '1px solid var(--glass-border)', color: 'var(--text-secondary)' }}
+      >
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <button type="button" onClick={() => { setShieldTab('cleaner'); setDistrict('shield'); }} className="inline-flex items-center gap-1.5 transition hover:opacity-80" style={{ color: 'var(--text-primary)' }}>
+            <Shield className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Reclaim SUI rent
+          </button>
+          <button type="button" onClick={() => setDistrict('squad')} className="inline-flex items-center gap-1.5 transition hover:opacity-80">
+            <Radio className="h-3.5 w-3.5" /> AI Squad
+          </button>
+          <button type="button" onClick={() => setDistrict('walrus')} className="inline-flex items-center gap-1.5 transition hover:opacity-80">
+            <Database className="h-3.5 w-3.5" /> Walrus Archive ({artifacts.length})
+          </button>
+          <button type="button" onClick={() => setDistrict('wellspring')} className="inline-flex items-center gap-1.5 transition hover:opacity-80">
+            <Droplets className="h-3.5 w-3.5" /> Clean Water
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { id: 'shield' as const, title: 'Security Shield v2', meta: 'Honeypot & hot-cap scan', icon: Shield },
-            { id: 'deepbook' as const, title: 'Multi-DEX Router', meta: '6 live Mainnet venues', icon: Sparkles },
-            { id: 'squad' as const, title: 'AI Squad', meta: '5 ML-DSA-65 agents', icon: Radio },
-            { id: 'walrus' as const, title: 'Walrus Storage', meta: 'Permanent proof blobs', icon: Database },
-          ].map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.id}
-                type="button"
-                onClick={() => setDistrict(tile.id)}
-                className="frost-panel group flex items-center justify-between rounded-2xl px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#B6F92B]/55"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#16424B] bg-[#06191F] text-[#B6F92B] transition group-hover:bg-[#B6F92B] group-hover:text-[#041418]">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#EEF5F2]">{tile.title}</p>
-                    <p className="text-[11px] text-[#8FB2B4]">{tile.meta}</p>
-                  </div>
-                </div>
-                <ArrowRight className="h-4 w-4 text-[#8FB2B4] transition group-hover:translate-x-0.5 group-hover:text-[#B6F92B]" />
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Honest provenance footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8FB2B4]">
-        <span className="inline-flex items-center gap-1.5">
-          <Droplets className="h-3.5 w-3.5 text-[#2DD4BF]" />
-          Sandbox metrics are clearly labeled; Mainnet DEX quotes, Testnet package reads &amp; ML-DSA-65 proofs execute live.
-        </span>
         <a
-          href="https://suiscan.xyz/testnet/object/0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6"
+          href={DEPLOYED_EXPLORER}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-[#B6F92B] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs transition hover:opacity-80"
+          style={{ color: 'var(--text-muted)' }}
         >
-          Inspect citadel_core on SuiScan →
+          <span className="tabular-mono">yeti_tribunal · 0x7fff…0f35</span>
+          <ArrowUpRight className="h-3.5 w-3.5" />
         </a>
-      </div>
+      </footer>
     </div>
   );
 };
 
-// Keep named export compatibility for any existing imports
 export const SanctuaryPanel = SanctuaryOverview;

@@ -2,46 +2,66 @@
   "asset": "tribunal_agent_glacier",
   "lod": "lod0",
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_glacier_lod0.glb",
-  "triangles": 2204,
-  "vertices": 1122,
-  "file_bytes": 193476,
+  "triangles": 15288,
+  "vertices": 7919,
+  "file_bytes": 1283236,
   "bounds_min": [
-    -0.67,
-    -0.42622,
+    -0.58115,
+    -0.73436,
     0.0
   ],
   "bounds_max": [
-    0.67,
-    0.42622,
-    2.59005
+    0.4407,
+    0.37058,
+    2.6222
   ],
   "size": [
-    1.34,
-    0.85244,
-    2.59005
+    1.02185,
+    1.10494,
+    2.6222
   ],
   "materials": [
-    "Ag2_Basalt",
-    "Ag2_Frost",
-    "Ag2_Ice",
-    "Ag2_Obsidian",
-    "Ag2_Turq"
+    "glacier_accent",
+    "glacier_fur",
+    "glacier_lips",
+    "glacier_skin",
+    "glacier_titanium",
+    "honed_obsidian",
+    "lofi_yeti_grillz",
+    "lofi_yeti_sclera",
+    "packed_snow"
   ],
   "bones": [
-    "Root",
-    "Pelvis",
-    "Spine",
-    "Head",
-    "Halo",
-    "ArmL",
-    "ArmR"
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
   ],
   "actions": [
-    "glacier_alert",
-    "glacier_fail",
-    "glacier_idle",
-    "glacier_success",
-    "glacier_work"
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
   ],
   "baked_textures": {}
 }

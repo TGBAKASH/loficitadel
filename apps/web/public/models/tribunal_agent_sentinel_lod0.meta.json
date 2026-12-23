@@ -2,44 +2,65 @@
   "asset": "tribunal_agent_sentinel",
   "lod": "lod0",
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_sentinel_lod0.glb",
-  "triangles": 1356,
-  "vertices": 700,
-  "file_bytes": 143020,
+  "triangles": 10988,
+  "vertices": 5744,
+  "file_bytes": 1008384,
   "bounds_min": [
-    -0.79378,
-    -0.48,
+    -1.07876,
+    -0.77907,
     0.0
   ],
   "bounds_max": [
-    0.74,
-    0.29544,
-    2.57
+    0.53881,
+    0.28033,
+    2.27686
   ],
   "size": [
-    1.53378,
-    0.77544,
-    2.57
+    1.61757,
+    1.0594,
+    2.27686
   ],
   "materials": [
-    "Ag2_Obsidian",
-    "Ag2_Titanium",
-    "Ag2_Verm"
+    "anodized_mystic_gold",
+    "arctic_emission_cobalt",
+    "honed_obsidian",
+    "sentinel_accent",
+    "sentinel_fur",
+    "sentinel_lips",
+    "sentinel_skin",
+    "sentinel_titanium"
   ],
   "bones": [
-    "Root",
-    "Pelvis",
-    "Spine",
-    "Head",
-    "Halo",
-    "ArmL",
-    "ArmR"
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
   ],
   "actions": [
-    "sentinel_alert",
-    "sentinel_fail",
-    "sentinel_idle",
-    "sentinel_success",
-    "sentinel_work"
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
   ],
   "baked_textures": {}
 }

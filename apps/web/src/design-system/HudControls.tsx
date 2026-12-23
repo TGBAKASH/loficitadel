@@ -11,7 +11,7 @@ export const ModeSwitch: React.FC<{
   proLabel?: string;
 }> = ({ mode, onChange, simpleLabel = 'Simple', proLabel = 'Pro' }) => (
   <div
-    className="inline-flex rounded-full border border-[#16424B] bg-[#0A242B] p-0.5"
+    className="inline-flex rounded-md border border-[#D4CFC2] bg-[#F7F4EC] p-0.5"
     role="group"
     aria-label="Interface Complexity Mode"
   >
@@ -20,10 +20,10 @@ export const ModeSwitch: React.FC<{
         key={item}
         type="button"
         onClick={() => onChange(item)}
-        className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+        className={`rounded-[5px] px-2.5 py-1 text-[11px] font-medium transition ${
           mode === item
-            ? 'bg-[#B6F92B] text-[#041418]'
-            : 'text-[#8FB2B4] hover:text-[#EEF5F2]'
+            ? 'bg-[#D4CFC2] text-[#1B2430]'
+            : 'text-[#43505C] hover:text-[#1B2430]'
         }`}
       >
         {item === 'simple' ? simpleLabel : proLabel}
@@ -42,17 +42,17 @@ export const LocaleSwitch: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#16424B] bg-[#0A242B] px-2.5 text-[11px] font-medium text-[#EEF5F2] transition hover:border-[#266B6F]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 text-[11px] font-medium text-[#1B2430] transition hover:border-[#8D959C]"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Globe className="h-3.5 w-3.5 text-[#B6F92B]" />
+        <Globe className="h-3.5 w-3.5 text-[#43505C]" />
         <span>{LOCALE_META[locale].flag}</span>
       </button>
       {open && (
         <div
           role="menu"
-          className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[136px] rounded-xl p-1"
+          className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[136px] rounded-lg p-1"
         >
           {(['en', 'es', 'zh', 'ko'] as const).map((code) => (
             <button
@@ -63,14 +63,14 @@ export const LocaleSwitch: React.FC<{
                 onChange(code);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition ${
+              className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition ${
                 locale === code
-                  ? 'bg-[#123A24] text-[#CCFF5E]'
-                  : 'text-[#EEF5F2] hover:bg-[#10353E]'
+                  ? 'bg-[#D4CFC2] text-[#1B2430]'
+                  : 'text-[#43505C] hover:bg-[#E5DFD2] hover:text-[#1B2430]'
               }`}
             >
               <span>{LOCALE_META[code].nativeLabel}</span>
-              <span className="tabular-mono text-[10px] opacity-70">{code.toUpperCase()}</span>
+              <span className="tabular-mono text-[10px] opacity-75">{code.toUpperCase()}</span>
             </button>
           ))}
         </div>
@@ -92,16 +92,16 @@ export const QualityBadge: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="tabular-mono inline-flex h-8 items-center gap-1.5 rounded-full border border-[#16424B] bg-[#0A242B] px-2.5 text-[10px] font-medium text-[#EEF5F2] transition hover:border-[#266B6F]"
+        className="tabular-mono inline-flex h-8 items-center gap-1.5 rounded-md border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 text-[10px] font-medium text-[#1B2430] transition hover:border-[#8D959C]"
         aria-label="Graphics Quality"
       >
-        <Cpu className="h-3 w-3 text-[#B6F92B]" />
+        <Cpu className="h-3 w-3 text-[#43505C]" />
         <span className="uppercase">{preset === 'auto' ? `AUTO·${resolvedTier}` : preset}</span>
-        {resolvedTier !== '2d' && <span className="text-[#8FB2B4]">{fps}fps</span>}
+        {resolvedTier !== '2d' && <span className="text-[#43505C]">{fps}fps</span>}
       </button>
       {open && (
-        <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[164px] rounded-xl p-1.5">
-          <div className="tabular-mono mb-1 flex justify-between px-2 text-[10px] text-[#8FB2B4]">
+        <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[164px] rounded-lg p-1.5">
+          <div className="tabular-mono mb-1 flex justify-between px-2 text-[10px] text-[#5E6A75]">
             <span>p95 frame</span>
             <span>{p95Ms} ms</span>
           </div>
@@ -113,14 +113,14 @@ export const QualityBadge: React.FC<{
                 onSelect(p);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs uppercase transition ${
+              className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs uppercase transition ${
                 preset === p
-                  ? 'bg-[#123A24] text-[#CCFF5E]'
-                  : 'text-[#EEF5F2] hover:bg-[#10353E]'
+                  ? 'bg-[#D4CFC2] text-[#1B2430]'
+                  : 'text-[#43505C] hover:bg-[#E5DFD2] hover:text-[#1B2430]'
               }`}
             >
               <span>{p === '2d' ? '2D Fallback' : p}</span>
-              {preset === p && <span className="h-1.5 w-1.5 rounded-full bg-[#B6F92B]" />}
+              {preset === p && <span className="h-1.5 w-1.5 rounded-full bg-[#4D7EAF]" />}
             </button>
           ))}
         </div>
@@ -137,21 +137,21 @@ export const TxDryRunDrawer: React.FC<{
 }> = ({ receipt, onClose, onConfirm, confirmLabel = 'Approve Simulation' }) => {
   if (!receipt) return null;
   return (
-    <div className="fixed inset-0 z-[70] flex justify-end bg-black/65">
+    <div className="fixed inset-0 z-[70] flex justify-end bg-[#1B2430]/45">
       <div className="frost-panel-elevated animate-citadel-in flex h-full w-full max-w-md flex-col p-6">
-        <div className="flex items-start justify-between border-b border-[#16424B] pb-4">
+        <div className="flex items-start justify-between border-b border-[#D4CFC2] pb-4">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#B6F92B]">
+            <p className="text-[11px] font-medium text-[#5E6A75]">
               Pre-Execution Balance-Diff Firewall
             </p>
-            <h3 className="display-heading mt-1 text-xl font-semibold text-[#EEF5F2]">
+            <h3 className="display-heading mt-1 text-lg font-semibold text-[#1B2430]">
               Transaction Dry-Run Receipt
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#8FB2B4] hover:bg-[#133A43] hover:text-[#EEF5F2]"
+            className="rounded-md p-1.5 text-[#43505C] hover:bg-[#D4CFC2] hover:text-[#1B2430]"
             aria-label="Close drawer"
           >
             <X className="h-4 w-4" />
@@ -159,8 +159,8 @@ export const TxDryRunDrawer: React.FC<{
         </div>
 
         <div className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1">
-          <div className="flex items-center gap-2 rounded-xl border border-[#1B5E5B] bg-[#0A2E31] px-3.5 py-2.5 text-xs text-[#EEF5F2]">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#2DD4BF]" />
+          <div className="flex items-center gap-2 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3.5 py-2.5 text-xs text-[#1B2430]">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#3D7672]" />
             <span>
               {receipt.success
                 ? 'Simulation succeeded cleanly — zero custody keys leave your device.'
@@ -169,24 +169,24 @@ export const TxDryRunDrawer: React.FC<{
           </div>
 
           <div>
-            <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8FB2B4]">
+            <p className="mb-2 text-[11px] font-medium text-[#5E6A75]">
               Expected Balance Changes
             </p>
-            <div className="space-y-2">
+            <div className="divide-y divide-[#D4CFC2] rounded-lg border border-[#D4CFC2] bg-[#F7F4EC]">
               {receipt.balanceChanges.map((bc, idx) => (
                 <div
                   key={`${bc.symbol}-${idx}`}
-                  className="flex items-center justify-between rounded-xl border border-[#16424B] bg-[#06191F] px-3.5 py-2.5"
+                  className="flex items-center justify-between px-3.5 py-2.5"
                 >
                   <div>
-                    <p className="text-xs font-semibold text-[#EEF5F2]">{bc.symbol}</p>
+                    <p className="text-xs font-medium text-[#1B2430]">{bc.symbol}</p>
                     {bc.usdEstimate !== undefined && (
-                      <p className="tabular-mono text-[10px] text-[#8FB2B4]">~${bc.usdEstimate.toFixed(2)} USD</p>
+                      <p className="tabular-mono text-[10px] text-[#5E6A75]">~${bc.usdEstimate.toFixed(2)} USD</p>
                     )}
                   </div>
                   <span
-                    className={`tabular-mono text-xs font-semibold ${
-                      bc.isInflow ? 'text-[#2DD4BF]' : 'text-[#CCFF5E]'
+                    className={`tabular-mono text-xs font-medium ${
+                      bc.isInflow ? 'text-[#3D7672]' : 'text-[#1B2430]'
                     }`}
                   >
                     {bc.deltaFormatted}
@@ -197,38 +197,38 @@ export const TxDryRunDrawer: React.FC<{
           </div>
 
           {receipt.waterDonationSui > 0 && (
-            <div className="flex items-center gap-3 rounded-xl border border-[#266B6F] bg-[#0F343D] px-3.5 py-3">
-              <Droplets className="h-5 w-5 text-[#B6F92B]" />
+            <div className="flex items-center gap-3 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3.5 py-3">
+              <Droplets className="h-4 w-4 text-[#4D7EAF]" />
               <div>
-                <p className="text-xs font-semibold text-[#EEF5F2]">
+                <p className="text-xs font-medium text-[#1B2430]">
                   ~{receipt.estimatedLitersFunded.toLocaleString()} L Clean Water Funded
                 </p>
-                <p className="tabular-mono text-[10px] text-[#8FB2B4]">
+                <p className="tabular-mono text-[10px] text-[#5E6A75]">
                   Routed atomically ({receipt.waterDonationSui} SUI) to Lofi Foundation 0xb1a9…69c
                 </p>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg border border-[#16424B] bg-[#06191F] p-2.5 text-center">
-              <p className="text-[10px] text-[#8FB2B4]">Created</p>
-              <p className="tabular-mono text-sm font-semibold text-[#EEF5F2]">{receipt.createdObjects}</p>
+          <div className="grid grid-cols-3 divide-x divide-[#D4CFC2] rounded-lg border border-[#D4CFC2] bg-[#F7F4EC]">
+            <div className="p-2.5 text-center">
+              <p className="text-[10px] text-[#5E6A75]">Created</p>
+              <p className="tabular-mono text-sm font-semibold text-[#1B2430]">{receipt.createdObjects}</p>
             </div>
-            <div className="rounded-lg border border-[#16424B] bg-[#06191F] p-2.5 text-center">
-              <p className="text-[10px] text-[#8FB2B4]">Mutated</p>
-              <p className="tabular-mono text-sm font-semibold text-[#EEF5F2]">{receipt.mutatedObjects}</p>
+            <div className="p-2.5 text-center">
+              <p className="text-[10px] text-[#5E6A75]">Mutated</p>
+              <p className="tabular-mono text-sm font-semibold text-[#1B2430]">{receipt.mutatedObjects}</p>
             </div>
-            <div className="rounded-lg border border-[#16424B] bg-[#06191F] p-2.5 text-center">
-              <p className="text-[10px] text-[#8FB2B4]">Gas Est.</p>
-              <p className="tabular-mono text-sm font-semibold text-[#CCFF5E]">{receipt.totalGasSui} SUI</p>
+            <div className="p-2.5 text-center">
+              <p className="text-[10px] text-[#5E6A75]">Gas Est.</p>
+              <p className="tabular-mono text-sm font-semibold text-[#1B2430]">{receipt.totalGasSui} SUI</p>
             </div>
           </div>
 
           {receipt.riskWarnings.length > 0 && (
-            <div className="space-y-1.5 rounded-xl border border-[#266B6F] bg-[#123A24] p-3">
+            <div className="space-y-1.5 rounded-lg border border-[#A5844A]/35 bg-[#A5844A]/10 p-3">
               {receipt.riskWarnings.map((w, i) => (
-                <p key={i} className="flex items-start gap-2 text-xs text-[#CCFF5E]">
+                <p key={i} className="flex items-start gap-2 text-xs text-[#7A5E2A]">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{w}</span>
                 </p>
@@ -237,11 +237,11 @@ export const TxDryRunDrawer: React.FC<{
           )}
         </div>
 
-        <div className="mt-4 flex gap-2 border-t border-[#16424B] pt-4">
+        <div className="mt-4 flex gap-2 border-t border-[#D4CFC2] pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-lg border border-[#16424B] px-4 py-2.5 text-xs font-medium text-[#EEF5F2] transition hover:bg-[#10353E]"
+            className="btn-secondary flex-1 rounded-md px-4 py-2 text-xs font-medium"
           >
             Cancel
           </button>
@@ -252,7 +252,7 @@ export const TxDryRunDrawer: React.FC<{
               onConfirm?.();
               onClose();
             }}
-            className="gold-cta flex-1 rounded-lg px-4 py-2.5 text-xs font-semibold transition disabled:opacity-40"
+            className="btn-primary flex-1 rounded-md px-4 py-2 text-xs font-semibold disabled:opacity-40"
           >
             {confirmLabel}
           </button>
@@ -267,7 +267,7 @@ export const SparklineChart: React.FC<{
   color?: string;
   height?: number;
   label?: string;
-}> = ({ values, color = '#B6F92B', height = 56, label }) => {
+}> = ({ values, color = '#4D7EAF', height = 56, label }) => {
   const safe = values.length >= 2 ? values : [0, 0];
   const min = Math.min(...safe);
   const max = Math.max(...safe);
@@ -284,10 +284,10 @@ export const SparklineChart: React.FC<{
 
   return (
     <div>
-      {label && <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-[#8FB2B4]">{label}</p>}
+      {label && <p className="mb-1 text-[11px] font-medium text-[#5E6A75]">{label}</p>}
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" style={{ height }}>
-        <polygon points={areaPoints} fill={color} fillOpacity="0.14" />
-        <polyline points={points} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />
+        <polygon points={areaPoints} fill={color} fillOpacity="0.1" />
+        <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
     </div>
   );
@@ -302,37 +302,37 @@ export const DepthTable2D: React.FC<{ book: L2BookSnapshot; rows?: number }> = (
   return (
     <div className="grid grid-cols-2 gap-3 text-[11px]">
       <div>
-        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#8FB2B4]">
+        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#5E6A75]">
           <span>Bid Qty</span>
           <span>Price</span>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {book.bids.slice(0, rows).map((b) => (
             <div key={`b-${b.price}`} className="relative flex justify-between overflow-hidden rounded px-2 py-0.5">
               <div
-                className="absolute inset-y-0 right-0 bg-[#2DD4BF]/16"
+                className="absolute inset-y-0 right-0 bg-[#3D7672]/14"
                 style={{ width: `${(b.cumulativeQty / maxQty) * 100}%` }}
               />
-              <span className="tabular-mono relative text-[#EEF5F2]">{b.quantity.toLocaleString()}</span>
-              <span className="tabular-mono relative text-[#2DD4BF]">{b.price.toFixed(5)}</span>
+              <span className="tabular-mono relative text-[#1B2430]">{b.quantity.toLocaleString()}</span>
+              <span className="tabular-mono relative text-[#3D7672]">{b.price.toFixed(5)}</span>
             </div>
           ))}
         </div>
       </div>
       <div>
-        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#8FB2B4]">
+        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#5E6A75]">
           <span>Price</span>
           <span>Ask Qty</span>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {book.asks.slice(0, rows).map((a) => (
             <div key={`a-${a.price}`} className="relative flex justify-between overflow-hidden rounded px-2 py-0.5">
               <div
-                className="absolute inset-y-0 left-0 bg-[#B6F92B]/18"
+                className="absolute inset-y-0 left-0 bg-[#B05C74]/14"
                 style={{ width: `${(a.cumulativeQty / maxQty) * 100}%` }}
               />
-              <span className="tabular-mono relative text-[#CCFF5E]">{a.price.toFixed(5)}</span>
-              <span className="tabular-mono relative text-[#EEF5F2]">{a.quantity.toLocaleString()}</span>
+              <span className="tabular-mono relative text-[#8B3850]">{a.price.toFixed(5)}</span>
+              <span className="tabular-mono relative text-[#1B2430]">{a.quantity.toLocaleString()}</span>
             </div>
           ))}
         </div>

@@ -1,14 +1,14 @@
-/* Yeti Runway — Faithful "Try the Look" 3D Ring Carousel styled in Midnight Teal, Soft Pearl & Neon Lime */
+/* Yeti Runway — Interactive 3D Ring Carousel styled in Minimal Glacial charcoal & glacier-sage */
 
 .rw {
-  --rw-c-stage: #041418;
-  --rw-c-panel: #082026;
-  --rw-c-text: #eef5f2;
-  --rw-c-muted: #8fb2b4;
-  --rw-c-accent: #b6f92b;
-  --rw-c-accent-hi: #ccff5e;
-  --rw-c-on-accent: #041418;
-  --rw-c-line: #16424b;
+  --rw-c-stage: var(--bg);
+  --rw-c-panel: var(--glass-bg-strong);
+  --rw-c-text: var(--text-primary);
+  --rw-c-muted: var(--text-secondary);
+  --rw-c-accent: var(--accent);
+  --rw-c-accent-hi: var(--accent-hover);
+  --rw-c-on-accent: var(--accent-ink);
+  --rw-c-line: var(--glass-border);
   --rw-speed: 5s;
   --rw-panel-w: 380px;
   --rw-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -45,9 +45,7 @@
   flex-direction: column;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 68% 54% at 50% 60%, rgba(182, 249, 43, 0.09), transparent 62%),
-    radial-gradient(ellipse 84% 48% at 50% 100%, rgba(15, 58, 66, 0.88), transparent 72%),
-    radial-gradient(ellipse 65% 42% at 25% 18%, rgba(45, 212, 191, 0.12), transparent 64%),
+    radial-gradient(ellipse 68% 48% at 50% 62%, rgba(77, 126, 175, 0.14), transparent 64%),
     var(--rw-c-stage);
 }
 
@@ -437,7 +435,7 @@
   inset: 0;
   transform-origin: left center;
   transform: scaleX(0);
-  background: linear-gradient(90deg, #2dd4bf, #b6f92b);
+  background: #4D7EAF;
   opacity: 1;
 }
 
@@ -581,7 +579,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--rw-c-line);
-  background: linear-gradient(180deg, #0f333c 0%, #071e24 100%);
+  background: #F7F4EC;
   overflow: hidden;
   border-radius: 6px;
 }
@@ -662,7 +660,7 @@
   place-items: center;
   border: 1px solid var(--rw-c-line);
   border-radius: 50%;
-  background: #0b272e;
+  background: var(--glass-bg);
   color: var(--rw-c-text);
   cursor: pointer;
   transition: border-color 0.25s, background 0.25s, transform 0.35s var(--rw-ease);
@@ -738,7 +736,7 @@
   border: 0;
   border-radius: 8px;
   background: linear-gradient(180deg, #c8ff4c 0%, #a2ea19 100%);
-  color: #041418;
+  color: var(--rw-c-on-accent);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -754,7 +752,7 @@
 .rw__bundle {
   border-top: 1px solid var(--rw-c-line);
   padding: 16px 26px 22px;
-  background: #06191f;
+  background: var(--glass-inset);
 }
 
 /* Pins inside Lightbox Popup */
@@ -779,7 +777,7 @@
   display: grid;
   place-items: center;
   background: rgba(243, 239, 230, 0.92);
-  color: #041418;
+  color: var(--rw-c-on-accent);
   font-size: 11px;
   font-weight: 700;
   box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.65);
@@ -809,7 +807,7 @@
 .rw__pin:hover .rw__pin-dot,
 .rw__pin.is-hot .rw__pin-dot {
   background: var(--rw-c-accent);
-  color: #041418;
+  color: var(--rw-c-on-accent);
   transform: scale(1.25);
 }
 

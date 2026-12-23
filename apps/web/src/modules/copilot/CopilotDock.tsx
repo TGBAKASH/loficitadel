@@ -176,10 +176,10 @@ export const CopilotDock: React.FC = () => {
 
   return (
     <div className="frost-panel-elevated animate-citadel-in pointer-events-auto fixed bottom-16 right-3 z-50 flex h-[430px] w-[340px] max-w-[calc(100vw-24px)] flex-col rounded-2xl p-4 sm:bottom-4 sm:right-4">
-      <div className="flex items-center justify-between border-b border-[#BADCFF]/12 pb-2.5">
+      <div className="flex items-center justify-between border-b border-[#D4CFC2] pb-2.5">
         <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-[#38BDF8]" />
-          <span className="display-heading text-sm font-semibold text-[#EDF4FC]">Citadel AI Director</span>
+          <Bot className="h-4 w-4 text-[#4D7EAF]" />
+          <span className="display-heading text-sm font-semibold text-[#1B2430]">Citadel AI Director</span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -189,12 +189,12 @@ export const CopilotDock: React.FC = () => {
               pinArtifact({ blobId, title: `AI Director Trace (${persona})`, kind: 'audit', entropyScore: 0.69 });
               pushToast({ tone: 'success', title: 'Reasoning DAG Pinned', message: `${blobId} added to Walrus Archive.` });
             }}
-            className="rounded-lg border border-[#2DD4BF]/35 px-2 py-0.5 text-[9px] font-semibold text-[#2DD4BF]"
+            className="rounded-lg border border-[#3D7672]/35 px-2 py-0.5 text-[9px] font-semibold text-[#3D7672]"
             title="Pin AI Reasoning DAG to Walrus"
           >
             Pin DAG
           </button>
-          <button type="button" onClick={() => setOpen(false)} className="text-[#7B95B5] hover:text-[#EDF4FC]">
+          <button type="button" onClick={() => setOpen(false)} className="text-[#43505C] hover:text-[#1B2430]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -207,7 +207,7 @@ export const CopilotDock: React.FC = () => {
             type="button"
             onClick={() => setPersona(p)}
             className={`flex-1 rounded-lg px-1.5 py-1 text-[9px] font-semibold uppercase ${
-              persona === p ? 'bg-[#38BDF8] text-[#05090F]' : 'bg-[#05090F]/55 text-[#7B95B5]'
+              persona === p ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'bg-[#F7F4EC] text-[#43505C]'
             }`}
           >
             {p.split('_')[0]}
@@ -221,14 +221,14 @@ export const CopilotDock: React.FC = () => {
             key={i}
             className={`rounded-xl px-3 py-2 leading-relaxed ${
               m.role === 'user'
-                ? 'ml-6 bg-[#38BDF8]/18 text-[#EDF4FC]'
+                ? 'ml-6 bg-[#4D7EAF]/18 text-[#1B2430]'
                 : m.warning
-                  ? 'mr-4 border border-[#F43F5E]/40 bg-[#F43F5E]/12 text-[#EDF4FC]'
-                  : 'mr-4 border border-[#BADCFF]/10 bg-[#05090F]/60 text-[#EDF4FC]'
+                  ? 'mr-4 border border-[#B05C74]/40 bg-[#B05C74]/12 text-[#1B2430]'
+                  : 'mr-4 border border-[#D4CFC2] bg-[#F7F4EC] text-[#1B2430]'
             }`}
           >
             {m.actionLabel && (
-              <span className="tabular-mono mb-1 inline-flex items-center gap-1 rounded bg-[#2DD4BF]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#2DD4BF]">
+              <span className="tabular-mono mb-1 inline-flex items-center gap-1 rounded bg-[#3D7672]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#3D7672]">
                 <CheckCircle2 className="h-2.5 w-2.5" /> {m.actionLabel}
               </span>
             )}
@@ -243,9 +243,9 @@ export const CopilotDock: React.FC = () => {
             key={chip}
             type="button"
             onClick={() => setInput(chip)}
-            className="inline-flex items-center gap-1 rounded-full border border-[#BADCFF]/15 px-2 py-0.5 text-[9px] text-[#7B95B5] hover:text-[#EDF4FC]"
+            className="inline-flex items-center gap-1 rounded-full border border-[#D4CFC2] px-2 py-0.5 text-[9px] text-[#43505C] hover:text-[#1B2430]"
           >
-            <Sparkles className="h-2.5 w-2.5 text-[#38BDF8]" /> {chip}
+            <Sparkles className="h-2.5 w-2.5 text-[#4D7EAF]" /> {chip}
           </button>
         ))}
       </div>
@@ -256,7 +256,7 @@ export const CopilotDock: React.FC = () => {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void send(); }}
           placeholder="Ask Auditor, Strategist..."
-          className="min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-2 text-xs text-[#EDF4FC] outline-none focus:border-[#38BDF8]"
+          className="min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
         />
         <button
           type="button"
@@ -264,8 +264,8 @@ export const CopilotDock: React.FC = () => {
           aria-label="Voice input"
           className={`inline-flex items-center justify-center rounded-xl border px-2.5 transition ${
             listening
-              ? 'border-[#F43F5E]/60 bg-[#F43F5E]/20 text-[#F43F5E] animate-pulse'
-              : 'border-[#BADCFF]/15 text-[#7B95B5] hover:text-[#EDF4FC]'
+              ? 'border-[#B05C74]/60 bg-[#B05C74]/20 text-[#B05C74] animate-pulse'
+              : 'border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
           }`}
         >
           <Mic className="h-3.5 w-3.5" />
@@ -273,7 +273,7 @@ export const CopilotDock: React.FC = () => {
         <button
           type="button"
           onClick={() => void send()}
-          className="inline-flex items-center justify-center rounded-xl bg-[#38BDF8] px-3 text-[#05090F]"
+          className="inline-flex items-center justify-center rounded-xl bg-[#4D7EAF] px-3 text-[#F7F4EC]"
           aria-label="Send message"
         >
           <Send className="h-3.5 w-3.5" />

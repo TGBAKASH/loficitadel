@@ -284,7 +284,7 @@ export const WalrusArchivePanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="WALRUS RED STUFF · THREAT CONSTELLATION"
         title={translate(locale, 'walrus.title')}
@@ -292,7 +292,7 @@ export const WalrusArchivePanel: React.FC = () => {
         variant="elevated"
         action={<TruthBadge origin={tab === 'capsule' ? 'CLIENT_REAL_CRYPTO' : walrusOrigin} />}
       >
-        <div className="mb-3 flex gap-1 overflow-x-auto rounded-xl bg-[#05090F]/60 p-1">
+        <div className="mb-3 flex gap-1 overflow-x-auto rounded-xl bg-[#F7F4EC] p-1">
           {([
             ['crystal', 'Crystal'],
             ['redstuff', 'Red Stuff'],
@@ -305,7 +305,7 @@ export const WalrusArchivePanel: React.FC = () => {
               type="button"
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
-                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                tab === k ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
               }`}
             >
               {label}
@@ -320,7 +320,7 @@ export const WalrusArchivePanel: React.FC = () => {
                 value={draftId}
                 onChange={(e) => setDraftId(e.target.value)}
                 placeholder={translate(locale, 'walrus.lookupPlaceholder')}
-                className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-2 text-[11px] text-[#EDF4FC] outline-none focus:border-[#38BDF8]"
+                className="tabular-mono min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-[11px] text-[#1B2430] outline-none focus:border-[#4D7EAF]"
               />
               <button
                 type="button"
@@ -344,29 +344,29 @@ export const WalrusArchivePanel: React.FC = () => {
                   setLiveWalrusMsg('Deterministic local crystal compiled (offline/sandbox).');
                   pushToast({ tone: 'success', title: 'Cryo-Crystal Compiled', message: id.slice(0, 18) });
                 }}
-                className="rounded-xl bg-[#38BDF8] px-3 py-2 text-xs font-semibold text-[#05090F]"
+                className="rounded-xl bg-[#4D7EAF] px-3 py-2 text-xs font-semibold text-[#F7F4EC]"
               >
                 Load
               </button>
             </div>
-            {liveWalrusMsg && <p className="tabular-mono text-[9px] text-[#2DD4BF]">{liveWalrusMsg}</p>}
-            <div className="space-y-1.5 rounded-xl border border-[#2DD4BF]/20 bg-[#05090F]/60 p-2">
+            {liveWalrusMsg && <p className="tabular-mono text-[9px] text-[#3D7672]">{liveWalrusMsg}</p>}
+            <div className="space-y-1.5 rounded-xl border border-[#3D7672]/20 bg-[#F7F4EC] p-2">
               <div className="flex items-center justify-between">
-                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#2DD4BF]">Publish Real Blob (Walrus Testnet)</span>
-                <span className="tabular-mono text-[8px] text-[#7B95B5]">PUT /v1/blobs</span>
+                <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#3D7672]">Publish Real Blob (Walrus Testnet)</span>
+                <span className="tabular-mono text-[8px] text-[#43505C]">PUT /v1/blobs</span>
               </div>
               <div className="flex gap-1.5">
                 <input
                   value={uploadText}
                   onChange={(e) => setUploadText(e.target.value)}
                   aria-label="Payload JSON to publish to Walrus Testnet"
-                  className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/80 px-2 py-1 text-[9px] text-[#EDF4FC]"
+                  className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[9px] text-[#1B2430]"
                 />
                 <button
                   type="button"
                   disabled={uploadBusy}
                   onClick={() => void performWalrusUpload(utf8ToBytes(uploadText), 'application/json', 'Citadel Evidence Upload')}
-                  className="shrink-0 rounded-lg bg-[#2DD4BF] px-2.5 py-1 text-[10px] font-bold text-[#05090F] disabled:opacity-50"
+                  className="shrink-0 rounded-lg bg-[#3D7672] px-2.5 py-1 text-[10px] font-bold text-[#F7F4EC] disabled:opacity-50"
                 >
                   {uploadBusy ? 'Sending…' : 'Publish'}
                 </button>
@@ -382,8 +382,8 @@ export const WalrusArchivePanel: React.FC = () => {
                 }}
                 className={`block cursor-pointer rounded-lg border border-dashed px-2 py-1.5 text-center text-[9px] transition ${
                   dragOver
-                    ? 'border-[#2DD4BF] bg-[#2DD4BF]/15 text-[#EDF4FC]'
-                    : 'border-[#BADCFF]/20 text-[#7B95B5] hover:border-[#38BDF8]/50 hover:text-[#EDF4FC]'
+                    ? 'border-[#3D7672] bg-[#3D7672]/15 text-[#1B2430]'
+                    : 'border-[#D4CFC2] text-[#43505C] hover:border-[#4D7EAF]/50 hover:text-[#1B2430]'
                 }`}
               >
                 <input
@@ -400,26 +400,26 @@ export const WalrusArchivePanel: React.FC = () => {
               </label>
               {lastUpload && (
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="tabular-mono truncate text-[8px] text-[#7B95B5]">
+                  <span className="tabular-mono truncate text-[8px] text-[#43505C]">
                     sha={lastUpload.sha256.slice(0, 12)}… ({lastUpload.sizeBytes}B)
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleVerifyLastUpload()}
-                    className="shrink-0 rounded border border-[#38BDF8]/40 px-1.5 py-0.5 text-[8px] font-semibold text-[#38BDF8]"
+                    className="shrink-0 rounded border border-[#4D7EAF]/40 px-1.5 py-0.5 text-[8px] font-semibold text-[#4D7EAF]"
                   >
                     Re-fetch &amp; Verify
                   </button>
                 </div>
               )}
-              {verifyNote && <p className="tabular-mono text-[8px] text-[#2DD4BF]">{verifyNote}</p>}
+              {verifyNote && <p className="tabular-mono text-[8px] text-[#3D7672]">{verifyNote}</p>}
             </div>
             <div>
-              <div className="mb-1 flex justify-between text-[10px] text-[#7B95B5]">
+              <div className="mb-1 flex justify-between text-[10px] text-[#43505C]">
                 <span>Sliver Explosion</span>
-                <span className="tabular-mono text-[#38BDF8]">{Math.round(explode * 100)}%</span>
+                <span className="tabular-mono text-[#4D7EAF]">{Math.round(explode * 100)}%</span>
               </div>
-              <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full accent-[#38BDF8]" />
+              <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full accent-[#4D7EAF]" />
             </div>
             <SparklineChart
               values={crystal.entropyBuckets64}
@@ -430,37 +430,37 @@ export const WalrusArchivePanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowCrystalDiff((v) => !v)}
-              className="w-full rounded-lg border border-[#38BDF8]/30 bg-[#38BDF8]/10 py-1 text-[10px] font-semibold text-[#38BDF8]"
+              className="w-full rounded-lg border border-[#4D7EAF]/30 bg-[#4D7EAF]/10 py-1 text-[10px] font-semibold text-[#4D7EAF]"
             >
               {showCrystalDiff ? 'Hide v1 → v2 Lineage Diff' : 'Compare v1 → v2 Crystal Diff'}
             </button>
             {showCrystalDiff && (
-              <div className="tabular-mono space-y-1 rounded-lg border border-[#BADCFF]/12 bg-[#05090F]/80 p-2 text-[9px]">
-                <p className="text-[#EDF4FC]">{crystalDiff.summary}</p>
+              <div className="tabular-mono space-y-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[9px]">
+                <p className="text-[#1B2430]">{crystalDiff.summary}</p>
                 <div className="flex flex-wrap gap-2">
-                  {crystalDiff.addedBytes > 0 && <span className="text-[#2DD4BF]">+{crystalDiff.addedBytes}B</span>}
-                  {crystalDiff.removedBytes > 0 && <span className="text-[#F43F5E]">-{crystalDiff.removedBytes}B</span>}
-                  {crystalDiff.addedBytes === 0 && crystalDiff.removedBytes === 0 && <span className="text-[#7B95B5]">same len</span>}
-                  <span className="text-[#38BDF8]">sim {(crystalDiff.similarityScore * 100).toFixed(0)}%</span>
-                  <span className="text-[#F59E0B]">ΔH {crystalDiff.entropyDelta.toFixed(2)}</span>
+                  {crystalDiff.addedBytes > 0 && <span className="text-[#3D7672]">+{crystalDiff.addedBytes}B</span>}
+                  {crystalDiff.removedBytes > 0 && <span className="text-[#B05C74]">-{crystalDiff.removedBytes}B</span>}
+                  {crystalDiff.addedBytes === 0 && crystalDiff.removedBytes === 0 && <span className="text-[#43505C]">same len</span>}
+                  <span className="text-[#4D7EAF]">sim {(crystalDiff.similarityScore * 100).toFixed(0)}%</span>
+                  <span className="text-[#A5844A]">ΔH {crystalDiff.entropyDelta.toFixed(2)}</span>
                 </div>
                 {crystalDiff.changedKeys.length > 0 && (
-                  <p className="text-[#7B95B5]">keys: {crystalDiff.changedKeys.join(', ')}</p>
+                  <p className="text-[#43505C]">keys: {crystalDiff.changedKeys.join(', ')}</p>
                 )}
               </div>
             )}
-            <div className="max-h-32 space-y-1 overflow-y-auto border-t border-[#BADCFF]/10 pt-2">
+            <div className="max-h-32 space-y-1 overflow-y-auto border-t border-[#D4CFC2] pt-2">
               {artifacts.slice(0, 5).map((art) => (
                 <button
                   key={art.blobId}
                   type="button"
                   onClick={() => { setBlobId(art.blobId); setDraftId(art.blobId); }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[10px] transition ${
-                    art.blobId === blobId ? 'bg-[#38BDF8]/18 text-[#EDF4FC]' : 'bg-[#05090F]/45 text-[#7B95B5] hover:text-[#EDF4FC]'
+                    art.blobId === blobId ? 'bg-[#4D7EAF]/18 text-[#1B2430]' : 'bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
                   }`}
                 >
                   <span className="truncate pr-2">{art.title}</span>
-                  <span className="tabular-mono shrink-0 uppercase text-[#2DD4BF]">{art.kind}</span>
+                  <span className="tabular-mono shrink-0 uppercase text-[#3D7672]">{art.kind}</span>
                 </button>
               ))}
             </div>
@@ -474,14 +474,14 @@ export const WalrusArchivePanel: React.FC = () => {
               <TelemetryMetric label="GF(2⁸) Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : undefined} />
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 py-1.5 text-[#F59E0B]">
+              <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="rounded-lg border border-[#A5844A]/35 bg-[#A5844A]/10 py-1.5 text-[#A5844A]">
                 Regional Outage (4)
               </button>
-              <button type="button" onClick={() => applyOutageScenario([1, 4, 6, 9, 12, 15])} className="rounded-lg border border-[#F43F5E]/35 bg-[#F43F5E]/10 py-1.5 text-[#F43F5E]">
+              <button type="button" onClick={() => applyOutageScenario([1, 4, 6, 9, 12, 15])} className="rounded-lg border border-[#B05C74]/35 bg-[#B05C74]/10 py-1.5 text-[#B05C74]">
                 6-Node Storm
               </button>
             </div>
-            <button type="button" onClick={resetSliverNodes} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-3 py-2 text-xs font-semibold text-[#05090F]">
+            <button type="button" onClick={resetSliverNodes} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-xs font-semibold text-[#F7F4EC]">
               <RefreshCw className="h-3.5 w-3.5" /> {translate(locale, 'walrus.reconstruct')}
             </button>
           </div>
@@ -489,23 +489,23 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'quilt' && (
           <div className="space-y-3 text-xs">
-            <p className="text-[#7B95B5]">Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal.</p>
-            <button type="button" onClick={handleSealQuilt} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] py-2 text-xs font-semibold text-[#05090F]">
+            <p className="text-[#43505C]">Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal.</p>
+            <button type="button" onClick={handleSealQuilt} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4D7EAF] py-2 text-xs font-semibold text-[#F7F4EC]">
               <Package className="h-4 w-4" /> Pack &amp; Pin Sample Quilt
             </button>
-            {quiltRoot && <p className="tabular-mono text-[10px] text-[#2DD4BF]">Root SHA-256: {quiltRoot}…</p>}
+            {quiltRoot && <p className="tabular-mono text-[10px] text-[#3D7672]">Root SHA-256: {quiltRoot}…</p>}
           </div>
         )}
 
         {tab === 'threats' && (
           <div className="space-y-2 text-xs">
-            <p className="text-[10px] text-[#7B95B5]">
+            <p className="text-[10px] text-[#43505C]">
               Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with `ML-DSA-65`, anti-poison quorum dispute enabled.
             </p>
             <button
               type="button"
               onClick={() => void handleSubmitThreatSample()}
-              className="w-full rounded-xl bg-[#F43F5E] py-1.5 text-[11px] font-semibold text-white"
+              className="w-full rounded-xl bg-[#B05C74] py-1.5 text-[11px] font-semibold text-white"
             >
               Emit ML-DSA-65 Signed Threat Crystal
             </button>
@@ -514,9 +514,9 @@ export const WalrusArchivePanel: React.FC = () => {
                 const already = Boolean(disputedByMe[t.id]);
                 const votes = t.disputeVotes ?? 0;
                 return (
-                <div key={t.id} className={`rounded-xl border p-2 text-[10px] ${t.quarantined ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10' : 'border-[#F43F5E]/25 bg-[#05090F]/70'}`}>
+                <div key={t.id} className={`rounded-xl border p-2 text-[10px] ${t.quarantined ? 'border-[#A5844A]/40 bg-[#A5844A]/10' : 'border-[#B05C74]/25 bg-[#F7F4EC]'}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold text-[#EDF4FC]">{t.title}</span>
+                    <span className="truncate font-semibold text-[#1B2430]">{t.title}</span>
                     <button
                       type="button"
                       disabled={already}
@@ -533,12 +533,12 @@ export const WalrusArchivePanel: React.FC = () => {
                           message: 'Anti-poisoning quorum updated.',
                         });
                       }}
-                      className="shrink-0 rounded border border-[#BADCFF]/20 px-1.5 py-0.5 text-[9px] text-[#7B95B5] hover:text-[#EDF4FC] disabled:opacity-45"
+                      className="shrink-0 rounded border border-[#D4CFC2] px-1.5 py-0.5 text-[9px] text-[#43505C] hover:text-[#1B2430] disabled:opacity-45"
                     >
                       {already ? `Voted (${votes}/3)` : `Dispute (${votes}/3)`}
                     </button>
                   </div>
-                  <p className="tabular-mono mt-0.5 text-[9px] text-[#7B95B5]">
+                  <p className="tabular-mono mt-0.5 text-[9px] text-[#43505C]">
                     {t.family} · {t.severity.toUpperCase()} · {t.quarantined ? 'QUARANTINED' : t.network}
                   </p>
                 </div>
@@ -550,21 +550,21 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'capsule' && (
           <div className="space-y-2">
-            <p className="text-[10px] text-[#7B95B5]">
+            <p className="text-[10px] text-[#43505C]">
               Upgrade classical AES-256-GCM to real NIST **`ML-KEM-768` + `AES-256-GCM`** (`.lofi.pqcap`) — harvest-now-decrypt-later resistant.
             </p>
-            <button type="button" onClick={() => void handleSealPqCapsule()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] py-2 text-xs font-semibold text-[#05090F]">
+            <button type="button" onClick={() => void handleSealPqCapsule()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] py-2 text-xs font-semibold text-[#F7F4EC]">
               <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 PQ Capsule
             </button>
-            {pqStatus && <p className="tabular-mono rounded-lg border border-[#2DD4BF]/30 bg-[#05090F]/80 p-2 text-[9px] text-[#2DD4BF]">{pqStatus}</p>}
+            {pqStatus && <p className="tabular-mono rounded-lg border border-[#3D7672]/30 bg-[#F7F4EC] p-2 text-[9px] text-[#3D7672]">{pqStatus}</p>}
             <div className="flex gap-2">
-              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-1 text-xs text-[#EDF4FC]" />
-              <button type="button" onClick={() => void handleEncryptDemo()} className="rounded-xl bg-[#F59E0B] px-3 py-1 text-[10px] font-semibold text-[#05090F]">
+              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-1 text-xs text-[#1B2430]" />
+              <button type="button" onClick={() => void handleEncryptDemo()} className="rounded-xl bg-[#A5844A] px-3 py-1 text-[10px] font-semibold text-[#F7F4EC]">
                 AES-256
               </button>
             </div>
-            {capsuleDigest && <p className="tabular-mono text-[9px] text-[#F59E0B]">AES-256 SHA: {capsuleDigest}…</p>}
-            <pre className="tabular-mono max-h-20 overflow-auto rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2 text-[8px] text-[#7B95B5]">{sealPreview}</pre>
+            {capsuleDigest && <p className="tabular-mono text-[9px] text-[#A5844A]">AES-256 SHA: {capsuleDigest}…</p>}
+            <pre className="tabular-mono max-h-20 overflow-auto rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[8px] text-[#43505C]">{sealPreview}</pre>
           </div>
         )}
       </FrostPanel>

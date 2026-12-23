@@ -69,14 +69,14 @@ export const OpsConsolePanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="LOOPBACK-GATED ISOLATION MONITOR"
         title={translate(locale, 'ops.title')}
         subtitle={translate(locale, 'ops.subtitle')}
         variant="elevated"
         action={
-          <span className={`tabular-mono inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${backendMode === 'live_sqlite' ? 'border-[#2DD4BF]/40 bg-[#2DD4BF]/12 text-[#2DD4BF]' : 'border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]'}`}>
+          <span className={`tabular-mono inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${backendMode === 'live_sqlite' ? 'border-[#3D7672]/40 bg-[#3D7672]/12 text-[#3D7672]' : 'border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]'}`}>
             <Radio className="h-2.5 w-2.5" />
             {backendMode === 'live_sqlite' ? `LIVE ${backendLatencyMs}ms` : 'SANDBOX'}
           </span>
@@ -93,14 +93,14 @@ export const OpsConsolePanel: React.FC = () => {
           <button
             type="button"
             onClick={() => void refreshHealth()}
-            className="flex-1 rounded-xl border border-[#38BDF8]/35 bg-[#38BDF8]/12 py-2 text-[11px] font-semibold text-[#38BDF8]"
+            className="flex-1 rounded-xl border border-[#4D7EAF]/35 bg-[#4D7EAF]/12 py-2 text-[11px] font-semibold text-[#4D7EAF]"
           >
             Probe Gateway
           </button>
           <button
             type="button"
             onClick={exportDiagJson}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#BADCFF]/15 py-2 text-[11px] text-[#EDF4FC]"
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#D4CFC2] py-2 text-[11px] text-[#1B2430]"
           >
             <Download className="h-3.5 w-3.5" /> Diag JSON
           </button>
@@ -113,7 +113,7 @@ export const OpsConsolePanel: React.FC = () => {
             onChange={(e) => setAdminTokenDraft(e.target.value)}
             placeholder="Optional x-admin-token (syncs gateway circuit breaker)"
             aria-label="Gateway admin token for remote circuit breaker sync"
-            className="tabular-mono w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F]/75 px-2.5 py-1 text-[9px] text-[#EDF4FC]"
+            className="tabular-mono w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[9px] text-[#1B2430]"
           />
           <button
             type="button"
@@ -140,40 +140,40 @@ export const OpsConsolePanel: React.FC = () => {
               }
             }}
             className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              paused ? 'bg-[#F43F5E] text-white' : 'border border-[#F59E0B]/40 bg-[#F59E0B]/12 text-[#F59E0B]'
+              paused ? 'bg-[#B05C74] text-white' : 'border border-[#A5844A]/40 bg-[#A5844A]/12 text-[#A5844A]'
             }`}
           >
             <Activity className="h-4 w-4" />
             {paused ? 'Circuit Breaker ACTIVE (Click to Resume)' : translate(locale, 'ops.circuitBreaker')}
           </button>
-          <p className="tabular-mono text-center text-[9px] text-[#7B95B5]">{cbSyncStatus}</p>
+          <p className="tabular-mono text-center text-[9px] text-[#43505C]">{cbSyncStatus}</p>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-1.5 text-[9px]">
-          <div className="tabular-mono rounded-lg border border-[#2DD4BF]/25 bg-[#05090F]/70 px-2 py-1.5 text-[#2DD4BF]">
+          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
             CSP · Strict Allowlist
           </div>
-          <div className="tabular-mono rounded-lg border border-[#2DD4BF]/25 bg-[#05090F]/70 px-2 py-1.5 text-[#2DD4BF]">
+          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
             npm audit · 0 vulns
           </div>
-          <div className="tabular-mono rounded-lg border border-[#38BDF8]/25 bg-[#05090F]/70 px-2 py-1.5 text-[#38BDF8]">
+          <div className="tabular-mono rounded-lg border border-[#4D7EAF]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#4D7EAF]">
             Posture · {pqcPosture.toUpperCase()}
           </div>
-          <div className="tabular-mono rounded-lg border border-[#2DD4BF]/25 bg-[#05090F]/70 px-2 py-1.5 text-[#2DD4BF]">
+          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
             .npmrc · ignore-scripts
           </div>
         </div>
 
         {/* Live CitadelBus Event Tail */}
-        <div className="mt-3 border-t border-[#BADCFF]/10 pt-2">
-          <p className="tabular-mono mb-1.5 flex items-center gap-1.5 text-[10px] text-[#7B95B5]">
+        <div className="mt-3 border-t border-[#D4CFC2] pt-2">
+          <p className="tabular-mono mb-1.5 flex items-center gap-1.5 text-[10px] text-[#43505C]">
             <Terminal className="h-3 w-3" /> Live Nervous System Bus ({busFeed.length})
           </p>
           <div className="tabular-mono max-h-28 space-y-1 overflow-y-auto text-[9px]">
             {busFeed.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between gap-2 rounded bg-[#05090F]/70 px-2 py-1">
-                <span className="text-[#38BDF8]">{ev.event.type}</span>
-                <span className="text-[#7B95B5]">{new Date(ev.timestampMs).toLocaleTimeString()}</span>
+              <div key={ev.id} className="flex items-center justify-between gap-2 rounded bg-[#F7F4EC] px-2 py-1">
+                <span className="text-[#4D7EAF]">{ev.event.type}</span>
+                <span className="text-[#43505C]">{new Date(ev.timestampMs).toLocaleTimeString()}</span>
               </div>
             ))}
           </div>

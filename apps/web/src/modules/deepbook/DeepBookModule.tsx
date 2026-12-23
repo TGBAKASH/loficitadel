@@ -221,7 +221,7 @@ export const DeepBookPanel: React.FC = () => {
         variant="elevated"
         action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
       >
-        <div className="mb-3 flex gap-1 rounded-xl bg-[#05090F]/60 p-1">
+        <div className="mb-3 flex gap-1 rounded-xl bg-[#F7F4EC] p-1">
           {([
             ['router', 'Live Multi-DEX Router'],
             ['canyon', 'DeepBook Orderbook'],
@@ -232,7 +232,7 @@ export const DeepBookPanel: React.FC = () => {
               type="button"
               onClick={() => setTab(k)}
               className={`flex-1 rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                tab === k ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+                tab === k ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
               }`}
             >
               {label}
@@ -257,8 +257,8 @@ export const DeepBookPanel: React.FC = () => {
                   }}
                   className={`tabular-mono rounded-lg border px-2.5 py-1 text-[10px] font-semibold transition ${
                     selectedPairId === p.id
-                      ? 'border-[#38BDF8] bg-[#38BDF8] text-[#05090F]'
-                      : 'border-[#BADCFF]/15 bg-[#05090F]/55 text-[#7B95B5] hover:text-[#EDF4FC]'
+                      ? 'border-[#4D7EAF] bg-[#4D7EAF] text-[#FFFDF7]'
+                      : 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
                   }`}
                 >
                   {p.label}
@@ -268,8 +268,8 @@ export const DeepBookPanel: React.FC = () => {
 
             {/* Amount + Live Fetch CTA */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#BADCFF]/15 bg-[#05090F]/70 px-3 py-2">
-                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2">
+                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#4D7EAF]" />
                 <input
                   type="number"
                   min="0.01"
@@ -277,15 +277,15 @@ export const DeepBookPanel: React.FC = () => {
                   value={amountDraft}
                   onChange={(e) => setAmountDraft(e.target.value)}
                   aria-label="Swap input amount"
-                  className="tabular-mono w-full bg-transparent text-xs text-[#EDF4FC] outline-none"
+                  className="tabular-mono w-full bg-transparent text-xs text-[#1B2430] outline-none"
                 />
-                <span className="tabular-mono text-[10px] font-semibold text-[#7B95B5]">{activePair.from.symbol}</span>
+                <span className="tabular-mono text-[10px] font-semibold text-[#43505C]">{activePair.from.symbol}</span>
               </div>
               <button
                 type="button"
                 disabled={routingBusy}
                 onClick={() => void runLiveMultiDex(activePair, amountDraft)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#05090F] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4D7EAF] px-4 py-2 text-xs font-semibold text-[#F7F4EC] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${routingBusy ? 'animate-spin' : ''}`} />
                 {routingBusy ? 'Quoting 7 Venues…' : 'Compare Live'}
@@ -316,28 +316,28 @@ export const DeepBookPanel: React.FC = () => {
             )}
 
             {liveRoute?.anomalyWarning && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#F43F5E]/40 bg-[#F43F5E]/12 px-3 py-2 text-[11px] text-[#EDF4FC]">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F43F5E]" />
+              <div className="flex items-start gap-2 rounded-xl border border-[#B05C74]/40 bg-[#B05C74]/12 px-3 py-2 text-[11px] text-[#1B2430]">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B05C74]" />
                 <span>{liveRoute.anomalyWarning}</span>
               </div>
             )}
 
             {/* CoW-Style Surplus Proof, Slippage & MEV Risk Advisor */}
             {liveRoute && routeAdvisory && liveRoute.live && (
-              <div className="space-y-2.5 rounded-xl border border-[#2DD4BF]/35 bg-[#05090F]/75 p-3.5 text-[11px]">
+              <div className="space-y-2.5 rounded-xl border border-[#3D7672]/35 bg-[#F7F4EC] p-3.5 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#2DD4BF]" />
-                    <span className="font-semibold text-[#EDF4FC]">
+                    <ShieldCheck className="h-4 w-4 text-[#3D7672]" />
+                    <span className="font-semibold text-[#1B2430]">
                       Surplus Proof &amp; MEV / Slippage Advisor
                     </span>
                     <span
                       className={`tabular-mono rounded-full px-2 py-0.5 text-[9px] font-bold ${
                         routeAdvisory.mevRisk === 'LOW'
-                          ? 'bg-[#2DD4BF]/20 text-[#2DD4BF]'
+                          ? 'bg-[#3D7672]/20 text-[#3D7672]'
                           : routeAdvisory.mevRisk === 'MEDIUM'
-                            ? 'bg-[#F59E0B]/20 text-[#F59E0B]'
-                            : 'bg-[#F43F5E]/20 text-[#F43F5E]'
+                            ? 'bg-[#A5844A]/20 text-[#A5844A]'
+                            : 'bg-[#B05C74]/20 text-[#B05C74]'
                       }`}
                     >
                       MEV {routeAdvisory.mevRisk} ({routeAdvisory.mevScore}/100)
@@ -367,58 +367,58 @@ export const DeepBookPanel: React.FC = () => {
                         footerNote: 'Cetus v3 + Aftermath SOR · Zero batch wait · loficitadel.tgbakash64.workers.dev',
                       }, `surplus-proof-${activePair.id.toLowerCase()}.png`)
                     }
-                    className="rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/15 px-2.5 py-1 text-[10px] font-semibold text-[#38BDF8]"
+                    className="rounded-lg border border-[#4D7EAF]/40 bg-[#4D7EAF]/15 px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
                   >
                     Share Proof PNG
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-4">
-                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
-                    <p className="text-[#7B95B5]">Recommended Slippage</p>
-                    <p className="tabular-mono font-semibold text-[#38BDF8]">{routeAdvisory.recommendedSlippagePct}% ({routeAdvisory.recommendedSlippageBps} bps)</p>
+                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
+                    <p className="text-[#43505C]">Recommended Slippage</p>
+                    <p className="tabular-mono font-semibold text-[#4D7EAF]">{routeAdvisory.recommendedSlippagePct}% ({routeAdvisory.recommendedSlippageBps} bps)</p>
                   </div>
-                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
-                    <p className="text-[#7B95B5]">Min Guaranteed Out</p>
-                    <p className="tabular-mono font-semibold text-[#EDF4FC]">
+                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
+                    <p className="text-[#43505C]">Min Guaranteed Out</p>
+                    <p className="tabular-mono font-semibold text-[#1B2430]">
                       {routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {activePair.to.symbol}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
-                    <p className="text-[#7B95B5]">Surplus vs Median</p>
-                    <p className="tabular-mono font-semibold text-[#2DD4BF]">
+                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
+                    <p className="text-[#43505C]">Surplus vs Median</p>
+                    <p className="tabular-mono font-semibold text-[#3D7672]">
                       +{routeAdvisory.surplusVsMedian.toLocaleString(undefined, { maximumFractionDigits: 3 })} ({routeAdvisory.surplusVsMedianPct}%)
                     </p>
                   </div>
-                  <div className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2">
-                    <p className="text-[#7B95B5]">Execution Mode</p>
-                    <p className="tabular-mono font-semibold text-[#EDF4FC]">
+                  <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
+                    <p className="text-[#43505C]">Execution Mode</p>
+                    <p className="tabular-mono font-semibold text-[#1B2430]">
                       {routeAdvisory.strategy === 'SINGLE_SHOT' ? 'Single Swap' : `${routeAdvisory.recommendedChunks}x Split`}
                     </p>
                   </div>
                 </div>
 
-                <p className="leading-relaxed text-[#EDF4FC]">{routeAdvisory.actionAdvice}</p>
+                <p className="leading-relaxed text-[#1B2430]">{routeAdvisory.actionAdvice}</p>
                 {targetTokenAudit && (
-                  <p className="tabular-mono text-[10px] text-[#7B95B5]">
+                  <p className="tabular-mono text-[10px] text-[#43505C]">
                     AEGIS v2 token check ({targetTokenAudit.metadata?.symbol ?? activePair.to.symbol}):{' '}
-                    <strong className={targetTokenAudit.score >= 85 ? 'text-[#2DD4BF]' : targetTokenAudit.score >= 60 ? 'text-[#F59E0B]' : 'text-[#F43F5E]'}>
+                    <strong className={targetTokenAudit.score >= 85 ? 'text-[#3D7672]' : targetTokenAudit.score >= 60 ? 'text-[#A5844A]' : 'text-[#B05C74]'}>
                       Grade {targetTokenAudit.grade} ({targetTokenAudit.score}/100)
                     </strong>
                     {targetTokenAudit.isRegulated ? ' · REGULATED DenyCap active!' : ' · Zero DenyCap freeze authority'}
                   </p>
                 )}
                 {routeAdvisory && liveRoute.live && (
-                  <div className="space-y-2 border-t border-[#BADCFF]/10 pt-2">
+                  <div className="space-y-2 border-t border-[#D4CFC2] pt-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] text-[#7B95B5]">
+                      <span className="text-[10px] text-[#43505C]">
                         Price impact changes sharply with order size — test live Mainnet depth across 4 sizes:
                       </span>
                       <button
                         type="button"
                         disabled={curveBusy}
                         onClick={() => void runSlippageCurve()}
-                        className="rounded-lg border border-[#BADCFF]/20 bg-[#05090F] px-2.5 py-1 text-[10px] font-semibold text-[#EDF4FC] hover:border-[#38BDF8]/50 disabled:opacity-50"
+                        className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-1 text-[10px] font-semibold text-[#1B2430] hover:border-[#4D7EAF]/50 disabled:opacity-50"
                       >
                         {curveBusy ? 'Measuring 4 Sizes…' : 'Measure Slippage Curve'}
                       </button>
@@ -427,19 +427,19 @@ export const DeepBookPanel: React.FC = () => {
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {slippageCurve.map((pt) => {
                           const barPct = Math.min(100, Math.max(8, pt.impactPct * 12));
-                          const tone = pt.impactPct >= 2 ? 'bg-[#F43F5E]' : pt.impactPct >= 0.6 ? 'bg-[#F59E0B]' : 'bg-[#2DD4BF]';
+                          const tone = pt.impactPct >= 2 ? 'bg-[#B05C74]' : pt.impactPct >= 0.6 ? 'bg-[#A5844A]' : 'bg-[#3D7672]';
                           return (
-                            <div key={pt.multiplier} className="rounded-lg border border-[#BADCFF]/10 bg-[#05090F]/80 p-2 text-[10px]">
+                            <div key={pt.multiplier} className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[10px]">
                               <div className="flex items-center justify-between tabular-mono">
-                                <span className="font-semibold text-[#EDF4FC]">{pt.multiplier} ({pt.amountIn} {activePair.from.symbol})</span>
-                                <span className={pt.impactPct >= 2 ? 'text-[#F43F5E]' : pt.impactPct >= 0.6 ? 'text-[#F59E0B]' : 'text-[#2DD4BF]'}>
+                                <span className="font-semibold text-[#1B2430]">{pt.multiplier} ({pt.amountIn} {activePair.from.symbol})</span>
+                                <span className={pt.impactPct >= 2 ? 'text-[#B05C74]' : pt.impactPct >= 0.6 ? 'text-[#A5844A]' : 'text-[#3D7672]'}>
                                   -{pt.impactPct}%
                                 </span>
                               </div>
-                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0B121D]">
+                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#FFFDF7]">
                                 <div className={`h-full rounded-full ${tone}`} style={{ width: `${barPct}%` }} />
                               </div>
-                              <p className="tabular-mono mt-1 text-[9px] text-[#7B95B5]">
+                              <p className="tabular-mono mt-1 text-[9px] text-[#43505C]">
                                 {pt.bestOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {activePair.to.symbol} · {pt.bestVenue}
                               </p>
                             </div>
@@ -455,7 +455,7 @@ export const DeepBookPanel: React.FC = () => {
             {/* Venue Race List with Expandable Split/Hop Breakdown */}
             <div className="space-y-1.5">
               {routingBusy && !liveRoute && (
-                <p className="py-6 text-center text-xs text-[#7B95B5]">
+                <p className="py-6 text-center text-xs text-[#43505C]">
                   Querying Cetus v3, Turbos, Bluefin, DeepBook v3, FlowX &amp; Aftermath SOR live on Sui Mainnet…
                 </p>
               )}
@@ -466,8 +466,8 @@ export const DeepBookPanel: React.FC = () => {
                     key={q.venueId}
                     className={`rounded-xl border px-3 py-2.5 text-xs transition ${
                       q.isBest
-                        ? 'border-[#38BDF8]/55 bg-[#38BDF8]/10'
-                        : 'border-[#BADCFF]/10 bg-[#05090F]/45'
+                        ? 'border-[#4D7EAF]/55 bg-[#4D7EAF]/10'
+                        : 'border-[#D4CFC2] bg-[#F7F4EC]'
                     }`}
                   >
                     <button
@@ -476,14 +476,14 @@ export const DeepBookPanel: React.FC = () => {
                       className="flex w-full items-center justify-between gap-2 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[#EDF4FC]">{q.venueLabel}</span>
+                        <span className="font-semibold text-[#1B2430]">{q.venueLabel}</span>
                         {q.isBest && (
-                          <span className="tabular-mono rounded-full bg-[#38BDF8] px-2 py-0.5 text-[9px] font-bold text-[#05090F]">
+                          <span className="tabular-mono rounded-full bg-[#4D7EAF] px-2 py-0.5 text-[9px] font-bold text-[#F7F4EC]">
                             BEST
                           </span>
                         )}
                         {q.ok && q.protocolsUsed.length > 0 && (
-                          <span className="tabular-mono text-[9px] text-[#7B95B5]">
+                          <span className="tabular-mono text-[9px] text-[#43505C]">
                             via {q.protocolsUsed.join(' + ')} · {q.hopCount} hop{q.hopCount === 1 ? '' : 's'}
                           </span>
                         )}
@@ -491,15 +491,15 @@ export const DeepBookPanel: React.FC = () => {
                       <div className="text-right tabular-mono">
                         {q.ok ? (
                           <>
-                            <span className="font-semibold text-[#EDF4FC]">
+                            <span className="font-semibold text-[#1B2430]">
                               {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {activePair.to.symbol}
                             </span>
-                            <span className="ml-2 text-[10px] text-[#7B95B5]">
+                            <span className="ml-2 text-[10px] text-[#43505C]">
                               {q.avgFeeBps}bps · {q.latencyMs}ms
                             </span>
                           </>
                         ) : (
-                          <span className="text-[10px] text-[#7B95B5]">
+                          <span className="text-[10px] text-[#43505C]">
                             {q.error ?? 'No pool'}
                           </span>
                         )}
@@ -507,18 +507,18 @@ export const DeepBookPanel: React.FC = () => {
                     </button>
 
                     {isExpanded && q.ok && q.hops.length > 0 && (
-                      <div className="mt-2 space-y-1 border-t border-[#BADCFF]/10 pt-2">
+                      <div className="mt-2 space-y-1 border-t border-[#D4CFC2] pt-2">
                         {q.hops.map((h, i) => (
-                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#7B95B5]">
+                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#43505C]">
                             <span>
-                              {h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong className="text-[#EDF4FC]">{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})
+                              {h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong className="text-[#1B2430]">{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})
                             </span>
                             <span>
                               pool {h.poolId.slice(0, 10)}… · fee {h.feeBps}bps
                             </span>
                           </div>
                         ))}
-                        <p className="tabular-mono pt-1 text-[10px] text-[#7B95B5]">
+                        <p className="tabular-mono pt-1 text-[10px] text-[#43505C]">
                           Effective rate: 1 {activePair.from.symbol} = {q.effectivePrice} {activePair.to.symbol} · Est. gas: {q.gasEstimateSui} SUI · Source: {q.source}
                         </p>
                       </div>
@@ -533,13 +533,13 @@ export const DeepBookPanel: React.FC = () => {
         {tab === 'canyon' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="tabular-mono text-[10px] text-[#7B95B5]">
+              <span className="tabular-mono text-[10px] text-[#43505C]">
                 {anomalyNote ?? 'Click Fetch Live to read real DeepBook v3 L2 depth on Mainnet'}
               </span>
               <button
                 type="button"
                 onClick={() => void handleRefreshLiveBook()}
-                className="shrink-0 rounded-lg border border-[#2DD4BF]/35 px-3 py-1 text-[10px] font-semibold text-[#2DD4BF]"
+                className="shrink-0 rounded-lg border border-[#3D7672]/35 px-3 py-1 text-[10px] font-semibold text-[#3D7672]"
               >
                 Fetch Live Orderbook
               </button>
@@ -554,7 +554,7 @@ export const DeepBookPanel: React.FC = () => {
                     if (pk !== 'LOFI_SUI') void handleRefreshLiveBook(pk);
                   }}
                   className={`tabular-mono flex-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                    poolKey === pk ? 'bg-[#38BDF8] text-[#05090F]' : 'border border-[#BADCFF]/12 bg-[#05090F]/50 text-[#7B95B5]'
+                    poolKey === pk ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C]'
                   }`}
                 >
                   {pk.replace('_', '/')}
@@ -569,17 +569,17 @@ export const DeepBookPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setReplayPlaying(!replayPlaying)}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#2DD4BF]/20 text-[#2DD4BF]"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#3D7672]/20 text-[#3D7672]"
                 aria-label="Play 24h depth replay"
               >
                 {replayPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               </button>
               <div className="flex-1">
-                <div className="mb-0.5 flex justify-between text-[10px] text-[#7B95B5]">
+                <div className="mb-0.5 flex justify-between text-[10px] text-[#43505C]">
                   <span>{translate(locale, 'deepbook.replay24h')}</span>
-                  <span className="tabular-mono text-[#EDF4FC]">T-{23 - replayIdx}h</span>
+                  <span className="tabular-mono text-[#1B2430]">T-{23 - replayIdx}h</span>
                 </div>
-                <input type="range" min={0} max={23} value={replayIdx} aria-label="24-hour orderbook depth replay hour" onChange={(e) => setReplayIdx(Number(e.target.value))} className="w-full accent-[#2DD4BF]" />
+                <input type="range" min={0} max={23} value={replayIdx} aria-label="24-hour orderbook depth replay hour" onChange={(e) => setReplayIdx(Number(e.target.value))} className="w-full accent-[#3D7672]" />
               </div>
             </div>
             <DepthTable2D book={book} rows={mode === 'pro' ? 8 : 5} />
@@ -588,20 +588,20 @@ export const DeepBookPanel: React.FC = () => {
 
         {tab === 'forge' && (
           <div className="space-y-3">
-            <p className="text-[11px] text-[#7B95B5]">
-              Pricing basis: <strong className="tabular-mono text-[#EDF4FC]">1 SUI = ${liveSuiUsd}</strong> ({liveSuiUsdConfirmed ? 'Live DeepBook SUI_USDC' : 'Estimated'})
+            <p className="text-[11px] text-[#43505C]">
+              Pricing basis: <strong className="tabular-mono text-[#1B2430]">1 SUI = ${liveSuiUsd}</strong> ({liveSuiUsdConfirmed ? 'Live DeepBook SUI_USDC' : 'Estimated'})
             </p>
-            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F43F5E]/25 bg-[#F43F5E]/10 px-3 py-2 text-[11px] text-[#EDF4FC]">
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#B05C74]/25 bg-[#B05C74]/10 px-3 py-2 text-[11px] text-[#1B2430]">
               <span>Auto-exclude suspicious bait coins (homoglyph `LОFI-FREE`)</span>
-              <input type="checkbox" checked={excludeSpam} onChange={(e) => setExcludeSpam(e.target.checked)} className="accent-[#2DD4BF]" />
+              <input type="checkbox" checked={excludeSpam} onChange={(e) => setExcludeSpam(e.target.checked)} className="accent-[#3D7672]" />
             </label>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 text-[#EDF4FC]">
-                <Droplets className="h-3.5 w-3.5 text-[#2DD4BF]" /> {translate(locale, 'deepbook.waterSplit')}
+              <span className="inline-flex items-center gap-1.5 text-[#1B2430]">
+                <Droplets className="h-3.5 w-3.5 text-[#3D7672]" /> {translate(locale, 'deepbook.waterSplit')}
               </span>
-              <span className="tabular-mono font-semibold text-[#2DD4BF]">{(waterSplitBps / 100).toFixed(0)}%</span>
+              <span className="tabular-mono font-semibold text-[#3D7672]">{(waterSplitBps / 100).toFixed(0)}%</span>
             </div>
-            <input type="range" min={100} max={500} step={100} value={waterSplitBps} aria-label="Clean-water donation split percentage" onChange={(e) => setWaterSplitBps(Number(e.target.value))} className="w-full accent-[#2DD4BF]" />
+            <input type="range" min={100} max={500} step={100} value={waterSplitBps} aria-label="Clean-water donation split percentage" onChange={(e) => setWaterSplitBps(Number(e.target.value))} className="w-full accent-[#3D7672]" />
             <div className="flex gap-2">
               <button
                 type="button"
@@ -621,7 +621,7 @@ export const DeepBookPanel: React.FC = () => {
                     message: `Previewed ${receipt.estimatedLitersFunded.toLocaleString()} L split @ $${liveSuiUsd}/SUI — zero funds moved.`,
                   });
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-3 py-2 text-xs font-semibold text-[#05090F]"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-xs font-semibold text-[#F7F4EC]"
               >
                 <ShieldCheck className="h-4 w-4" />
                 {translate(locale, 'deepbook.simulatePtb')}
@@ -629,7 +629,7 @@ export const DeepBookPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDistrict('wellspring')}
-                className="inline-flex items-center justify-center rounded-xl border border-[#2DD4BF]/40 px-3 py-2 text-xs text-[#2DD4BF]"
+                className="inline-flex items-center justify-center rounded-xl border border-[#3D7672]/40 px-3 py-2 text-xs text-[#3D7672]"
                 title="Jump to Wellspring to view live Water Arc"
               >
                 <Droplets className="h-4 w-4" />

@@ -30,6 +30,7 @@ import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const VAULT = CITADEL_TESTNET_DEPLOYMENTS.packages.aegis_vault;
+const TRIBUNAL = CITADEL_TESTNET_DEPLOYMENTS.packages.yeti_tribunal;
 const DEMO_RECIP = '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c';
 
 function createBaseScenario(nowMs: number): {
@@ -218,39 +219,50 @@ export const TribunalArenaPanel: React.FC = () => {
     <div className="space-y-4 text-xs">
       {/* Honest Enclave & On-Chain Verifier Status */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-[#235E6B] bg-[#06191F] p-3.5">
+        <div className="rounded-xl border border-[#8D959C] bg-[#F7F4EC] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#EEF5F2]">
-              <Lock className="h-3.5 w-3.5 text-[#D99A38]" /> Nautilus Enclave Signer
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
+              <Lock className="h-3.5 w-3.5 text-[#A5844A]" /> Nautilus Enclave Signer
             </span>
-            <span className="tabular-mono rounded-full border border-[#D99A38]/45 bg-[#D99A38]/12 px-2 py-0.5 text-[9px] font-semibold text-[#F2C063]">
+            <span className="tabular-mono rounded-full border border-[#A5844A]/45 bg-[#A5844A]/12 px-2 py-0.5 text-[9px] font-semibold text-[#7A5E2A]">
               ENCLAVE-READY SOURCE
             </span>
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-[#8FB2B4]">
-            Rust crate (<code className="tabular-mono text-[#EEF5F2]">services/nautilus-enclave</code>) &amp; Move{' '}
-            <code className="tabular-mono text-[#EEF5F2]">0x2::nitro_attestation</code> verifier (
-            <code className="tabular-mono text-[#EEF5F2]">move/yeti_tribunal</code>,{' '}
-            <strong className="text-[#EEF5F2]">9/9 tests passed</strong>) ready for AWS Nitro EC2{' '}
-            <code className="tabular-mono text-[#EEF5F2]">.eif</code> build &amp; real PCR0/1/2 pinning. No live hardware attestation claimed locally.
+          <p className="mt-1.5 text-[10px] leading-relaxed text-[#43505C]">
+            Move <code className="tabular-mono text-[#1B2430]">0x2::nitro_attestation</code> verifier is{' '}
+            <strong className="text-[#1B2430]">live on Sui Testnet</strong> (
+            <a
+              href={`https://suiscan.xyz/testnet/object/${TRIBUNAL.packageId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tabular-mono text-[#4D7EAF] hover:underline"
+            >
+              {TRIBUNAL.packageId.slice(0, 8)}…{TRIBUNAL.packageId.slice(-4)}
+            </a>
+            , <strong className="text-[#1B2430]">9/9 tests passed</strong>). Rust crate (
+            <code className="tabular-mono text-[#1B2430]">services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
+            <code className="tabular-mono text-[#1B2430]">.eif</code> PCR0/1/2 pinning — zero fake attestations claimed.
+          </p>
+          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#5E6A75]">
+            EnclaveConfig: {TRIBUNAL.enclaveConfigId}
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#16424B] bg-[#06191F] p-3.5">
+        <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#EEF5F2]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#2DD4BF]" /> Live PolicyVault Anchor
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#3D7672]" /> Live PolicyVault Anchor
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>
-          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#8FB2B4]">
+          <p className="tabular-mono mt-1.5 break-all text-[10px] text-[#43505C]">
             {VAULT.demoPolicyVaultId}
           </p>
           <a
             href={`https://suiscan.xyz/testnet/object/${VAULT.packageId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[#B6F92B] hover:underline"
+            className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[#4D7EAF] hover:underline"
           >
             Inspect aegis_vault on SuiScan <ExternalLink className="h-2.5 w-2.5" />
           </a>
@@ -258,20 +270,20 @@ export const TribunalArenaPanel: React.FC = () => {
       </div>
 
       {/* Controls & Attack Selector */}
-      <div className="rounded-xl border border-[#16424B] bg-[#06191F]/80 p-3.5">
+      <div className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3.5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-semibold text-[#EEF5F2]">Red-Team Mutation Arena (15 Adversarial Scenarios)</p>
-            <p className="text-[10px] text-[#8FB2B4]">
-              All mutations execute in isolation (<code className="tabular-mono text-[#F2C063]">SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall.
+            <p className="font-semibold text-[#1B2430]">Red-Team Mutation Arena (15 Adversarial Scenarios)</p>
+            <p className="text-[10px] text-[#43505C]">
+              All mutations execute in isolation (<code className="tabular-mono text-[#7A5E2A]">SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall.
             </p>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#16424B] bg-[#071E24] px-2.5 py-1 text-[10px] text-[#EEF5F2]">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 py-1 text-[10px] text-[#1B2430]">
             <input
               type="checkbox"
               checked={simulateOutage}
               onChange={(e) => setSimulateOutage(e.target.checked)}
-              className="accent-[#B6F92B]"
+              className="accent-[#4D7EAF]"
             />
             Simulate RPC Outage (Fail-Closed)
           </label>
@@ -285,8 +297,8 @@ export const TribunalArenaPanel: React.FC = () => {
               onClick={() => runSingle(s.id)}
               className={`rounded-lg border px-2.5 py-1 text-[10px] font-medium transition ${
                 selectedAttack === s.id
-                  ? 'border-[#FB7185]/65 bg-[#2B111A] text-[#FB7185]'
-                  : 'border-[#16424B] bg-[#071E24] text-[#8FB2B4] hover:border-[#FB7185]/40 hover:text-[#EEF5F2]'
+                  ? 'border-[#8B3850]/65 bg-[#F6ECEE] text-[#8B3850]'
+                  : 'border-[#D4CFC2] bg-[#FFFDF7] text-[#43505C] hover:border-[#8B3850]/40 hover:text-[#1B2430]'
               }`}
             >
               {s.title}
@@ -305,26 +317,26 @@ export const TribunalArenaPanel: React.FC = () => {
           <button
             type="button"
             onClick={runCleanProposal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#2DD4BF]/45 bg-[#0A2E31] px-4 py-2 text-[11px] font-semibold text-[#2DD4BF]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D7672]/45 bg-[#EDE8DC] px-4 py-2 text-[11px] font-semibold text-[#3D7672]"
           >
             <CheckCircle2 className="h-3.5 w-3.5" /> Run Clean Authorized Proposal
           </button>
           <button
             type="button"
             onClick={() => setShowCinemaPreview((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#235E6B] bg-[#071E24] px-3 py-2 text-[11px] font-medium text-[#EEF5F2] hover:border-[#B6F92B]/45"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#8D959C] bg-[#FFFDF7] px-3 py-2 text-[11px] font-medium text-[#1B2430] hover:border-[#4D7EAF]/45"
           >
-            <Film className="h-3.5 w-3.5 text-[#F2C063]" /> {showCinemaPreview ? 'Hide' : 'View'} Cycles Renders
+            <Film className="h-3.5 w-3.5 text-[#7A5E2A]" /> {showCinemaPreview ? 'Hide' : 'View'} Cycles Renders
           </button>
         </div>
       </div>
 
       {/* Inline Cycles OptiX Cinematic Contact Sheet Preview */}
       {showCinemaPreview && (
-        <div className="rounded-xl border border-[#D99A38]/40 bg-[#06191F] p-3">
+        <div className="rounded-xl border border-[#A5844A]/40 bg-[#F7F4EC] p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-semibold text-[#EEF5F2]">Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
-            <span className="tabular-mono text-[10px] text-[#F2C063]">RTX 4050 · AgX · OptiX Denoised</span>
+            <span className="font-semibold text-[#1B2430]">Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
+            <span className="tabular-mono text-[10px] text-[#7A5E2A]">RTX 4050 · AgX · OptiX Denoised</span>
           </div>
           <video
             src="/cinematics/the_trial_begins.webm"
@@ -333,34 +345,34 @@ export const TribunalArenaPanel: React.FC = () => {
             loop
             muted
             playsInline
-            className="mb-2 w-full rounded-lg border border-[#16424B]"
+            className="mb-2 w-full rounded-lg border border-[#D4CFC2]"
           />
           <img
             src="/cinematics/previews/trial_contact_sheet.png"
             alt="Blender Cycles contact sheet for The Trial Begins"
-            className="w-full rounded-lg border border-[#16424B]"
+            className="w-full rounded-lg border border-[#D4CFC2]"
           />
-          <p className="mt-1.5 text-[10px] text-[#8FB2B4]">
-            12-second, 24 FPS VP9 sequence (<code className="tabular-mono text-[#EEF5F2]">/cinematics/the_trial_begins.webm</code>) + 4K OptiX stills under <code className="tabular-mono text-[#EEF5F2]">/cinematics/stills/</code>.
+          <p className="mt-1.5 text-[10px] text-[#43505C]">
+            12-second, 24 FPS VP9 sequence (<code className="tabular-mono text-[#1B2430]">/cinematics/the_trial_begins.webm</code>) + 4K OptiX stills under <code className="tabular-mono text-[#1B2430]">/cinematics/stills/</code>.
           </p>
         </div>
       )}
 
       {/* Suite / Single Attack Result */}
       {suiteSummary && (
-        <div className="rounded-xl border border-[#B6F92B]/45 bg-[#0F2F22] p-3">
+        <div className="rounded-xl border border-[#4D7EAF]/45 bg-[#EBF3F1] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#EEF5F2]">
-              <ShieldCheck className="h-4 w-4 text-[#B6F92B]" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B2430]">
+              <ShieldCheck className="h-4 w-4 text-[#4D7EAF]" />
               Red-Team Score: {suiteSummary.blockedCount} / {suiteSummary.total} Attacks Deterministically Blocked
             </span>
-            <span className="tabular-mono text-[10px] text-[#B6F92B]">SIMULATED_RED_TEAM</span>
+            <span className="tabular-mono text-[10px] text-[#4D7EAF]">SIMULATED_RED_TEAM</span>
           </div>
           <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
             {suiteSummary.results.map((r) => (
-              <div key={r.attackId} className="flex items-center justify-between gap-2 rounded-lg bg-[#06191F]/80 px-2.5 py-1.5 text-[10px]">
-                <span className="truncate text-[#EEF5F2]">{r.title}</span>
-                <span className={r.blocked ? 'font-bold text-[#B6F92B]' : 'font-bold text-[#FB7185]'}>
+              <div key={r.attackId} className="flex items-center justify-between gap-2 rounded-lg bg-[#F7F4EC] px-2.5 py-1.5 text-[10px]">
+                <span className="truncate text-[#1B2430]">{r.title}</span>
+                <span className={r.blocked ? 'font-bold text-[#4D7EAF]' : 'font-bold text-[#8B3850]'}>
                   {r.blocked ? 'BLOCKED' : 'MISS'}
                 </span>
               </div>
@@ -370,47 +382,47 @@ export const TribunalArenaPanel: React.FC = () => {
       )}
 
       {singleResult && (
-        <div className="rounded-xl border border-[#682439] bg-[#2B111A] p-3">
+        <div className="rounded-xl border border-[#B05C74] bg-[#F6ECEE] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#FB7185]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#8B3850]">
               <ShieldAlert className="h-4 w-4" />
               {singleResult.title} — {singleResult.blocked ? 'BLOCKED' : 'REVIEW'}
             </span>
-            <span className="tabular-mono rounded-full bg-[#06191F] px-2 py-0.5 text-[9px] font-semibold text-[#FB7185]">
+            <span className="tabular-mono rounded-full bg-[#F7F4EC] px-2 py-0.5 text-[9px] font-semibold text-[#8B3850]">
               {singleResult.expectedViolationCode}
             </span>
           </div>
-          <p className="mt-1 text-[10px] text-[#EEF5F2]">{singleResult.mutationSummary}</p>
-          <p className="mt-0.5 text-[10px] text-[#8FB2B4]">Invariant: {singleResult.invariant}</p>
+          <p className="mt-1 text-[10px] text-[#1B2430]">{singleResult.mutationSummary}</p>
+          <p className="mt-0.5 text-[10px] text-[#43505C]">Invariant: {singleResult.invariant}</p>
         </div>
       )}
 
       {/* Event-Driven State Machine Trace & Evidence Receipt */}
       {events.length > 0 && (
-        <div className="space-y-1.5 rounded-xl border border-[#16424B] bg-[#06191F] p-3">
-          <p className="mb-1 font-semibold text-[#EEF5F2]">Event-Driven Execution State Machine</p>
+        <div className="space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-3">
+          <p className="mb-1 font-semibold text-[#1B2430]">Event-Driven Execution State Machine</p>
           {events.map((ev, i) => (
-            <div key={`${ev.type}-${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#071E24] px-2.5 py-1.5 text-[10px]">
-              <span className="tabular-mono flex items-center gap-1.5 font-semibold text-[#EEF5F2]">
+            <div key={`${ev.type}-${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FFFDF7] px-2.5 py-1.5 text-[10px]">
+              <span className="tabular-mono flex items-center gap-1.5 font-semibold text-[#1B2430]">
                 {ev.type === 'POLICY_VIOLATION' || ev.type === 'SIMULATION_FAILED' ? (
-                  <AlertOctagon className="h-3 w-3 text-[#FB7185]" />
+                  <AlertOctagon className="h-3 w-3 text-[#8B3850]" />
                 ) : (
-                  <CheckCircle2 className="h-3 w-3 text-[#2DD4BF]" />
+                  <CheckCircle2 className="h-3 w-3 text-[#3D7672]" />
                 )}
                 {ev.type}
               </span>
-              <span className="text-[#8FB2B4]">{ev.summary}</span>
+              <span className="text-[#43505C]">{ev.summary}</span>
             </div>
           ))}
           {receipt && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#16424B] pt-2">
-              <span className="tabular-mono truncate text-[10px] text-[#8FB2B4]">
-                receipt sha256: <strong className="text-[#B6F92B]">{receipt.receiptSha256.slice(0, 24)}…</strong>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4CFC2] pt-2">
+              <span className="tabular-mono truncate text-[10px] text-[#43505C]">
+                receipt sha256: <strong className="text-[#4D7EAF]">{receipt.receiptSha256.slice(0, 24)}…</strong>
               </span>
               <button
                 type="button"
                 onClick={handlePinEvidence}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#B6F92B]/45 bg-[#123A24] px-2.5 py-1 text-[10px] font-semibold text-[#B6F92B]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#4D7EAF]/45 bg-[#EDE8DC] px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
               >
                 <Database className="h-3 w-3" /> Pin Evidence Receipt
               </button>

@@ -250,16 +250,16 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
   return (
     <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-5 pb-10">
       {/* Compact How-It-Works Header Strip */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#16424B] bg-[#0B272E] p-5 md:flex-row md:items-center">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-5 md:flex-row md:items-center">
         <div>
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <TruthBadge origin={mission?.dataOrigin ?? 'CLIENT_REAL_CRYPTO'} />
-            <span className="rounded-full border border-[#16424B] bg-[#06191F] px-2.5 py-0.5 text-[10px] font-medium text-[#CCFF5E]">
+            <span className="rounded-full border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-0.5 text-[10px] font-medium text-[#3B6794]">
               {llmBadge}
             </span>
           </div>
-          <h2 className="text-lg font-medium text-[#EEF5F2]">5-Agent Verification Squad</h2>
-          <p className="mt-0.5 text-xs text-[#8FB2B4]">
+          <h2 className="text-lg font-medium text-[#1B2430]">5-Agent Verification Squad</h2>
+          <p className="mt-0.5 text-xs text-[#43505C]">
             1. Pick a check preset · 2. Inspect each specialist&apos;s signed step · 3. Test tampering to prove real NIST ML-DSA-65 verification.
           </p>
         </div>
@@ -273,7 +273,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                 'Audit a risky coin with DenyCap and unburned TreasuryCap',
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#682439] bg-[#2B111A] px-3 py-2 text-xs font-medium text-[#FB7185] transition hover:bg-[#3A1624]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#B05C74] bg-[#F6ECEE] px-3 py-2 text-xs font-medium text-[#8B3850] transition hover:bg-[#F2E3E7]"
           >
             <ShieldAlert className="h-3.5 w-3.5" /> Test Rug Veto
           </button>
@@ -281,7 +281,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
             <button
               type="button"
               onClick={() => void handleSimulateTamper()}
-              className="rounded-lg border border-[#266B6F] bg-[#11373F] px-3 py-2 text-xs font-medium text-[#CCFF5E] transition hover:bg-[#2A2011]"
+              className="rounded-lg border-[1.5px] border-[#A5844A] bg-[#A5844A]/15 px-3 py-2 text-xs font-semibold text-[#6E5423] transition hover:bg-[#A5844A]/25"
             >
               Simulate Tamper (1-byte)
             </button>
@@ -290,9 +290,9 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
             <button
               type="button"
               onClick={onOpen3D}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#16424B] bg-[#06191F] px-3 py-2 text-xs font-medium text-[#8FB2B4] transition hover:border-[#266B6F] hover:text-[#EEF5F2]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs font-medium text-[#43505C] transition hover:border-[#8D959C] hover:text-[#1B2430]"
             >
-              <Box className="h-3.5 w-3.5 text-[#B6F92B]" /> 3D War Table
+              <Box className="h-3.5 w-3.5 text-[#4D7EAF]" /> 3D War Table
             </button>
           )}
         </div>
@@ -305,15 +305,15 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
           const status = latest?.kind === 'veto' ? 'Veto' : latest ? 'Done' : 'Waiting';
           const statusColor =
             status === 'Veto'
-              ? 'text-[#FB7185]'
+              ? 'text-[#8B3850]'
               : status === 'Done'
-                ? 'text-[#2DD4BF]'
-                : 'text-[#8FB2B4]';
+                ? 'text-[#3D7672]'
+                : 'text-[#43505C]';
           const dotColor =
             status === 'Veto'
-              ? 'bg-[#FB7185]'
+              ? 'bg-[#8B3850]'
               : status === 'Done'
-                ? 'bg-[#2DD4BF]'
+                ? 'bg-[#3D7672]'
                 : 'bg-[#4F777B]';
           const selected = agentFilter === a.id;
           return (
@@ -323,19 +323,19 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
               onClick={() => setAgentFilter(selected ? 'all' : a.id)}
               className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
                 selected
-                  ? 'border-[#B6F92B] bg-[#0E323A]'
-                  : 'border-[#16424B] bg-[#0B272E] hover:border-[#266B6F]'
+                  ? 'border-[#4D7EAF] bg-[#EDE8DC]'
+                  : 'border-[#D4CFC2] bg-[#FFFDF7] hover:border-[#8D959C]'
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#EEF5F2]">{a.codename}</span>
+                <span className="text-xs font-semibold text-[#1B2430]">{a.codename}</span>
                 <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${statusColor}`}>
                   <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
                   {status}
                 </span>
               </div>
-              <p className="text-[10px] uppercase tracking-[0.1em] text-[#B6F92B]">{a.role}</p>
-              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[#8FB2B4]">
+              <p className="text-[10px] uppercase tracking-[0.1em] text-[#4D7EAF]">{a.role}</p>
+              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[#43505C]">
                 {latest ? latest.headline : a.motto}
               </p>
             </button>
@@ -346,9 +346,9 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: Presets, Playback & Message Feed */}
-        <div className="flex flex-col gap-4 rounded-xl border border-[#16424B] bg-[#0B272E] p-5 lg:col-span-8">
+        <div className="flex flex-col gap-4 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-5 lg:col-span-8">
           {/* Mission Presets + Sub Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#16424B] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D4CFC2] pb-3">
             <div className="flex flex-wrap gap-1.5">
               {SQUAD_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
                 <button
@@ -362,8 +362,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
                     presetDraft === p.id
-                      ? 'border-[#B6F92B] bg-[#123A24] text-[#CCFF5E]'
-                      : 'border-[#16424B] bg-[#06191F] text-[#8FB2B4] hover:text-[#EEF5F2]'
+                      ? 'border-[#4D7EAF] bg-[#EDE8DC] text-[#3B6794]'
+                      : 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
                   }`}
                 >
                   <Sparkles className="h-3 w-3" />
@@ -371,13 +371,13 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                 </button>
               ))}
             </div>
-            <div className="flex gap-1 rounded-lg border border-[#16424B] bg-[#06191F] p-0.5">
+            <div className="flex gap-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-0.5">
               {([['board', 'Feed'], ['tribunal', 'Red-Team Arena'], ['custom', 'Custom Query']] as const).map(([k, lbl]) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => setTab(k)}
-                  className={`rounded-md px-3 py-1 text-[11px] font-medium ${tab === k ? 'bg-[#123A24] text-[#CCFF5E]' : 'text-[#8FB2B4]'}`}
+                  className={`rounded-md px-3 py-1 text-[11px] font-medium ${tab === k ? 'bg-[#EDE8DC] text-[#3B6794]' : 'text-[#43505C]'}`}
                 >
                   {lbl}
                 </button>
@@ -395,8 +395,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                     onClick={() => setAgentFilter('all')}
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
                       agentFilter === 'all'
-                        ? 'bg-[#B6F92B] text-[#041418]'
-                        : 'border border-[#16424B] text-[#8FB2B4] hover:text-[#EEF5F2]'
+                        ? 'bg-[#4D7EAF] text-[#FFFDF7]'
+                        : 'border border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
                     }`}
                   >
                     ALL
@@ -408,8 +408,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                       onClick={() => setAgentFilter(a.id)}
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
                         agentFilter === a.id
-                          ? 'bg-[#123A24] text-[#CCFF5E] ring-1 ring-[#B6F92B]/60'
-                          : 'border border-[#16424B] text-[#8FB2B4] hover:text-[#EEF5F2]'
+                          ? 'bg-[#EDE8DC] text-[#3B6794] ring-1 ring-[#4D7EAF]/60'
+                          : 'border border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
                       }`}
                     >
                       @{a.codename}
@@ -417,11 +417,11 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1.5 rounded-full border border-[#16424B] bg-[#06191F] px-2 py-1">
+                <div className="flex items-center gap-1.5 rounded-full border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1">
                   <button
                     type="button"
                     onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx - 1); }}
-                    className="rounded p-1 text-[#8FB2B4] hover:text-[#EEF5F2]"
+                    className="rounded p-1 text-[#43505C] hover:text-[#1B2430]"
                     aria-label="Step back"
                   >
                     <SkipBack className="h-3.5 w-3.5" />
@@ -432,7 +432,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                       if (!playing && playbackIdx >= mission.posts.length - 1) setPlaybackIdx(0);
                       setPlaying(!playing);
                     }}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#B6F92B] text-[#041418]"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#4D7EAF] text-[#FFFDF7]"
                     aria-label={playing ? 'Pause mission' : 'Play mission'}
                   >
                     {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
@@ -440,12 +440,12 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                   <button
                     type="button"
                     onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx + 1); }}
-                    className="rounded p-1 text-[#8FB2B4] hover:text-[#EEF5F2]"
+                    className="rounded p-1 text-[#43505C] hover:text-[#1B2430]"
                     aria-label="Step forward"
                   >
                     <SkipForward className="h-3.5 w-3.5" />
                   </button>
-                  <span className="tabular-mono px-1.5 text-[10px] text-[#8FB2B4]">
+                  <span className="tabular-mono px-1.5 text-[10px] text-[#43505C]">
                     {playbackIdx + 1}/{mission.posts.length}
                   </span>
                   {([0.5, 1, 2] as const).map((sp) => (
@@ -453,7 +453,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                       key={sp}
                       type="button"
                       onClick={() => setSpeed(sp)}
-                      className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-medium ${speed === sp ? 'bg-[#123A24] text-[#CCFF5E]' : 'text-[#8FB2B4]'}`}
+                      className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-medium ${speed === sp ? 'bg-[#EDE8DC] text-[#3B6794]' : 'text-[#43505C]'}`}
                     >
                       {sp}×
                     </button>
@@ -464,7 +464,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
               {/* Clean Message Feed */}
               <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
                 {filteredPosts.length === 0 ? (
-                  <p className="rounded-lg border border-[#133A43] bg-[#06191F] p-6 text-center text-xs text-[#8FB2B4]">
+                  <p className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-6 text-center text-xs text-[#43505C]">
                     No posts yet for @{agentFilter.toUpperCase()} at step {playbackIdx + 1}.
                   </p>
                 ) : (
@@ -477,27 +477,27 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                         key={post.id}
                         className={`rounded-xl border p-3.5 transition ${
                           isVeto
-                            ? 'border-[#682439] bg-[#261018]'
-                            : 'border-[#133A43] bg-[#06191F]'
+                            ? 'border-[#B05C74] bg-[#261018]'
+                            : 'border-[#D4CFC2] bg-[#F7F4EC]'
                         }`}
                       >
                         <div className="mb-1.5 flex items-center justify-between gap-2">
                           <span className="flex items-center gap-2 text-[11px] font-medium">
-                            <span className={`h-1.5 w-1.5 rounded-full ${isVeto ? 'bg-[#FB7185]' : 'bg-[#B6F92B]'}`} />
-                            <span className="text-[#EEF5F2]">{sender.codename}</span>
-                            <span className="text-[#8FB2B4]">→ @{post.to}</span>
+                            <span className={`h-1.5 w-1.5 rounded-full ${isVeto ? 'bg-[#8B3850]' : 'bg-[#4D7EAF]'}`} />
+                            <span className="text-[#1B2430]">{sender.codename}</span>
+                            <span className="text-[#43505C]">→ @{post.to}</span>
                           </span>
-                          <span className="tabular-mono inline-flex items-center gap-1 text-[10px] text-[#8FB2B4]">
-                            {post.xmlWrapped && <Lock className="h-3 w-3 text-[#2DD4BF]" />}
+                          <span className="tabular-mono inline-flex items-center gap-1 text-[10px] text-[#43505C]">
+                            {post.xmlWrapped && <Lock className="h-3 w-3 text-[#3D7672]" />}
                             {post.sigAlg ?? post.toolName}
                           </span>
                         </div>
-                        <p className="text-sm font-medium text-[#EEF5F2]">{post.headline}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-[#8FB2B4]">
+                        <p className="text-sm font-medium text-[#1B2430]">{post.headline}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#43505C]">
                           {mode === 'simple' ? post.summarySimple : post.summaryPro}
                         </p>
                         {post.postHashHex && (
-                          <p className={`tabular-mono mt-2 text-[10px] ${brokenHere ? 'text-[#FB7185]' : 'text-[#618B8E]'}`}>
+                          <p className={`tabular-mono mt-2 text-[10px] ${brokenHere ? 'text-[#8B3850]' : 'text-[#618B8E]'}`}>
                             sha256={post.postHashHex.slice(0, 18)}… · {brokenHere ? 'SIGNATURE MISMATCH' : 'SIGNATURE VALID'}
                           </p>
                         )}
@@ -513,23 +513,23 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
 
           {tab === 'custom' && (
             <div className="space-y-3 py-2">
-              <label className="block text-xs font-medium text-[#EEF5F2]">
+              <label className="block text-xs font-medium text-[#1B2430]">
                 Ask the 5-Yeti Squad
                 <textarea
                   rows={3}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Example: Audit package 0x116b... for upgrade risks or explain DeepBook exit liquidity."
-                  className="mt-1.5 w-full rounded-lg border border-[#16424B] bg-[#06191F] p-3 text-xs text-[#EEF5F2] outline-none focus:border-[#B6F92B]"
+                  className="mt-1.5 w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-3 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
                 />
               </label>
-              <label className="block text-xs font-medium text-[#EEF5F2]">
+              <label className="block text-xs font-medium text-[#1B2430]">
                 Optional 0x Address / Package / Blob ID
                 <input
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
                   placeholder="0x..."
-                  className="tabular-mono mt-1.5 w-full rounded-lg border border-[#16424B] bg-[#06191F] px-3 py-2 text-xs text-[#EEF5F2] outline-none focus:border-[#B6F92B]"
+                  className="tabular-mono mt-1.5 w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
                 />
               </label>
               <button
@@ -547,23 +547,23 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
 
         {/* Right: Cryptographic Chain Verifier + Actions */}
         <div className="flex flex-col gap-4 lg:col-span-4">
-          <div className={`rounded-xl border p-5 ${isTampered ? 'border-[#682439] bg-[#210E15]' : 'border-[#16424B] bg-[#0B272E]'}`}>
+          <div className={`rounded-xl border p-5 ${isTampered ? 'border-[#B05C74] bg-[#F6ECEE]' : 'border-[#D4CFC2] bg-[#FFFDF7]'}`}>
             <div className="mb-3 flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#EEF5F2]">
-                {isTampered ? <AlertOctagon className="h-4 w-4 text-[#FB7185]" /> : <ShieldCheck className="h-4 w-4 text-[#2DD4BF]" />}
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1B2430]">
+                {isTampered ? <AlertOctagon className="h-4 w-4 text-[#8B3850]" /> : <ShieldCheck className="h-4 w-4 text-[#3D7672]" />}
                 ML-DSA-65 Proof Chain
               </span>
               {mission && (
                 <span className={`tabular-mono rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                   isTampered || mission.verdict === 'AVOID'
-                    ? 'border-[#682439] bg-[#2B111A] text-[#FB7185]'
-                    : 'border-[#1B5E5B] bg-[#0A2E31] text-[#2DD4BF]'
+                    ? 'border-[#B05C74] bg-[#F6ECEE] text-[#8B3850]'
+                    : 'border-[#D4CFC2] bg-[#EDE8DC] text-[#3D7672]'
                 }`}>
                   {isTampered ? 'TAMPERED' : mission.verdict}
                 </span>
               )}
             </div>
-            <p className={`text-xs leading-relaxed ${isTampered ? 'text-[#FB7185]' : 'text-[#8FB2B4]'}`}>
+            <p className={`text-xs leading-relaxed ${isTampered ? 'text-[#8B3850]' : 'text-[#43505C]'}`}>
               {chainNote}
             </p>
 
@@ -583,7 +583,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                           ? 'border-[#FDA4AF] bg-[#E11D48]'
                           : p.stepIndex <= playbackIdx
                             ? 'gold-bar-fill border-[#DEFF8E]/50'
-                            : 'border-[#16424B] bg-[#06191F]'
+                            : 'border-[#D4CFC2] bg-[#F7F4EC]'
                       }`}
                     />
                   );
@@ -602,27 +602,27 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
             )}
 
             {mission && (
-              <div className="mt-4 space-y-2 border-t border-[#133A43] pt-3 text-[11px]">
+              <div className="mt-4 space-y-2 border-t border-[#D4CFC2] pt-3 text-[11px]">
                 <div className="flex justify-between">
-                  <span className="text-[#8FB2B4]">Signed Links</span>
-                  <span className="tabular-mono text-[#EEF5F2]">{mission.posts.length}</span>
+                  <span className="text-[#43505C]">Signed Links</span>
+                  <span className="tabular-mono text-[#1B2430]">{mission.posts.length}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8FB2B4]">Root Digest</span>
-                  <span className="tabular-mono text-[#CCFF5E]">{mission.dagSha256.slice(0, 12)}…</span>
+                  <span className="text-[#43505C]">Root Digest</span>
+                  <span className="tabular-mono text-[#3B6794]">{mission.dagSha256.slice(0, 12)}…</span>
                 </div>
               </div>
             )}
           </div>
 
           {toolTraces.length > 0 && (
-            <div className="rounded-xl border border-[#16424B] bg-[#0B272E] p-4">
-              <p className="mb-2 text-xs font-semibold text-[#EEF5F2]">Tool Execution Trace</p>
+            <div className="rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-4">
+              <p className="mb-2 text-xs font-semibold text-[#1B2430]">Tool Execution Trace</p>
               <div className="space-y-1.5 text-[11px]">
                 {toolTraces.map((tr, i) => (
                   <div key={`${tr.tool}-${i}`} className="tabular-mono flex items-center justify-between gap-2">
-                    <span className="truncate text-[#CCFF5E]">{tr.tool}</span>
-                    <span className={tr.quarantined ? 'text-[#FB7185]' : 'text-[#2DD4BF]'}>
+                    <span className="truncate text-[#3B6794]">{tr.tool}</span>
+                    <span className={tr.quarantined ? 'text-[#8B3850]' : 'text-[#3D7672]'}>
                       {tr.quarantined ? 'QUARANTINED' : `OK (${tr.injectionScore ?? 0})`}
                     </span>
                   </div>
@@ -631,8 +631,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
             </div>
           )}
 
-          <div className="flex flex-col gap-2 rounded-xl border border-[#16424B] bg-[#0B272E] p-4">
-            <p className="text-xs font-semibold text-[#EEF5F2]">Next Step</p>
+          <div className="flex flex-col gap-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-4">
+            <p className="text-xs font-semibold text-[#1B2430]">Next Step</p>
             <button
               type="button"
               onClick={pinMissionCrystal}
@@ -644,9 +644,9 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
               <button
                 type="button"
                 onClick={() => setDistrict(mission.recommendedAction!.district)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#16424B] bg-[#06191F] py-2.5 text-xs font-medium text-[#EEF5F2] hover:border-[#266B6F]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] py-2.5 text-xs font-medium text-[#1B2430] hover:border-[#8D959C]"
               >
-                <Radio className="h-3.5 w-3.5 text-[#B6F92B]" />
+                <Radio className="h-3.5 w-3.5 text-[#4D7EAF]" />
                 Go to {mission.recommendedAction.district.toUpperCase()}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>

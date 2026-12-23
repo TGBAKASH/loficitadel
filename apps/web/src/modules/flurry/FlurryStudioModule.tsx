@@ -52,7 +52,7 @@ export const FlurryStudioPanel: React.FC = () => {
 
     ctx.fillStyle = card.borderHex;
     ctx.fillRect(x + 16, y + 16, w - 32, h * 0.14);
-    ctx.fillStyle = '#EDF4FC';
+    ctx.fillStyle = '#1B2430';
     ctx.font = `bold ${Math.round(w * 0.055)}px sans-serif`;
     ctx.fillText(card.tag, x + 28, y + 16 + h * 0.055);
     ctx.font = `bold ${Math.round(w * 0.068)}px sans-serif`;
@@ -132,7 +132,7 @@ export const FlurryStudioPanel: React.FC = () => {
     out.height = 2160;
     const ctx = out.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#05090F';
+      ctx.fillStyle = '#F7F4EC';
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
@@ -156,10 +156,10 @@ export const FlurryStudioPanel: React.FC = () => {
         ctx.strokeStyle = 'rgba(56,189,248,0.55)';
         ctx.lineWidth = 4;
         ctx.strokeRect(72, out.height - 230, 1260, 158);
-        ctx.fillStyle = '#EDF4FC';
+        ctx.fillStyle = '#1B2430';
         ctx.font = 'bold 46px monospace';
         ctx.fillText(`LOFI CITADEL · ${stage.toUpperCase()} · ${lens}mm f/${lighting.apertureFStop}`, 110, out.height - 152);
-        ctx.fillStyle = '#2DD4BF';
+        ctx.fillStyle = '#3D7672';
         ctx.font = '34px monospace';
         ctx.fillText(
           `3840×2160 4K · ${cumulativeLiters.toLocaleString()} L water funded${lighting.showSurvivorBadge ? ' · RED STUFF SURVIVOR' : ''}`,
@@ -242,14 +242,14 @@ export const FlurryStudioPanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="LOFI FLURRY 3D PHOTO-BOOTH"
         title={translate(locale, 'flurry.title')}
         subtitle={translate(locale, 'flurry.subtitle')}
         variant="elevated"
       >
-        <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em] text-[#7B95B5]">Blender Stage Backdrop</p>
+        <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Blender Stage Backdrop</p>
         <div className="grid grid-cols-2 gap-1.5">
           {(['GlacierPeak', 'TokyoAlley', 'SolarWellSite', 'LunarOrbit'] as const).map((st) => (
             <button
@@ -257,7 +257,7 @@ export const FlurryStudioPanel: React.FC = () => {
               type="button"
               onClick={() => setStage(st)}
               className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                stage === st ? 'bg-[#38BDF8] text-[#05090F]' : 'border border-[#BADCFF]/15 bg-[#05090F]/50 text-[#EDF4FC]'
+                stage === st ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'border border-[#D4CFC2] bg-[#F7F4EC] text-[#1B2430]'
               }`}
             >
               {st}
@@ -265,7 +265,7 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#7B95B5]">Canonical Builder Cards (@lofitheyeti X Style)</p>
+        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Canonical Builder Cards (@lofitheyeti X Style)</p>
         <div className="mb-2 flex flex-wrap gap-1">
           {BUILDER_CARD_PRESETS.map((c) => (
             <button
@@ -278,7 +278,7 @@ export const FlurryStudioPanel: React.FC = () => {
                 setPose(c.recommendedAction);
               }}
               className={`rounded-lg border px-2 py-1 text-[9px] font-semibold ${
-                selectedCardId === c.id ? 'border-white text-[#EDF4FC]' : 'border-[#BADCFF]/12 text-[#7B95B5]'
+                selectedCardId === c.id ? 'border-white text-[#1B2430]' : 'border-[#D4CFC2] text-[#43505C]'
               }`}
               style={{ backgroundColor: selectedCardId === c.id ? c.borderHex : 'rgba(5,9,15,0.5)' }}
             >
@@ -287,7 +287,7 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <p className="mb-1.5 mt-2 text-[10px] uppercase tracking-[0.12em] text-[#7B95B5]">Armature Pose (8 Baked Actions)</p>
+        <p className="mb-1.5 mt-2 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Armature Pose (8 Baked Actions)</p>
         <div className="flex flex-wrap gap-1.5">
           {YETI_ANIMATION_ACTIONS.map((p) => (
             <button
@@ -298,7 +298,7 @@ export const FlurryStudioPanel: React.FC = () => {
                 setYetiLoadout({ action: p });
               }}
               className={`rounded-full px-2.5 py-1 text-[9px] ${
-                pose === p ? 'bg-[#2DD4BF] font-semibold text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#7B95B5]'
+                pose === p ? 'bg-[#3D7672] font-semibold text-[#F7F4EC]' : 'border border-[#D4CFC2] text-[#43505C]'
               }`}
             >
               {p.replace(/_/g, ' ')}
@@ -306,7 +306,7 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#7B95B5]">Optical Lens & Bokeh DOF</p>
+        <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-[0.12em] text-[#43505C]">Optical Lens & Bokeh DOF</p>
         <div className="flex gap-1.5">
           {(['35', '50', '85'] as const).map((mm) => (
             <button
@@ -314,7 +314,7 @@ export const FlurryStudioPanel: React.FC = () => {
               type="button"
               onClick={() => setLens(mm)}
               className={`tabular-mono flex-1 rounded-lg py-1.5 text-xs ${
-                lens === mm ? 'bg-[#F59E0B] font-semibold text-[#05090F]' : 'border border-[#BADCFF]/15 text-[#EDF4FC]'
+                lens === mm ? 'bg-[#A5844A] font-semibold text-[#F7F4EC]' : 'border border-[#D4CFC2] text-[#1B2430]'
               }`}
             >
               {mm}mm
@@ -322,21 +322,21 @@ export const FlurryStudioPanel: React.FC = () => {
           ))}
         </div>
 
-        <div className="mt-3 space-y-2 rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/55 p-2.5 text-[10px]">
-          <div className="flex items-center justify-between text-[#7B95B5]">
+        <div className="mt-3 space-y-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
+          <div className="flex items-center justify-between text-[#43505C]">
             <span>Key Light</span>
-            <span className="tabular-mono text-[#EDF4FC]">{lighting.keyIntensity.toFixed(1)}</span>
+            <span className="tabular-mono text-[#1B2430]">{lighting.keyIntensity.toFixed(1)}</span>
           </div>
-          <input type="range" min={0.6} max={4.5} step={0.1} value={lighting.keyIntensity} aria-label="Studio key light intensity" onChange={(e) => updateLighting({ keyIntensity: Number(e.target.value) })} className="w-full accent-[#38BDF8]" />
+          <input type="range" min={0.6} max={4.5} step={0.1} value={lighting.keyIntensity} aria-label="Studio key light intensity" onChange={(e) => updateLighting({ keyIntensity: Number(e.target.value) })} className="w-full accent-[#4D7EAF]" />
 
-          <div className="flex items-center justify-between text-[#7B95B5]">
+          <div className="flex items-center justify-between text-[#43505C]">
             <span>Rim Light</span>
-            <span className="tabular-mono text-[#EDF4FC]">{lighting.rimIntensity.toFixed(1)}</span>
+            <span className="tabular-mono text-[#1B2430]">{lighting.rimIntensity.toFixed(1)}</span>
           </div>
-          <input type="range" min={0.4} max={4.5} step={0.1} value={lighting.rimIntensity} aria-label="Studio rim light intensity" onChange={(e) => updateLighting({ rimIntensity: Number(e.target.value) })} className="w-full accent-[#2DD4BF]" />
+          <input type="range" min={0.4} max={4.5} step={0.1} value={lighting.rimIntensity} aria-label="Studio rim light intensity" onChange={(e) => updateLighting({ rimIntensity: Number(e.target.value) })} className="w-full accent-[#3D7672]" />
 
           <div className="flex items-center gap-1.5 pt-1">
-            {(['#38BDF8', '#2DD4BF', '#F59E0B', '#EDF4FC'] as const).map((c) => (
+            {(['#4D7EAF', '#3D7672', '#A5844A', '#1B2430'] as const).map((c) => (
               <button
                 key={c}
                 type="button"
@@ -346,7 +346,7 @@ export const FlurryStudioPanel: React.FC = () => {
                 aria-label={`Rim color ${c}`}
               />
             ))}
-            <span className="ml-auto text-[#7B95B5]">f/{lighting.apertureFStop}</span>
+            <span className="ml-auto text-[#43505C]">f/{lighting.apertureFStop}</span>
             <input
               type="range"
               min={1.4}
@@ -355,20 +355,20 @@ export const FlurryStudioPanel: React.FC = () => {
               value={lighting.apertureFStop}
               aria-label="Optical lens aperture f-stop"
               onChange={(e) => updateLighting({ apertureFStop: Number(e.target.value) })}
-              className="w-20 accent-[#F59E0B]"
+              className="w-20 accent-[#A5844A]"
             />
           </div>
 
           <div className="flex flex-wrap gap-2 pt-1">
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#EDF4FC]">
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[#1B2430]">
               <input type="checkbox" checked={lighting.dofEnabled} onChange={(e) => updateLighting({ dofEnabled: e.target.checked })} />
               DOF Bokeh
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#EDF4FC]">
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[#1B2430]">
               <input type="checkbox" checked={lighting.showTelemetryOverlay} onChange={(e) => updateLighting({ showTelemetryOverlay: e.target.checked })} />
               HUD Badge
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[#2DD4BF]">
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[#3D7672]">
               <input type="checkbox" checked={lighting.showSurvivorBadge} onChange={(e) => updateLighting({ showSurvivorBadge: e.target.checked })} />
               Survivor
             </label>
@@ -379,14 +379,14 @@ export const FlurryStudioPanel: React.FC = () => {
           <button
             type="button"
             onClick={exportBuilderCardPng}
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#F59E0B] px-2.5 py-2 text-[11px] font-bold text-[#05090F]"
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#A5844A] px-2.5 py-2 text-[11px] font-bold text-[#F7F4EC]"
           >
             <Camera className="h-3.5 w-3.5" /> Card PNG
           </button>
           <button
             type="button"
             onClick={exportCollagePng}
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#38BDF8] px-2.5 py-2 text-[11px] font-bold text-[#05090F]"
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#4D7EAF] px-2.5 py-2 text-[11px] font-bold text-[#F7F4EC]"
           >
             <Camera className="h-3.5 w-3.5" /> 2×2 Collage
           </button>
@@ -395,7 +395,7 @@ export const FlurryStudioPanel: React.FC = () => {
           <button
             type="button"
             onClick={exportPng}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#38BDF8]"
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#4D7EAF]/40 bg-[#4D7EAF]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#4D7EAF]"
           >
             4K PNG
           </button>
@@ -403,7 +403,7 @@ export const FlurryStudioPanel: React.FC = () => {
             type="button"
             disabled={recording}
             onClick={() => void exportGif()}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#F59E0B] disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#A5844A]/40 bg-[#A5844A]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#A5844A] disabled:opacity-50"
           >
             {recording ? 'GIF…' : 'GIF'}
           </button>
@@ -411,7 +411,7 @@ export const FlurryStudioPanel: React.FC = () => {
             type="button"
             disabled={recording}
             onClick={recordWebm}
-            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 px-2.5 py-1.5 text-[10px] font-semibold text-[#2DD4BF] disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#3D7672]/40 bg-[#3D7672]/12 px-2.5 py-1.5 text-[10px] font-semibold text-[#3D7672] disabled:opacity-50"
           >
             <Video className="h-3.5 w-3.5" /> {recording ? 'Rec…' : 'WebM'}
           </button>
@@ -422,7 +422,7 @@ export const FlurryStudioPanel: React.FC = () => {
               pinArtifact({ blobId, title: `Flurry Card (${stage})`, kind: 'flurry', entropyScore: 0.71 });
               pushToast({ tone: 'success', title: 'Card Pinned to Walrus', message: `${blobId.slice(0, 16)}… archived.` });
             }}
-            className="inline-flex items-center justify-center rounded-xl border border-[#BADCFF]/15 px-3 py-2 text-xs text-[#EDF4FC] hover:bg-white/5"
+            className="inline-flex items-center justify-center rounded-xl border border-[#D4CFC2] px-3 py-2 text-xs text-[#1B2430] hover:bg-white/5"
             title="Pin Flurry Card to Walrus Archive"
           >
             <Database className="h-3.5 w-3.5" />

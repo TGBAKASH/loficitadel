@@ -39,26 +39,26 @@ export const SdkHubPanel: React.FC = () => {
   }, [explode]);
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel eyebrow="OPEN-SOURCE ECOSYSTEM SDKS" title={translate(locale, 'sdk.title')} subtitle={translate(locale, 'sdk.subtitle')} variant="elevated">
-        <div className="flex items-center gap-3 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/75 p-2.5">
+        <div className="flex items-center gap-3 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5">
           <div ref={crystalBoxRef} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8]">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#4D7EAF]">
               <Code2 className="h-3.5 w-3.5" /> Live Embed Preview
             </p>
-            <p className="tabular-mono mt-0.5 truncate text-[10px] text-[#7B95B5]">{activeBlobId}</p>
-            <label className="mt-2 block text-[10px] text-[#7B95B5]">
+            <p className="tabular-mono mt-0.5 truncate text-[10px] text-[#43505C]">{activeBlobId}</p>
+            <label className="mt-2 block text-[10px] text-[#43505C]">
               Explode Slivers ({Math.round(explode * 100)}%)
-              <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full accent-[#38BDF8]" />
+              <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full accent-[#4D7EAF]" />
             </label>
           </div>
         </div>
 
         {/* Interactive Yeti Shield Embed Badge Preview (@lofi-citadel/embed-sui-shield) */}
-        <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#2DD4BF]/25 bg-[#05090F]/70 p-2.5">
+        <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#3D7672]/25 bg-[#F7F4EC] p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full border border-[#2DD4BF]/40 bg-[#0B121D] px-2.5 py-1 text-[10px] font-semibold text-[#2DD4BF]">
+            <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full border border-[#3D7672]/40 bg-[#FFFDF7] px-2.5 py-1 text-[10px] font-semibold text-[#3D7672]">
               <ShieldCheck className="h-3 w-3" /> {endpoint.includes('walrus') ? 'WALRUS CRYSTAL SDK' : 'YETI SHIELD A+ · 100/100'}
             </span>
             <button
@@ -68,22 +68,22 @@ export const SdkHubPanel: React.FC = () => {
                 void navigator.clipboard?.writeText(snippet);
                 setHmacStatus('Copied embed snippet');
               }}
-              className="rounded-lg border border-[#38BDF8]/35 px-2.5 py-1 text-[10px] font-semibold text-[#38BDF8] hover:bg-[#38BDF8]/10"
+              className="rounded-lg border border-[#4D7EAF]/35 px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF] hover:bg-[#4D7EAF]/10"
             >
               Copy Snippet
             </button>
           </div>
-          <p className="tabular-mono text-[9px] text-[#7B95B5]">
-            Workspace packages: <span className="text-[#EDF4FC]">@lofi-citadel/embed-walrus-3d</span> · <span className="text-[#EDF4FC]">@lofi-citadel/embed-sui-shield</span> (local workspace, npm publish pending)
+          <p className="tabular-mono text-[9px] text-[#43505C]">
+            Workspace packages: <span className="text-[#1B2430]">@lofi-citadel/embed-walrus-3d</span> · <span className="text-[#1B2430]">@lofi-citadel/embed-sui-shield</span> (local workspace, npm publish pending)
           </p>
         </div>
 
         {/* Live WebCrypto HMAC Signer & Tamper Verifier */}
-        <div className="mt-3 space-y-1.5 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/65 p-2.5 text-[10px]">
-          <p className="font-semibold text-[#2DD4BF]">HMAC-SHA256 Webhook Signer & Tamper Test</p>
-          <input value={hmacBody} onChange={(e) => setHmacBody(e.target.value)} className="tabular-mono w-full rounded-lg border border-[#BADCFF]/15 bg-[#05090F] px-2 py-1 text-[#EDF4FC]" />
+        <div className="mt-3 space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
+          <p className="font-semibold text-[#3D7672]">HMAC-SHA256 Webhook Signer & Tamper Test</p>
+          <input value={hmacBody} onChange={(e) => setHmacBody(e.target.value)} className="tabular-mono w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#1B2430]" />
           <div className="flex gap-1.5">
-            <input value={hmacSecret} onChange={(e) => setHmacSecret(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#BADCFF]/15 bg-[#05090F] px-2 py-1 text-[#7B95B5]" />
+            <input value={hmacSecret} onChange={(e) => setHmacSecret(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#43505C]" />
             <button
               type="button"
               onClick={async () => {
@@ -91,7 +91,7 @@ export const SdkHubPanel: React.FC = () => {
                 setHmacSig(sig);
                 setHmacStatus('Signed & Valid');
               }}
-              className="rounded-lg bg-[#2DD4BF] px-2.5 py-1 font-semibold text-[#05090F]"
+              className="rounded-lg bg-[#3D7672] px-2.5 py-1 font-semibold text-[#F7F4EC]"
             >
               Sign
             </button>
@@ -101,22 +101,22 @@ export const SdkHubPanel: React.FC = () => {
                 const expected = await hmacSha256HexBrowser(hmacSecret, hmacBody);
                 setHmacStatus(expected === hmacSig ? 'VERIFIED MATCH' : 'TAMPER DETECTED');
               }}
-              className="rounded-lg border border-[#BADCFF]/20 px-2 py-1 text-[#EDF4FC]"
+              className="rounded-lg border border-[#D4CFC2] px-2 py-1 text-[#1B2430]"
             >
               Verify
             </button>
           </div>
-          {hmacSig && <p className="tabular-mono truncate text-[#7B95B5]">sig={hmacSig}</p>}
+          {hmacSig && <p className="tabular-mono truncate text-[#43505C]">sig={hmacSig}</p>}
           {hmacStatus && (
-            <p className={`font-bold ${hmacStatus === 'TAMPER DETECTED' ? 'text-[#F43F5E]' : 'text-[#2DD4BF]'}`}>{hmacStatus}</p>
+            <p className={`font-bold ${hmacStatus === 'TAMPER DETECTED' ? 'text-[#B05C74]' : 'text-[#3D7672]'}`}>{hmacStatus}</p>
           )}
         </div>
 
         {/* Live OpenAPI Endpoint Tester */}
-        <div className="mt-3 space-y-1.5 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/65 p-2.5 text-[10px]">
-          <p className="font-semibold text-[#38BDF8]">Live OpenAPI Gateway Tester</p>
+        <div className="mt-3 space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
+          <p className="font-semibold text-[#4D7EAF]">Live OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
-            <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#BADCFF]/15 bg-[#05090F] px-2 py-1 text-[#EDF4FC]">
+            <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#1B2430]">
               <option value="/api/health">GET /api/health</option>
               <option value="/api/openapi.json">GET /api/openapi.json</option>
               <option value="/api/squad/presets">GET /api/squad/presets</option>
@@ -129,12 +129,12 @@ export const SdkHubPanel: React.FC = () => {
                 const res = await probeOpenApiEndpoint(endpoint, 'GET');
                 setApiOut(`${res.status || 'OFFLINE'} · ${res.latencyMs}ms\n${JSON.stringify(res.data, null, 2).slice(0, 320)}`);
               }}
-              className="rounded-lg bg-[#38BDF8] px-3 py-1 font-semibold text-[#05090F]"
+              className="rounded-lg bg-[#4D7EAF] px-3 py-1 font-semibold text-[#F7F4EC]"
             >
               Run
             </button>
           </div>
-          {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-lg bg-[#05090F] p-2 text-[9px] text-[#EDF4FC]">{apiOut}</pre>}
+          {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-lg bg-[#F7F4EC] p-2 text-[9px] text-[#1B2430]">{apiOut}</pre>}
         </div>
       </FrostPanel>
     </div>

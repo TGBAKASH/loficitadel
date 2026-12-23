@@ -35,14 +35,14 @@ export const MissionHubDrawer: React.FC = () => {
       maxWidthClass="max-w-2xl"
     >
       {/* Persistent Rank / Level Header */}
-      <div className="mb-4 rounded-xl border border-[#38BDF8]/25 bg-[#05090F]/70 p-3.5">
+      <div className="mb-4 rounded-xl border border-[#4D7EAF]/25 bg-[#F7F4EC] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="tabular-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#F59E0B]">
+            <p className="tabular-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#A5844A]">
               LVL {lvl.level} · {lvl.title}
             </p>
-            <p className="text-sm font-semibold text-[#EDF4FC]">
-              {profile.displayName} <span className="tabular-mono text-[11px] font-normal text-[#7B95B5]">· {profile.totalXp.toLocaleString()} XP · {profile.streakDays}d streak</span>
+            <p className="text-sm font-semibold text-[#1B2430]">
+              {profile.displayName} <span className="tabular-mono text-[11px] font-normal text-[#43505C]">· {profile.totalXp.toLocaleString()} XP · {profile.streakDays}d streak</span>
             </p>
           </div>
           <div className="flex gap-1.5">
@@ -61,7 +61,7 @@ export const MissionHubDrawer: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="mb-3 flex gap-1 rounded-xl bg-[#05090F]/65 p-1">
+      <div className="mb-3 flex gap-1 rounded-xl bg-[#F7F4EC] p-1">
         {([
           ['missions', `Missions (${CITADEL_MISSIONS.length})`],
           ['unlocks', `Unlocks (${profile.unlockedCosmetics.length})`],
@@ -73,7 +73,7 @@ export const MissionHubDrawer: React.FC = () => {
             type="button"
             onClick={() => setTab(key)}
             className={`flex-1 rounded-lg py-1.5 text-[10px] font-semibold transition ${
-              tab === key ? 'bg-[#38BDF8] text-[#05090F]' : 'text-[#7B95B5] hover:text-[#EDF4FC]'
+              tab === key ? 'bg-[#4D7EAF] text-[#FFFDF7]' : 'text-[#43505C] hover:text-[#1B2430]'
             }`}
           >
             {label}
@@ -103,10 +103,10 @@ export const MissionHubDrawer: React.FC = () => {
                 key={mission.id}
                 className={`rounded-xl border p-3 transition ${
                   claimed
-                    ? 'border-[#2DD4BF]/30 bg-[#2DD4BF]/5'
+                    ? 'border-[#3D7672]/30 bg-[#3D7672]/5'
                     : done
-                      ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10'
-                      : 'border-[#BADCFF]/12 bg-[#05090F]/55'
+                      ? 'border-[#A5844A]/50 bg-[#A5844A]/10'
+                      : 'border-[#D4CFC2] bg-[#F7F4EC]'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -116,18 +116,18 @@ export const MissionHubDrawer: React.FC = () => {
                       <StatusChip label={`+${mission.xpReward} XP`} tone="gold" />
                       {claimed && <StatusChip label="VERIFIED" tone="aqua" />}
                     </div>
-                    <h3 className="text-xs font-bold text-[#EDF4FC] sm:text-sm">{mission.title}</h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#7B95B5]">{mission.summary}</p>
+                    <h3 className="text-xs font-bold text-[#1B2430] sm:text-sm">{mission.title}</h3>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#43505C]">{mission.summary}</p>
                   </div>
                   {claimed ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#2DD4BF]/15 px-2.5 py-1.5 text-[10px] font-bold text-[#2DD4BF]">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#3D7672]/15 px-2.5 py-1.5 text-[10px] font-bold text-[#3D7672]">
                       <CheckCircle2 className="h-3.5 w-3.5" /> Claimed
                     </span>
                   ) : done ? (
                     <button
                       type="button"
                       onClick={() => claimMission(mission.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#F59E0B] px-3 py-1.5 text-[10px] font-bold text-[#05090F] transition hover:brightness-110"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#A5844A] px-3 py-1.5 text-[10px] font-bold text-[#F7F4EC] transition hover:brightness-110"
                     >
                       <Sparkles className="h-3.5 w-3.5" /> Claim Reward
                     </button>
@@ -146,16 +146,16 @@ export const MissionHubDrawer: React.FC = () => {
                         className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 text-[10px] font-semibold text-[#EDF4FC]">
+                          <p className="flex items-center gap-1.5 text-[10px] font-semibold text-[#1B2430]">
                             {stepDone ? (
-                              <CheckCircle2 className="h-3 w-3 shrink-0 text-[#2DD4BF]" />
+                              <CheckCircle2 className="h-3 w-3 shrink-0 text-[#3D7672]" />
                             ) : (
-                              <ShieldCheck className="h-3 w-3 shrink-0 text-[#7B95B5]" />
+                              <ShieldCheck className="h-3 w-3 shrink-0 text-[#43505C]" />
                             )}
                             <span className="truncate">{step.title}</span>
-                            <span className="tabular-mono text-[#7B95B5]">({count}/{step.targetCount})</span>
+                            <span className="tabular-mono text-[#43505C]">({count}/{step.targetCount})</span>
                           </p>
-                          <p className="truncate pl-4 text-[9px] text-[#7B95B5]">{step.description}</p>
+                          <p className="truncate pl-4 text-[9px] text-[#43505C]">{step.description}</p>
                         </div>
                         {!stepDone && (
                           <button
@@ -164,7 +164,7 @@ export const MissionHubDrawer: React.FC = () => {
                               setDistrict(step.districtId as CitadelDistrictId);
                               setOpen(false);
                             }}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#38BDF8]/35 bg-[#38BDF8]/12 px-2 py-1 text-[9px] font-semibold text-[#38BDF8] hover:bg-[#38BDF8]/22"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#4D7EAF]/35 bg-[#4D7EAF]/12 px-2 py-1 text-[9px] font-semibold text-[#4D7EAF] hover:bg-[#4D7EAF]/22"
                           >
                             Launch <ArrowRight className="h-2.5 w-2.5" />
                           </button>
@@ -174,9 +174,9 @@ export const MissionHubDrawer: React.FC = () => {
                   })}
                 </div>
                 {mission.unlockCosmeticLabel && (
-                  <p className="mt-2 text-[9px] text-[#9DB7D4]">
-                    Unlock: <span className="font-semibold text-[#F59E0B]">{mission.unlockCosmeticLabel}</span>
-                    {mission.unlockArchetypeId && <> · Archetype <span className="tabular-mono text-[#38BDF8]">{mission.unlockArchetypeId}</span></>}
+                  <p className="mt-2 text-[9px] text-[#43505C]">
+                    Unlock: <span className="font-semibold text-[#A5844A]">{mission.unlockCosmeticLabel}</span>
+                    {mission.unlockArchetypeId && <> · Archetype <span className="tabular-mono text-[#4D7EAF]">{mission.unlockArchetypeId}</span></>}
                   </p>
                 )}
               </div>
@@ -188,14 +188,14 @@ export const MissionHubDrawer: React.FC = () => {
       {tab === 'unlocks' && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {profile.unlockedCosmetics.map((cos) => (
-            <div key={cos} className="flex items-center gap-2 rounded-xl border border-[#2DD4BF]/30 bg-[#2DD4BF]/10 px-3 py-2.5">
-              <Sparkles className="h-4 w-4 text-[#2DD4BF]" />
-              <span className="text-xs font-semibold text-[#EDF4FC]">{cos}</span>
+            <div key={cos} className="flex items-center gap-2 rounded-xl border border-[#3D7672]/30 bg-[#3D7672]/10 px-3 py-2.5">
+              <Sparkles className="h-4 w-4 text-[#3D7672]" />
+              <span className="text-xs font-semibold text-[#1B2430]">{cos}</span>
             </div>
           ))}
           {profile.unlockedArchetypes.map((arch) => (
-            <div key={arch} className="flex items-center justify-between rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3 py-2.5">
-              <span className="tabular-mono text-xs font-semibold text-[#38BDF8]">{arch}</span>
+            <div key={arch} className="flex items-center justify-between rounded-xl border border-[#4D7EAF]/30 bg-[#4D7EAF]/10 px-3 py-2.5">
+              <span className="tabular-mono text-xs font-semibold text-[#4D7EAF]">{arch}</span>
               <StatusChip label="EQUIP IN VAULT" tone="ice" />
             </div>
           ))}
@@ -210,14 +210,14 @@ export const MissionHubDrawer: React.FC = () => {
               <div
                 key={ach.id}
                 className={`rounded-xl border p-3 ${
-                  unlocked ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10' : 'border-[#BADCFF]/10 bg-[#05090F]/45 opacity-60'
+                  unlocked ? 'border-[#A5844A]/40 bg-[#A5844A]/10' : 'border-[#D4CFC2] bg-[#F7F4EC] opacity-60'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  {unlocked ? <Trophy className="h-4 w-4 text-[#F59E0B]" /> : <Award className="h-4 w-4 text-[#7B95B5]" />}
-                  <span className="text-xs font-bold text-[#EDF4FC]">{ach.title}</span>
+                  {unlocked ? <Trophy className="h-4 w-4 text-[#A5844A]" /> : <Award className="h-4 w-4 text-[#43505C]" />}
+                  <span className="text-xs font-bold text-[#1B2430]">{ach.title}</span>
                 </div>
-                <p className="mt-1 text-[10px] text-[#7B95B5]">{ach.description}</p>
+                <p className="mt-1 text-[10px] text-[#43505C]">{ach.description}</p>
               </div>
             );
           })}
@@ -227,17 +227,17 @@ export const MissionHubDrawer: React.FC = () => {
       {tab === 'history' && (
         <div className="space-y-1.5">
           {profile.history.length === 0 ? (
-            <p className="rounded-xl border border-[#BADCFF]/10 bg-[#05090F]/50 py-8 text-center text-xs text-[#7B95B5]">
+            <p className="rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] py-8 text-center text-xs text-[#43505C]">
               Complete and claim your first mission to build verifiable history.
             </p>
           ) : (
             profile.history.map((h) => (
-              <div key={h.verificationHash} className="flex items-center justify-between gap-2 rounded-xl border border-[#BADCFF]/12 bg-[#05090F]/55 px-3 py-2">
+              <div key={h.verificationHash} className="flex items-center justify-between gap-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2">
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#EDF4FC]">
-                    <History className="h-3.5 w-3.5 text-[#2DD4BF]" /> {h.title}
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1B2430]">
+                    <History className="h-3.5 w-3.5 text-[#3D7672]" /> {h.title}
                   </p>
-                  <p className="tabular-mono truncate text-[9px] text-[#7B95B5]">
+                  <p className="tabular-mono truncate text-[9px] text-[#43505C]">
                     {h.verificationHash} · {new Date(h.completedAtMs).toLocaleString()}
                   </p>
                 </div>

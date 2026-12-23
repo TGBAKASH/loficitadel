@@ -63,6 +63,14 @@ export const CITADEL_TESTNET_DEPLOYMENTS = {
       demoDailyCapMist: '500000000',
       demoMaxSlippageBps: 150,
     },
+    yeti_tribunal: {
+      packageId: '0x7fff882917f0125c24c76a080180c74309ac71a1836628d15b227ede7c8b0f35',
+      txDigest: 'ABBzsLwmu1Hg11j9pxniePEoXcciqcigbsEuRm4YnSwM',
+      upgradeCapId: '0x5e0d3a75eec6a24ddad312d1ab3b2d4376f586a32614683787fa1cc83a2d5f70',
+      registryAdminCapId: '0xff2974f8f61229bd8c669d6cecb2ccdfe8c6dfbc09697de4a9a5ac76e3ca959a',
+      enclaveConfigId: '0x4c0982aa44ea490f7d8dad7259ebb9c806dc400e86e654a8d3f777212f212021',
+      pcrStatus: 'ENCLAVE_READY_PCR_PENDING',
+    },
   },
 } as const;
 

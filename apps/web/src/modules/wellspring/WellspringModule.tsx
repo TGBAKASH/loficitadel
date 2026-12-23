@@ -90,14 +90,14 @@ export const WellspringPanel: React.FC = () => {
 
   const downloadCertificateSvg = () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
-      <rect width="960" height="540" fill="#05090F"/>
-      <rect x="28" y="28" width="904" height="484" rx="28" fill="#0A1422" stroke="#2DD4BF" stroke-opacity="0.45" stroke-width="2"/>
-      <text x="72" y="106" fill="#2DD4BF" font-family="monospace" font-size="16" letter-spacing="3">LOFI FOUNDATION · CLEAN WATER CERTIFICATE</text>
-      <text x="72" y="182" fill="#EDF4FC" font-family="sans-serif" font-size="48" font-weight="700">${escapeXml(liters.toLocaleString())} Liters</text>
-      <text x="72" y="232" fill="#7B95B5" font-family="sans-serif" font-size="22">${escapeXml(site.country)} — ${escapeXml(site.region)}</text>
-      <text x="72" y="302" fill="#38BDF8" font-family="monospace" font-size="18">Contribution: ${donateSui} SUI  ·  Treasury: ${LOFI_FOUNDATION_TREASURY.slice(0, 14)}…69c</text>
-      <text x="72" y="346" fill="#7B95B5" font-family="monospace" font-size="14">Timestamp: ${new Date().toISOString()}</text>
-      <text x="72" y="454" fill="#2DD4BF" font-family="monospace" font-size="15">Verified by LOFI CITADEL · 6 Solar Facilities · 65,000 L/day</text>
+      <rect width="960" height="540" fill="#F7F4EC"/>
+      <rect x="28" y="28" width="904" height="484" rx="28" fill="#0A1422" stroke="#3D7672" stroke-opacity="0.45" stroke-width="2"/>
+      <text x="72" y="106" fill="#3D7672" font-family="monospace" font-size="16" letter-spacing="3">LOFI FOUNDATION · CLEAN WATER CERTIFICATE</text>
+      <text x="72" y="182" fill="#1B2430" font-family="sans-serif" font-size="48" font-weight="700">${escapeXml(liters.toLocaleString())} Liters</text>
+      <text x="72" y="232" fill="#43505C" font-family="sans-serif" font-size="22">${escapeXml(site.country)} — ${escapeXml(site.region)}</text>
+      <text x="72" y="302" fill="#4D7EAF" font-family="monospace" font-size="18">Contribution: ${donateSui} SUI  ·  Treasury: ${LOFI_FOUNDATION_TREASURY.slice(0, 14)}…69c</text>
+      <text x="72" y="346" fill="#43505C" font-family="monospace" font-size="14">Timestamp: ${new Date().toISOString()}</text>
+      <text x="72" y="454" fill="#3D7672" font-family="monospace" font-size="15">Verified by LOFI CITADEL · 6 Solar Facilities · 65,000 L/day</text>
     </svg>`;
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
@@ -133,7 +133,7 @@ export const WellspringPanel: React.FC = () => {
   };
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-3 pr-0.5 sm:pr-1">
+    <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
         eyebrow="LOFI FOUNDATION · VERIFIED TREASURY"
         title={translate(locale, 'wellspring.title')}
@@ -149,7 +149,7 @@ export const WellspringPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleCheckLiveTreasury()}
-            className="rounded-full border border-[#38BDF8]/35 px-2 py-1 text-[9px] font-semibold text-[#38BDF8]"
+            className="rounded-full border border-[#4D7EAF]/35 px-2 py-1 text-[9px] font-semibold text-[#4D7EAF]"
           >
             Live Balance
           </button>
@@ -159,13 +159,13 @@ export const WellspringPanel: React.FC = () => {
               setShowCutaway(!showCutaway);
               acousticDirector.playWaterDrop();
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#2DD4BF]/40 bg-[#2DD4BF]/12 px-3 py-1 text-[11px] font-medium text-[#2DD4BF]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#3D7672]/40 bg-[#3D7672]/12 px-3 py-1 text-[11px] font-medium text-[#3D7672]"
           >
             <Sun className="h-3.5 w-3.5" />
             {showCutaway ? 'Earth Globe' : 'Solar Cutaway'}
           </button>
         </div>
-        {liveTreasurySui && <p className="tabular-mono mb-2 text-[9px] text-[#2DD4BF]">{liveTreasurySui}</p>}
+        {liveTreasurySui && <p className="tabular-mono mb-2 text-[9px] text-[#3D7672]">{liveTreasurySui}</p>}
 
         <div className="grid grid-cols-3 gap-2">
           <TelemetryMetric label="Raised" value={`$${(FOUNDATION_BENCHMARKS.totalRaisedUsd / 1000).toFixed(0)}K+`} accent="aqua" />
@@ -176,8 +176,8 @@ export const WellspringPanel: React.FC = () => {
         {/* UTC Solar Terminator Control */}
         <div className="mt-3">
           <div className="mb-1 flex justify-between text-[10px]">
-            <span className="text-[#7B95B5]">UTC Solar Time</span>
-            <span className="tabular-mono text-[#F59E0B]">{String(solarHourUtc).padStart(2, '0')}:00 UTC</span>
+            <span className="text-[#43505C]">UTC Solar Time</span>
+            <span className="tabular-mono text-[#A5844A]">{String(solarHourUtc).padStart(2, '0')}:00 UTC</span>
           </div>
           <input
             type="range"
@@ -185,14 +185,14 @@ export const WellspringPanel: React.FC = () => {
             max={23}
             value={solarHourUtc}
             onChange={(e) => setSolarHourUtc(Number(e.target.value))}
-            className="w-full accent-[#F59E0B]"
+            className="w-full accent-[#A5844A]"
             aria-label="UTC solar terminator hour"
           />
         </div>
 
         {showCutaway ? (
-          <div className="mt-3 space-y-2 rounded-xl border border-[#2DD4BF]/25 bg-[#05090F]/65 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#2DD4BF]">
+          <div className="mt-3 space-y-2 rounded-xl border border-[#3D7672]/25 bg-[#F7F4EC] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#3D7672]">
               7-Stage Solar Hub Inspector
             </p>
             <div className="flex flex-wrap gap-1">
@@ -206,15 +206,15 @@ export const WellspringPanel: React.FC = () => {
                   }}
                   className={`rounded-lg px-2 py-1 text-[10px] font-medium ${
                     idx === solarStageIndex
-                      ? 'bg-[#F59E0B] text-[#05090F]'
-                      : 'border border-[#BADCFF]/15 text-[#7B95B5] hover:text-[#EDF4FC]'
+                      ? 'bg-[#A5844A] text-[#FFFDF7]'
+                      : 'border border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
                   }`}
                 >
                   {idx + 1}. {st.label}
                 </button>
               ))}
             </div>
-            <p className="text-[11px] leading-relaxed text-[#EDF4FC]">{activeStage.info}</p>
+            <p className="text-[11px] leading-relaxed text-[#1B2430]">{activeStage.info}</p>
           </div>
         ) : (
           <>
@@ -226,18 +226,18 @@ export const WellspringPanel: React.FC = () => {
                   onClick={() => setSelectedSiteId(s.id)}
                   className={`rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
                     s.id === site.id
-                      ? 'bg-[#2DD4BF] text-[#05090F]'
-                      : 'border border-[#BADCFF]/15 bg-[#05090F]/50 text-[#7B95B5] hover:text-[#EDF4FC]'
+                      ? 'bg-[#3D7672] text-[#FFFDF7]'
+                      : 'border border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
                   }`}
                 >
                   {s.country}
                 </button>
               ))}
             </div>
-            <div className="mt-2.5 rounded-xl border border-[#2DD4BF]/20 bg-[#05090F]/55 p-3">
-              <p className="text-xs font-semibold text-[#EDF4FC]">{site.country} — {site.region}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#7B95B5]">{site.summary}</p>
-              <div className="tabular-mono mt-2 flex gap-4 text-[10px] text-[#2DD4BF]">
+            <div className="mt-2.5 rounded-xl border border-[#3D7672]/20 bg-[#F7F4EC] p-3">
+              <p className="text-xs font-semibold text-[#1B2430]">{site.country} — {site.region}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#43505C]">{site.summary}</p>
+              <div className="tabular-mono mt-2 flex gap-4 text-[10px] text-[#3D7672]">
                 <span>{site.dailyLiters.toLocaleString()} L/day</span>
                 <span>{site.residentsServed.toLocaleString()} residents</span>
                 <span>{site.facilities} site(s)</span>
@@ -249,8 +249,8 @@ export const WellspringPanel: React.FC = () => {
 
       <FrostPanel eyebrow="IMPACT CALCULATOR & LIVE DONOR WALL" title={translate(locale, 'wellspring.impactCalc')}>
         <div className="mb-1 flex justify-between text-xs">
-          <span className="text-[#7B95B5]">Contribution (SUI)</span>
-          <span className="tabular-mono font-semibold text-[#2DD4BF]">
+          <span className="text-[#43505C]">Contribution (SUI)</span>
+          <span className="tabular-mono font-semibold text-[#3D7672]">
             {donateSui} SUI ≈ {liters.toLocaleString()} L
           </span>
         </div>
@@ -261,33 +261,33 @@ export const WellspringPanel: React.FC = () => {
           value={donateSui}
           aria-label="Clean-water donation contribution in SUI"
           onChange={(e) => setDonateSui(Number(e.target.value))}
-          className="w-full accent-[#2DD4BF]"
+          className="w-full accent-[#3D7672]"
         />
         <div className="mt-2.5 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={dryRunning}
             onClick={() => void handleTestnetDryRun()}
-            className="flex-1 rounded-xl border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-2 text-xs font-semibold text-[#38BDF8] disabled:opacity-50"
+            className="flex-1 rounded-xl border border-[#4D7EAF]/40 bg-[#4D7EAF]/10 px-3 py-2 text-xs font-semibold text-[#4D7EAF] disabled:opacity-50"
           >
             {dryRunning ? 'Simulating…' : 'Dry-Run Real Testnet Tx'}
           </button>
           <button
             type="button"
             onClick={handleFireDonationAndCert}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-4 py-2 text-xs font-semibold text-[#05090F]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-4 py-2 text-xs font-semibold text-[#F7F4EC]"
           >
             <Droplets className="h-4 w-4" />
             Pin &amp; SVG Cert (Sandbox)
           </button>
         </div>
-        {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug text-[#2DD4BF]">{dryRunNote}</p>}
+        {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug text-[#3D7672]">{dryRunNote}</p>}
 
-        <div className="mt-3 max-h-24 space-y-1 overflow-y-auto border-t border-[#BADCFF]/10 pt-2">
+        <div className="mt-3 max-h-24 space-y-1 overflow-y-auto border-t border-[#D4CFC2] pt-2">
           {donations.slice(0, 4).map((d) => (
             <div key={d.id} className="tabular-mono flex items-center justify-between text-[10px]">
-              <span className="text-[#EDF4FC]">{d.donorLabel}</span>
-              <span className="text-[#2DD4BF]">+{d.litersFunded.toLocaleString()} L ({d.source === 'dust_forge_split' ? 'Dust' : 'Direct'})</span>
+              <span className="text-[#1B2430]">{d.donorLabel}</span>
+              <span className="text-[#3D7672]">+{d.litersFunded.toLocaleString()} L ({d.source === 'dust_forge_split' ? 'Dust' : 'Direct'})</span>
             </div>
           ))}
         </div>

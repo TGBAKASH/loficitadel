@@ -12,22 +12,22 @@ export const ProgressBar: React.FC<{
   const pct = Math.max(0, Math.min(100, max > 0 ? (value / max) * 100 : 0));
   const fill =
     tone === 'rose'
-      ? 'bg-[#FB7185]'
+      ? 'bg-[#B05C74]'
       : tone === 'aqua'
-        ? 'bg-[#2DD4BF]'
-        : 'bg-gradient-to-r from-[#2DD4BF] to-[#B6F92B]';
+        ? 'bg-[#3D7672]'
+        : 'bg-[#4D7EAF]';
   return (
     <div className={className}>
       {(label || showValue) && (
         <div className="mb-1 flex items-center justify-between text-[11px]">
-          <span className="text-[#8FB2B4]">{label}</span>
+          <span className="text-[#43505C]">{label}</span>
           {showValue && (
-            <span className="tabular-mono text-[#EEF5F2]">{Math.round(pct)}%</span>
+            <span className="tabular-mono text-[#1B2430]">{Math.round(pct)}%</span>
           )}
         </div>
       )}
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-[#06191F]"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-[#D4CFC2]"
         role="progressbar"
         aria-valuenow={Math.round(value)}
         aria-valuemin={0}
@@ -35,7 +35,7 @@ export const ProgressBar: React.FC<{
         aria-label={label ?? 'Progress'}
       >
         <div
-          className={`h-full rounded-full transition-all duration-300 ${fill}`}
+          className={`h-full rounded-full transition-all duration-200 ${fill}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -47,14 +47,14 @@ export const SkeletonCard: React.FC<{ lines?: number; className?: string }> = ({
   lines = 3,
   className = '',
 }) => (
-  <div className={`frost-panel rounded-xl p-4 ${className}`} aria-busy="true">
-    <div className="mb-2 h-2.5 w-24 animate-pulse rounded bg-[#16424B]" />
-    <div className="mb-3 h-4 w-44 animate-pulse rounded bg-[#16424B]" />
+  <div className={`frost-panel rounded-[10px] p-4 ${className}`} aria-busy="true">
+    <div className="mb-2 h-2.5 w-24 rounded bg-[#D4CFC2]" />
+    <div className="mb-3 h-4 w-44 rounded bg-[#D4CFC2]" />
     <div className="space-y-1.5">
       {Array.from({ length: lines }).map((_, idx) => (
         <div
           key={idx}
-          className="h-2.5 animate-pulse rounded bg-[#0F313A]"
+          className="h-2.5 rounded bg-[#EDE8DC]"
           style={{ width: `${92 - idx * 14}%` }}
         />
       ))}
@@ -82,30 +82,30 @@ export const ModalShell: React.FC<{
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-3 sm:p-5"
+      className="fixed inset-0 z-[88] flex items-center justify-center bg-[#1B2430]/45 p-3 sm:p-5"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className={`frost-panel-elevated animate-citadel-in max-h-[88vh] w-full overflow-y-auto rounded-xl p-4 sm:p-5 ${maxWidthClass}`}
+        className={`frost-panel-elevated animate-citadel-in max-h-[88vh] w-full overflow-y-auto rounded-[10px] p-4 sm:p-5 ${maxWidthClass}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3.5 flex items-start justify-between gap-3 border-b border-[#16424B] pb-3">
+        <div className="mb-3.5 flex items-start justify-between gap-3 border-b border-[#D4CFC2] pb-3">
           <div>
             {eyebrow && (
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B6F92B]">
+              <p className="text-[11px] font-medium text-[#5E6A75]">
                 {eyebrow}
               </p>
             )}
-            <h2 className="display-heading text-base font-semibold text-[#EEF5F2] sm:text-lg">{title}</h2>
+            <h2 className="display-heading text-base font-semibold text-[#1B2430]">{title}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="rounded-lg border border-[#16424B] p-1 text-[#8FB2B4] transition hover:border-[#B6F92B]/50 hover:text-[#EEF5F2]"
+            className="rounded-md border border-[#D4CFC2] p-1 text-[#43505C] transition hover:border-[#8D959C] hover:text-[#1B2430]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -122,15 +122,15 @@ export const StatusChip: React.FC<{
   pulse?: boolean;
 }> = ({ label, tone = 'neutral', pulse = false }) => {
   const styles = {
-    ice: 'border-[#1E5660] bg-[#0B2D35] text-[#EEF5F2]',
-    aqua: 'border-[#2DD4BF]/40 bg-[#0B2E2F] text-[#2DD4BF]',
-    gold: 'border-[#B6F92B]/40 bg-[#142F17] text-[#B6F92B]',
-    rose: 'border-[#FB7185]/40 bg-[#2C131C] text-[#FB7185]',
-    neutral: 'border-[#16424B] bg-[#092329] text-[#8FB2B4]',
+    ice: 'border-[#D4CFC2] bg-[#EDE8DC] text-[#1B2430]',
+    aqua: 'border-[#3D7672]/30 bg-[#3D7672]/10 text-[#2F6663]',
+    gold: 'border-[#4D7EAF]/30 bg-[#4D7EAF]/10 text-[#305780]',
+    rose: 'border-[#B05C74]/35 bg-[#B05C74]/10 text-[#8B3850]',
+    neutral: 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C]',
   };
   return (
-    <span className={`tabular-mono inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${styles[tone]}`}>
-      {pulse && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}
+    <span className={`tabular-mono inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-medium ${styles[tone]}`}>
+      {pulse && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       {label}
     </span>
   );

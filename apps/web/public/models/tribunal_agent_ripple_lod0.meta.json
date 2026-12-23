@@ -2,45 +2,66 @@
   "asset": "tribunal_agent_ripple",
   "lod": "lod0",
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_ripple_lod0.glb",
-  "triangles": 2776,
-  "vertices": 1400,
-  "file_bytes": 222952,
+  "triangles": 15688,
+  "vertices": 8121,
+  "file_bytes": 1319540,
   "bounds_min": [
-    -0.764,
-    -0.54,
+    -0.59821,
+    -0.73436,
     0.0
   ],
   "bounds_max": [
-    0.764,
-    0.54,
-    2.4684
+    0.43189,
+    0.28033,
+    2.27686
   ],
   "size": [
-    1.528,
-    1.08,
-    2.4684
+    1.0301,
+    1.01469,
+    2.27686
   ],
   "materials": [
-    "Ag2_Amber",
-    "Ag2_Obsidian",
-    "Ag2_Turq",
-    "Ag2_Water"
+    "honed_obsidian",
+    "lofi_yeti_grillz",
+    "lofi_yeti_sclera",
+    "packed_snow",
+    "ripple_accent",
+    "ripple_brass",
+    "ripple_fur",
+    "ripple_lips",
+    "ripple_skin"
   ],
   "bones": [
-    "Root",
-    "Pelvis",
-    "Spine",
-    "Head",
-    "Halo",
-    "ArmL",
-    "ArmR"
+    "root",
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "clavicle.L",
+    "upperarm.L",
+    "forearm.L",
+    "hand.L",
+    "clavicle.R",
+    "upperarm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
   ],
   "actions": [
-    "ripple_alert",
-    "ripple_fail",
-    "ripple_idle",
-    "ripple_success",
-    "ripple_work"
+    "celebrate_water",
+    "grillz_flex",
+    "idle_breathe",
+    "meditate_think",
+    "shield_alert",
+    "snowboard_stance",
+    "strike_combo",
+    "vibe_coder_lean"
   ],
   "baked_textures": {}
 }
