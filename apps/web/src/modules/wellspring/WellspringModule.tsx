@@ -278,7 +278,7 @@ export const WellspringPanel: React.FC = () => {
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-4 py-2 text-xs font-semibold text-[#F7F4EC]"
           >
             <Droplets className="h-4 w-4" />
-            Pin &amp; SVG Cert (Sandbox)
+            Pin &amp; SVG Cert (Demo)
           </button>
         </div>
         {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug text-[#3D7672]">{dryRunNote}</p>}

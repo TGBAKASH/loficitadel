@@ -661,7 +661,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
         <button
           type="button"
           onClick={pinMissionCrystal}
-          className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+          className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-[4px] px-4 text-xs font-medium"
         >
           <Database className="h-3.5 w-3.5" /> Pin Proof to Walrus
         </button>
@@ -669,7 +669,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           <button
             type="button"
             onClick={() => setDistrict(mission.recommendedAction!.district)}
-            className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+            className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-[4px] px-4 text-xs font-medium"
           >
             <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
             Open {mission.recommendedAction.district.toUpperCase()}

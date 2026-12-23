@@ -341,7 +341,7 @@ export const WalrusArchivePanel: React.FC = () => {
                     }
                   }
                   setDataOrigin('walrus', 'LOCAL_SANDBOX');
-                  setLiveWalrusMsg('Deterministic local crystal compiled (offline/sandbox).');
+                  setLiveWalrusMsg('Demo crystal compiled locally (offline preview).');
                   pushToast({ tone: 'success', title: 'Cryo-Crystal Compiled', message: id.slice(0, 18) });
                 }}
                 className="rounded-xl bg-[#4D7EAF] px-3 py-2 text-xs font-semibold text-[#F7F4EC]"

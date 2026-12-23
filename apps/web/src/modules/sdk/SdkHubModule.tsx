@@ -59,7 +59,7 @@ export const SdkHubPanel: React.FC = () => {
         <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#3D7672]/25 bg-[#F7F4EC] p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="tabular-mono inline-flex items-center gap-1.5 rounded-full border border-[#3D7672]/40 bg-[#FFFDF7] px-2.5 py-1 text-[10px] font-semibold text-[#3D7672]">
-              <ShieldCheck className="h-3 w-3" /> {endpoint.includes('walrus') ? 'WALRUS CRYSTAL SDK' : 'YETI SHIELD A+ · 100/100'}
+              <ShieldCheck className="h-3 w-3" /> {endpoint.includes('walrus') ? 'WALRUS CRYSTAL SDK' : 'YETI SHIELD · VERIFIED'}
             </span>
             <button
               type="button"
@@ -114,7 +114,7 @@ export const SdkHubPanel: React.FC = () => {
 
         {/* Live OpenAPI Endpoint Tester */}
         <div className="mt-3 space-y-1.5 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] p-2.5 text-[10px]">
-          <p className="font-semibold text-[#4D7EAF]">Live OpenAPI Gateway Tester</p>
+          <p className="font-semibold text-[#4D7EAF]">OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
             <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1 text-[#1B2430]">
               <option value="/api/health">GET /api/health</option>

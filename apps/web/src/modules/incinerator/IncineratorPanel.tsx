@@ -58,10 +58,16 @@ const REBATE_PRESETS: ReadonlyArray<{
 export const IncineratorPanel: React.FC = () => {
   const connectedAddress = useCitadelStore((s) => s.walletAddress);
   const connectedWalletName = useCitadelStore((s) => s.connectedWalletName);
+  const pendingRefundAddress = useCitadelStore((s) => s.pendingRefundAddress);
+  const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [address, setAddress] = React.useState<string>(LOFI_FOUNDATION_TREASURY);
+  const initialAddr = pendingRefundAddress ?? connectedAddress ?? LOFI_FOUNDATION_TREASURY;
+  const [address, setAddress] = React.useState<string>(initialAddr);
   const [net, setNet] = React.useState<'mainnet' | 'testnet'>('mainnet');
+  const [usingExample, setUsingExample] = React.useState<boolean>(
+    !pendingRefundAddress && !connectedAddress,
+  );
   const [scanning, setScanning] = React.useState(false);
   const [report, setReport] = React.useState<WalletRebateReport | null>(null);
 
@@ -104,8 +110,20 @@ export const IncineratorPanel: React.FC = () => {
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
-    void runScan(LOFI_FOUNDATION_TREASURY, 'mainnet');
-  }, [runScan]);
+    const target = pendingRefundAddress ?? connectedAddress ?? LOFI_FOUNDATION_TREASURY;
+    setUsingExample(!pendingRefundAddress && !connectedAddress);
+    if (pendingRefundAddress) setPendingRefundAddress(null);
+    setAddress(target);
+    void runScan(target, 'mainnet');
+  }, [pendingRefundAddress, connectedAddress, setPendingRefundAddress, runScan]);
+
+  React.useEffect(() => {
+    if (!pendingRefundAddress || !initRef.current) return;
+    setUsingExample(false);
+    setAddress(pendingRefundAddress);
+    setPendingRefundAddress(null);
+    void runScan(pendingRefundAddress, 'mainnet');
+  }, [pendingRefundAddress, setPendingRefundAddress, runScan]);
 
   const toggleInSet = (
     setter: React.Dispatch<React.SetStateAction<Set<string>>>,
@@ -270,6 +288,7 @@ export const IncineratorPanel: React.FC = () => {
                 key={p.label}
                 type="button"
                 onClick={() => {
+                  setUsingExample(p.address === LOFI_FOUNDATION_TREASURY);
                   setAddress(p.address);
                   setNet(p.network);
                   void runScan(p.address, p.network);
@@ -302,6 +321,7 @@ export const IncineratorPanel: React.FC = () => {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            setUsingExample(address.trim() === LOFI_FOUNDATION_TREASURY);
             void runScan();
           }}
           className="flex flex-col gap-2 sm:flex-row"
@@ -349,6 +369,11 @@ export const IncineratorPanel: React.FC = () => {
             style={{ borderColor: 'var(--glass-border)' }}
           >
             <div className="flex flex-wrap items-baseline gap-6">
+              {usingExample && (
+                <div className="w-full text-[11px]" style={{ color: 'var(--warn)' }}>
+                  Example wallet — paste your own 0x address above or connect a wallet to scan yours.
+                </div>
+              )}
               <div>
                 <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Reclaimable</p>
                 <p className="tabular-mono mt-0.5 text-lg font-semibold" style={{ color: 'var(--ok)' }}>

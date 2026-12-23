@@ -244,6 +244,9 @@ export interface CitadelStoreState {
   // Unified Scan & Event-Driven 5-Yeti Swarm State (zero stale results!)
   activeScanTarget: string;
   activeScanNetwork: 'mainnet' | 'testnet';
+  pendingRefundAddress: string | null;
+  pendingSwapCoinType: string | null;
+  pendingDeepBookPool: string | null;
   scanRunId: number;
   swarmInvestigation: SwarmInvestigationState;
 
@@ -334,6 +337,10 @@ export interface CitadelStoreState {
   pinActiveMissionCrystal: () => void;
 
   // Unified Scan & Swarm Actions
+  setPendingRefundAddress: (addr: string | null) => void;
+  setPendingSwapCoinType: (coinType: string | null) => void;
+  setPendingDeepBookPool: (poolKey: string | null) => void;
+  requestCheckTarget: (target: string, network?: 'mainnet' | 'testnet') => void;
   beginScanRun: (target: string, network: 'mainnet' | 'testnet', kind: SwarmInvestigationState['kind']) => number;
   patchSwarmInvestigation: (runId: number, patch: Partial<SwarmInvestigationState>) => void;
   pushSwarmEvent: (runId: number, event: Omit<SwarmInvestigationEvent, 'id' | 'atMs'>) => void;
@@ -494,6 +501,9 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   squadPresetDraft: 'check_before_ape',
   activeScanTarget: '',
   activeScanNetwork: 'mainnet',
+  pendingRefundAddress: null,
+  pendingSwapCoinType: null,
+  pendingDeepBookPool: null,
   scanRunId: 0,
   swarmInvestigation: IDLE_SWARM_STATE,
 
@@ -905,6 +915,19 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       entropyScore: 0.74,
     });
     get().pushToast({ tone: 'success', title: 'Mission Crystal Pinned', message: `${m.walrusBlobId.slice(0, 18)}… added to Walrus DAG.` });
+  },
+  setPendingRefundAddress: (pendingRefundAddress) => set({ pendingRefundAddress }),
+  setPendingSwapCoinType: (pendingSwapCoinType) => set({ pendingSwapCoinType }),
+  setPendingDeepBookPool: (pendingDeepBookPool) => set({ pendingDeepBookPool }),
+  requestCheckTarget: (target, network) => {
+    const clean = target.trim();
+    if (!clean) return;
+    set((s) => ({
+      activeScanTarget: clean,
+      activeScanNetwork: network ?? (s.networkMode === 'testnet' ? 'testnet' : 'mainnet'),
+      shieldTab: 'deep',
+      activeDistrict: 'shield',
+    }));
   },
   beginScanRun: (target, network, kind) => {
     const nextId = get().scanRunId + 1;

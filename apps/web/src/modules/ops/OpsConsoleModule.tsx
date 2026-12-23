@@ -7,7 +7,12 @@ import {
 } from 'lucide-react';
 import { FrostPanel, TelemetryMetric } from '../../design-system';
 import { translate } from '../../i18n';
-import { fetchOpsTelemetryLive, probeBackendHealth } from '../../lib/apiClient';
+import {
+  IS_GATEWAY_CONFIGURED,
+  fetchOpsTelemetryLive,
+  probeBackendHealth,
+  setGatewayCircuitBreakerLive,
+} from '../../lib/apiClient';
 import { citadelBus } from '../../stores/citadelBus';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
@@ -24,9 +29,11 @@ export const OpsConsolePanel: React.FC = () => {
   const setCircuitBreakerPaused = useCitadelStore((s) => s.setCircuitBreakerPaused);
   const pqcPosture = useCitadelStore((s) => s.pqcPosture);
   const [busFeed, setBusFeed] = React.useState(() => citadelBus.getHistory(10));
-  const [serverMem, setServerMem] = React.useState<string>('Sandbox');
+  const [serverMem, setServerMem] = React.useState<string>(IS_GATEWAY_CONFIGURED ? 'Checking' : 'Browser-only');
   const [adminTokenDraft, setAdminTokenDraft] = React.useState('');
-  const [cbSyncStatus, setCbSyncStatus] = React.useState<string>('Local sandbox toggle');
+  const [cbSyncStatus, setCbSyncStatus] = React.useState<string>(
+    IS_GATEWAY_CONFIGURED ? 'Ready to sync' : 'Local toggle (no API gateway configured)',
+  );
 
   React.useEffect(() => citadelBus.subscribe(() => setBusFeed(citadelBus.getHistory(10))), []);
 
@@ -85,8 +92,8 @@ export const OpsConsolePanel: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <TelemetryMetric label="Render FPS" value={fps} accent="aqua" />
           <TelemetryMetric label="p95 Frame" value={p95Ms} unit="ms" accent="ice" />
-          <TelemetryMetric label="Gateway RAM" value={serverMem} accent="aqua" caption="SQLite 3 WAL" />
-          <TelemetryMetric label="Neighbor Blast" value="ZERO" accent="aqua" caption="8001/8002/8005 blocked" />
+          <TelemetryMetric label="Gateway" value={serverMem} accent="aqua" caption={IS_GATEWAY_CONFIGURED ? 'SQLite WAL' : 'Optional VITE_API_BASE_URL'} />
+          <TelemetryMetric label="Posture" value={pqcPosture.toUpperCase()} accent="aqua" caption="Client crypto active" />
         </div>
 
         <div className="mt-3 flex gap-1.5">
@@ -121,22 +128,11 @@ export const OpsConsolePanel: React.FC = () => {
               const nextPaused = !paused;
               const reason = nextPaused ? 'Operator triggered emergency safety halt.' : '';
               setCircuitBreakerPaused(nextPaused, reason);
-              if (adminTokenDraft.trim()) {
-                try {
-                  const res = await fetch('/api/ops/circuit-breaker', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'x-admin-token': adminTokenDraft.trim(),
-                    },
-                    body: JSON.stringify({ paused: nextPaused, reason }),
-                  });
-                  setCbSyncStatus(res.ok ? 'Synced to api-gateway SQLite WAL' : `Gateway rejected (${res.status})`);
-                } catch {
-                  setCbSyncStatus('Gateway unreachable — local halt active');
-                }
+              if (adminTokenDraft.trim() && IS_GATEWAY_CONFIGURED) {
+                const res = await setGatewayCircuitBreakerLive(nextPaused, reason, adminTokenDraft.trim());
+                setCbSyncStatus(res.ok ? 'Synced to api-gateway SQLite WAL' : res.status ? `Gateway rejected (${res.status})` : 'Gateway unreachable — local halt active');
               } else {
-                setCbSyncStatus('Local sandbox toggle (no admin token)');
+                setCbSyncStatus(IS_GATEWAY_CONFIGURED ? 'Local toggle (no admin token)' : 'Local toggle (browser-only mode)');
               }
             }}
             className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
@@ -150,17 +146,17 @@ export const OpsConsolePanel: React.FC = () => {
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-1.5 text-[9px]">
-          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
+          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
             CSP · Strict Allowlist
           </div>
-          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
-            npm audit · 0 vulns
+          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+            Direct Sui · GraphQL
           </div>
-          <div className="tabular-mono rounded-lg border border-[#4D7EAF]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#4D7EAF]">
+          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
+            API · {IS_GATEWAY_CONFIGURED ? 'Configured' : 'Browser-only'}
+          </div>
+          <div className="tabular-mono rounded-[4px] border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1.5 text-[#1B2430]">
             Posture · {pqcPosture.toUpperCase()}
-          </div>
-          <div className="tabular-mono rounded-lg border border-[#3D7672]/25 bg-[#F7F4EC] px-2 py-1.5 text-[#3D7672]">
-            .npmrc · ignore-scripts
           </div>
         </div>
 

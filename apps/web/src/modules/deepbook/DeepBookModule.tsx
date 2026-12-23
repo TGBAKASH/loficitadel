@@ -199,6 +199,10 @@ const TokenPickerModal: React.FC<{
 export const DeepBookPanel: React.FC = () => {
   const poolKey = useCitadelStore((s) => s.selectedPoolKey);
   const setPoolKey = useCitadelStore((s) => s.setPoolKey);
+  const pendingSwapCoinType = useCitadelStore((s) => s.pendingSwapCoinType);
+  const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
+  const pendingDeepBookPool = useCitadelStore((s) => s.pendingDeepBookPool);
+  const setPendingDeepBookPool = useCitadelStore((s) => s.setPendingDeepBookPool);
   const book = useCitadelStore((s) => s.bookSnapshot);
   const deepbookOrigin = useCitadelStore((s) => s.dataOriginMap.deepbook ?? 'LOCAL_SANDBOX');
   const setBookSnapshotDirect = useCitadelStore((s) => s.setBookSnapshotDirect);
@@ -356,12 +360,58 @@ export const DeepBookPanel: React.FC = () => {
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
-    void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, SUPPORTED_SWAP_TOKENS[3]!, '10');
     void fetchDeepBookPoolsDirect('mainnet').then((list) => {
       if (list.length > 0) setAllPools(list.map((p) => p.pool_name).sort());
     });
+    if (pendingDeepBookPool) {
+      const target = pendingDeepBookPool;
+      setPendingDeepBookPool(null);
+      setTab('canyon');
+      setPoolKey(target);
+      void handleRefreshLiveBook(target);
+      return () => abortRef.current?.abort();
+    }
+    if (pendingSwapCoinType) {
+      const match = SUPPORTED_SWAP_TOKENS.find(
+        (t) => t.coinType.toLowerCase() === pendingSwapCoinType.toLowerCase(),
+      );
+      setPendingSwapCoinType(null);
+      if (match) {
+        const nextFrom = match.symbol === 'SUI' ? SUPPORTED_SWAP_TOKENS[1]! : SUPPORTED_SWAP_TOKENS[0]!;
+        const nextTo = match;
+        setFromToken(nextFrom);
+        setToToken(nextTo);
+        setTab('router');
+        void runLiveMultiDex(nextFrom, nextTo, amountDraft);
+        return () => abortRef.current?.abort();
+      }
+    }
+    void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, SUPPORTED_SWAP_TOKENS[3]!, '10');
     return () => abortRef.current?.abort();
-  }, [runLiveMultiDex]);
+  }, [runLiveMultiDex, handleRefreshLiveBook, pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, amountDraft]);
+
+  React.useEffect(() => {
+    if (!initRef.current) return;
+    if (pendingDeepBookPool) {
+      const target = pendingDeepBookPool;
+      setPendingDeepBookPool(null);
+      setTab('canyon');
+      setPoolKey(target);
+      void handleRefreshLiveBook(target);
+    } else if (pendingSwapCoinType) {
+      const match = SUPPORTED_SWAP_TOKENS.find(
+        (t) => t.coinType.toLowerCase() === pendingSwapCoinType.toLowerCase(),
+      );
+      setPendingSwapCoinType(null);
+      if (match) {
+        const nextFrom = match.symbol === 'SUI' ? SUPPORTED_SWAP_TOKENS[1]! : SUPPORTED_SWAP_TOKENS[0]!;
+        setFromToken(nextFrom);
+        setToToken(match);
+        setTab('router');
+        void runLiveMultiDex(nextFrom, match, amountDraft);
+      }
+    }
+  }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex, amountDraft]);
 
   const filteredPools = allPools.filter((p) =>
     !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_')),

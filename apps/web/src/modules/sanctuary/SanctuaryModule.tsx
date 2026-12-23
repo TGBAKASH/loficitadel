@@ -12,7 +12,6 @@ import {
   fetchDexScreenerBatchDirect,
   fetchLiveSuiUsdPrice,
 } from '../../lib/liveDataClient';
-import { runSwarmInvestigation } from '../../lib/swarmController';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const DEPLOYED_EXPLORER =
@@ -51,7 +50,10 @@ function formatPrice(value: number): string {
 export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
-  const setScannedAddress = useCitadelStore((s) => s.setScannedAddress);
+  const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
+  const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
+  const setPendingDeepBookPool = useCitadelStore((s) => s.setPendingDeepBookPool);
+  const requestCheckTarget = useCitadelStore((s) => s.requestCheckTarget);
   const networkMode = useCitadelStore((s) => s.networkMode);
   const artifacts = useCitadelStore((s) => s.artifacts);
 
@@ -107,20 +109,27 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
       setDistrict('shield');
       return;
     }
-    if (clean.startsWith('0x') && !clean.includes('::')) setScannedAddress(clean);
-    void runSwarmInvestigation(clean, networkMode === 'testnet' ? 'testnet' : 'mainnet');
-    setDistrict('squad');
+    requestCheckTarget(clean, networkMode === 'testnet' ? 'testnet' : 'mainnet');
   };
 
   const inspectTarget = (target: string, net: 'mainnet' | 'testnet' = 'mainnet') => {
-    void runSwarmInvestigation(target, net);
-    setDistrict('squad');
+    requestCheckTarget(target, net);
+  };
+
+  const openSwapForToken = (coinType: string) => {
+    setPendingSwapCoinType(coinType);
+    setDistrict('deepbook');
+  };
+
+  const openDeepBookPool = (poolName: string) => {
+    setPendingDeepBookPool(poolName);
+    setDistrict('deepbook');
   };
 
   const handleRefundScan = (e: React.FormEvent) => {
     e.preventDefault();
     const addr = refundAddr.trim() || LOFI_FOUNDATION_TREASURY;
-    setScannedAddress(addr);
+    setPendingRefundAddress(addr);
     setShieldTab('cleaner');
     setDistrict('shield');
   };
@@ -291,7 +300,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDistrict('deepbook')}
+                            onClick={() => openSwapForToken(tok.coinType)}
                             className="text-[12px] hover:underline"
                             style={{ color: 'var(--text-secondary)' }}
                           >
@@ -310,7 +319,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                 <button
                   key={p.poolName}
                   type="button"
-                  onClick={() => setDistrict('deepbook')}
+                  onClick={() => openDeepBookPool(p.poolName)}
                   className="flex items-center justify-between py-2.5 text-left text-[13px] transition hover:underline"
                   style={{ borderBottom: '1px solid var(--line)', color: 'var(--text-primary)' }}
                 >
@@ -359,7 +368,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
             <button
               type="button"
               onClick={() => {
-                setScannedAddress(LOFI_FOUNDATION_TREASURY);
+                setPendingRefundAddress(LOFI_FOUNDATION_TREASURY);
                 setShieldTab('cleaner');
                 setDistrict('shield');
               }}

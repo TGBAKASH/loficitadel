@@ -24,6 +24,15 @@ async function attachErrorCollectors(page: Page) {
   return { errors, failed404 };
 }
 
+function isLocalGatewayApiRequest(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.pathname.startsWith('/api/');
+  } catch {
+    return false;
+  }
+}
+
 async function openNav(page: Page, isMobile: boolean, label: string) {
   if (isMobile) {
     const openMenu = page.getByRole('button', { name: 'Open navigation menu' });
@@ -54,6 +63,12 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
 
+    // Confirm zero local gateway /api/* requests occur when VITE_API_BASE_URL is unset
+    const badApiRequests: string[] = [];
+    page.on('request', (req) => {
+      if (isLocalGatewayApiRequest(req.url())) badApiRequests.push(req.url());
+    });
+
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(450);
@@ -75,8 +90,38 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.waitForTimeout(1600);
     await page.screenshot({ path: `test-results/${prefix}01-overview-dark.png`, fullPage: false });
 
+    // Cross-module flow 1: Home -> Rent refund scanner forwards exact address!
+    await page.getByLabel('Wallet address for SUI rent refund').fill('0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c');
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Rent refund' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible({ timeout: 12000 });
+    await expect(page.getByLabel('Sui wallet address to scan for storage rebates')).toHaveValue('0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c');
+
+    // Cross-module flow 2: Home -> DeepBook (27) pool row opens that EXACT pool!
+    await openNav(page, isMobile, 'Home');
+    await page.getByRole('button', { name: /DeepBook \(/i }).click();
+    const walPoolBtn = page.getByRole('button', { name: /WAL\/USDC/i }).first();
+    if (await walPoolBtn.isVisible().catch(() => false)) {
+      await walPoolBtn.click();
+      await expect(page.getByText('Swap & orderbook')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText(/Bids /i)).toBeVisible({ timeout: 10000 });
+    }
+
+    // Back to Home for rest of flow
+    await openNav(page, isMobile, 'Home');
+    await page.getByRole('button', { name: 'Sui tokens' }).click();
+    await page.waitForTimeout(800);
+
+    // Home -> Check token row forwards cleanly into Universal Inspector!
+    if (!isMobile) {
+      await page.getByRole('table').getByRole('button', { name: 'Check' }).first().click();
+      await expect(page.getByText('Check a token or link')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('button', { name: '3D Swarm View' })).toBeVisible({ timeout: 15000 });
+    }
+
     // Capture live 3D Sanctuary Overview alignment & HUD on desktop
     if (!isMobile) {
+      await openNav(page, isMobile, 'Home');
       await page.getByRole('button', { name: /Sanctuary 3D/i }).click();
       await page.waitForTimeout(1800);
       await expect(page.getByText(/Live Sanctuary/i)).toBeVisible();
@@ -155,6 +200,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}03c-tribunal-arena.png` });
 
+    // Confirm zero /api/* calls fired without VITE_API_BASE_URL!
+    expect(badApiRequests).toEqual([]);
     expect(failed404).toEqual([]);
     expect(errors).toEqual([]);
   });
@@ -163,6 +210,12 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
+
+    // Confirm zero local gateway /api/* requests occur when VITE_API_BASE_URL is unset
+    const badApiRequests: string[] = [];
+    page.on('request', (req) => {
+      if (isLocalGatewayApiRequest(req.url())) badApiRequests.push(req.url());
+    });
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(600);
@@ -209,15 +262,19 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     await openNav(page, isMobile, 'Water');
     await expect(page.getByText('The Wellspring')).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}07-water.png` });
 
     if (!isMobile) {
       await openNav(page, isMobile, 'SDK');
       await expect(page.getByText(/SDK|Embed/i).first()).toBeVisible();
+      await page.screenshot({ path: 'test-results/07b-sdk.png' });
       await openNav(page, isMobile, 'Ops');
       await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/08-ops.png' });
     }
 
+    // Confirm zero /api/* calls fired without VITE_API_BASE_URL!
+    expect(badApiRequests).toEqual([]);
     expect(failed404).toEqual([]);
     expect(errors).toEqual([]);
   });

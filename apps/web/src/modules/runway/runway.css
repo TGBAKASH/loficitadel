@@ -5,9 +5,9 @@
   --rw-c-panel: var(--glass-bg-strong);
   --rw-c-text: var(--text-primary);
   --rw-c-muted: var(--text-secondary);
-  --rw-c-accent: var(--accent);
-  --rw-c-accent-hi: var(--accent-hover);
-  --rw-c-on-accent: var(--accent-ink);
+  --rw-c-accent: var(--btn-bg);
+  --rw-c-accent-hi: var(--btn-hover);
+  --rw-c-on-accent: var(--btn-fg);
   --rw-c-line: var(--glass-border);
   --rw-speed: 5s;
   --rw-panel-w: 380px;
@@ -44,9 +44,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 68% 48% at 50% 62%, rgba(77, 126, 175, 0.14), transparent 64%),
-    var(--rw-c-stage);
+  background: var(--rw-c-stage);
 }
 
 .rw__head {

@@ -50,7 +50,6 @@ import {
   WalletConnectModal,
 } from './components/GlobalOverlays';
 import { readInitialScanParam } from './lib/universalInput';
-import { runSwarmInvestigation } from './lib/swarmController';
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
@@ -575,10 +574,7 @@ export const App: React.FC = () => {
                     <Overview3DHud
                       onBack={() => setView3D(false)}
                       onLaunchSwarm={(raw) => {
-                        const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
-                        void runSwarmInvestigation(raw, net);
-                        setDistrict('squad');
-                        setView3D(true);
+                        useCitadelStore.getState().requestCheckTarget(raw);
                       }}
                     />
                   )}
@@ -634,10 +630,7 @@ export const App: React.FC = () => {
           placeholder="Jump to a page, or paste any 0x CA / wallet / URL / ticker…"
           emptyLabel={translate(locale, 'command.empty')}
           onInspectQuery={(raw) => {
-            const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
-            void runSwarmInvestigation(raw, net);
-            setDistrict('squad');
-            setView3D(true);
+            useCitadelStore.getState().requestCheckTarget(raw);
           }}
           onClose={() => setCommandOpen(false)}
         />

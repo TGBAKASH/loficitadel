@@ -27,13 +27,16 @@ export interface BackendHealthState {
   checkedAtMs: number;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
+/** Only attempt optional backend `/api/*` requests when `VITE_API_BASE_URL` is configured. */
+export const IS_GATEWAY_CONFIGURED = API_BASE.length > 0;
 
 async function fetchJsonWithTimeout<T>(
   url: string,
   init: RequestInit = {},
   timeoutMs = 2800,
 ): Promise<T | null> {
+  if (!IS_GATEWAY_CONFIGURED) return null;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -55,6 +58,18 @@ async function fetchJsonWithTimeout<T>(
 }
 
 export async function probeBackendHealth(): Promise<BackendHealthState> {
+  if (!IS_GATEWAY_CONFIGURED) {
+    return {
+      online: false,
+      mode: 'sandbox',
+      latencyMs: 0,
+      aiOnline: false,
+      memoryUsedMb: 0,
+      activeWsClients: 0,
+      paused: false,
+      checkedAtMs: Date.now(),
+    };
+  }
   const started = performance.now();
   const data = await fetchJsonWithTimeout<{
     ok: boolean;
@@ -131,6 +146,7 @@ export async function streamSquadMissionLive(
     signal?: AbortSignal;
   } = {},
 ): Promise<SquadMissionResult | null> {
+  if (!IS_GATEWAY_CONFIGURED) return null;
   try {
     const res = await fetch(`${API_BASE}/api/squad/mission/stream`, {
       method: 'POST',
@@ -218,6 +234,14 @@ export async function fetchOpsTelemetryLive(adminToken?: string) {
 }
 
 export async function probeOpenApiEndpoint(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) {
+  if (!IS_GATEWAY_CONFIGURED) {
+    return {
+      ok: false,
+      status: 0,
+      latencyMs: 0,
+      data: { error: 'Gateway disabled (set VITE_API_BASE_URL to connect an API server).' },
+    };
+  }
   const started = performance.now();
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 3500);
@@ -434,6 +458,29 @@ export async function uploadWalrusBlobTestnet(params: {
     { method: 'POST', body: JSON.stringify(params) },
     12_000,
   );
+}
+
+export async function setGatewayCircuitBreakerLive(
+  paused: boolean,
+  reason: string,
+  adminToken: string,
+): Promise<{ ok: boolean; status: number }> {
+  if (!IS_GATEWAY_CONFIGURED) return { ok: false, status: 0 };
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(`${API_BASE}/api/ops/circuit-breaker`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+      body: JSON.stringify({ paused, reason }),
+      signal: controller.signal,
+    });
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 0 };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export async function fetchDeepBookAnalyticsLive(poolKey: string, network: 'mainnet' | 'testnet') {
