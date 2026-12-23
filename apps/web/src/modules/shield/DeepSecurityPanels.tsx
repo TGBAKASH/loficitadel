@@ -125,16 +125,19 @@ export const DeepCoinScanPanel: React.FC = () => {
   const [verifyMsg, setVerifyMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
   const [walrusBusy, setWalrusBusy] = React.useState(false);
 
+  const scanSeqRef = React.useRef(0);
   const runScan = React.useCallback(
     async (overrideTarget?: string, overrideNet?: 'mainnet' | 'testnet') => {
       const t = (overrideTarget ?? target).trim();
       const n = overrideNet ?? scanNet;
       if (!t) return;
+      const seq = ++scanSeqRef.current;
       setLoading(true);
       setVerifyMsg(null);
       setPassport(null);
       try {
         const res = await runDeepCoinScanDirect(t, n);
+        if (scanSeqRef.current !== seq) return;
         setReport(res.report);
         if (res.live) {
           setDataOrigin('shield', res.dataOrigin);
@@ -142,7 +145,7 @@ export const DeepCoinScanPanel: React.FC = () => {
           acousticDirector.playCrystalChime(res.report.score >= 80 ? 0.75 : 0.3);
         }
       } finally {
-        setLoading(false);
+        if (scanSeqRef.current === seq) setLoading(false);
       }
     },
     [target, scanNet, setDataOrigin, completeQuest],
@@ -534,17 +537,20 @@ export const WalletHotCapPanel: React.FC = () => {
   const [loading, setLoading] = React.useState(false);
   const [report, setReport] = React.useState<WalletHygieneReport | null>(null);
 
+  const hygieneSeqRef = React.useRef(0);
   const runHygiene = React.useCallback(
     async (overrideAddr?: string, overrideNet?: 'mainnet' | 'testnet') => {
       const a = (overrideAddr ?? address).trim();
       const n = overrideNet ?? net;
       if (!a) return;
+      const seq = ++hygieneSeqRef.current;
       setLoading(true);
       try {
         const res = await scanWalletHotCapsDirect(a, n);
+        if (hygieneSeqRef.current !== seq) return;
         setReport(res.report);
       } finally {
-        setLoading(false);
+        if (hygieneSeqRef.current === seq) setLoading(false);
       }
     },
     [address, net],
