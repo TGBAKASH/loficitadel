@@ -38,6 +38,7 @@ import { citadelBus } from '../../stores/citadelBus';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { renderHighlightedHomoglyph } from '../shared/securityHelpers';
 import { DeepCoinScanPanel, FirewallPolicyPanel, WalletHotCapPanel } from './DeepSecurityPanels';
+import { IncineratorPanel } from '../incinerator/IncineratorPanel';
 
 export const YetiShieldPanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
@@ -59,7 +60,8 @@ export const YetiShieldPanel: React.FC = () => {
   const completeQuest = useCitadelStore((s) => s.completeQuest);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [tab, setTab] = React.useState<'deep' | 'wallet' | 'xray' | 'quantum' | 'bench' | 'firewall'>('deep');
+  const tab = useCitadelStore((s) => s.shieldTab);
+  const setTab = useCitadelStore((s) => s.setShieldTab);
   const [targetPkg, setTargetPkg] = React.useState<string>(LOFI_PACKAGE_ID);
   const [liveAudit, setLiveAudit] = React.useState<ReturnType<typeof buildPresetLofiAudit> | null>(null);
   const [showDiff, setShowDiff] = React.useState(false);
@@ -267,32 +269,36 @@ export const YetiShieldPanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="AEGIS-Q v2 · DEEP COIN SCAN + HOT-CAP SHIELD + POST-QUANTUM STUDIO"
+        eyebrow="AEGIS-Q v2 · REBATE INCINERATOR + DEEP COIN SCAN + HOT-CAP SHIELD"
         title={
-          tab === 'deep'
-            ? 'AEGIS v2 — Deep Coin & Honeypot Scanner'
-            : tab === 'wallet'
-              ? 'AEGIS v2 — Wallet Hot-Cap Hygiene'
-              : tab === 'quantum'
-                ? 'AEGIS-Q — Quantum Readiness'
-                : tab === 'bench'
-                  ? 'AEGIS-Q — Live PQC Benchmark'
-                  : tab === 'firewall'
-                    ? 'AEGIS-Q — Tx & Clipper Firewall'
-                    : translate(locale, 'shield.title')
+          tab === 'cleaner'
+            ? 'Sui Incinerator & Storage-Rebate Reclaimer'
+            : tab === 'deep'
+              ? 'AEGIS v2 — Deep Coin & Honeypot Scanner'
+              : tab === 'wallet'
+                ? 'AEGIS v2 — Wallet Hot-Cap Hygiene'
+                : tab === 'quantum'
+                  ? 'AEGIS-Q — Quantum Readiness'
+                  : tab === 'bench'
+                    ? 'AEGIS-Q — Live PQC Benchmark'
+                    : tab === 'firewall'
+                      ? 'AEGIS-Q — Tx & Clipper Firewall'
+                      : translate(locale, 'shield.title')
         }
         subtitle={
-          tab === 'deep'
-            ? 'Live Sui GraphQL TreasuryCap/DenyCapV2 proof, Move entry traps, Cetus v3 + Aftermath round-trip honeypot sim & ML-DSA-65 signed passports.'
-            : tab === 'wallet'
-              ? 'Detect exposed UpgradeCap, TreasuryCap, DenyCap, MintCap & AdminCap objects sitting inside hot wallets plus homoglyph coin bait.'
-              : tab === 'quantum'
-                ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
-                : tab === 'bench'
-                  ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
-                  : tab === 'firewall'
-                    ? 'Programmable ALLOW/WARN/DENY policy engine backed by live Sui GraphQL dry-runs and vanity-clipper detection.'
-                    : translate(locale, 'shield.subtitle')
+          tab === 'cleaner'
+            ? 'Reclaim 99.99% Sui Storage Fund rebates from fragmented coins & empty objects, quarantine spam honestly (0 SUI rebate), and lock high-value caps.'
+            : tab === 'deep'
+              ? 'Live Sui GraphQL TreasuryCap/DenyCapV2 proof, Move entry traps, Cetus v3 + Aftermath round-trip honeypot sim & ML-DSA-65 signed passports.'
+              : tab === 'wallet'
+                ? 'Detect exposed UpgradeCap, TreasuryCap, DenyCap, MintCap & AdminCap objects sitting inside hot wallets plus homoglyph coin bait.'
+                : tab === 'quantum'
+                  ? 'Inspect Ed25519 key exposure, simulate Sui Upgrade 145 postures, and sign hybrid ML-DSA-65 certificates.'
+                  : tab === 'bench'
+                    ? 'Real in-browser FIPS 203/204/205 cryptographic overhead measured live on your CPU.'
+                    : tab === 'firewall'
+                      ? 'Programmable ALLOW/WARN/DENY policy engine backed by live Sui GraphQL dry-runs and vanity-clipper detection.'
+                      : translate(locale, 'shield.subtitle')
         }
         variant={audit.overallScore < 50 || quantumReport.priority === 'IMMEDIATE' ? 'danger' : 'elevated'}
         action={
@@ -305,6 +311,7 @@ export const YetiShieldPanel: React.FC = () => {
       >
         <div className="mb-3 flex flex-wrap gap-1 rounded-xl bg-[#05090F]/65 p-1">
           {([
+            ['cleaner', 'Rebate Cleaner'],
             ['deep', 'Deep Scan v2'],
             ['wallet', 'Hot-Cap Shield'],
             ['firewall', 'Tx Firewall'],
@@ -324,6 +331,8 @@ export const YetiShieldPanel: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {tab === 'cleaner' && <IncineratorPanel />}
 
         {tab === 'deep' && <DeepCoinScanPanel />}
 

@@ -142,6 +142,7 @@ export interface CitadelStoreState {
   selectedSiteId: string;
   shieldSelectedNodeId: string | null;
   shieldViewMode: 'capabilities' | 'whales';
+  shieldTab: 'cleaner' | 'deep' | 'wallet' | 'firewall' | 'xray' | 'quantum' | 'bench';
   flurryStage: 'GlacierPeak' | 'TokyoAlley' | 'SolarWellSite' | 'LunarOrbit';
   flurryLens: '35' | '50' | '85';
   flurryPose: YetiAnimationAction;
@@ -231,6 +232,7 @@ export interface CitadelStoreState {
   setSelectedSiteId: (siteId: string) => void;
   setShieldSelectedNodeId: (id: string | null) => void;
   setShieldViewMode: (mode: 'capabilities' | 'whales') => void;
+  setShieldTab: (tab: CitadelStoreState['shieldTab']) => void;
   setFlurryStage: (stage: CitadelStoreState['flurryStage']) => void;
   setFlurryLens: (lens: CitadelStoreState['flurryLens']) => void;
   setFlurryPose: (pose: CitadelStoreState['flurryPose']) => void;
@@ -369,6 +371,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   selectedSiteId: 'pk-thar',
   shieldSelectedNodeId: null,
   shieldViewMode: 'capabilities',
+  shieldTab: 'cleaner',
   flurryStage: 'GlacierPeak',
   flurryLens: '50',
   flurryPose: 'grillz_flex',
@@ -709,6 +712,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
     }),
   setReplayPlaying: (replayPlaying) => set({ replayPlaying }),
   setWaterSplitBps: (waterSplitBps) => set({ waterSplitBps }),
+  setShieldTab: (shieldTab) => set({ shieldTab }),
   setShowSolarCutaway: (showSolarCutaway) =>
     set((s) => ({
       showSolarCutaway,

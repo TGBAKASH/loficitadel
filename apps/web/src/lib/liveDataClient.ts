@@ -19,6 +19,7 @@ import {
   fetchNormalizedPackageLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
+  scanWalletRebatesLive,
   type DeepCoinSecurityReport,
   type DexTokenSpec,
   type LiveAddressExposure,
@@ -26,6 +27,7 @@ import {
   type MultiDexComparisonResult,
   type SuiNetwork,
   type WalletHygieneReport,
+  type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
 import type { L2BookSnapshot, MoveCapabilityAudit } from '@lofi-citadel/shared-types';
 import { sha256HexAsync } from '@lofi-citadel/pqc-core';
@@ -277,6 +279,18 @@ export async function scanWalletHotCapsDirect(
   network: SuiNetwork,
 ): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: WalletHygieneReport }> {
   const report = await scanWalletHotCapsLive(address, network);
+  return {
+    live: report.live,
+    dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',
+    report,
+  };
+}
+
+export async function scanWalletRebatesDirect(
+  address: string,
+  network: SuiNetwork,
+): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: WalletRebateReport }> {
+  const report = await scanWalletRebatesLive(address, network);
   return {
     live: report.live,
     dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',

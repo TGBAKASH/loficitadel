@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CITADEL_TESTNET_DEPLOYMENTS,
   LOFI_COIN_TYPE,
+  LOFI_FOUNDATION_TREASURY,
   LOFI_PACKAGE_ID,
 } from '@lofi-citadel/shared-types';
 import {
@@ -13,8 +14,10 @@ import {
   fetchNormalizedPackageLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
+  scanWalletRebatesLive,
 } from '@lofi-citadel/sui-engine';
 import { sha256HexAsync, utf8ToBytes } from '@lofi-citadel/pqc-core';
+import { dryRunIncineratorPtb } from '../../apps/web/src/lib/incineratorPtb';
 
 const runLive = process.env.RUN_LIVE_TESTS === '1';
 
@@ -126,4 +129,41 @@ describe.skipIf(!runLive)('REAL LIVE-WORLD SUI, MULTI-DEX & WALRUS TESTS', () =>
     expect(report.live).toBe(true);
     expect(report.hotCaps.some((c) => c.capKind === 'UpgradeCap')).toBe(true);
   }, 25_000);
+
+  it('scans Mainnet Lofi Foundation storage rebates & dry-runs a real atomic mergeCoins/destroy_zero PTB', async () => {
+    const rebate = await scanWalletRebatesLive(LOFI_FOUNDATION_TREASURY, 'mainnet');
+    console.info('[LIVE REBATE SCAN]', {
+      objects: rebate.totalObjectsSampled,
+      zeroCoins: rebate.zeroBalanceCoins.length,
+      fragGroups: rebate.fragmentedCoins.map((g) => ({ sym: g.symbol, n: g.totalCoins, sui: g.estimatedRefundSui })),
+      protected: rebate.protectedObjects.length,
+      reclaimableSui: rebate.reclaimableRebateSui,
+    });
+    expect(rebate.live).toBe(true);
+    expect(rebate.totalObjectsSampled).toBeGreaterThanOrEqual(20);
+    expect(rebate.protectedObjects.some((p) => p.typeRepr.includes('walrus_names::'))).toBe(true);
+
+    const sim = await dryRunIncineratorPtb(
+      {
+        zeroCoins: rebate.zeroBalanceCoins,
+        mergeGroups: rebate.fragmentedCoins.filter((g) => !g.suspicious),
+        quarantineObjectIds: [],
+        waterLegacyPct: 0,
+      },
+      LOFI_FOUNDATION_TREASURY,
+      'mainnet',
+    );
+    console.info('[LIVE REBATE DRY-RUN]', {
+      ok: sim.ok,
+      cmds: sim.commandCount,
+      deleted: sim.deletedEstimate,
+      rebateSui: sim.storageRebateSui,
+      gasGrossSui: sim.gasFeeGrossSui,
+      netProfitSui: sim.netProfitSui,
+      profitable: sim.isProfitable,
+      err: sim.error,
+    });
+    expect(sim.ok).toBe(true);
+    expect(Number(sim.storageRebateMist)).toBeGreaterThan(0);
+  }, 35_000);
 });

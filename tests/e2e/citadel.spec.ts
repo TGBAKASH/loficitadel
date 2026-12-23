@@ -106,6 +106,13 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
     await openNav(page, isMobile, 'Security Shield');
+    await expect(page.getByText(/Sui Incinerator & Storage-Rebate Reclaimer/i)).toBeVisible();
+    await page.waitForTimeout(3000);
+    await expect(page.getByText(/Empty Zero-Balance Coins/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}05a-rebate-cleaner.png` });
+
+    // Switch to Deep Scan v2 tab
+    await page.getByRole('button', { name: 'Deep Scan v2' }).click();
     await expect(page.getByText(/AEGIS v2 — Deep Coin & Honeypot Scanner/i)).toBeVisible();
     await page.waitForTimeout(3200);
     await expect(page.getByText(/Live Round-Trip Honeypot Simulator/i)).toBeVisible();
