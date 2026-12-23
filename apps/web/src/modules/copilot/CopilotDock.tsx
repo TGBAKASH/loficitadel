@@ -15,6 +15,7 @@ import {
 import { acousticDirector } from '../../engine';
 import {
   BOT_SLASH_COMMANDS,
+  clearBotCache,
   executeBotIntent,
   type BotCard,
   type BotToolStep,
@@ -125,6 +126,10 @@ export const CopilotDock: React.FC = () => {
   React.useEffect(() => {
     saveTranscript(entries);
   }, [entries]);
+
+  React.useEffect(() => {
+    clearBotCache();
+  }, [networkMode]);
 
   React.useEffect(() => {
     if (open) {

@@ -67,12 +67,7 @@ function parseMoveAbortCode(errMsg: string | undefined): number | undefined {
 }
 
 export async function fetchDemoPolicyVaultLive(): Promise<PolicyVaultLiveState> {
-  const q = `query Vault($id: SuiAddress!) {
-    object(address: $id) {
-      asMoveObject { contents { json } }
-    }
-  }`;
-  // Sui 2026 GraphQL returns `asMoveObject` on `Object` (not on `MoveObject`!). Probe safely with fallback:
+  // Sui 2026 GraphQL exposes `asMoveObject` on `Object`.
   const qDirect = `query VaultDirect($id: SuiAddress!) {
     object(address: $id) {
       address
@@ -84,7 +79,8 @@ export async function fetchDemoPolicyVaultLive(): Promise<PolicyVaultLiveState> 
     let res = await fetch(getSuiGraphqlUrl('testnet'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: qDirect || q, variables: { id: VAULT.demoPolicyVaultId } }),
+      body: JSON.stringify({ query: qDirect, variables: { id: VAULT.demoPolicyVaultId } }),
+      signal: AbortSignal.timeout(8000),
     });
     let json = (await res.json()) as {
       errors?: Array<{ message?: string }>;
