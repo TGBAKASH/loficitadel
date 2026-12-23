@@ -19,9 +19,9 @@ from app.analyzers import audit_move_capabilities
 from app.providers.base import LLMToolSpec
 from app.security import inspect_prompt, wrap_untrusted
 
-ALLOWED_RPC_HOSTS = {
-    "mainnet": "https://fullnode.mainnet.sui.io:443",
-    "testnet": "https://fullnode.testnet.sui.io:443",
+ALLOWED_GQL_HOSTS = {
+    "mainnet": "https://graphql.mainnet.sui.io/graphql",
+    "testnet": "https://graphql.testnet.sui.io/graphql",
 }
 ALLOWED_DEEPBOOK_HOSTS = {
     "mainnet": "https://deepbook-indexer.mainnet.mystenlabs.com",
@@ -63,26 +63,27 @@ def tool_read_sui_account(address: str, network: str = "testnet", client: Option
     if not SUI_ID_RE.match(address.strip()):
         return sanitize_tool_output("read_sui_account", {"live": False, "error": "INVALID_SUI_ADDRESS"})
     net = _safe_network(network)
-    rpc_url = ALLOWED_RPC_HOSTS[net]
-    body = {"jsonrpc": "2.0", "id": 1, "method": "suix_getBalance", "params": [address.strip(), "0x2::sui::SUI"]}
+    gql_url = ALLOWED_GQL_HOSTS[net]
+    query = "query($a: SuiAddress!) { address(address: $a) { balance(coinType: \"0x2::sui::SUI\") { totalBalance } } }"
+    body = {"query": query, "variables": {"a": address.strip()}}
     try:
         if client is not None:
-            r = client.post(rpc_url, json=body, timeout=5.0)
+            r = client.post(gql_url, json=body, timeout=6.0)
         else:
-            with httpx.Client(timeout=5.0) as c:
-                r = c.post(rpc_url, json=body)
+            with httpx.Client(timeout=6.0) as c:
+                r = c.post(gql_url, json=body)
         r.raise_for_status()
-        rpc_json = r.json() or {}
-        if rpc_json.get("error"):
-            return sanitize_tool_output("read_sui_account", {"live": False, "network": net, "error": str(rpc_json["error"])[:140]})
-        res = rpc_json.get("result") or {}
-        mist = int(res.get("totalBalance") or 0)
+        gql_json = r.json() or {}
+        if gql_json.get("errors"):
+            return sanitize_tool_output("read_sui_account", {"live": False, "network": net, "error": str(gql_json["errors"][0])[:140]})
+        bal = (((gql_json.get("data") or {}).get("address") or {}).get("balance") or {})
+        mist = int(bal.get("totalBalance") or 0)
         return sanitize_tool_output("read_sui_account", {
             "live": True,
+            "transport": "sui_graphql",
             "network": net,
             "address": address.strip(),
             "suiBalance": round(mist / 1e9, 6),
-            "coinObjectCount": int(res.get("coinObjectCount") or 0),
         })
     except Exception as exc:
         return sanitize_tool_output("read_sui_account", {"live": False, "network": net, "error": str(exc)[:140]})
@@ -92,32 +93,37 @@ def tool_inspect_move_package(package_id: str, network: str = "testnet", client:
     if not SUI_ID_RE.match(package_id.strip()):
         return sanitize_tool_output("inspect_move_package", {"live": False, "error": "INVALID_PACKAGE_ID"})
     net = _safe_network(network)
-    rpc_url = ALLOWED_RPC_HOSTS[net]
-    body = {"jsonrpc": "2.0", "id": 1, "method": "sui_getNormalizedMoveModulesByPackage", "params": [package_id.strip()]}
+    gql_url = ALLOWED_GQL_HOSTS[net]
+    query = "query($p: SuiAddress!) { package(address: $p) { version modules(first: 24) { nodes { name } } } }"
+    body = {"query": query, "variables": {"p": package_id.strip()}}
     try:
         if client is not None:
-            r = client.post(rpc_url, json=body, timeout=6.0)
+            r = client.post(gql_url, json=body, timeout=7.0)
         else:
-            with httpx.Client(timeout=6.0) as c:
-                r = c.post(rpc_url, json=body)
+            with httpx.Client(timeout=7.0) as c:
+                r = c.post(gql_url, json=body)
         r.raise_for_status()
-        rpc_json = r.json() or {}
-        if rpc_json.get("error"):
-            return sanitize_tool_output("inspect_move_package", {"live": False, "network": net, "error": str(rpc_json["error"])[:140]})
-        mods = rpc_json.get("result") or {}
-        if not isinstance(mods, dict) or not mods:
+        gql_json = r.json() or {}
+        if gql_json.get("errors"):
+            return sanitize_tool_output("inspect_move_package", {"live": False, "network": net, "error": str(gql_json["errors"][0])[:140]})
+        pkg = (gql_json.get("data") or {}).get("package")
+        if not isinstance(pkg, dict):
             return sanitize_tool_output("inspect_move_package", {"live": False, "network": net, "error": "PACKAGE_NOT_FOUND"})
+        nodes = ((pkg.get("modules") or {}).get("nodes") or [])
+        mod_names = [str(n.get("name", "")) for n in nodes if isinstance(n, dict) and n.get("name")]
         audit = audit_move_capabilities({
             "packageId": package_id.strip(),
-            "modules": mods,
+            "modules": {name: {"structs": {}, "exposedFunctions": {}} for name in mod_names},
             "treasuryCapBurned": False,
             "upgradeCapImmutable": False,
         })
         return sanitize_tool_output("inspect_move_package", {
             "live": True,
+            "transport": "sui_graphql",
             "network": net,
-            "moduleCount": len(mods),
-            "moduleNames": list(mods.keys())[:24],
+            "version": int(pkg.get("version") or 1),
+            "moduleCount": len(mod_names),
+            "moduleNames": mod_names[:24],
             "audit": audit,
         })
     except Exception as exc:
