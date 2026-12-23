@@ -475,18 +475,18 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'redstuff' && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <TelemetryMetric label="Offline Racks" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
+              <TelemetryMetric label="Offline Racks (Demo)" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
               <TelemetryMetric label="GF(2⁸) Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : undefined} />
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="rounded-lg border border-[#A5844A]/35 bg-[#A5844A]/10 py-1.5 text-[#A5844A]">
+              <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="btn-secondary rounded-[4px] py-1.5 font-medium" style={{ color: 'var(--warn)' }}>
                 Regional Outage (4)
               </button>
-              <button type="button" onClick={() => applyOutageScenario([1, 4, 6, 9, 12, 15])} className="rounded-lg border border-[#B05C74]/35 bg-[#B05C74]/10 py-1.5 text-[#B05C74]">
+              <button type="button" onClick={() => applyOutageScenario([1, 4, 6, 9, 12, 15])} className="btn-secondary rounded-[4px] py-1.5 font-medium" style={{ color: 'var(--danger)' }}>
                 6-Node Storm
               </button>
             </div>
-            <button type="button" onClick={resetSliverNodes} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] px-3 py-2 text-xs font-semibold text-[#F7F4EC]">
+            <button type="button" onClick={resetSliverNodes} className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium">
               <RefreshCw className="h-3.5 w-3.5" /> {translate(locale, 'walrus.reconstruct')}
             </button>
           </div>
@@ -494,23 +494,24 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'quilt' && (
           <div className="space-y-3 text-xs">
-            <p className="text-[#43505C]">Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal.</p>
-            <button type="button" onClick={handleSealQuilt} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4D7EAF] py-2 text-xs font-semibold text-[#F7F4EC]">
+            <p style={{ color: 'var(--text-secondary)' }}>Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal (demo preview).</p>
+            <button type="button" onClick={handleSealQuilt} className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[4px] py-2 text-xs font-medium">
               <Package className="h-4 w-4" /> Pack &amp; Pin Sample Quilt
             </button>
-            {quiltRoot && <p className="tabular-mono text-[10px] text-[#3D7672]">Root SHA-256: {quiltRoot}…</p>}
+            {quiltRoot && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>Root SHA-256: {quiltRoot}…</p>}
           </div>
         )}
 
         {tab === 'threats' && (
           <div className="space-y-2 text-xs">
-            <p className="text-[10px] text-[#43505C]">
+            <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
               Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with `ML-DSA-65`, anti-poison quorum dispute enabled.
             </p>
             <button
               type="button"
               onClick={() => void handleSubmitThreatSample()}
-              className="w-full rounded-xl bg-[#B05C74] py-1.5 text-[11px] font-semibold text-white"
+              className="w-full rounded-[4px] border py-1.5 text-[11px] font-medium transition"
+              style={{ borderColor: 'var(--danger)', background: 'transparent', color: 'var(--danger)' }}
             >
               Emit ML-DSA-65 Signed Threat Crystal
             </button>
@@ -519,9 +520,16 @@ export const WalrusArchivePanel: React.FC = () => {
                 const already = Boolean(disputedByMe[t.id]);
                 const votes = t.disputeVotes ?? 0;
                 return (
-                <div key={t.id} className={`rounded-xl border p-2 text-[10px] ${t.quarantined ? 'border-[#A5844A]/40 bg-[#A5844A]/10' : 'border-[#B05C74]/25 bg-[#F7F4EC]'}`}>
+                <div
+                  key={t.id}
+                  className="rounded-[4px] border p-2 text-[10px]"
+                  style={{
+                    borderColor: t.quarantined ? 'var(--warn)' : 'var(--line)',
+                    background: 'var(--bg)',
+                  }}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold text-[#1B2430]">{t.title}</span>
+                    <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{t.title}</span>
                     <button
                       type="button"
                       disabled={already}
@@ -538,12 +546,12 @@ export const WalrusArchivePanel: React.FC = () => {
                           message: 'Anti-poisoning quorum updated.',
                         });
                       }}
-                      className="shrink-0 rounded border border-[#D4CFC2] px-1.5 py-0.5 text-[9px] text-[#43505C] hover:text-[#1B2430] disabled:opacity-45"
+                      className="btn-secondary shrink-0 rounded-[4px] px-1.5 py-0.5 text-[9px] disabled:opacity-45"
                     >
                       {already ? `Voted (${votes}/3)` : `Dispute (${votes}/3)`}
                     </button>
                   </div>
-                  <p className="tabular-mono mt-0.5 text-[9px] text-[#43505C]">
+                  <p className="tabular-mono mt-0.5 text-[9px]" style={{ color: 'var(--text-muted)' }}>
                     {t.family} · {t.severity.toUpperCase()} · {t.quarantined ? 'QUARANTINED' : t.network}
                   </p>
                 </div>
@@ -555,21 +563,21 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'capsule' && (
           <div className="space-y-2">
-            <p className="text-[10px] text-[#43505C]">
+            <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
               Upgrade classical AES-256-GCM to real NIST **`ML-KEM-768` + `AES-256-GCM`** (`.lofi.pqcap`) — harvest-now-decrypt-later resistant.
             </p>
-            <button type="button" onClick={() => void handleSealPqCapsule()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#3D7672] py-2 text-xs font-semibold text-[#F7F4EC]">
+            <button type="button" onClick={() => void handleSealPqCapsule()} className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-xs font-medium">
               <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 PQ Capsule
             </button>
-            {pqStatus && <p className="tabular-mono rounded-lg border border-[#3D7672]/30 bg-[#F7F4EC] p-2 text-[9px] text-[#3D7672]">{pqStatus}</p>}
+            {pqStatus && <p className="tabular-mono rounded-[4px] border p-2 text-[9px]" style={{ borderColor: 'var(--ok)', background: 'var(--bg)', color: 'var(--ok)' }}>{pqStatus}</p>}
             <div className="flex gap-2">
-              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-1 text-xs text-[#1B2430]" />
-              <button type="button" onClick={() => void handleEncryptDemo()} className="rounded-xl bg-[#A5844A] px-3 py-1 text-[10px] font-semibold text-[#F7F4EC]">
+              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-[4px] border px-3 py-1.5 text-xs outline-none" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
+              <button type="button" onClick={() => void handleEncryptDemo()} className="btn-secondary rounded-[4px] px-3 py-1 text-[10px] font-medium">
                 AES-256
               </button>
             </div>
-            {capsuleDigest && <p className="tabular-mono text-[9px] text-[#A5844A]">AES-256 SHA: {capsuleDigest}…</p>}
-            <pre className="tabular-mono max-h-20 overflow-auto rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[8px] text-[#43505C]">{sealPreview}</pre>
+            {capsuleDigest && <p className="tabular-mono text-[9px]" style={{ color: 'var(--warn)' }}>AES-256 SHA: {capsuleDigest}…</p>}
+            <pre className="tabular-mono max-h-20 overflow-auto rounded-[4px] border p-2 text-[9px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-secondary)' }}>{sealPreview}</pre>
           </div>
         )}
       </FrostPanel>
