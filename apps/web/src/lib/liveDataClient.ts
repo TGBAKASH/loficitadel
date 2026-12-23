@@ -372,6 +372,8 @@ export function scanWebsiteUrlDirect(rawUrl: string): UrlSafetyReport {
   return scanWebsiteUrlSafety(rawUrl);
 }
 
+const MAX_WALRUS_FETCH_BYTES = 2 * 1024 * 1024; // 2 MB browser safety cap
+
 export async function fetchWalrusBlobDirect(blobId: string): Promise<LiveDirectWalrusFetch> {
   const safeId = blobId.trim();
   if (!safeId || safeId.length < 10) return { live: false, error: 'Invalid Blob ID.' };
@@ -388,7 +390,14 @@ export async function fetchWalrusBlobDirect(blobId: string): Promise<LiveDirectW
         lastError = `${base} HTTP ${res.status}`;
         continue;
       }
+      const contentLen = Number(res.headers.get('content-length') ?? '0');
+      if (Number.isFinite(contentLen) && contentLen > MAX_WALRUS_FETCH_BYTES) {
+        return { live: false, error: `Blob exceeds ${MAX_WALRUS_FETCH_BYTES / (1024 * 1024)} MB browser safety limit.` };
+      }
       const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength > MAX_WALRUS_FETCH_BYTES) {
+        return { live: false, error: `Blob exceeds ${MAX_WALRUS_FETCH_BYTES / (1024 * 1024)} MB browser safety limit.` };
+      }
       const sha = await sha256HexAsync(buf);
       const preview = new TextDecoder().decode(buf.slice(0, 180));
       return {

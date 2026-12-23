@@ -58,11 +58,13 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<UnifiedInvestigationReport | null>(null);
   const [showDetails, setShowDetails] = React.useState(false);
+  const checkSeqRef = React.useRef(0);
 
   const runCheck = React.useCallback(
     async (raw: string, overrideNet?: 'mainnet' | 'testnet') => {
       const clean = raw.trim();
       if (!clean) return;
+      const seq = ++checkSeqRef.current;
       const useNet = overrideNet ?? net;
       setInput(clean);
       setNet(useNet);
@@ -71,9 +73,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setShowDetails(false);
       try {
         const res = await runSwarmInvestigation(clean, useNet);
+        if (checkSeqRef.current !== seq) return;
         if (res) setResult(res);
       } finally {
-        setBusy(false);
+        if (checkSeqRef.current === seq) setBusy(false);
       }
     },
     [net],
@@ -313,6 +316,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             <div className="pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
               <button
                 type="button"
+                aria-expanded={showDetails}
                 onClick={() => setShowDetails((v) => !v)}
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium"
                 style={{ color: 'var(--accent)' }}

@@ -341,18 +341,21 @@ export const DeepBookPanel: React.FC = () => {
     }
   };
 
+  const bookSeqRef = React.useRef(0);
   const handleRefreshLiveBook = React.useCallback(async (overridePool?: string) => {
     const targetPool = overridePool ?? poolKey;
+    const seq = ++bookSeqRef.current;
     setBookBusy(true);
     try {
       const res = await fetchDeepBookDirect(targetPool, 'mainnet');
+      if (bookSeqRef.current !== seq) return;
       if (res.live && res.book) {
         setBookSnapshotDirect(res.book, res.dataOrigin);
       } else {
         pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
       }
     } finally {
-      setBookBusy(false);
+      if (bookSeqRef.current === seq) setBookBusy(false);
     }
   }, [poolKey, setBookSnapshotDirect, pushToast]);
 

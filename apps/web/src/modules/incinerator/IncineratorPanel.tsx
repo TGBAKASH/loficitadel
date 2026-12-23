@@ -69,7 +69,9 @@ export const IncineratorPanel: React.FC = () => {
     !pendingRefundAddress && !connectedAddress,
   );
   const [scanning, setScanning] = React.useState(false);
+  const [scanError, setScanError] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<WalletRebateReport | null>(null);
+  const scanSeqRef = React.useRef(0);
 
   const [selectedZeroIds, setSelectedZeroIds] = React.useState<Set<string>>(new Set());
   const [selectedMergeTypes, setSelectedMergeTypes] = React.useState<Set<string>>(new Set());
@@ -88,10 +90,18 @@ export const IncineratorPanel: React.FC = () => {
     const a = (overrideAddr ?? address).trim();
     const n = overrideNet ?? net;
     if (!a) return;
+    if (!/^0x[0-9a-fA-F]{4,64}$/.test(a)) {
+      setScanError('Enter a valid Sui address starting with 0x.');
+      return;
+    }
+    const seq = ++scanSeqRef.current;
+    setScanError(null);
     setScanning(true);
+    setReport(null);
     setDryRunReceipt(null);
     try {
       const res = await scanWalletRebatesDirect(a, n);
+      if (scanSeqRef.current !== seq) return;
       setReport(res.report);
       // Pre-select ONLY safe refund-positive actions
       setSelectedZeroIds(new Set(res.report.zeroBalanceCoins.map((z) => z.objectId)));
@@ -101,8 +111,11 @@ export const IncineratorPanel: React.FC = () => {
       setSelectedSpamIds(new Set());
       setSelectedOtherIds(new Set());
       if (res.live) acousticDirector.playCrystalChime(0.65);
+    } catch (err) {
+      if (scanSeqRef.current !== seq) return;
+      setScanError(err instanceof Error ? err.message : 'Unable to scan wallet right now.');
     } finally {
-      setScanning(false);
+      if (scanSeqRef.current === seq) setScanning(false);
     }
   }, [address, net]);
 
@@ -353,6 +366,11 @@ export const IncineratorPanel: React.FC = () => {
             {scanning ? 'Scanning…' : 'Check Wallet'}
           </button>
         </form>
+        {scanError && (
+          <p className="text-[11px]" style={{ color: 'var(--danger)' }}>
+            {scanError}
+          </p>
+        )}
       </div>
 
       {scanning && !report && (

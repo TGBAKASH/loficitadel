@@ -33,6 +33,7 @@ function formatPrice(value: number): string {
   if (value >= 1) return `$${value.toFixed(2)}`;
   if (value >= 0.001) return `$${value.toFixed(5)}`;
   if (value >= 0.00001) return `$${value.toFixed(6)}`;
+  if (value < 1e-12) return '< $0.0₁₁1';
   const str = value.toFixed(12).replace(/0+$/, '');
   const m = /^0\.(0+)(\d+)/.exec(str);
   if (m) {
@@ -59,6 +60,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
 
   const [query, setQuery] = React.useState('');
   const [refundAddr, setRefundAddr] = React.useState('');
+  const [refundErr, setRefundErr] = React.useState<string | null>(null);
   const [tableTab, setTableTab] = React.useState<'tokens' | 'memes' | 'pools'>('tokens');
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
   const [marketMap, setMarketMap] = React.useState<Map<string, DexScreenerTokenSummary>>(new Map());
@@ -128,7 +130,13 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
 
   const handleRefundScan = (e: React.FormEvent) => {
     e.preventDefault();
-    const addr = refundAddr.trim() || LOFI_FOUNDATION_TREASURY;
+    const raw = refundAddr.trim();
+    if (raw && !/^0x[0-9a-fA-F]{4,64}$/.test(raw)) {
+      setRefundErr('Enter a valid 0x Sui address.');
+      return;
+    }
+    setRefundErr(null);
+    const addr = raw || LOFI_FOUNDATION_TREASURY;
     setPendingRefundAddress(addr);
     setShieldTab('cleaner');
     setDistrict('shield');
@@ -365,6 +373,11 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                 Scan
               </button>
             </form>
+            {refundErr && (
+              <p className="mt-1.5 text-[11px]" style={{ color: 'var(--danger)' }}>
+                {refundErr}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => {

@@ -52,7 +52,34 @@ export interface FirewallDecision {
   readonly triggeredRules: FirewallRuleHit[];
 }
 
-const HOMOGLYPH_RE = /[\u0400-\u04FF\u0370-\u03FF\u200B-\u200F\uFEFF]/;
+/** Canonical native SUI check — rejects spoofed `0xevil::sui::SUI` packages. */
+function isNativeSuiType(coinType: string): boolean {
+  const parts = coinType.trim().split('::');
+  if (parts.length !== 3) return false;
+  const addr = parts[0]!.replace(/^0x/i, '').toLowerCase().replace(/^0+/, '') || '0';
+  return addr === '2' && parts[1] === 'sui' && parts[2] === 'SUI';
+}
+
+/** Code-point check blocking Cyrillic/Greek lookalikes, bidi controls/isolates, variation selectors, and Unicode tag chars. */
+function containsConfusableOrInvisible(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    if (
+      (cp >= 0x0370 && cp <= 0x03ff) || // Greek
+      (cp >= 0x0400 && cp <= 0x04ff) || // Cyrillic
+      (cp >= 0x200b && cp <= 0x200f) || // zero-width & LRM/RLM
+      (cp >= 0x202a && cp <= 0x202e) || // bidi overrides
+      (cp >= 0x2060 && cp <= 0x206f) || // word joiner & bidi isolates
+      (cp >= 0xfe00 && cp <= 0xfe0f) || // variation selectors
+      cp === 0xfeff ||
+      (cp >= 0xe0000 && cp <= 0xe007f) // Unicode tag chars
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function inferDecimals(coinType: string): number {
   const lower = coinType.toLowerCase();
@@ -93,12 +120,10 @@ export function decodeDryRunHumanReadable(
     ? coinDeltas.filter((d) => normalizeSuiAddress(d.owner) === normSender)
     : coinDeltas;
 
-  const netSuiDelta = Number(
-    senderDeltas
-      .filter((d) => d.coinType.endsWith('::sui::SUI'))
-      .reduce((acc, d) => acc + d.formattedAmount, 0)
-      .toFixed(6),
-  );
+  const netSuiMist = senderDeltas
+    .filter((d) => isNativeSuiType(d.coinType))
+    .reduce((acc, d) => acc + BigInt(d.rawAmount || '0'), 0n);
+  const netSuiDelta = Number((Number(netSuiMist) / 1e9).toFixed(6));
 
   const plainEnglish: string[] = [];
   if (!dryRun.ok) {
@@ -158,13 +183,21 @@ export function evaluateTxFirewallPolicy(input: {
     }
   }
 
-  // Outflow threshold check
-  const suiOut = decoded.netSuiDelta < 0 ? Math.abs(decoded.netSuiDelta) : 0;
-  if (suiOut > policy.maxSuiOutflow) {
-    riskScore += suiOut > policy.maxSuiOutflow * 3 ? 60 : 32;
+  // Outflow threshold check in integer MIST (BigInt-safe, zero float bypass)
+  const normSender = normalizeSuiAddress(input.senderAddress);
+  const senderNativeSuiMist = decoded.coinDeltas
+    .filter((d) => isNativeSuiType(d.coinType) && (!normSender || normalizeSuiAddress(d.owner) === normSender))
+    .reduce((acc, d) => acc + BigInt(d.rawAmount || '0'), 0n);
+  const gasMistBig = BigInt(input.dryRun.netGasMist || '0');
+  const totalOutMist = senderNativeSuiMist < 0n ? -senderNativeSuiMist : 0n;
+  const suiOutMist = totalOutMist > 0n ? totalOutMist : gasMistBig > 0n ? 0n : 0n;
+  const maxOutMist = BigInt(Math.max(0, Math.round(policy.maxSuiOutflow * 1e9)));
+  if (suiOutMist > maxOutMist) {
+    const suiOut = Number(suiOutMist) / 1e9;
+    riskScore += suiOutMist > maxOutMist * 3n ? 60 : 32;
     triggeredRules.push({
       id: 'outflow-limit',
-      severity: suiOut > policy.maxSuiOutflow * 3 ? 'deny' : 'warn',
+      severity: suiOutMist > maxOutMist * 3n ? 'deny' : 'warn',
       title: 'Outflow Exceeds Policy Cap',
       detail: `Sends ${suiOut.toFixed(4)} SUI (policy cap: ${policy.maxSuiOutflow} SUI).`,
     });
@@ -181,8 +214,10 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  // Homoglyph symbol check in balance changes
-  const spoofy = decoded.coinDeltas.find((d) => HOMOGLYPH_RE.test(d.symbol) || HOMOGLYPH_RE.test(d.coinType));
+  // Homoglyph / bidi / invisible spoof check in balance changes
+  const spoofy = decoded.coinDeltas.find(
+    (d) => containsConfusableOrInvisible(d.symbol) || containsConfusableOrInvisible(d.coinType),
+  );
   if (spoofy) {
     riskScore += 70;
     triggeredRules.push({
