@@ -307,7 +307,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
   }
 
   if (card.kind === 'orderbook_depth') {
-    const maxBand = Math.max(1, ...card.bands.flatMap((b) => [b.bidQty, b.askQty]));
+    const maxCum = Math.max(1, ...card.ladder.flatMap((r) => [r.bidCum, r.askCum]));
     return (
       <div className="space-y-2 text-[12px]">
         <div className="flex items-center justify-between gap-2">
@@ -316,31 +316,39 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
           </span>
           <ProvenanceTag value={card.provenance} />
         </div>
-        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-          <span className="tabular-mono">Mid {fmtPrice(card.midPrice)}</span>
-          <span className="tabular-mono">{card.spreadBps.toFixed(1)} bps · {card.whaleWalls} wall(s)</span>
+        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+          <span className="tabular-mono">Mid {fmtPrice(card.midPrice)} · {card.spreadBps.toFixed(1)} bps</span>
+          <span className="tabular-mono">{card.levelCount} levels · ±{card.coveragePct.toFixed(2)}% fetched</span>
         </div>
-        <div className="space-y-1.5 py-1.5" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
-          {card.bands.map((b) => (
-            <div key={b.pct} className="space-y-0.5 text-[11px]">
-              <div className="tabular-mono flex justify-between">
-                <span style={{ color: 'var(--ok)' }}>{b.bidQty.toFixed(0)} bid</span>
-                <span style={{ color: 'var(--text-muted)' }}>{b.pct}</span>
-                <span style={{ color: 'var(--danger)' }}>{b.askQty.toFixed(0)} ask</span>
+        <div className="space-y-1 py-1.5" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+          {card.ladder.slice(0, 6).map((r, i) => (
+            <div key={i} className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 text-[10px]">
+              <div className="flex items-center justify-end gap-1">
+                <span className="tabular-mono" style={{ color: 'var(--ok)' }}>
+                  {r.bidBps !== null ? `${Math.round(r.bidCum).toLocaleString()}` : '—'}
+                </span>
+                <div className="flex h-1.5 w-14 justify-end overflow-hidden rounded-[2px]" style={{ background: 'var(--bg)' }}>
+                  <div className="h-full" style={{ width: `${(r.bidCum / maxCum) * 100}%`, background: 'var(--ok)' }} />
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1">
-                <div className="flex h-1 justify-end overflow-hidden rounded-[2px]" style={{ background: 'var(--bg)' }}>
-                  <div className="h-full" style={{ width: `${(b.bidQty / maxBand) * 100}%`, background: 'var(--ok)' }} />
+              <span className="tabular-mono w-10 text-center text-[9px]" style={{ color: 'var(--text-muted)' }}>
+                {r.bidBps !== null || r.askBps !== null ? `${Math.max(r.bidBps ?? 0, r.askBps ?? 0)}bp` : '—'}
+              </span>
+              <div className="flex items-center gap-1">
+                <div className="flex h-1.5 w-14 overflow-hidden rounded-[2px]" style={{ background: 'var(--bg)' }}>
+                  <div className="h-full" style={{ width: `${(r.askCum / maxCum) * 100}%`, background: 'var(--danger)' }} />
                 </div>
-                <div className="flex h-1 overflow-hidden rounded-[2px]" style={{ background: 'var(--bg)' }}>
-                  <div className="h-full" style={{ width: `${(b.askQty / maxBand) * 100}%`, background: 'var(--danger)' }} />
-                </div>
+                <span className="tabular-mono" style={{ color: 'var(--danger)' }}>
+                  {r.askBps !== null ? `${Math.round(r.askCum).toLocaleString()}` : '—'}
+                </span>
               </div>
             </div>
           ))}
         </div>
         <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          <span className="tabular-mono">Imbalance {card.imbalanceRatio.toFixed(2)}×</span>
+          <span className="tabular-mono">
+            Top {formatUsdCompact(card.topNotionalQuote)} · Book {formatUsdCompact(card.totalNotionalQuote)} · {card.whaleWalls} wall(s)
+          </span>
           <button
             type="button"
             onClick={() => actions.onOpenOrderbook(card.poolName)}
@@ -349,6 +357,75 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
             Open Book
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (card.kind === 'gas_price') {
+    return (
+      <div className="space-y-1.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            Sui Gas · {card.network}
+          </span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        <div className="grid grid-cols-3 gap-2 py-1.5 text-[11px]" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+          <div>
+            <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Ref Price</div>
+            <div className="tabular-mono font-medium" style={{ color: 'var(--text-primary)' }}>{card.refGasMist} MIST</div>
+          </div>
+          <div>
+            <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Transfer est.</div>
+            <div className="tabular-mono font-medium" style={{ color: 'var(--text-primary)' }}>~{card.estTransferSui.toFixed(5)}</div>
+          </div>
+          <div>
+            <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Swap est.</div>
+            <div className="tabular-mono font-medium" style={{ color: 'var(--text-primary)' }}>~{card.estSwapSui.toFixed(5)}</div>
+          </div>
+        </div>
+        {card.epochId && (
+          <div className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Epoch #{card.epochId} · compute only (excl. storage)</div>
+        )}
+      </div>
+    );
+  }
+
+  if (card.kind === 'hotcaps_audit') {
+    return (
+      <div className="space-y-2 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="tabular-mono truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+            Admin Keys · {card.address.slice(0, 8)}…{card.address.slice(-6)}
+          </span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        {card.isExample && (
+          <div className="text-[11px]" style={{ color: 'var(--warn)' }}>
+            Example wallet — pass your own 0x address to check yours.
+          </div>
+        )}
+        <div className="py-1.5 text-[11px]" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+          {card.hotCaps.length === 0 ? (
+            <span style={{ color: 'var(--ok)' }}>No exposed UpgradeCap, AdminCap, or TreasuryCap in {card.sampledObjects} sampled objects.</span>
+          ) : (
+            <div className="space-y-1">
+              {card.hotCaps.slice(0, 6).map((c) => (
+                <div key={c.objectId} className="tabular-mono flex items-center justify-between gap-2">
+                  <span style={{ color: c.severity === 'high' ? 'var(--danger)' : 'var(--warn)' }}>{c.kind}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{c.objectId.slice(0, 10)}…{c.objectId.slice(-6)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => actions.onOpenRefund(card.address)}
+          className="btn-secondary rounded-[4px] px-2.5 py-1 text-[11px]"
+        >
+          Inspect Wallet Objects
+        </button>
       </div>
     );
   }

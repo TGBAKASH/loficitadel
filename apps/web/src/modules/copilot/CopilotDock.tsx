@@ -197,6 +197,26 @@ export const CopilotDock: React.FC = () => {
           setEntries([]);
           return;
         }
+        if (res.intent.kind === 'history') {
+          const recent = entries.slice(-6).reverse().map((e) => e.query);
+          setEntries((prev) => [
+            ...prev.slice(-(MAX_SAVED_ENTRIES - 1)),
+            {
+              id: `bot_hist_${Date.now().toString(36)}`,
+              query: clean,
+              timestampMs: Date.now(),
+              card: {
+                kind: 'text',
+                provenance: 'LOCAL',
+                text: recent.length > 0 ? `Last ${recent.length} command(s):` : 'No commands in this session yet.',
+                suggestions: recent,
+              },
+              steps: [],
+              followUps: recent.slice(0, 2),
+            },
+          ]);
+          return;
+        }
         if (res.intent.kind === 'blocked') {
           acousticDirector.playSentinelVetoHorn();
         } else {
@@ -240,7 +260,7 @@ export const CopilotDock: React.FC = () => {
         setLiveQuery('');
       }
     },
-    [networkMode, walletConnected, connectedAddress, activeScanTarget, district, setDistrict, launchSquadMission],
+    [networkMode, walletConnected, connectedAddress, activeScanTarget, district, entries, setDistrict, launchSquadMission],
   );
 
   const toggleVoice = () => {
@@ -358,7 +378,7 @@ export const CopilotDock: React.FC = () => {
       }
       if (e.key === 'Enter' && slashSuggestions[slashIdx]) {
         const pick = slashSuggestions[slashIdx]!;
-        if (pick.cmd === '/clear' || pick.cmd === '/help' || pick.cmd === '/foundation' || pick.cmd === '/rent') {
+        if (pick.argMode === 'none') {
           e.preventDefault();
           void runPrompt(pick.cmd);
           return;
@@ -401,7 +421,7 @@ export const CopilotDock: React.FC = () => {
             Command Bot
           </span>
           <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            v3 · {networkMode === 'mainnet' ? 'Mainnet' : 'Testnet'}
+            v3.1 · {networkMode === 'mainnet' ? 'Mainnet' : 'Testnet'}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -575,7 +595,7 @@ export const CopilotDock: React.FC = () => {
               key={c.cmd}
               type="button"
               onClick={() => {
-                if (c.cmd === '/clear' || c.cmd === '/help' || c.cmd === '/foundation' || c.cmd === '/rent') {
+                if (c.argMode === 'none') {
                   void runPrompt(c.cmd);
                 } else {
                   setInput(`${c.cmd} `);

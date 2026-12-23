@@ -289,6 +289,9 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await botInput.fill('/depth SUI/USDC');
       await botInput.press('Enter');
       await expect(page.getByText('Depth · SUI/USDC')).toBeVisible({ timeout: 15000 });
+      await botInput.fill('/gas');
+      await botInput.press('Enter');
+      await expect(page.getByText(/Sui Gas ·/i)).toBeVisible({ timeout: 12000 });
       await page.screenshot({ path: 'test-results/09b-command-bot-result.png' });
       await page.getByRole('button', { name: 'Close Command Bot' }).click();
     }

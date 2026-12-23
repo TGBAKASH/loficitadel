@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOT_SLASH_COMMANDS,
   parseAmountSafe,
   parseBotIntent,
   type BotContextSnapshot,
@@ -18,6 +19,9 @@ describe('copilotEngine v2 — intent parser & adversarial guards', () => {
     expect(parseBotIntent('/swap 10 SUI to LOFI', CTX)).toMatchObject({ kind: 'swap', amount: 10, fromSymbol: 'SUI', toSymbol: 'LOFI' });
     expect(parseBotIntent('/book wal/usdc', CTX)).toMatchObject({ kind: 'book', poolName: 'WAL_USDC', displayPair: 'WAL/USDC' });
     expect(parseBotIntent('/depth sui/usdc', CTX)).toMatchObject({ kind: 'depth', poolName: 'SUI_USDC', displayPair: 'SUI/USDC' });
+    expect(parseBotIntent('/gas testnet', CTX)).toMatchObject({ kind: 'gas', network: 'testnet' });
+    expect(parseBotIntent('/hotcaps', CTX)).toMatchObject({ kind: 'hotcaps', isExample: true });
+    expect(parseBotIntent('/history', CTX)).toMatchObject({ kind: 'history' });
     expect(parseBotIntent('/walrus Hvt97-2TbDbAiX8y0dhTYL14GMuxkmzwzi_Bzq3L9BA', CTX)).toMatchObject({ kind: 'walrus' });
     expect(parseBotIntent('/compare LOFI vs WAL', CTX)).toMatchObject({ kind: 'compare', left: 'LOFI', right: 'WAL' });
     expect(parseBotIntent('/price SUI', CTX)).toMatchObject({ kind: 'price', symbol: 'SUI' });
@@ -68,6 +72,12 @@ describe('copilotEngine v2 — intent parser & adversarial guards', () => {
     expect(parseBotIntent('check \u2066LOFI\u2069', CTX).kind).toBe('blocked');
     expect(parseBotIntent('check LOFI\uFE0F', CTX).kind).toBe('blocked');
     expect(parseBotIntent('a'.repeat(2100), CTX).kind).toBe('blocked');
+  });
+
+  it('ensures every zero-arg command in BOT_SLASH_COMMANDS executes directly without clarifying', () => {
+    for (const c of BOT_SLASH_COMMANDS.filter((x) => x.argMode === 'none')) {
+      expect(parseBotIntent(c.cmd, CTX).kind).not.toBe('clarify');
+    }
   });
 
   it('falls back cleanly on conflicting or malformed inputs', () => {

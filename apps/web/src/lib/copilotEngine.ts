@@ -41,28 +41,35 @@ export interface BotSlashCommand {
   readonly usage: string;
   readonly description: string;
   readonly example: string;
+  readonly argMode: 'none' | 'optional' | 'required';
 }
 
 export const BOT_SLASH_COMMANDS: readonly BotSlashCommand[] = [
-  { cmd: '/check', usage: '/check <CA | $TICKER | 0x wallet | URL | tx>', description: 'Inspect any coin, wallet, site, or transaction live', example: '/check LOFI' },
-  { cmd: '/swap', usage: '/swap <amount> <FROM> to <TO>', description: 'Compare live routes across Cetus, Aftermath, Turbos, Bluefin & FlowX', example: '/swap 10 SUI to LOFI' },
-  { cmd: '/book', usage: '/book <BASE/QUOTE>', description: 'Pull live DeepBook v3 L2 orderbook spread & top levels', example: '/book SUI/USDC' },
-  { cmd: '/depth', usage: '/depth <BASE/QUOTE>', description: 'Measure DeepBook v3 depth bands (±0.5% / ±1% / ±2%) & whale walls', example: '/depth SUI/USDC' },
-  { cmd: '/rent', usage: '/rent [0x wallet]', description: 'Scan empty coins, duplicate objects & claimable SUI storage rent', example: '/rent' },
-  { cmd: '/compare', usage: '/compare <A> vs <B>', description: 'Side-by-side live liquidity, volume, price & FDV comparison', example: '/compare LOFI vs WAL' },
-  { cmd: '/price', usage: '/price [TICKER]', description: 'Fetch live Sui token price & 24h change', example: '/price SUI' },
-  { cmd: '/prove', usage: '/prove <txDigest>', description: 'Hash tx receipt (SHA-256) & anchor live to Walrus Testnet', example: '/prove' },
-  { cmd: '/walrus', usage: '/walrus <blobId>', description: 'Fetch & SHA-256 verify any Walrus Testnet blob live', example: '/walrus' },
-  { cmd: '/foundation', usage: '/foundation', description: 'Check live Lofi Foundation treasury balance', example: '/foundation' },
-  { cmd: '/squad', usage: '/squad <target>', description: 'Launch 5-Yeti mission on the 3D War Table', example: '/squad LOFI' },
-  { cmd: '/clear', usage: '/clear', description: 'Clear saved bot transcript', example: '/clear' },
-  { cmd: '/help', usage: '/help', description: 'List all live commands & examples', example: '/help' },
+  { cmd: '/check', usage: '/check <CA | $TICKER | 0x wallet | URL | tx>', description: 'Inspect any coin, wallet, site, or transaction live', example: '/check LOFI', argMode: 'required' },
+  { cmd: '/swap', usage: '/swap <amount> <FROM> to <TO>', description: 'Compare live routes across Cetus, Aftermath, Turbos, Bluefin & FlowX', example: '/swap 10 SUI to LOFI', argMode: 'required' },
+  { cmd: '/book', usage: '/book <BASE/QUOTE>', description: 'Pull live DeepBook v3 L2 orderbook spread & top levels', example: '/book SUI/USDC', argMode: 'optional' },
+  { cmd: '/depth', usage: '/depth <BASE/QUOTE>', description: 'Cumulative DeepBook v3 L2 ladder, coverage & whale walls', example: '/depth SUI/USDC', argMode: 'optional' },
+  { cmd: '/gas', usage: '/gas [mainnet|testnet]', description: 'Live Sui GraphQL reference gas price & epoch info', example: '/gas', argMode: 'none' },
+  { cmd: '/hotcaps', usage: '/hotcaps [0x wallet]', description: 'Scan wallet for exposed UpgradeCap / AdminCap / TreasuryCap keys', example: '/hotcaps', argMode: 'none' },
+  { cmd: '/rent', usage: '/rent [0x wallet]', description: 'Scan empty coins, duplicate objects & claimable SUI storage rent', example: '/rent', argMode: 'none' },
+  { cmd: '/compare', usage: '/compare <A> vs <B>', description: 'Side-by-side live liquidity, volume, price & FDV comparison', example: '/compare LOFI vs WAL', argMode: 'required' },
+  { cmd: '/price', usage: '/price [TICKER]', description: 'Fetch live Sui token price & 24h change', example: '/price SUI', argMode: 'optional' },
+  { cmd: '/prove', usage: '/prove <txDigest>', description: 'Hash tx receipt (SHA-256) & anchor live to Walrus Testnet', example: '/prove', argMode: 'required' },
+  { cmd: '/walrus', usage: '/walrus <blobId>', description: 'Fetch & SHA-256 verify any Walrus Testnet blob live', example: '/walrus', argMode: 'required' },
+  { cmd: '/foundation', usage: '/foundation', description: 'Check live Lofi Foundation treasury balance', example: '/foundation', argMode: 'none' },
+  { cmd: '/squad', usage: '/squad <target>', description: 'Launch 5-Yeti mission on the 3D War Table', example: '/squad LOFI', argMode: 'required' },
+  { cmd: '/history', usage: '/history', description: 'Show recent commands run in this session', example: '/history', argMode: 'none' },
+  { cmd: '/clear', usage: '/clear', description: 'Clear saved bot transcript', example: '/clear', argMode: 'none' },
+  { cmd: '/help', usage: '/help', description: 'List all live commands & examples', example: '/help', argMode: 'none' },
 ] as const;
 
 export type BotIntent =
   | { kind: 'blocked'; raw: string }
   | { kind: 'clear' }
   | { kind: 'help' }
+  | { kind: 'history' }
+  | { kind: 'gas'; network: BotNetwork }
+  | { kind: 'hotcaps'; address: string; isExample: boolean; network: BotNetwork }
   | { kind: 'check'; target: string; network: BotNetwork; explicitNet: boolean }
   | { kind: 'url'; url: string }
   | { kind: 'tx'; digest: string; network: BotNetwork }
@@ -177,7 +184,34 @@ export type BotCard =
       spreadBps: number;
       imbalanceRatio: number;
       whaleWalls: number;
-      bands: Array<{ pct: string; bidQty: number; askQty: number }>;
+      levelCount: number;
+      coveragePct: number;
+      topNotionalQuote: number;
+      totalNotionalQuote: number;
+      ladder: Array<{
+        bidBps: number | null;
+        bidCum: number;
+        askBps: number | null;
+        askCum: number;
+      }>;
+    }
+  | {
+      kind: 'gas_price';
+      provenance: BotProvenance;
+      network: BotNetwork;
+      epochId: string | null;
+      refGasMist: number;
+      estTransferSui: number;
+      estSwapSui: number;
+    }
+  | {
+      kind: 'hotcaps_audit';
+      provenance: BotProvenance;
+      network: BotNetwork;
+      address: string;
+      isExample: boolean;
+      sampledObjects: number;
+      hotCaps: Array<{ kind: string; objectId: string; severity: string }>;
     }
   | {
       kind: 'walrus_proof';
@@ -427,6 +461,13 @@ export function parseBotIntent(rawInput: string, ctx: BotContextSnapshot): BotIn
 
     if (cmd === '/clear') return { kind: 'clear' };
     if (cmd === '/help') return { kind: 'help' };
+    if (cmd === '/history' || cmd === '/recent') return { kind: 'history' };
+    if (cmd === '/gas') return { kind: 'gas', network };
+    if (cmd === '/hotcaps' || cmd === '/caps') {
+      const hex = /(0x[0-9a-fA-F]{4,64})/.exec(rest)?.[1];
+      const addr = hex ?? ctx.connectedAddress ?? LOFI_FOUNDATION_TREASURY;
+      return { kind: 'hotcaps', address: addr, isExample: !hex && !ctx.connectedAddress, network: hex ? network : 'mainnet' };
+    }
     if (cmd === '/foundation') return { kind: 'foundation', network };
     if (cmd === '/rent' || cmd === '/refund' || cmd === '/incinerator') {
       const hex = /(0x[0-9a-fA-F]{4,64})/.exec(rest)?.[1];
@@ -672,6 +713,9 @@ export async function executeBotIntent(
   if (intent.kind === 'clear') {
     return { intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Transcript cleared.' }, steps: [], followUps: ['/check LOFI', '/swap 10 SUI to LOFI', '/rent'] };
   }
+  if (intent.kind === 'history') {
+    return { intent, card: { kind: 'text', provenance: 'LOCAL', text: 'Recent session commands:' }, steps: [], followUps: ['/help'] };
+  }
   if (intent.kind === 'help') {
     return {
       intent,
@@ -849,9 +893,89 @@ export async function executeBotIntent(
       };
     }
 
-    // DeepBook v3 depth bands (±0.5% / ±1% / ±2% + whale walls)
+    // Live Sui GraphQL reference gas price & epoch
+    if (intent.kind === 'gas') {
+      const t0 = startStep('gas', `Fetch reference gas price (${intent.network})`);
+      const endpoint = intent.network === 'mainnet'
+        ? 'https://graphql.mainnet.sui.io/graphql'
+        : 'https://graphql.testnet.sui.io/graphql';
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: '{ epoch { epochId referenceGasPrice } }' }),
+          signal: options?.signal,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = (await res.json()) as { data?: { epoch?: { epochId?: string | number; referenceGasPrice?: string | number } } };
+        const refMist = Number(json.data?.epoch?.referenceGasPrice ?? 0);
+        const epochId = json.data?.epoch?.epochId !== undefined ? String(json.data.epoch.epochId) : null;
+        if (!Number.isFinite(refMist) || refMist <= 0) throw new Error('Missing referenceGasPrice');
+        endStep('gas', t0, 'done', `${refMist} MIST`);
+        return {
+          intent,
+          card: {
+            kind: 'gas_price',
+            provenance: 'LIVE',
+            network: intent.network,
+            epochId,
+            refGasMist: refMist,
+            estTransferSui: (refMist * 1000) / 1e9,
+            estSwapSui: (refMist * 3000) / 1e9,
+          },
+          steps,
+          followUps: ['/gas testnet', '/price SUI', '/foundation'],
+        };
+      } catch (err) {
+        endStep('gas', t0, 'error', 'Unavailable');
+        return {
+          intent,
+          card: { kind: 'text', provenance: 'LOCAL', text: `Couldn't fetch Sui ${intent.network} gas price: ${err instanceof Error ? err.message : 'network error'}.` },
+          steps,
+          followUps: ['/gas', '/help'],
+        };
+      }
+    }
+
+    // Live wallet hot-cap exposure check (UpgradeCap / AdminCap / TreasuryCap)
+    if (intent.kind === 'hotcaps') {
+      const t0 = startStep('hotcaps', `Scan exposed admin keys (${intent.network})`);
+      try {
+        const res = await scanWalletHotCapsDirect(intent.address, intent.network);
+        const caps = res.report.hotCaps.map((c) => ({
+          kind: c.capKind,
+          objectId: c.objectId,
+          severity: c.severity,
+        }));
+        endStep('hotcaps', t0, res.live ? 'done' : 'error', `${caps.length} found`);
+        return {
+          intent,
+          card: {
+            kind: 'hotcaps_audit',
+            provenance: res.live ? 'LIVE' : 'DEMO',
+            network: intent.network,
+            address: intent.address,
+            isExample: intent.isExample,
+            sampledObjects: res.report.totalObjectsSampled,
+            hotCaps: caps,
+          },
+          steps,
+          followUps: [`/rent ${intent.address}`, '/check LOFI'],
+        };
+      } catch {
+        endStep('hotcaps', t0, 'error', 'Failed');
+        return {
+          intent,
+          card: { kind: 'text', provenance: 'LOCAL', text: `Couldn't scan admin keys for ${intent.address.slice(0, 10)}… right now.` },
+          steps,
+          followUps: ['/hotcaps', '/help'],
+        };
+      }
+    }
+
+    // DeepBook v3 mirrored cumulative L2 ladder (honest fetched coverage, no fake bands)
     if (intent.kind === 'depth') {
-      const t0 = startStep('depth', `Compute depth bands for ${intent.displayPair}`);
+      const t0 = startStep('depth', `Compute cumulative ladder for ${intent.displayPair}`);
       const res = await fetchDeepBookDirect(intent.poolName, 'mainnet');
       endStep('depth', t0, res.live && res.book ? 'done' : 'error', res.book ? `${res.whaleWalls ?? 0} wall(s)` : 'Unavailable');
       if (!res.book) {
@@ -868,15 +992,34 @@ export async function executeBotIntent(
         };
       }
       const mid = res.book.midPrice;
-      const calcBand = (pct: number) => {
-        const bidQty = res.book!.bids
-          .filter((b) => mid > 0 && b.price >= mid * (1 - pct / 100))
-          .reduce((acc, b) => acc + b.quantity, 0);
-        const askQty = res.book!.asks
-          .filter((a) => mid > 0 && a.price <= mid * (1 + pct / 100))
-          .reduce((acc, a) => acc + a.quantity, 0);
-        return { pct: `±${pct}%`, bidQty, askQty };
-      };
+      const bids = res.book.bids.slice(0, 7);
+      const asks = res.book.asks.slice(0, 7);
+      const rowCount = Math.max(bids.length, asks.length);
+      let bidCum = 0;
+      let askCum = 0;
+      let maxOffsetPct = 0;
+      const ladder = Array.from({ length: rowCount }, (_, i) => {
+        const b = bids[i];
+        const a = asks[i];
+        if (b) {
+          bidCum += b.quantity;
+          if (mid > 0) maxOffsetPct = Math.max(maxOffsetPct, Math.abs((mid - b.price) / mid) * 100);
+        }
+        if (a) {
+          askCum += a.quantity;
+          if (mid > 0) maxOffsetPct = Math.max(maxOffsetPct, Math.abs((a.price - mid) / mid) * 100);
+        }
+        return {
+          bidBps: b && mid > 0 ? Math.round(((mid - b.price) / mid) * 10_000) : null,
+          bidCum,
+          askBps: a && mid > 0 ? Math.round(((a.price - mid) / mid) * 10_000) : null,
+          askCum,
+        };
+      });
+      const topNotionalQuote = (bids[0]?.notionalQuote ?? 0) + (asks[0]?.notionalQuote ?? 0);
+      const totalNotionalQuote =
+        bids.reduce((acc, b) => acc + b.notionalQuote, 0) +
+        asks.reduce((acc, a) => acc + a.notionalQuote, 0);
       return {
         intent,
         card: {
@@ -888,7 +1031,11 @@ export async function executeBotIntent(
           spreadBps: res.book.spreadBps,
           imbalanceRatio: res.imbalanceRatio ?? 1,
           whaleWalls: res.whaleWalls ?? 0,
-          bands: [calcBand(0.5), calcBand(1), calcBand(2)],
+          levelCount: rowCount,
+          coveragePct: maxOffsetPct,
+          topNotionalQuote,
+          totalNotionalQuote,
+          ladder,
         },
         steps,
         followUps: [`/book ${intent.displayPair}`, '/price SUI'],
