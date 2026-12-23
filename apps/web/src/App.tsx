@@ -313,6 +313,7 @@ export const App: React.FC = () => {
 
   const selectDistrict = (id: CitadelDistrictId) => {
     setDistrict(id);
+    setView3D(id === 'squad');
     setMoreOpen(false);
     setMobileMenuOpen(false);
   };
@@ -630,7 +631,7 @@ export const App: React.FC = () => {
         <div className="glass-rail flex h-11 shrink-0 items-center justify-center gap-1 px-4">
           <button
             type="button"
-            onClick={() => setDistrict('squad')}
+            onClick={() => { setDistrict('squad'); setView3D(true); }}
             className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition"
             style={
               district === 'squad'
@@ -680,6 +681,14 @@ export const App: React.FC = () => {
               <YetiRunwayModule />
             </React.Suspense>
           </div>
+        ) : district === 'squad' && view3D && supports3D ? (
+          !cinemaMode && (
+            <div className="glass-scope pointer-events-none absolute inset-0 z-20 overflow-hidden">
+              <React.Suspense fallback={<PanelFallback />}>
+                <YetiSquadPanel is3DOverlay onOpen3D={() => setView3D(false)} />
+              </React.Suspense>
+            </div>
+          )
         ) : view3D && supports3D ? (
           !cinemaMode && (
             <div className="pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4 sm:p-6">
@@ -694,7 +703,6 @@ export const App: React.FC = () => {
                       </button>
                     </div>
                   )}
-                  {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(false)} />}
                   {district === 'walrus' && <WalrusArchivePanel />}
                   {district === 'deepbook' && <DeepBookPanel />}
                   {district === 'shield' && <YetiShieldPanel />}

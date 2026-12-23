@@ -10,12 +10,12 @@ import {
 } from 'lucide-react';
 import type { DustCoin } from '@lofi-citadel/shared-types';
 import {
-  SWAP_ROUTE_PAIRS,
+  SUPPORTED_SWAP_TOKENS,
   analyzeMultiDexRouteSafety,
   simulateDustForgePtb,
   type DeepCoinSecurityReport,
+  type DexTokenSpec,
   type MultiDexComparisonResult,
-  type SwapRoutePair,
 } from '@lofi-citadel/sui-engine';
 import { FrostPanel, TelemetryMetric, DepthTable2D } from '../../design-system';
 import {
@@ -55,7 +55,10 @@ export const DeepBookPanel: React.FC = () => {
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [tab, setTab] = React.useState<'router' | 'canyon' | 'forge'>('router');
-  const [selectedPairId, setSelectedPairId] = React.useState<string>('SUI_LOFI');
+  const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
+  const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
+  const [customCoinDraft, setCustomCoinDraft] = React.useState<string>('');
+  const [showCustomCoin, setShowCustomCoin] = React.useState<boolean>(false);
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
   const [liveRoute, setLiveRoute] = React.useState<MultiDexComparisonResult | null>(null);
@@ -75,35 +78,56 @@ export const DeepBookPanel: React.FC = () => {
     bestVenue: string;
   }> | null>(null);
 
-  const activePair: SwapRoutePair =
-    SWAP_ROUTE_PAIRS.find((p) => p.id === selectedPairId) ?? SWAP_ROUTE_PAIRS[0]!;
-
-  const runLiveMultiDex = React.useCallback(async (pair: SwapRoutePair, amountStr: string) => {
+  const runCounterRef = React.useRef(0);
+  const runLiveMultiDex = React.useCallback(async (from: DexTokenSpec, to: DexTokenSpec, amountStr: string) => {
     const parsed = Number(amountStr);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       pushToast({ tone: 'warning', title: 'Invalid Amount', message: 'Enter a positive swap amount.' });
       return;
     }
+    if (from.coinType === to.coinType) {
+      pushToast({ tone: 'warning', title: 'Same Token Selected', message: 'Choose two different coins to compare routes.' });
+      return;
+    }
+    const runId = ++runCounterRef.current;
     setRoutingBusy(true);
     setTargetTokenAudit(null);
+    setLiveRoute(null);
     try {
-      const scanTarget = pair.to.symbol !== 'SUI' ? pair.to.coinType : pair.from.coinType;
-      const [res, suiUsd, safetyRes] = await Promise.all([
-        fetchMultiDexDirect({ from: pair.from, to: pair.to, amountIn: parsed }),
-        fetchLiveSuiUsdPrice(),
-        scanTarget !== '0x2::sui::SUI' ? runDeepCoinScanDirect(scanTarget, 'mainnet').catch(() => null) : Promise.resolve(null),
-      ]);
+      // Non-blocking side queries so DEX quotes stream in immediately!
+      void fetchLiveSuiUsdPrice().then((suiUsd) => {
+        if (runCounterRef.current !== runId) return;
+        setLiveSuiUsd(suiUsd.price);
+        setLiveSuiUsdConfirmed(suiUsd.live);
+      });
+      const scanTarget = to.symbol !== 'SUI' ? to.coinType : from.coinType;
+      if (scanTarget !== '0x2::sui::SUI') {
+        void runDeepCoinScanDirect(scanTarget, 'mainnet')
+          .then((safetyRes) => {
+            if (runCounterRef.current !== runId) return;
+            if (safetyRes.live) setTargetTokenAudit(safetyRes.report);
+          })
+          .catch(() => null);
+      }
+
+      const res = await fetchMultiDexDirect({
+        from,
+        to,
+        amountIn: parsed,
+        onQuote: (_q, partial) => {
+          if (runCounterRef.current !== runId) return;
+          setLiveRoute(partial);
+        },
+      });
+      if (runCounterRef.current !== runId) return;
       setLiveRoute(res);
-      setLiveSuiUsd(suiUsd.price);
-      setLiveSuiUsdConfirmed(suiUsd.live);
-      if (safetyRes?.live) setTargetTokenAudit(safetyRes.report);
       if (res.live) {
         const best = res.quotes.find((q) => q.isBest);
         setExpandedVenue(best?.venueId ?? null);
         pushToast({
           tone: res.anomalyWarning ? 'warning' : 'success',
           title: `Live Best Route: ${res.bestVenue}`,
-          message: `${parsed} ${pair.from.symbol} → ${res.bestAmountOut.toLocaleString()} ${pair.to.symbol}${res.spreadSavingsPct > 0 ? ` (+${res.spreadSavingsPct}% vs worst)` : ''}`,
+          message: `${parsed} ${from.symbol} → ${res.bestAmountOut.toLocaleString()} ${to.symbol}${res.spreadSavingsPct > 0 ? ` (+${res.spreadSavingsPct}% vs worst)` : ''}`,
         });
       } else {
         pushToast({
@@ -113,9 +137,37 @@ export const DeepBookPanel: React.FC = () => {
         });
       }
     } finally {
-      setRoutingBusy(false);
+      if (runCounterRef.current === runId) setRoutingBusy(false);
     }
   }, [pushToast]);
+
+  const handleFlipPair = () => {
+    const nextFrom = toToken;
+    const nextTo = fromToken;
+    setFromToken(nextFrom);
+    setToToken(nextTo);
+    setSlippageCurve(null);
+    void runLiveMultiDex(nextFrom, nextTo, amountDraft);
+  };
+
+  const handleApplyCustomCoin = (slot: 'from' | 'to') => {
+    const raw = customCoinDraft.trim();
+    if (!/^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
+      pushToast({ tone: 'warning', title: 'Invalid Coin Type', message: 'Use format 0x...::module::SYMBOL' });
+      return;
+    }
+    const parts = raw.split('::');
+    const symbol = (parts[2] ?? 'COIN').toUpperCase().slice(0, 10);
+    const custom: DexTokenSpec = { symbol, coinType: raw, decimals: 9 };
+    const nextFrom = slot === 'from' ? custom : fromToken;
+    const nextTo = slot === 'to' ? custom : toToken;
+    if (slot === 'from') setFromToken(custom);
+    else setToToken(custom);
+    setShowCustomCoin(false);
+    setCustomCoinDraft('');
+    setSlippageCurve(null);
+    void runLiveMultiDex(nextFrom, nextTo, amountDraft);
+  };
 
   const runSlippageCurve = async () => {
     const baseAmt = Number(amountDraft);
@@ -129,7 +181,7 @@ export const DeepBookPanel: React.FC = () => {
         { label: '25×', amt: Number((baseAmt * 25).toFixed(4)) },
       ];
       const quotes = await Promise.all(
-        steps.map((s) => fetchMultiDexDirect({ from: activePair.from, to: activePair.to, amountIn: s.amt })),
+        steps.map((s) => fetchMultiDexDirect({ from: fromToken, to: toToken, amountIn: s.amt })),
       );
       const valid = quotes
         .map((q, i) => ({ q, s: steps[i]! }))
@@ -159,12 +211,12 @@ export const DeepBookPanel: React.FC = () => {
     }
   };
 
-  // Auto-fetch live multi-DEX comparison & DeepBook SUI_USDC on first open
+  // Auto-fetch live multi-DEX comparison on first open
   const autoFetchedRef = React.useRef(false);
   React.useEffect(() => {
     if (autoFetchedRef.current) return;
     autoFetchedRef.current = true;
-    void runLiveMultiDex(SWAP_ROUTE_PAIRS[0]!, '10');
+    void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, SUPPORTED_SWAP_TOKENS[3]!, '10');
   }, [runLiveMultiDex]);
 
   const handleRefreshLiveBook = async (overridePool?: string) => {
@@ -241,35 +293,13 @@ export const DeepBookPanel: React.FC = () => {
         </div>
 
         {tab === 'router' && (
-          <div className="space-y-3">
-            {/* Token Pair Buttons */}
-            <div className="flex flex-wrap gap-1.5">
-              {SWAP_ROUTE_PAIRS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPairId(p.id);
-                    const nextAmt = String(p.defaultAmountIn);
-                    setAmountDraft(nextAmt);
-                    setSlippageCurve(null);
-                    void runLiveMultiDex(p, nextAmt);
-                  }}
-                  className={`tabular-mono rounded-lg border px-2.5 py-1 text-[10px] font-semibold transition ${
-                    selectedPairId === p.id
-                      ? 'border-[#4D7EAF] bg-[#4D7EAF] text-[#FFFDF7]'
-                      : 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Amount + Live Fetch CTA */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2">
-                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#4D7EAF]" />
+          <div className="space-y-4">
+            {/* Astra 6.3 Coin-A -> Coin-B Pair Bar with Flip + Custom Coin */}
+            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_36px_1fr_auto]">
+              <div
+                className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+              >
                 <input
                   type="number"
                   min="0.01"
@@ -277,41 +307,135 @@ export const DeepBookPanel: React.FC = () => {
                   value={amountDraft}
                   onChange={(e) => setAmountDraft(e.target.value)}
                   aria-label="Swap input amount"
-                  className="tabular-mono w-full bg-transparent text-xs text-[#1B2430] outline-none"
+                  className="tabular-mono w-full bg-transparent text-sm font-medium outline-none"
+                  style={{ color: 'var(--text-primary)' }}
                 />
-                <span className="tabular-mono text-[10px] font-semibold text-[#43505C]">{activePair.from.symbol}</span>
+                <select
+                  aria-label="From coin"
+                  value={fromToken.coinType}
+                  onChange={(e) => {
+                    const found = SUPPORTED_SWAP_TOKENS.find((t) => t.coinType === e.target.value);
+                    if (found) {
+                      setFromToken(found);
+                      setSlippageCurve(null);
+                      void runLiveMultiDex(found, toToken, amountDraft);
+                    }
+                  }}
+                  className="tabular-mono shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold outline-none"
+                  style={{ background: 'var(--glass-bg-strong)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                >
+                  {SUPPORTED_SWAP_TOKENS.map((t) => (
+                    <option key={t.coinType} value={t.coinType}>{t.symbol}</option>
+                  ))}
+                  {!SUPPORTED_SWAP_TOKENS.some((t) => t.coinType === fromToken.coinType) && (
+                    <option value={fromToken.coinType}>{fromToken.symbol}</option>
+                  )}
+                </select>
               </div>
+
+              <button
+                type="button"
+                onClick={handleFlipPair}
+                aria-label="Flip swap pair"
+                title="Swap direction"
+                className="btn-secondary mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full"
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" />
+              </button>
+
+              <div
+                className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+                style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+              >
+                <span className="tabular-mono truncate text-sm font-medium" style={{ color: liveRoute?.bestAmountOut ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                  {liveRoute?.bestAmountOut
+                    ? liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })
+                    : routingBusy ? 'Quoting…' : '—'}
+                </span>
+                <select
+                  aria-label="To coin"
+                  value={toToken.coinType}
+                  onChange={(e) => {
+                    const found = SUPPORTED_SWAP_TOKENS.find((t) => t.coinType === e.target.value);
+                    if (found) {
+                      setToToken(found);
+                      setSlippageCurve(null);
+                      void runLiveMultiDex(fromToken, found, amountDraft);
+                    }
+                  }}
+                  className="tabular-mono shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold outline-none"
+                  style={{ background: 'var(--glass-bg-strong)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}
+                >
+                  {SUPPORTED_SWAP_TOKENS.map((t) => (
+                    <option key={t.coinType} value={t.coinType}>{t.symbol}</option>
+                  ))}
+                  {!SUPPORTED_SWAP_TOKENS.some((t) => t.coinType === toToken.coinType) && (
+                    <option value={toToken.coinType}>{toToken.symbol}</option>
+                  )}
+                </select>
+              </div>
+
               <button
                 type="button"
                 disabled={routingBusy}
-                onClick={() => void runLiveMultiDex(activePair, amountDraft)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4D7EAF] px-4 py-2 text-xs font-semibold text-[#F7F4EC] disabled:opacity-50"
+                onClick={() => void runLiveMultiDex(fromToken, toToken, amountDraft)}
+                className="btn-primary inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${routingBusy ? 'animate-spin' : ''}`} />
-                {routingBusy ? 'Quoting 7 Venues…' : 'Compare Live'}
+                {routingBusy ? 'Quoting…' : 'Compare'}
               </button>
             </div>
 
-            {/* Cross-Aggregator Summary KPIs */}
-            {liveRoute && (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <TelemetryMetric label="Best Venue" value={liveRoute.bestVenue.replace(' (Cetus v3)', '')} accent="aqua" />
-                <TelemetryMetric
-                  label={`Best Out (${liveRoute.to.symbol})`}
-                  value={liveRoute.bestAmountOut > 0 ? liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—'}
-                  accent="ice"
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowCustomCoin((v) => !v)}
+                className="transition hover:opacity-80"
+                style={{ color: 'var(--accent)' }}
+              >
+                {showCustomCoin ? 'Cancel custom coin' : '+ Paste any 0x... coin type'}
+              </button>
+              <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                {liveSuiUsdConfirmed ? `SUI ≈ $${liveSuiUsd}` : 'Live Mainnet · zero API keys'}
+              </span>
+            </div>
+
+            {showCustomCoin && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={customCoinDraft}
+                  onChange={(e) => setCustomCoinDraft(e.target.value)}
+                  placeholder="0x...::module::SYMBOL"
+                  aria-label="Custom Sui coin type"
+                  className="tabular-mono flex-1 rounded-xl px-3 py-2 text-xs outline-none"
+                  style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
                 />
-                <TelemetryMetric
-                  label="Edge vs Worst"
-                  value={liveRoute.spreadSavingsPct > 0 ? `+${liveRoute.spreadSavingsPct}%` : '0%'}
-                  accent="gold"
-                />
-                <TelemetryMetric
-                  label="Cetus vs Aftermath"
-                  value={`${liveRoute.crossAggregatorDeltaPct}%`}
-                  caption={liveSuiUsdConfirmed ? `SUI ≈ $${liveSuiUsd}` : 'est. SUI'}
-                  accent={liveRoute.crossAggregatorDeltaPct >= 3 ? 'rose' : 'neutral'}
-                />
+                <button type="button" onClick={() => handleApplyCustomCoin('from')} className="btn-secondary rounded-full px-3 py-1.5 text-[11px] font-medium">Set From</button>
+                <button type="button" onClick={() => handleApplyCustomCoin('to')} className="btn-primary rounded-full px-3 py-1.5 text-[11px] font-semibold">Set To</button>
+              </div>
+            )}
+
+            {/* Compact Single-Line Summary Strip (replaces 4 giant KPI boxes!) */}
+            {liveRoute && liveRoute.live && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5 text-xs"
+                style={{ borderTop: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }}
+              >
+                <span>
+                  <span style={{ color: 'var(--text-muted)' }}>Best </span>
+                  <strong className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {liveRoute.bestVenue.replace(' (Cetus v3)', '')}
+                  </strong>
+                </span>
+                <span className="tabular-mono">
+                  <span style={{ color: 'var(--text-muted)' }}>Out </span>
+                  <strong style={{ color: 'var(--ok)' }}>
+                    {liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
+                  </strong>
+                </span>
+                <span className="tabular-mono" style={{ color: 'var(--text-secondary)' }}>
+                  +{liveRoute.spreadSavingsPct}% vs worst
+                </span>
               </div>
             )}
 
@@ -351,7 +475,7 @@ export const DeepBookPanel: React.FC = () => {
                         headline: `${routeAdvisory.recommendedVenue} Won`,
                         gradeOrBadge: `+${routeAdvisory.surplusVsWorstPct}%`,
                         accentTone: 'lime',
-                        targetSnippet: `${amountDraft} ${activePair.from.symbol} → ${liveRoute.bestAmountOut.toLocaleString()} ${activePair.to.symbol}`,
+                        targetSnippet: `${amountDraft} ${fromToken.symbol} → ${liveRoute.bestAmountOut.toLocaleString()} ${toToken.symbol}`,
                         provenanceLabel: 'LIVE MAINNET',
                         metrics: [
                           { label: 'Rec. Slippage', value: `${routeAdvisory.recommendedSlippagePct}%` },
@@ -361,11 +485,11 @@ export const DeepBookPanel: React.FC = () => {
                         ],
                         bullets: [
                           routeAdvisory.actionAdvice,
-                          `Surplus vs worst pool: +${routeAdvisory.surplusVsWorst.toLocaleString()} ${activePair.to.symbol}`,
+                          `Surplus vs worst pool: +${routeAdvisory.surplusVsWorst.toLocaleString()} ${toToken.symbol}`,
                           ...(targetTokenAudit ? [`AEGIS v2 Token Check: Grade ${targetTokenAudit.grade} (${targetTokenAudit.score}/100)`] : []),
                         ],
                         footerNote: 'Cetus v3 + Aftermath SOR · Zero batch wait · loficitadel.tgbakash64.workers.dev',
-                      }, `surplus-proof-${activePair.id.toLowerCase()}.png`)
+                      }, `surplus-proof-${fromToken.symbol.toLowerCase()}-${toToken.symbol.toLowerCase()}.png`)
                     }
                     className="rounded-lg border border-[#4D7EAF]/40 bg-[#4D7EAF]/15 px-2.5 py-1 text-[10px] font-semibold text-[#4D7EAF]"
                   >
@@ -381,7 +505,7 @@ export const DeepBookPanel: React.FC = () => {
                   <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
                     <p className="text-[#43505C]">Min Guaranteed Out</p>
                     <p className="tabular-mono font-semibold text-[#1B2430]">
-                      {routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {activePair.to.symbol}
+                      {routeAdvisory.minAmountOutGuaranteed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
                     </p>
                   </div>
                   <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2">
@@ -401,7 +525,7 @@ export const DeepBookPanel: React.FC = () => {
                 <p className="leading-relaxed text-[#1B2430]">{routeAdvisory.actionAdvice}</p>
                 {targetTokenAudit && (
                   <p className="tabular-mono text-[10px] text-[#43505C]">
-                    AEGIS v2 token check ({targetTokenAudit.metadata?.symbol ?? activePair.to.symbol}):{' '}
+                    AEGIS v2 token check ({targetTokenAudit.metadata?.symbol ?? toToken.symbol}):{' '}
                     <strong className={targetTokenAudit.score >= 85 ? 'text-[#3D7672]' : targetTokenAudit.score >= 60 ? 'text-[#A5844A]' : 'text-[#B05C74]'}>
                       Grade {targetTokenAudit.grade} ({targetTokenAudit.score}/100)
                     </strong>
@@ -431,7 +555,7 @@ export const DeepBookPanel: React.FC = () => {
                           return (
                             <div key={pt.multiplier} className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-2 text-[10px]">
                               <div className="flex items-center justify-between tabular-mono">
-                                <span className="font-semibold text-[#1B2430]">{pt.multiplier} ({pt.amountIn} {activePair.from.symbol})</span>
+                                <span className="font-semibold text-[#1B2430]">{pt.multiplier} ({pt.amountIn} {fromToken.symbol})</span>
                                 <span className={pt.impactPct >= 2 ? 'text-[#B05C74]' : pt.impactPct >= 0.6 ? 'text-[#A5844A]' : 'text-[#3D7672]'}>
                                   -{pt.impactPct}%
                                 </span>
@@ -440,7 +564,7 @@ export const DeepBookPanel: React.FC = () => {
                                 <div className={`h-full rounded-full ${tone}`} style={{ width: `${barPct}%` }} />
                               </div>
                               <p className="tabular-mono mt-1 text-[9px] text-[#43505C]">
-                                {pt.bestOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {activePair.to.symbol} · {pt.bestVenue}
+                                {pt.bestOut.toLocaleString(undefined, { maximumFractionDigits: 2 })} {toToken.symbol} · {pt.bestVenue}
                               </p>
                             </div>
                           );
@@ -452,11 +576,20 @@ export const DeepBookPanel: React.FC = () => {
               </div>
             )}
 
-            {/* Venue Race List with Expandable Split/Hop Breakdown */}
-            <div className="space-y-1.5">
+            {/* Astra 6.3 Borderless Quote Comparison Table */}
+            <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
+              <div
+                className="tabular-mono grid grid-cols-[2fr_1.1fr_0.8fr_0.8fr] gap-2 pb-2 text-[10px] uppercase tracking-[0.08em]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>DEX Venue</span>
+                <span className="text-right">Output ({toToken.symbol})</span>
+                <span className="text-right">Fee</span>
+                <span className="text-right">Latency</span>
+              </div>
               {routingBusy && !liveRoute && (
-                <p className="py-6 text-center text-xs text-[#43505C]">
-                  Querying Cetus v3, Turbos, Bluefin, DeepBook v3, FlowX &amp; Aftermath SOR live on Sui Mainnet…
+                <p className="py-6 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Streaming live quotes from Cetus v3, Turbos, Bluefin, DeepBook v3, FlowX &amp; Aftermath SOR…
                 </p>
               )}
               {(liveRoute?.quotes ?? []).map((q) => {
@@ -464,62 +597,50 @@ export const DeepBookPanel: React.FC = () => {
                 return (
                   <div
                     key={q.venueId}
-                    className={`rounded-xl border px-3 py-2.5 text-xs transition ${
-                      q.isBest
-                        ? 'border-[#4D7EAF]/55 bg-[#4D7EAF]/10'
-                        : 'border-[#D4CFC2] bg-[#F7F4EC]'
-                    }`}
+                    className="transition-colors"
+                    style={{
+                      background: q.isBest ? 'rgba(125, 249, 255, 0.06)' : 'transparent',
+                      borderColor: 'var(--glass-border)',
+                    }}
                   >
                     <button
                       type="button"
                       onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
-                      className="flex w-full items-center justify-between gap-2 text-left"
+                      className="grid h-11 w-full grid-cols-[2fr_1.1fr_0.8fr_0.8fr] items-center gap-2 px-2 text-left text-xs"
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[#1B2430]">{q.venueLabel}</span>
+                      <span className="flex min-w-0 items-center gap-2 truncate">
+                        <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{q.venueLabel}</span>
                         {q.isBest && (
-                          <span className="tabular-mono rounded-full bg-[#4D7EAF] px-2 py-0.5 text-[9px] font-bold text-[#F7F4EC]">
+                          <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>
                             BEST
                           </span>
                         )}
-                        {q.ok && q.protocolsUsed.length > 0 && (
-                          <span className="tabular-mono text-[9px] text-[#43505C]">
-                            via {q.protocolsUsed.join(' + ')} · {q.hopCount} hop{q.hopCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-right tabular-mono">
-                        {q.ok ? (
-                          <>
-                            <span className="font-semibold text-[#1B2430]">
-                              {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {activePair.to.symbol}
-                            </span>
-                            <span className="ml-2 text-[10px] text-[#43505C]">
-                              {q.avgFeeBps}bps · {q.latencyMs}ms
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-[10px] text-[#43505C]">
-                            {q.error ?? 'No pool'}
-                          </span>
-                        )}
-                      </div>
+                      </span>
+                      <span className="tabular-mono text-right font-medium" style={{ color: q.ok ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                        {q.ok ? q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—'}
+                      </span>
+                      <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        {q.ok ? `${q.avgFeeBps}bps` : '—'}
+                      </span>
+                      <span className="tabular-mono text-right text-[11px]" style={{ color: q.ok ? 'var(--text-muted)' : 'var(--danger)' }}>
+                        {q.ok ? `${q.latencyMs}ms` : q.error?.includes('Timed out') ? 'timeout' : 'offline'}
+                      </span>
                     </button>
 
                     {isExpanded && q.ok && q.hops.length > 0 && (
-                      <div className="mt-2 space-y-1 border-t border-[#D4CFC2] pt-2">
+                      <div className="space-y-1 px-2 pb-2.5 pt-1" style={{ borderTop: '1px solid var(--glass-border)' }}>
                         {q.hops.map((h, i) => (
-                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#43505C]">
+                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
                             <span>
-                              {h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong className="text-[#1B2430]">{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})
+                              {h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong style={{ color: 'var(--text-primary)' }}>{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})
                             </span>
                             <span>
                               pool {h.poolId.slice(0, 10)}… · fee {h.feeBps}bps
                             </span>
                           </div>
                         ))}
-                        <p className="tabular-mono pt-1 text-[10px] text-[#43505C]">
-                          Effective rate: 1 {activePair.from.symbol} = {q.effectivePrice} {activePair.to.symbol} · Est. gas: {q.gasEstimateSui} SUI · Source: {q.source}
+                        <p className="tabular-mono pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          Rate: 1 {fromToken.symbol} = {q.effectivePrice} {toToken.symbol} · Gas ≈ {q.gasEstimateSui} SUI
                         </p>
                       </div>
                     )}

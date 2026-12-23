@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   ArrowRight,
   Box,
+  ChevronRight,
   Database,
   Lock,
   Pause,
@@ -14,9 +15,9 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
-import { TruthBadge } from '../../components/GlobalOverlays';
 import { acousticDirector } from '../../engine';
 import { SWAP_ROUTE_PAIRS } from '@lofi-citadel/sui-engine';
 import {
@@ -37,13 +38,30 @@ import {
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { TribunalArenaPanel } from './TribunalArenaPanel';
 
+const AGENT_PLAIN_PURPOSE: Record<string, string> = {
+  glacier: 'Plans checks & coordinates verdict',
+  sentinel: 'Hunts rugs, DenyCaps & honeypots',
+  router: 'Finds cheapest DEX swap route',
+  archivist: 'Hashes proofs & seals receipts',
+  ripple: 'Splits 2% into clean-water impact',
+};
+
 /**
- * AI SQUAD (`YetiSquadModule.tsx`) — Rebuilt clean Obsidian & Gold command workspace.
- * Replaces the cluttered floating dark-blue canvas with a crystal-clear 2-column executive
- * verifier: 5-agent specialist strip, step-by-step ML-DSA-65 hash chain, tamper proof test,
- * replay scrubber, tool execution traces, and an optional lazy 3D War Table button.
+ * AI SQUAD (`YetiSquadModule.tsx`) — Astra 6.3 **Unobstructed 3D War Table + Editorial Drawer**.
+ *
+ * - In **3D War Table mode** (`is3DOverlay = true`, the default when opening Agents):
+ *   - Full-bleed unobstructed 3D canvas — zero floating box soup covering the Yetis.
+ *   - Top-left bare editorial purpose line (no container box).
+ *   - Sleek right frosted glass drawer (`data-drawer="closed"` by default, leaves a 44px
+ *     vertical `"Agents · 5"` handle pinned right-center; click opens, `Esc` closes).
+ * - In **2D Workspace mode** (`is3DOverlay = false`):
+ *   - Borderless Linear/Vercel editorial roster (no 5 identical boxed cards, no solid cyan blocks).
+ *   - Single monospace proof-chain line joined by ` / ` with hover full hash.
  */
-export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }) => {
+export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boolean }> = ({
+  onOpen3D,
+  is3DOverlay = false,
+}) => {
   const mode = useCitadelStore((s) => s.mode);
   const mission = useCitadelStore((s) => s.squadMission);
   const playbackIdx = useCitadelStore((s) => s.squadPlaybackIndex);
@@ -64,24 +82,34 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
   const waterSplitBps = useCitadelStore((s) => s.waterSplitBps);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [query, setQuery] = React.useState(SQUAD_PRESETS[0]!.defaultQuery);
   const [targetId, setTargetId] = React.useState(SQUAD_PRESETS[0]!.sampleTarget);
   const [tab, setTab] = React.useState<'board' | 'tribunal' | 'custom'>('board');
   const [agentFilter, setAgentFilter] = React.useState<string>('all');
   const [busy, setBusy] = React.useState(false);
   const [chainNote, setChainNote] = React.useState<string>('ML-DSA-65 chain ready');
-  const [llmBadge, setLlmBadge] = React.useState<string>('Deterministic Engine');
+  const [llmBadge, setLlmBadge] = React.useState<string>('Deterministic');
   const [toolTraces, setToolTraces] = React.useState<Array<{ tool: string; quarantined?: boolean; injectionScore?: number }>>([]);
   const [liveStreamPosts, setLiveStreamPosts] = React.useState<NonNullable<typeof mission>['posts']>([]);
   const abortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     void fetchAiProviderStatus().then((st) => {
-      if (st?.liveLlmAvailable) setLlmBadge(`Live LLM · ${st.activeProvider.toUpperCase()}`);
-      else setLlmBadge('Deterministic Engine');
+      if (st?.liveLlmAvailable) setLlmBadge(`Live · ${st.activeProvider.toUpperCase()}`);
+      else setLlmBadge('Deterministic');
     });
     return () => abortRef.current?.abort();
   }, []);
+
+  React.useEffect(() => {
+    if (!is3DOverlay || !drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [is3DOverlay, drawerOpen]);
 
   const signedSeedRef = React.useRef(false);
   React.useEffect(() => {
@@ -89,7 +117,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
     signedSeedRef.current = true;
     void signSquadMissionPqc(mission).then((signed) => {
       setMissionDirect(signed);
-      setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
+      setChainNote(`${signed.posts.length}/${signed.posts.length} links signed`);
     });
   }, [mission, setMissionDirect]);
 
@@ -125,7 +153,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
         { preset: p, query: q, targetId: t, mode },
         {
           signal: controller.signal,
-          onMeta: (m) => setLlmBadge(m.isLiveLlm ? `Live LLM · ${m.provider.toUpperCase()}` : 'Deterministic Engine'),
+          onMeta: (m) => setLlmBadge(m.isLiveLlm ? `Live · ${m.provider.toUpperCase()}` : 'Deterministic'),
           onPost: (post) => {
             streamedPosts.push(post);
             setLiveStreamPosts([...streamedPosts]);
@@ -145,7 +173,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
       if (live) {
         const signed = await signSquadMissionPqc(live);
         launchMission(signed);
-        setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
+        setChainNote(`${signed.posts.length}/${signed.posts.length} links signed`);
         pushToast({
           tone: signed.vetoed ? 'warning' : 'success',
           title: signed.vetoed ? 'Sentinel Veto Active' : 'Mission Signed & Verified',
@@ -153,7 +181,6 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
         });
         return;
       }
-      // Browser-direct REAL live Sui GraphQL + Multi-DEX fallback (zero backend required!)
       const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
       const wantsForcedBadFixture = t.toLowerCase().includes('0xbad000');
       const liveBrowser = wantsForcedBadFixture
@@ -175,9 +202,9 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
           });
       if (controller.signal.aborted) return;
       if (liveBrowser) {
-        setLlmBadge('Live Sui GraphQL + Multi-DEX');
+        setLlmBadge('Live Sui GraphQL');
         launchMission(liveBrowser);
-        setChainNote(`LIVE Verified · ${liveBrowser.posts.length}/${liveBrowser.posts.length} ML-DSA-65 links`);
+        setChainNote(`${liveBrowser.posts.length}/${liveBrowser.posts.length} live ML-DSA-65 links`);
         pushToast({
           tone: liveBrowser.vetoed ? 'warning' : 'success',
           title: liveBrowser.vetoed ? 'LIVE Sentinel Veto' : 'LIVE Squad Verification Complete',
@@ -194,7 +221,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
       });
       const signed = await signSquadMissionPqc(base);
       launchMission(signed);
-      setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
+      setChainNote(`${signed.posts.length}/${signed.posts.length} links signed`);
       pushToast({
         tone: signed.vetoed ? 'warning' : 'success',
         title: signed.vetoed ? 'Sentinel Veto Active' : 'Mission Signed & Verified',
@@ -214,7 +241,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
     const check = await verifySquadMissionPqc(tampered);
     setMissionDirect(tampered);
     setTamperIndex(check.brokenIndex ?? idx);
-    setChainNote(`TAMPER CAUGHT @ step ${(check.brokenIndex ?? idx) + 1}: ${check.reason ?? 'signature invalid'}`);
+    setChainNote(`TAMPER @ step ${(check.brokenIndex ?? idx) + 1}: ${check.reason ?? 'signature invalid'}`);
     acousticDirector.playTamperAlarm();
     pushToast({
       tone: 'error',
@@ -233,7 +260,7 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
     const check = await verifySquadMissionPqc(restored);
     setMissionDirect(restored);
     setTamperIndex(null);
-    setChainNote(check.allValid ? `Verified · ${check.checkedCount}/${check.checkedCount} links signed` : 'Verify failed');
+    setChainNote(check.allValid ? `${check.checkedCount}/${check.checkedCount} links signed` : 'Verify failed');
     acousticDirector.playLatticeLockChime();
     pushToast({ tone: 'success', title: 'Chain Re-Sealed & Verified', message: 'All ML-DSA-65 links pass cryptographic check.' });
   };
@@ -246,21 +273,37 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
         : [];
   const filteredPosts = agentFilter === 'all' ? visiblePosts : visiblePosts.filter((p) => p.from === agentFilter || p.to === agentFilter);
   const isTampered = tamperIndex !== null || mission?.integrityValid === false;
+  const proofLine = mission
+    ? mission.posts.map((p, i) => `${i + 1}:${(p.postHashHex ?? 'pending').slice(0, 8)}`).join(' / ')
+    : 'pending';
 
-  return (
-    <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-5 pb-10">
-      {/* Compact How-It-Works Header Strip */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-5 md:flex-row md:items-center">
-        <div>
-          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <TruthBadge origin={mission?.dataOrigin ?? 'CLIENT_REAL_CRYPTO'} />
-            <span className="rounded-full border border-[#D4CFC2] bg-[#F7F4EC] px-2.5 py-0.5 text-[10px] font-medium text-[#3B6794]">
-              {llmBadge}
-            </span>
+  /* Reusable borderless editorial workspace content */
+  const renderEditorialContent = (compact = false) => (
+    <div className="flex flex-col gap-5">
+      {/* Header row — NO box border */}
+      <div
+        className="flex flex-wrap items-start justify-between gap-3 pb-4"
+        style={{ borderBottom: '1px solid var(--glass-border)' }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-[11px] tabular-mono" style={{ color: 'var(--text-muted)' }}>
+            <span>ML-DSA-65</span>
+            <span>·</span>
+            <span>{llmBadge}</span>
+            {mission && (
+              <>
+                <span>·</span>
+                <span style={{ color: isTampered || mission.verdict === 'AVOID' ? 'var(--danger)' : 'var(--ok)' }}>
+                  {isTampered ? 'TAMPERED' : mission.verdict}
+                </span>
+              </>
+            )}
           </div>
-          <h2 className="text-lg font-medium text-[#1B2430]">5-Agent Verification Squad</h2>
-          <p className="mt-0.5 text-xs text-[#43505C]">
-            1. Pick a check preset · 2. Inspect each specialist&apos;s signed step · 3. Test tampering to prove real NIST ML-DSA-65 verification.
+          <h2 className="display-heading mt-1 text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            Yeti Squad
+          </h2>
+          <p className="mt-1 max-w-xl text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Five agents watch the chain, route your trades, and hold receipts, so you don&apos;t have to.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -273,7 +316,8 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
                 'Audit a risky coin with DenyCap and unburned TreasuryCap',
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#B05C74] bg-[#F6ECEE] px-3 py-2 text-xs font-medium text-[#8B3850] transition hover:bg-[#F2E3E7]"
+            className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
+            style={{ color: 'var(--danger)' }}
           >
             <ShieldAlert className="h-3.5 w-3.5" /> Test Rug Veto
           </button>
@@ -281,379 +325,425 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
             <button
               type="button"
               onClick={() => void handleSimulateTamper()}
-              className="rounded-lg border-[1.5px] border-[#A5844A] bg-[#A5844A]/15 px-3 py-2 text-xs font-semibold text-[#6E5423] transition hover:bg-[#A5844A]/25"
+              className="btn-secondary h-8 rounded-full px-3 text-[11px] font-medium"
             >
-              Simulate Tamper (1-byte)
+              Simulate Tamper
             </button>
           )}
           {onOpen3D && (
             <button
               type="button"
               onClick={onOpen3D}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs font-medium text-[#43505C] transition hover:border-[#8D959C] hover:text-[#1B2430]"
+              className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
             >
-              <Box className="h-3.5 w-3.5 text-[#4D7EAF]" /> 3D War Table
+              <Box className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+              {is3DOverlay ? '2D View' : '3D War Table'}
             </button>
           )}
         </div>
       </div>
 
-      {/* Clean 5-Agent Specialist Roster */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Borderless Editorial 5-Agent Roster */}
+      <div role="list" aria-label="Five specialist Yeti agents">
         {SQUAD_AGENTS.map((a) => {
           const latest = visiblePosts.filter((p) => p.from === a.id).at(-1);
-          const status = latest?.kind === 'veto' ? 'Veto' : latest ? 'Done' : 'Waiting';
-          const statusColor =
-            status === 'Veto'
-              ? 'text-[#8B3850]'
-              : status === 'Done'
-                ? 'text-[#3D7672]'
-                : 'text-[#43505C]';
-          const dotColor =
-            status === 'Veto'
-              ? 'bg-[#8B3850]'
-              : status === 'Done'
-                ? 'bg-[#3D7672]'
-                : 'bg-[#4F777B]';
-          const selected = agentFilter === a.id;
+          const status = latest?.kind === 'veto' ? 'Veto' : latest ? 'Done' : 'Idle';
+          const dotColor = status === 'Veto' ? 'var(--danger)' : status === 'Done' ? 'var(--ok)' : 'var(--text-muted)';
+          const active = agentFilter === a.id;
           return (
             <button
               key={a.id}
               type="button"
-              onClick={() => setAgentFilter(selected ? 'all' : a.id)}
-              className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
-                selected
-                  ? 'border-[#4D7EAF] bg-[#EDE8DC]'
-                  : 'border-[#D4CFC2] bg-[#FFFDF7] hover:border-[#8D959C]'
-              }`}
+              onClick={() => setAgentFilter(active ? 'all' : a.id)}
+              className="grid w-full grid-cols-[8px_1fr_auto] items-center gap-3.5 py-3 text-left transition-colors"
+              style={{
+                borderBottom: '1px solid var(--glass-border)',
+                borderLeft: active ? '2px solid var(--accent)' : '2px solid transparent',
+                paddingLeft: active ? '12px' : '2px',
+              }}
             >
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#1B2430]">{a.codename}</span>
-                <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${statusColor}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
-                  {status}
-                </span>
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: dotColor }} />
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {a.codename}
+                  </span>
+                  <span className="tabular-mono truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {latest ? latest.headline : AGENT_PLAIN_PURPOSE[a.id] ?? a.role}
+                  </span>
+                </div>
               </div>
-              <p className="text-[10px] uppercase tracking-[0.1em] text-[#4D7EAF]">{a.role}</p>
-              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[#43505C]">
-                {latest ? latest.headline : a.motto}
-              </p>
+              <span className="tabular-mono text-[11px]" style={{ color: status === 'Veto' ? 'var(--danger)' : 'var(--text-muted)' }}>
+                {status}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* Main 2-Column Workspace */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: Presets, Playback & Message Feed */}
-        <div className="flex flex-col gap-4 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-5 lg:col-span-8">
-          {/* Mission Presets + Sub Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D4CFC2] pb-3">
-            <div className="flex flex-wrap gap-1.5">
-              {SQUAD_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setPresetDraft(p.id);
-                    setQuery(p.defaultQuery);
-                    setTargetId(p.sampleTarget);
-                    void handleLaunch(p.id, p.sampleTarget, p.defaultQuery);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                    presetDraft === p.id
-                      ? 'border-[#4D7EAF] bg-[#EDE8DC] text-[#3B6794]'
-                      : 'border-[#D4CFC2] bg-[#F7F4EC] text-[#43505C] hover:text-[#1B2430]'
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-1 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-0.5">
-              {([['board', 'Feed'], ['tribunal', 'Red-Team Arena'], ['custom', 'Custom Query']] as const).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setTab(k)}
-                  className={`rounded-md px-3 py-1 text-[11px] font-medium ${tab === k ? 'bg-[#EDE8DC] text-[#3B6794]' : 'text-[#43505C]'}`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {tab === 'board' && mission && (
-            <>
-              {/* Filter + Playback Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setAgentFilter('all')}
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                      agentFilter === 'all'
-                        ? 'bg-[#4D7EAF] text-[#FFFDF7]'
-                        : 'border border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
-                    }`}
-                  >
-                    ALL
-                  </button>
-                  {SQUAD_AGENTS.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setAgentFilter(a.id)}
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                        agentFilter === a.id
-                          ? 'bg-[#EDE8DC] text-[#3B6794] ring-1 ring-[#4D7EAF]/60'
-                          : 'border border-[#D4CFC2] text-[#43505C] hover:text-[#1B2430]'
-                      }`}
-                    >
-                      @{a.codename}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-1.5 rounded-full border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-1">
-                  <button
-                    type="button"
-                    onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx - 1); }}
-                    className="rounded p-1 text-[#43505C] hover:text-[#1B2430]"
-                    aria-label="Step back"
-                  >
-                    <SkipBack className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!playing && playbackIdx >= mission.posts.length - 1) setPlaybackIdx(0);
-                      setPlaying(!playing);
-                    }}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#4D7EAF] text-[#FFFDF7]"
-                    aria-label={playing ? 'Pause mission' : 'Play mission'}
-                  >
-                    {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx + 1); }}
-                    className="rounded p-1 text-[#43505C] hover:text-[#1B2430]"
-                    aria-label="Step forward"
-                  >
-                    <SkipForward className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="tabular-mono px-1.5 text-[10px] text-[#43505C]">
-                    {playbackIdx + 1}/{mission.posts.length}
-                  </span>
-                  {([0.5, 1, 2] as const).map((sp) => (
-                    <button
-                      key={sp}
-                      type="button"
-                      onClick={() => setSpeed(sp)}
-                      className={`tabular-mono rounded px-1.5 py-0.5 text-[9px] font-medium ${speed === sp ? 'bg-[#EDE8DC] text-[#3B6794]' : 'text-[#43505C]'}`}
-                    >
-                      {sp}×
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Clean Message Feed */}
-              <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
-                {filteredPosts.length === 0 ? (
-                  <p className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-6 text-center text-xs text-[#43505C]">
-                    No posts yet for @{agentFilter.toUpperCase()} at step {playbackIdx + 1}.
-                  </p>
-                ) : (
-                  filteredPosts.map((post) => {
-                    const sender = SQUAD_AGENTS.find((a) => a.id === post.from)!;
-                    const brokenHere = tamperIndex === post.stepIndex;
-                    const isVeto = post.kind === 'veto' || brokenHere;
-                    return (
-                      <article
-                        key={post.id}
-                        className={`rounded-xl border p-3.5 transition ${
-                          isVeto
-                            ? 'border-[#B05C74] bg-[#261018]'
-                            : 'border-[#D4CFC2] bg-[#F7F4EC]'
-                        }`}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 text-[11px] font-medium">
-                            <span className={`h-1.5 w-1.5 rounded-full ${isVeto ? 'bg-[#8B3850]' : 'bg-[#4D7EAF]'}`} />
-                            <span className="text-[#1B2430]">{sender.codename}</span>
-                            <span className="text-[#43505C]">→ @{post.to}</span>
-                          </span>
-                          <span className="tabular-mono inline-flex items-center gap-1 text-[10px] text-[#43505C]">
-                            {post.xmlWrapped && <Lock className="h-3 w-3 text-[#3D7672]" />}
-                            {post.sigAlg ?? post.toolName}
-                          </span>
-                        </div>
-                        <p className="text-sm font-medium text-[#1B2430]">{post.headline}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-[#43505C]">
-                          {mode === 'simple' ? post.summarySimple : post.summaryPro}
-                        </p>
-                        {post.postHashHex && (
-                          <p className={`tabular-mono mt-2 text-[10px] ${brokenHere ? 'text-[#8B3850]' : 'text-[#618B8E]'}`}>
-                            sha256={post.postHashHex.slice(0, 18)}… · {brokenHere ? 'SIGNATURE MISMATCH' : 'SIGNATURE VALID'}
-                          </p>
-                        )}
-                      </article>
-                    );
-                  })
-                )}
-              </div>
-            </>
+      {/* Single-line Monospace Proof Chain (replaces 6 solid cyan rectangles!) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 py-2" style={{ borderBottom: '1px solid var(--glass-border)' }}>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {isTampered ? (
+            <AlertOctagon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--danger)' }} />
+          ) : (
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ok)' }} />
           )}
-
-          {tab === 'tribunal' && <TribunalArenaPanel />}
-
-          {tab === 'custom' && (
-            <div className="space-y-3 py-2">
-              <label className="block text-xs font-medium text-[#1B2430]">
-                Ask the 5-Yeti Squad
-                <textarea
-                  rows={3}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Example: Audit package 0x116b... for upgrade risks or explain DeepBook exit liquidity."
-                  className="mt-1.5 w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-3 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
-                />
-              </label>
-              <label className="block text-xs font-medium text-[#1B2430]">
-                Optional 0x Address / Package / Blob ID
-                <input
-                  value={targetId}
-                  onChange={(e) => setTargetId(e.target.value)}
-                  placeholder="0x..."
-                  className="tabular-mono mt-1.5 w-full rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430] outline-none focus:border-[#4D7EAF]"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleLaunch('custom')}
-                className="gold-cta inline-flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {busy ? 'Dispatching & Signing…' : 'Run Custom Verification'}
-              </button>
-            </div>
-          )}
+          <span
+            className="tabular-mono truncate text-[11px]"
+            title={mission ? mission.posts.map((p, i) => `Step ${i + 1}: ${p.postHashHex ?? 'pending'}`).join('\n') : undefined}
+            style={{ color: isTampered ? 'var(--danger)' : 'var(--text-muted)' }}
+          >
+            {isTampered ? chainNote : proofLine}
+          </span>
         </div>
+        {isTampered ? (
+          <button
+            type="button"
+            onClick={() => void handleVerifyAndRestore()}
+            className="btn-primary h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold"
+          >
+            Re-Seal
+          </button>
+        ) : (
+          <span className="tabular-mono shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {chainNote}
+          </span>
+        )}
+      </div>
 
-        {/* Right: Cryptographic Chain Verifier + Actions */}
-        <div className="flex flex-col gap-4 lg:col-span-4">
-          <div className={`rounded-xl border p-5 ${isTampered ? 'border-[#B05C74] bg-[#F6ECEE]' : 'border-[#D4CFC2] bg-[#FFFDF7]'}`}>
-            <div className="mb-3 flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1B2430]">
-                {isTampered ? <AlertOctagon className="h-4 w-4 text-[#8B3850]" /> : <ShieldCheck className="h-4 w-4 text-[#3D7672]" />}
-                ML-DSA-65 Proof Chain
-              </span>
-              {mission && (
-                <span className={`tabular-mono rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                  isTampered || mission.verdict === 'AVOID'
-                    ? 'border-[#B05C74] bg-[#F6ECEE] text-[#8B3850]'
-                    : 'border-[#D4CFC2] bg-[#EDE8DC] text-[#3D7672]'
-                }`}>
-                  {isTampered ? 'TAMPERED' : mission.verdict}
-                </span>
-              )}
-            </div>
-            <p className={`text-xs leading-relaxed ${isTampered ? 'text-[#8B3850]' : 'text-[#43505C]'}`}>
-              {chainNote}
-            </p>
-
-            {/* Step-by-step link health bars */}
-            {mission && (
-              <div className="mt-4 flex gap-1.5">
-                {mission.posts.map((p) => {
-                  const bad = tamperIndex === p.stepIndex;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => { setPlaying(false); setPlaybackIdx(p.stepIndex); }}
-                      title={`Jump to Step ${p.stepIndex + 1}: ${p.headline}`}
-                      className={`h-8 flex-1 rounded border transition ${
-                        bad
-                          ? 'border-[#FDA4AF] bg-[#E11D48]'
-                          : p.stepIndex <= playbackIdx
-                            ? 'gold-bar-fill border-[#DEFF8E]/50'
-                            : 'border-[#D4CFC2] bg-[#F7F4EC]'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            {isTampered && (
+      {/* Mission Preset Strip + Minimal Underline Sub-tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {SQUAD_PRESETS.filter((p) => p.id !== 'custom').slice(0, compact ? 4 : 6).map((p) => {
+            const active = presetDraft === p.id;
+            return (
               <button
+                key={p.id}
                 type="button"
-                onClick={() => void handleVerifyAndRestore()}
-                className="gold-cta mt-4 w-full rounded-lg py-2 text-xs font-semibold"
+                onClick={() => {
+                  setPresetDraft(p.id);
+                  setQuery(p.defaultQuery);
+                  setTargetId(p.sampleTarget);
+                  void handleLaunch(p.id, p.sampleTarget, p.defaultQuery);
+                }}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition"
+                style={{
+                  background: active ? 'var(--accent-soft)' : 'transparent',
+                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  border: `1px solid ${active ? 'var(--accent-line)' : 'var(--glass-border)'}`,
+                }}
               >
-                Re-Seal &amp; Verify Chain
+                <Sparkles className="h-3 w-3" />
+                {p.label}
               </button>
-            )}
-
-            {mission && (
-              <div className="mt-4 space-y-2 border-t border-[#D4CFC2] pt-3 text-[11px]">
-                <div className="flex justify-between">
-                  <span className="text-[#43505C]">Signed Links</span>
-                  <span className="tabular-mono text-[#1B2430]">{mission.posts.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#43505C]">Root Digest</span>
-                  <span className="tabular-mono text-[#3B6794]">{mission.dagSha256.slice(0, 12)}…</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {toolTraces.length > 0 && (
-            <div className="rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-4">
-              <p className="mb-2 text-xs font-semibold text-[#1B2430]">Tool Execution Trace</p>
-              <div className="space-y-1.5 text-[11px]">
-                {toolTraces.map((tr, i) => (
-                  <div key={`${tr.tool}-${i}`} className="tabular-mono flex items-center justify-between gap-2">
-                    <span className="truncate text-[#3B6794]">{tr.tool}</span>
-                    <span className={tr.quarantined ? 'text-[#8B3850]' : 'text-[#3D7672]'}>
-                      {tr.quarantined ? 'QUARANTINED' : `OK (${tr.injectionScore ?? 0})`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2 rounded-xl border border-[#D4CFC2] bg-[#FFFDF7] p-4">
-            <p className="text-xs font-semibold text-[#1B2430]">Next Step</p>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3 text-[12px]">
+          {([['board', 'Feed'], ['tribunal', 'Red-Team'], ['custom', 'Ask']] as const).map(([k, lbl]) => (
             <button
+              key={k}
               type="button"
-              onClick={pinMissionCrystal}
-              className="gold-cta inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold"
+              onClick={() => setTab(k)}
+              className="pb-1 font-medium transition"
+              style={{
+                color: tab === k ? 'var(--text-primary)' : 'var(--text-muted)',
+                borderBottom: tab === k ? '1.5px solid var(--accent)' : '1.5px solid transparent',
+              }}
             >
-              <Database className="h-3.5 w-3.5" /> Pin Proof to Walrus Archive
+              {lbl}
             </button>
-            {mission?.recommendedAction && (
-              <button
-                type="button"
-                onClick={() => setDistrict(mission.recommendedAction!.district)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] py-2.5 text-xs font-medium text-[#1B2430] hover:border-[#8D959C]"
-              >
-                <Radio className="h-3.5 w-3.5 text-[#4D7EAF]" />
-                Go to {mission.recommendedAction.district.toUpperCase()}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          ))}
         </div>
       </div>
+
+      {/* Tab Content */}
+      {tab === 'board' && mission && (
+        <div className="space-y-3">
+          {/* Replay Scrubber */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setAgentFilter('all')}
+                className="tabular-mono px-1.5 py-0.5 transition"
+                style={{ color: agentFilter === 'all' ? 'var(--accent)' : 'var(--text-muted)' }}
+              >
+                ALL
+              </button>
+              {!compact && SQUAD_AGENTS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setAgentFilter(a.id)}
+                  className="tabular-mono px-1.5 py-0.5 transition"
+                  style={{ color: agentFilter === a.id ? 'var(--accent)' : 'var(--text-muted)' }}
+                >
+                  @{a.codename}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx - 1); }}
+                className="p-1 transition hover:opacity-80"
+                style={{ color: 'var(--text-secondary)' }}
+                aria-label="Step back"
+              >
+                <SkipBack className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!playing && playbackIdx >= mission.posts.length - 1) setPlaybackIdx(0);
+                  setPlaying(!playing);
+                }}
+                className="btn-primary inline-flex h-6 w-6 items-center justify-center rounded-full"
+                aria-label={playing ? 'Pause mission' : 'Play mission'}
+              >
+                {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPlaying(false); setPlaybackIdx(playbackIdx + 1); }}
+                className="p-1 transition hover:opacity-80"
+                style={{ color: 'var(--text-secondary)' }}
+                aria-label="Step forward"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+              </button>
+              <span className="tabular-mono px-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {playbackIdx + 1}/{mission.posts.length}
+              </span>
+              {!compact && ([0.5, 1, 2] as const).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => setSpeed(sp)}
+                  className="tabular-mono px-1 text-[10px]"
+                  style={{ color: speed === sp ? 'var(--accent)' : 'var(--text-muted)' }}
+                >
+                  {sp}×
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Borderless Editorial Feed Rows */}
+          <div className="max-h-[400px] overflow-y-auto pr-1">
+            {filteredPosts.length === 0 ? (
+              <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                No posts yet for @{agentFilter.toUpperCase()} at step {playbackIdx + 1}.
+              </p>
+            ) : (
+              filteredPosts.map((post) => {
+                const sender = SQUAD_AGENTS.find((a) => a.id === post.from)!;
+                const brokenHere = tamperIndex === post.stepIndex;
+                const isVeto = post.kind === 'veto' || brokenHere;
+                return (
+                  <article
+                    key={post.id}
+                    className="py-3.5"
+                    style={{
+                      borderBottom: '1px solid var(--glass-border)',
+                      borderLeft: isVeto ? '2px solid var(--danger)' : '2px solid transparent',
+                      paddingLeft: isVeto ? '12px' : '0',
+                    }}
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="tabular-mono flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{sender.codename}</span>
+                        <span>→ @{post.to}</span>
+                      </span>
+                      <span className="tabular-mono inline-flex items-center gap-1" style={{ color: isVeto ? 'var(--danger)' : 'var(--text-muted)' }}>
+                        {post.xmlWrapped && <Lock className="h-3 w-3" style={{ color: 'var(--ok)' }} />}
+                        {post.sigAlg ?? post.toolName}
+                      </span>
+                    </div>
+                    <p className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>{post.headline}</p>
+                    <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {mode === 'simple' ? post.summarySimple : post.summaryPro}
+                    </p>
+                    {post.postHashHex && (
+                      <p className="tabular-mono mt-1.5 text-[10px]" style={{ color: brokenHere ? 'var(--danger)' : 'var(--text-muted)' }}>
+                        {post.postHashHex.slice(0, 18)}… · {brokenHere ? 'SIGNATURE MISMATCH' : 'VALID'}
+                      </p>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'tribunal' && <TribunalArenaPanel />}
+
+      {tab === 'custom' && (
+        <div className="space-y-3 py-1">
+          <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Ask the 5-Yeti Squad
+            <textarea
+              rows={3}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Example: Audit package 0x116b... for upgrade risks or explain DeepBook exit liquidity."
+              className="mt-1.5 w-full rounded-xl p-3 text-xs outline-none"
+              style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            />
+          </label>
+          <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Optional 0x Address / Package / Blob ID
+            <input
+              value={targetId}
+              onChange={(e) => setTargetId(e.target.value)}
+              placeholder="0x..."
+              className="tabular-mono mt-1.5 w-full rounded-xl px-3 py-2 text-xs outline-none"
+              style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleLaunch('custom')}
+            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-semibold disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+            {busy ? 'Dispatching & Signing…' : 'Run Custom Verification'}
+          </button>
+        </div>
+      )}
+
+      {toolTraces.length > 0 && (
+        <div className="space-y-1.5 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+          <p className="tabular-mono text-[10px] uppercase tracking-[0.1em]" style={{ color: 'var(--text-muted)' }}>
+            Tool Trace
+          </p>
+          {toolTraces.map((tr, i) => (
+            <div key={`${tr.tool}-${i}`} className="tabular-mono flex items-center justify-between gap-2 text-[11px]">
+              <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{tr.tool}</span>
+              <span style={{ color: tr.quarantined ? 'var(--danger)' : 'var(--ok)' }}>
+                {tr.quarantined ? 'QUARANTINED' : `OK (${tr.injectionScore ?? 0})`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Quiet Footer Action Row */}
+      <div className="flex flex-wrap items-center gap-2 pt-3" style={{ borderTop: '1px solid var(--glass-border)' }}>
+        <button
+          type="button"
+          onClick={pinMissionCrystal}
+          className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+        >
+          <Database className="h-3.5 w-3.5" /> Pin Proof to Walrus
+        </button>
+        {mission?.recommendedAction && (
+          <button
+            type="button"
+            onClick={() => setDistrict(mission.recommendedAction!.district)}
+            className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+          >
+            <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            Open {mission.recommendedAction.district.toUpperCase()}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  /* Mode A: Unobstructed Full-Bleed 3D War Table + Collapsible Right Drawer */
+  if (is3DOverlay) {
+    return (
+      <div className="pointer-events-none relative h-full w-full">
+        {/* Bare top-left editorial purpose line (zero container box!) */}
+        <div className="pointer-events-none absolute left-5 top-5 z-20 max-w-[380px] sm:left-7 sm:top-6">
+          <p
+            className="text-[15px] font-medium leading-snug"
+            style={{ color: 'rgba(244, 246, 248, 0.92)', textShadow: '0 2px 16px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9)' }}
+          >
+            Five agents watch the chain, route your trades, and hold receipts, so you don&apos;t have to.
+          </p>
+        </div>
+
+        {/* Slim vertical toggle tab pinned right-center when drawer is closed */}
+        {!drawerOpen && (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open Agents drawer"
+            aria-expanded="false"
+            className="pointer-events-auto absolute right-0 top-1/2 z-30 flex h-32 w-11 -translate-y-1/2 flex-col items-center justify-center gap-2 rounded-l-2xl transition hover:opacity-100"
+            style={{
+              background: 'rgba(11, 13, 16, 0.82)',
+              backdropFilter: 'blur(24px)',
+              WebkitBackdropFilter: 'blur(24px)',
+              border: '1px solid var(--glass-border-strong)',
+              borderRight: 'none',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <span
+              className="tabular-mono text-[11px] font-medium tracking-[0.14em]"
+              style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+            >
+              Agents · 5
+            </span>
+          </button>
+        )}
+
+        {/* Quick 2D toggle button bottom-left */}
+        {onOpen3D && (
+          <button
+            type="button"
+            onClick={onOpen3D}
+            className="btn-secondary pointer-events-auto absolute bottom-5 left-5 z-20 inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium backdrop-blur-md sm:left-7"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+            Editorial View
+          </button>
+        )}
+
+        {/* Collapsible Right Frosted Drawer (zero scrim, guaranteed composite over WebGL2!) */}
+        {drawerOpen && (
+          <aside
+            data-drawer="open"
+            aria-label="Yeti Squad Inspector"
+            className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-5 py-5"
+            style={{
+              width: 'clamp(320px, 32vw, 420px)',
+              background: 'rgba(11, 13, 16, 0.88)',
+              backdropFilter: 'blur(24px)',
+              WebkitBackdropFilter: 'blur(24px)',
+              borderLeft: '1px solid var(--glass-border-strong)',
+              boxShadow: '-16px 0 48px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            <div className="mb-3 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close Agents drawer"
+                className="btn-ghost inline-flex h-8 w-8 items-center justify-center rounded-full"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {renderEditorialContent(true)}
+          </aside>
+        )}
+      </div>
+    );
+  }
+
+  /* Mode B: Clean 2D Editorial Workspace */
+  return (
+    <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 pb-12">
+      {renderEditorialContent(false)}
     </div>
   );
 };

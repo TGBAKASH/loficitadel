@@ -25,6 +25,13 @@ export const AFTERMATH_ROUTER_URL = 'https://aftermath.finance/api/router/trade-
 export const WAL_MAINNET_TYPE =
   '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL';
 
+export const USDT_MAINNET_TYPE =
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::COIN';
+export const CETUS_MAINNET_TYPE =
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS';
+export const BLUE_MAINNET_TYPE =
+  '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE';
+
 export interface DexTokenSpec {
   readonly symbol: string;
   readonly coinType: string;
@@ -33,10 +40,13 @@ export interface DexTokenSpec {
 
 export const SUPPORTED_SWAP_TOKENS: readonly DexTokenSpec[] = [
   { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 },
-  { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, decimals: 9 },
   { symbol: 'USDC', coinType: USDC_MAINNET_TYPE, decimals: 6 },
+  { symbol: 'USDT', coinType: USDT_MAINNET_TYPE, decimals: 6 },
+  { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, decimals: 9 },
   { symbol: 'DEEP', coinType: DEEP_MAINNET_TYPE, decimals: 6 },
   { symbol: 'WAL', coinType: WAL_MAINNET_TYPE, decimals: 9 },
+  { symbol: 'CETUS', coinType: CETUS_MAINNET_TYPE, decimals: 9 },
+  { symbol: 'BLUE', coinType: BLUE_MAINNET_TYPE, decimals: 9 },
 ] as const;
 
 export interface SwapRoutePair {
@@ -48,12 +58,12 @@ export interface SwapRoutePair {
 }
 
 export const SWAP_ROUTE_PAIRS: readonly SwapRoutePair[] = [
-  { id: 'SUI_LOFI', label: 'SUI → LOFI', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[1]!, defaultAmountIn: 10 },
-  { id: 'LOFI_SUI', label: 'LOFI → SUI', from: SUPPORTED_SWAP_TOKENS[1]!, to: SUPPORTED_SWAP_TOKENS[0]!, defaultAmountIn: 1000 },
-  { id: 'SUI_USDC', label: 'SUI → USDC', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[2]!, defaultAmountIn: 25 },
-  { id: 'USDC_SUI', label: 'USDC → SUI', from: SUPPORTED_SWAP_TOKENS[2]!, to: SUPPORTED_SWAP_TOKENS[0]!, defaultAmountIn: 25 },
-  { id: 'SUI_DEEP', label: 'SUI → DEEP', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[3]!, defaultAmountIn: 10 },
-  { id: 'SUI_WAL', label: 'SUI → WAL', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[4]!, defaultAmountIn: 10 },
+  { id: 'SUI_LOFI', label: 'SUI → LOFI', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[3]!, defaultAmountIn: 10 },
+  { id: 'LOFI_SUI', label: 'LOFI → SUI', from: SUPPORTED_SWAP_TOKENS[3]!, to: SUPPORTED_SWAP_TOKENS[0]!, defaultAmountIn: 1000 },
+  { id: 'SUI_USDC', label: 'SUI → USDC', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[1]!, defaultAmountIn: 25 },
+  { id: 'USDC_SUI', label: 'USDC → SUI', from: SUPPORTED_SWAP_TOKENS[1]!, to: SUPPORTED_SWAP_TOKENS[0]!, defaultAmountIn: 25 },
+  { id: 'SUI_DEEP', label: 'SUI → DEEP', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[4]!, defaultAmountIn: 10 },
+  { id: 'SUI_WAL', label: 'SUI → WAL', from: SUPPORTED_SWAP_TOKENS[0]!, to: SUPPORTED_SWAP_TOKENS[5]!, defaultAmountIn: 10 },
 ] as const;
 
 export interface LiveRouteHop {
@@ -434,13 +444,22 @@ const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; provider
   { venueId: 'flowx', venueLabel: 'FlowX', providers: 'FLOWX' },
 ];
 
+const quoteCache = new Map<string, { at: number; result: MultiDexComparisonResult }>();
+const QUOTE_CACHE_TTL_MS = 15_000;
+
 async function fetchJsonTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
+  } catch (err) {
+    if (controller.signal.aborted) {
+      const reason = controller.signal.reason;
+      throw reason instanceof Error ? reason : new Error(`Timed out after ${timeoutMs}ms`);
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -449,15 +468,18 @@ async function fetchJsonTimeout(url: string, init: RequestInit, timeoutMs: numbe
 /**
  * Fetches live head-to-head swap routes across Cetus Aggregator v3 (Meta-Split + Cetus,
  * Turbos, Bluefin, DeepBook v3, FlowX) AND Aftermath Finance SOR in parallel.
+ * Supports progressive `onQuote` updates and 15s in-memory caching for snappy UX.
  */
 export async function fetchMultiDexRoutesLive(params: {
   from: DexTokenSpec;
   to: DexTokenSpec;
   amountIn: number;
   timeoutMs?: number;
+  onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   const amountInRaw = toRawUnits(params.amountIn, params.from.decimals);
-  const timeoutMs = params.timeoutMs ?? 7500;
+  const timeoutMs = params.timeoutMs ?? 9000;
+  const aftermathTimeoutMs = Math.min(timeoutMs, 4500);
   if (amountInRaw <= 0n || params.from.coinType === params.to.coinType) {
     return rankMultiDexQuotes({
       from: params.from,
@@ -467,6 +489,29 @@ export async function fetchMultiDexRoutesLive(params: {
       quotes: [],
     });
   }
+
+  const cacheKey = `${params.from.coinType}|${params.to.coinType}|${amountInRaw.toString()}`;
+  const cached = quoteCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < QUOTE_CACHE_TTL_MS) {
+    return cached.result;
+  }
+
+  const partialQuotes: LiveDexQuote[] = [];
+  const emitPartial = (q: LiveDexQuote) => {
+    partialQuotes.push(q);
+    if (params.onQuote) {
+      params.onQuote(
+        q,
+        rankMultiDexQuotes({
+          from: params.from,
+          to: params.to,
+          amountIn: params.amountIn,
+          amountInRaw,
+          quotes: [...partialQuotes],
+        }),
+      );
+    }
+  };
 
   const tasks: Array<Promise<LiveDexQuote>> = [
     ...CETUS_VENUE_QUERIES.map(async (v) => {
@@ -479,13 +524,14 @@ export async function fetchMultiDexRoutesLive(params: {
         v: CETUS_ROUTER_V3_VERSION,
       });
       if (v.providers) qs.set('providers', v.providers);
+      let quote: LiveDexQuote;
       try {
         const payload = await fetchJsonTimeout(
           `${CETUS_ROUTER_V3_URL}?${qs.toString()}`,
           { method: 'GET' },
           timeoutMs,
         );
-        return parseCetusV3Response({
+        quote = parseCetusV3Response({
           venueId: v.venueId,
           venueLabel: v.venueLabel,
           payload,
@@ -495,12 +541,12 @@ export async function fetchMultiDexRoutesLive(params: {
           latencyMs: Math.max(1, Date.now() - started),
         });
       } catch (err) {
-        return {
+        quote = {
           venueId: v.venueId,
           venueLabel: v.venueLabel,
           source: 'cetus_v3' as const,
           ok: false,
-          error: err instanceof Error ? err.message : 'timeout',
+          error: err instanceof Error ? err.message : `Timed out after ${timeoutMs}ms`,
           amountInRaw: amountInRaw.toString(),
           amountOutRaw: '0',
           amountOut: 0,
@@ -517,9 +563,12 @@ export async function fetchMultiDexRoutesLive(params: {
           savingsVsWorstOut: 0,
         };
       }
+      emitPartial(quote);
+      return quote;
     }),
     (async (): Promise<LiveDexQuote> => {
       const started = Date.now();
+      let quote: LiveDexQuote;
       try {
         const payload = await fetchJsonTimeout(
           AFTERMATH_ROUTER_URL,
@@ -532,9 +581,9 @@ export async function fetchMultiDexRoutesLive(params: {
               coinInAmount: amountInRaw.toString(),
             }),
           },
-          timeoutMs,
+          aftermathTimeoutMs,
         );
-        return parseAftermathSorResponse({
+        quote = parseAftermathSorResponse({
           payload,
           amountInRaw,
           fromDecimals: params.from.decimals,
@@ -542,12 +591,12 @@ export async function fetchMultiDexRoutesLive(params: {
           latencyMs: Math.max(1, Date.now() - started),
         });
       } catch (err) {
-        return {
+        quote = {
           venueId: 'aftermath_sor',
           venueLabel: 'Aftermath SOR',
           source: 'aftermath_sor',
           ok: false,
-          error: err instanceof Error ? err.message : 'timeout',
+          error: err instanceof Error ? err.message : `Timed out after ${aftermathTimeoutMs}ms`,
           amountInRaw: amountInRaw.toString(),
           amountOutRaw: '0',
           amountOut: 0,
@@ -564,15 +613,21 @@ export async function fetchMultiDexRoutesLive(params: {
           savingsVsWorstOut: 0,
         };
       }
+      emitPartial(quote);
+      return quote;
     })(),
   ];
 
   const settled = await Promise.all(tasks);
-  return rankMultiDexQuotes({
+  const finalResult = rankMultiDexQuotes({
     from: params.from,
     to: params.to,
     amountIn: params.amountIn,
     amountInRaw,
     quotes: settled,
   });
+  if (finalResult.live) {
+    quoteCache.set(cacheKey, { at: Date.now(), result: finalResult });
+  }
+  return finalResult;
 }

@@ -579,9 +579,9 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--rw-c-line);
-  background: #F7F4EC;
+  background: var(--glass-inset);
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 10px;
 }
 
 .rw__num {
@@ -593,7 +593,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(16, 14, 11, 0.9);
+  background: var(--glass-bg-strong);
   border: 1px solid var(--rw-c-line);
   color: var(--rw-c-text);
   font-size: 9px;

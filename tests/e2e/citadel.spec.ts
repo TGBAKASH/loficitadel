@@ -90,11 +90,19 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.waitForTimeout(260);
     }
 
-    // Agents -> AI Squad + Yeti Runway contextual sub-nav
+    // Agents -> AI Squad opens on unobstructed 3D War Table with collapsed right drawer
     await openNav(page, isMobile, 'Agents');
-    await expect(page.getByText('5-Agent Verification Squad')).toBeVisible();
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: `test-results/${prefix}03-squad.png` });
+    await expect(page.getByText(/Five agents watch the chain/i).first()).toBeVisible();
+    await page.waitForTimeout(1100);
+    await page.screenshot({ path: `test-results/${prefix}03-squad-3d.png` });
+
+    // Open collapsible right drawer
+    await page.getByRole('button', { name: 'Open Agents drawer' }).click();
+    await page.waitForTimeout(450);
+    await expect(page.getByRole('heading', { name: 'Yeti Squad' })).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}03b-squad-drawer.png` });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
 
     // Switch to Yeti Runway via contextual sub-nav tab
     await page.getByRole('button', { name: 'Yeti Runway', exact: true }).click();
@@ -113,15 +121,18 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByRole('dialog', { name: 'Saved Yeti Loadout Bag' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Back to AI Squad for tamper + Tribunal checks
+    // Back to AI Squad -> open Editorial 2D View for tamper + Tribunal checks
     await page.getByRole('button', { name: 'AI Squad', exact: true }).click();
-    await expect(page.getByText('5-Agent Verification Squad')).toBeVisible();
+    await page.waitForTimeout(350);
+    await page.getByRole('button', { name: 'Editorial View' }).click();
+    await expect(page.getByRole('heading', { name: 'Yeti Squad' })).toBeVisible();
     await page.getByRole('button', { name: /Test Rug Veto/i }).click();
     await page.waitForTimeout(800);
     await page.getByRole('button', { name: /Simulate Tamper/i }).click();
-    await expect(page.getByText(/TAMPER CAUGHT/i)).toBeVisible();
+    await expect(page.getByText(/TAMPER @ step/i)).toBeVisible();
+    await page.screenshot({ path: `test-results/${prefix}03-squad-editorial.png` });
 
-    await page.getByRole('button', { name: 'Red-Team Arena' }).click();
+    await page.getByRole('button', { name: 'Red-Team', exact: true }).click();
     await expect(page.getByText(/ENCLAVE-READY SOURCE/i)).toBeVisible();
     await page.getByRole('button', { name: /Run All 15 Attacks/i }).click();
     await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();

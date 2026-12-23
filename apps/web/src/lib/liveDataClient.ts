@@ -25,6 +25,7 @@ import {
   type DeepCoinSecurityReport,
   type DexTokenSpec,
   type LiveAddressExposure,
+  type LiveDexQuote,
   type LiveFoundationSummary,
   type MultiDexComparisonResult,
   type SuiNetwork,
@@ -205,12 +206,14 @@ export async function fetchMultiDexDirect(params: {
   from: DexTokenSpec;
   to: DexTokenSpec;
   amountIn: number;
+  onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   return fetchMultiDexRoutesLive({
     from: params.from,
     to: params.to,
     amountIn: params.amountIn,
-    timeoutMs: 8000,
+    timeoutMs: 9000,
+    onQuote: params.onQuote,
   });
 }
 

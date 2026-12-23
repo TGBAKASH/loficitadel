@@ -237,6 +237,87 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
+
+        {/* Astra 6.3: 3 crisp stacked editorial rows inside the single frosted deck */}
+        <div className="mt-5">
+          <div
+            className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
+            style={{ borderTop: '1px solid var(--glass-border)' }}
+          >
+            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              Vault Posture
+            </span>
+            <p className="text-[15px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+              Sui {networkLabel} · <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>yeti_tribunal live (fail-closed PCRs)</span>
+            </p>
+            <a
+              href={DEPLOYED_EXPLORER}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
+              style={{ color: 'var(--accent)' }}
+            >
+              0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </div>
+
+          <div
+            className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
+            style={{ borderTop: '1px solid var(--glass-border)' }}
+          >
+            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              Agent Activity
+            </span>
+            <p className="truncate text-[14px]" style={{ color: 'var(--text-primary)' }}>
+              {squadMission?.posts?.at(-1)
+                ? `${squadMission.posts.at(-1)!.from.toUpperCase()} — ${squadMission.posts.at(-1)!.headline}`
+                : '5 specialist Yetis standing by to audit tokens, route DEX trades, and seal ML-DSA-65 proofs.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDistrict('squad')}
+              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
+              style={{ color: 'var(--accent)' }}
+            >
+              Open 3D Squad <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div
+            className="grid grid-cols-1 gap-1 pt-3.5 sm:grid-cols-[150px_1fr_auto] sm:items-baseline sm:gap-4"
+            style={{ borderTop: '1px solid var(--glass-border)' }}
+          >
+            <span className="tabular-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              Risk Signal
+            </span>
+            <p className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="font-medium"
+                style={{ color: squadTampered || squadVetoed || circuitBreakerPaused ? 'var(--danger)' : 'var(--ok)' }}
+              >
+                {circuitBreakerPaused ? 'Paused' : squadTampered ? 'Tamper Caught' : squadVetoed ? 'Veto Active' : 'Nominal'}
+              </span>
+              <span className="mx-2" style={{ color: 'var(--text-muted)' }}>·</span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {circuitBreakerPaused
+                  ? 'Circuit breaker halted signing'
+                  : squadTampered
+                    ? 'ML-DSA-65 integrity alert triggered'
+                    : squadVetoed
+                      ? 'Sentinel blocked a high-risk action'
+                      : `${artifacts.length} verified Walrus proof${artifacts.length === 1 ? '' : 's'} · 0 pending approvals`}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => { setShieldTab('cleaner'); setDistrict('shield'); }}
+              className="tabular-mono inline-flex items-center gap-1 text-[11px] transition hover:opacity-80"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Security <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Zone 3: Quiet Bottom Ambient Strip */}

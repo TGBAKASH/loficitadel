@@ -923,7 +923,7 @@ export const YetiRunwayModule: React.FC = () => {
                     >
                       <div className="rw__media">
                         {piece.tag && <span className="rw__tag">{piece.tag}</span>}
-                        <PieceIcon kind={piece.thumbIcon} className="h-7 w-7 text-[#4D7EAF]" />
+                        <PieceIcon kind={piece.thumbIcon} className="h-7 w-7 text-[var(--accent)]" />
                         <span className="rw__num">{piece.pinNumber}</span>
                       </div>
                       <div className="rw__info">
