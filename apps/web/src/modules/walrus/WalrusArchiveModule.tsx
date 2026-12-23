@@ -21,6 +21,10 @@ import {
   utf8ToBytes,
 } from '@lofi-citadel/pqc-core';
 import {
+  fetchWalrusBlobDirect,
+  publishWalrusBlobDirect,
+} from '../../lib/liveDataClient';
+import {
   disputeThreatCrystalLive,
   fetchLiveWalrusBlob,
   fetchThreatsLive,
@@ -80,6 +84,17 @@ export const WalrusArchivePanel: React.FC = () => {
     try {
       const localSha = await sha256HexAsync(rawBytes);
       const b64 = bytesToBase64(rawBytes);
+      const direct = await publishWalrusBlobDirect(rawBytes, contentType, 1);
+      if (direct.live && direct.blobId) {
+        setBlobId(direct.blobId);
+        setDraftId(direct.blobId);
+        setDataOrigin('walrus', 'LIVE_TESTNET');
+        setLastUpload({ blobId: direct.blobId, sha256: localSha, title, sizeBytes: rawBytes.byteLength });
+        pinArtifact({ blobId: direct.blobId, title, kind: 'audit', entropyScore: 0.72 });
+        setLiveWalrusMsg(`LIVE_TESTNET published via ${direct.operatorUrl}: ${direct.blobId.slice(0, 20)}… (epoch ${direct.endEpoch ?? 'active'})`);
+        pushToast({ tone: 'success', title: 'Published to Walrus Testnet', message: `Blob ID: ${direct.blobId.slice(0, 18)}…` });
+        return;
+      }
       const res = await uploadWalrusBlobTestnet({
         payloadBase64: b64,
         contentType,
@@ -100,8 +115,8 @@ export const WalrusArchivePanel: React.FC = () => {
         setLiveWalrusMsg(`LIVE_TESTNET uploaded: ${res.blobId.slice(0, 20)}… (epoch ${res.endEpoch})`);
         pushToast({ tone: 'success', title: 'Published to Walrus Testnet', message: `Blob ID: ${res.blobId.slice(0, 18)}…` });
       } else {
-        setLiveWalrusMsg(`Upload failed honestly: ${res?.error ?? 'gateway/publisher offline (nothing faked)'}`);
-        pushToast({ tone: 'warning', title: 'Walrus Upload Unavailable', message: res?.error ?? 'Start api-gateway to publish to testnet.' });
+        setLiveWalrusMsg(`Upload failed honestly: ${direct.error ?? res?.error ?? 'publisher unreachable (nothing faked)'}`);
+        pushToast({ tone: 'warning', title: 'Walrus Upload Unavailable', message: direct.error ?? res?.error ?? 'Publishers busy — retry shortly.' });
       }
     } finally {
       setUploadBusy(false);
@@ -120,6 +135,12 @@ export const WalrusArchivePanel: React.FC = () => {
   const handleVerifyLastUpload = async () => {
     if (!lastUpload) return;
     setVerifyNote('Re-fetching from Walrus Testnet aggregator…');
+    const direct = await fetchWalrusBlobDirect(lastUpload.blobId);
+    if (direct.live && direct.sha256) {
+      const ok = direct.sha256.toLowerCase() === lastUpload.sha256.toLowerCase();
+      setVerifyNote(ok ? `SHA-256 MATCH (${direct.sha256.slice(0, 14)}… · ${direct.sizeBytes}B via ${direct.operatorUrl})` : `MISMATCH! local=${lastUpload.sha256.slice(0, 10)} remote=${direct.sha256.slice(0, 10)}`);
+      return;
+    }
     const fetched = await fetchLiveWalrusBlob(lastUpload.blobId, 'testnet');
     if (fetched?.live && fetched.sha256) {
       const ok = fetched.sha256.toLowerCase() === lastUpload.sha256.toLowerCase();

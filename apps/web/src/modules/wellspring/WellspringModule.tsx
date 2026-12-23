@@ -4,6 +4,11 @@ import { FOUNDATION_BENCHMARKS, FOUNDATION_SITES, LOFI_FOUNDATION_TREASURY } fro
 import { FrostPanel, TelemetryMetric, AddressPill } from '../../design-system';
 import { translate } from '../../i18n';
 import { acousticDirector } from '../../engine';
+import {
+  buildSuiDonationTx,
+  dryRunSuiTransaction,
+} from '../../lib/suiTxBuilder';
+import { fetchFoundationDirect, fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
 import { fetchLiveFoundation } from '../../lib/apiClient';
 import { SOLAR_STAGES } from '../../scenes/wellspring-globe/WellspringWorld';
 import { useCitadelStore } from '../../stores/useCitadelStore';
@@ -27,19 +32,59 @@ export const WellspringPanel: React.FC = () => {
 
   const [donateSui, setDonateSui] = React.useState(25);
   const [liveTreasurySui, setLiveTreasurySui] = React.useState<string | null>(null);
+  const [dryRunNote, setDryRunNote] = React.useState<string | null>(null);
+  const [dryRunning, setDryRunning] = React.useState(false);
   const networkMode = useCitadelStore((s) => s.networkMode);
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
   const site = FOUNDATION_SITES.find((s) => s.id === selectedSiteId) ?? FOUNDATION_SITES[0]!;
   const liters = Math.round(donateSui * 850);
   const activeStage = SOLAR_STAGES[solarStageIndex] ?? SOLAR_STAGES[0]!;
 
   const handleCheckLiveTreasury = async () => {
     const net = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+    const [direct, suiPrice] = await Promise.all([
+      fetchFoundationDirect(net),
+      fetchLiveSuiUsdPrice(),
+    ]);
+    if (direct.live && direct.summary) {
+      const usdEst = (direct.summary.suiBalance * suiPrice.price).toFixed(2);
+      setLiveTreasurySui(`${direct.summary.suiBalance.toFixed(2)} SUI (~$${usdEst} USD · ${direct.summary.totalSampledTxs} recent txs · ${direct.dataOrigin})`);
+      pushToast({ tone: 'success', title: `LIVE Treasury (${net})`, message: `${direct.summary.suiBalance.toFixed(2)} SUI read via Sui GraphQL.` });
+      return;
+    }
     const res = await fetchLiveFoundation(net);
     if (res?.live && res.summary) {
       setLiveTreasurySui(`${res.summary.suiBalance.toFixed(2)} SUI (${res.summary.totalSampledTxs} recent txs · ${res.dataOrigin})`);
       pushToast({ tone: 'success', title: `Live Treasury (${net})`, message: `${res.summary.suiBalance.toFixed(2)} SUI verified read-only.` });
     } else {
-      setLiveTreasurySui('Gateway offline — displaying verified benchmark metrics.');
+      setLiveTreasurySui('Sui GraphQL unreachable — displaying verified benchmark metrics.');
+    }
+  };
+
+  const handleTestnetDryRun = async () => {
+    setDryRunning(true);
+    setDryRunNote('Building real @mysten/sui Transaction & simulating via Sui Testnet GraphQL…');
+    try {
+      const sender = walletAddress ?? '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
+      const mist = BigInt(Math.max(100_000_000, Math.round(Math.min(0.25, donateSui * 0.01) * 1e9)));
+      const built = buildSuiDonationTx({
+        recipient: LOFI_FOUNDATION_TREASURY,
+        expectedRecipient: LOFI_FOUNDATION_TREASURY,
+        amountMist: mist,
+      });
+      if (!built.ok) {
+        setDryRunNote(`BLOCKED by Clear Signing Guard: ${built.error}`);
+        return;
+      }
+      const sim = await dryRunSuiTransaction(built.tx, sender, 'testnet');
+      if (sim.ok) {
+        setDryRunNote(`DRY-RUN PASS (Testnet) · compGas=${sim.gasComputationMist} MIST · storage=${sim.gasStorageMist} MIST · changes=${sim.balanceChanges.length}`);
+        pushToast({ tone: 'success', title: 'Sui Testnet Dry-Run Passed', message: `Real gas simulated: ${(Number(sim.netGasMist) / 1e9).toFixed(5)} SUI` });
+      } else {
+        setDryRunNote(`Testnet dry-run failed: ${sim.error ?? 'insufficient testnet balance or RPC error'}`);
+      }
+    } finally {
+      setDryRunning(false);
     }
   };
 
@@ -218,14 +263,25 @@ export const WellspringPanel: React.FC = () => {
           onChange={(e) => setDonateSui(Number(e.target.value))}
           className="w-full accent-[#2DD4BF]"
         />
-        <button
-          type="button"
-          onClick={handleFireDonationAndCert}
-          className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-4 py-2 text-xs font-semibold text-[#05090F]"
-        >
-          <Droplets className="h-4 w-4" />
-          Donate, Pin & Download SVG Cert
-        </button>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={dryRunning}
+            onClick={() => void handleTestnetDryRun()}
+            className="flex-1 rounded-xl border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-2 text-xs font-semibold text-[#38BDF8] disabled:opacity-50"
+          >
+            {dryRunning ? 'Simulating…' : 'Dry-Run Real Testnet Tx'}
+          </button>
+          <button
+            type="button"
+            onClick={handleFireDonationAndCert}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2DD4BF] px-4 py-2 text-xs font-semibold text-[#05090F]"
+          >
+            <Droplets className="h-4 w-4" />
+            Pin &amp; SVG Cert (Sandbox)
+          </button>
+        </div>
+        {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug text-[#2DD4BF]">{dryRunNote}</p>}
 
         <div className="mt-3 max-h-24 space-y-1 overflow-y-auto border-t border-[#BADCFF]/10 pt-2">
           {donations.slice(0, 4).map((d) => (

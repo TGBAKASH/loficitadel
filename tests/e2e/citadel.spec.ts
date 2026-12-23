@@ -110,7 +110,8 @@ test.describe('LOFI CITADEL Ambrel Shell & Yeti Runway E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}05-shield.png` });
 
     await openNav(page, isMobile, 'DeepBook Market');
-    await expect(page.getByText('DeepBook v3 Glacier Terminal')).toBeVisible();
+    await expect(page.getByText('Live Sui Swap Router & DeepBook Terminal')).toBeVisible();
+    await page.waitForTimeout(2200);
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
     await openNav(page, isMobile, 'Clean Water');

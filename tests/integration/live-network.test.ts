@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CITADEL_TESTNET_DEPLOYMENTS,
+  LOFI_PACKAGE_ID,
+} from '@lofi-citadel/shared-types';
+import {
+  SWAP_ROUTE_PAIRS,
+  auditNormalizedMovePackage,
+  fetchDeepBookOrderbookLive,
+  fetchFoundationTreasuryLive,
+  fetchMultiDexRoutesLive,
+  fetchNormalizedPackageLive,
+} from '@lofi-citadel/sui-engine';
+import { sha256HexAsync, utf8ToBytes } from '@lofi-citadel/pqc-core';
+
+const runLive = process.env.RUN_LIVE_TESTS === '1';
+
+describe.skipIf(!runLive)('REAL LIVE-WORLD SUI, MULTI-DEX & WALRUS TESTS', () => {
+  it('queries real Mainnet multi-DEX routes across Cetus v3 + Aftermath SOR for SUI -> LOFI', async () => {
+    const pair = SWAP_ROUTE_PAIRS.find((p) => p.id === 'SUI_LOFI')!;
+    const res = await fetchMultiDexRoutesLive({
+      from: pair.from,
+      to: pair.to,
+      amountIn: 10,
+      timeoutMs: 12_000,
+    });
+    console.info('[LIVE SUI->LOFI]', {
+      bestVenue: res.bestVenue,
+      bestOut: res.bestAmountOut,
+      savingsPct: res.spreadSavingsPct,
+      crossDeltaPct: res.crossAggregatorDeltaPct,
+      venues: res.quotes.map((q) => ({ v: q.venueLabel, ok: q.ok, out: q.amountOut, err: q.error })),
+    });
+    expect(res.live).toBe(true);
+    expect(res.dataOrigin).toBe('LIVE_MAINNET');
+    expect(res.bestAmountOut).toBeGreaterThan(0);
+    expect(res.quotes.filter((q) => q.ok).length).toBeGreaterThanOrEqual(2);
+  }, 30_000);
+
+  it('queries real Mainnet DeepBook v3 L2 orderbook (SUI_USDC) and Foundation treasury', async () => {
+    const book = await fetchDeepBookOrderbookLive('SUI_USDC', 'mainnet', 10_000);
+    const fnd = await fetchFoundationTreasuryLive('mainnet');
+    console.info('[LIVE DEEPBOOK + FOUNDATION]', {
+      suiUsdcMid: book.midPrice,
+      spreadBps: book.spreadBps,
+      bids: book.bids.length,
+      asks: book.asks.length,
+      foundationSui: fnd.suiBalance,
+    });
+    expect(book.source).toBe('deepbook_v3_live');
+    expect(book.midPrice).toBeGreaterThan(0.05);
+    expect(fnd.suiBalance).toBeGreaterThanOrEqual(0);
+  }, 25_000);
+
+  it('audits real Sui Testnet citadel_core & Mainnet $LOFI Move packages via GraphQL', async () => {
+    const testnetPkg = await fetchNormalizedPackageLive(
+      CITADEL_TESTNET_DEPLOYMENTS.packages.citadel_core.packageId,
+      'testnet',
+    );
+    const testnetAudit = auditNormalizedMovePackage(testnetPkg.input);
+    const lofiPkg = await fetchNormalizedPackageLive(LOFI_PACKAGE_ID, 'mainnet');
+    const lofiAudit = auditNormalizedMovePackage(lofiPkg.input);
+    console.info('[LIVE MOVE AUDITS]', {
+      citadelModules: Object.keys(testnetPkg.input.modules),
+      citadelGrade: testnetAudit.grade,
+      lofiModules: Object.keys(lofiPkg.input.modules),
+      lofiGrade: lofiAudit.grade,
+    });
+    expect(testnetPkg.rawModuleCount).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(lofiPkg.input.modules)).toContain('LOFI');
+  }, 25_000);
+
+  it('uploads real bytes to Walrus Testnet and verifies SHA-256 byte-for-byte on aggregator', async () => {
+    const payload = utf8ToBytes(`lofi-citadel-live-proof-${Date.now()}`);
+    const localSha = await sha256HexAsync(payload);
+    const pubRes = await fetch('https://walrus-testnet-publisher.nodes.guru/v1/blobs?epochs=1', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain' },
+      body: new Blob([payload.slice().buffer as ArrayBuffer], { type: 'text/plain' }),
+    });
+    expect(pubRes.ok).toBe(true);
+    const pubJson = (await pubRes.json()) as {
+      newlyCreated?: { blobObject?: { blobId?: string } };
+      alreadyCertified?: { blobId?: string };
+    };
+    const blobId = pubJson.newlyCreated?.blobObject?.blobId ?? pubJson.alreadyCertified?.blobId;
+    expect(blobId).toBeTruthy();
+
+    const aggRes = await fetch(`https://walrus-testnet-aggregator.nodes.guru/v1/blobs/${encodeURIComponent(blobId!)}`);
+    expect(aggRes.ok).toBe(true);
+    const downloaded = new Uint8Array(await aggRes.arrayBuffer());
+    const remoteSha = await sha256HexAsync(downloaded);
+    console.info('[LIVE WALRUS TESTNET]', { blobId, localSha: localSha.slice(0, 16), remoteSha: remoteSha.slice(0, 16) });
+    expect(remoteSha).toBe(localSha);
+  }, 30_000);
+});

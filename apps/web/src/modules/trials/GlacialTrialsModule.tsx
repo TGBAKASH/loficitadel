@@ -52,6 +52,11 @@ export const GlacialTrialsPanel: React.FC = () => {
   const playerSpec = getArchetypeSpec(yetiLoadout.archetypeId);
   const bossMeta = BOSS_LADDER[bossIdx % BOSS_LADDER.length]!;
   const bossSpec = getArchetypeSpec(bossMeta.id);
+  // Real stat link from equipped Runway / Vault Yeti archetype into Arena Duel combat!
+  const playerPowerBonus = Math.max(0, Math.round((playerSpec.stats.speed + playerSpec.stats.intelligence - 170) / 3));
+  const playerDefenseBonus = Math.max(0, Math.round((playerSpec.stats.stamina - 85) / 2));
+  const clashDmg = 24 + playerPowerBonus;
+  const takenDmg = Math.max(12, 22 - playerDefenseBonus);
 
   const [tab, setTab] = React.useState<'arena' | 'commit' | 'replays'>('arena');
   const [difficulty, setDifficulty] = React.useState<'scout' | 'tactician' | 'grandmaster'>('tactician');
@@ -121,8 +126,8 @@ export const GlacialTrialsPanel: React.FC = () => {
     const outcome = PAYOFF[stance][aiPick];
     triggerTrialClash(stance, aiPick, outcome);
 
-    const nextAiHp = outcome === 1 ? Math.max(0, aiHp - 25) : aiHp;
-    const nextPlHp = outcome === -1 ? Math.max(0, playerHp - 22) : playerHp;
+    const nextAiHp = outcome === 1 ? Math.max(0, aiHp - clashDmg) : aiHp;
+    const nextPlHp = outcome === -1 ? Math.max(0, playerHp - takenDmg) : playerHp;
     const nextTurns = [...turns, { round, playerStance: stance, aiStance: aiPick, outcome }];
     setAiHp(nextAiHp);
     setPlayerHp(nextPlHp);
@@ -130,9 +135,9 @@ export const GlacialTrialsPanel: React.FC = () => {
     setRound((r) => r + 1);
     setLog(
       outcome === 1
-        ? `R${round}: Your ${stance} shattered AI's ${aiPick}! (-25 AI HP)`
+        ? `R${round}: ${playerSpec.name}'s ${stance} shattered ${aiPick}! (-${clashDmg} AI HP)`
         : outcome === -1
-          ? `R${round}: AI's ${aiPick} countered ${stance}. (-22 HP)`
+          ? `R${round}: AI's ${aiPick} countered ${stance}. (-${takenDmg} HP, armor -${playerDefenseBonus})`
           : `R${round}: Elemental clash! Both chose ${stance}.`,
     );
 

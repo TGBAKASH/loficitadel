@@ -44,7 +44,17 @@ export const TimeScrubFrameSchema = z.object({
 });
 export type TimeScrubFrame = z.infer<typeof TimeScrubFrameSchema>;
 
-export const RouteVenueSchema = z.enum(['DeepBook v3', 'Cetus', 'Turbos', 'Aftermath', 'Bluefin']);
+export const RouteVenueSchema = z.enum([
+  'DeepBook v3',
+  'Cetus',
+  'Turbos',
+  'Aftermath',
+  'Bluefin',
+  'FlowX',
+  'Momentum',
+  'Meta-Split (Cetus v3)',
+  'Aftermath SOR',
+]);
 export type RouteVenue = z.infer<typeof RouteVenueSchema>;
 
 export const RouteQuoteSchema = z.object({

@@ -18,8 +18,15 @@ import {
 import { SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { acousticDirector } from '../../engine';
+import { SWAP_ROUTE_PAIRS } from '@lofi-citadel/sui-engine';
+import {
+  auditPackageDirect,
+  fetchMultiDexDirect,
+  scanExposureDirect,
+} from '../../lib/liveDataClient';
 import { fetchAiProviderStatus, streamSquadMissionLive } from '../../lib/apiClient';
 import {
+  runLiveSquadMission,
   runLocalSquadMission,
   signSquadMissionPqc,
   SQUAD_PRESETS,
@@ -133,15 +140,55 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }
         },
       );
       if (controller.signal.aborted) return;
-      const base =
-        live ??
-        runLocalSquadMission({
-          preset: p,
-          query: q,
-          targetId: t,
-          recentOpponentMoves: opponentHistory,
-          waterSplitBps,
+      if (live) {
+        const signed = await signSquadMissionPqc(live);
+        launchMission(signed);
+        setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);
+        pushToast({
+          tone: signed.vetoed ? 'warning' : 'success',
+          title: signed.vetoed ? 'Sentinel Veto Active' : 'Mission Signed & Verified',
+          message: signed.title,
         });
+        return;
+      }
+      // Browser-direct REAL live Sui GraphQL + Multi-DEX fallback (zero backend required!)
+      const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+      const wantsForcedBadFixture = t.toLowerCase().includes('0xbad000');
+      const liveBrowser = wantsForcedBadFixture
+        ? null
+        : await runLiveSquadMission({
+            preset: p,
+            query: q,
+            targetId: t,
+            network: net,
+            auditPackage: auditPackageDirect,
+            fetchRoutes: () =>
+              fetchMultiDexDirect({
+                from: SWAP_ROUTE_PAIRS[0]!.from,
+                to: SWAP_ROUTE_PAIRS[0]!.to,
+                amountIn: 10,
+              }),
+            fetchExposure: scanExposureDirect,
+          });
+      if (controller.signal.aborted) return;
+      if (liveBrowser) {
+        setLlmBadge('Live Sui GraphQL + Multi-DEX');
+        launchMission(liveBrowser);
+        setChainNote(`LIVE Verified · ${liveBrowser.posts.length}/${liveBrowser.posts.length} ML-DSA-65 links`);
+        pushToast({
+          tone: liveBrowser.vetoed ? 'warning' : 'success',
+          title: liveBrowser.vetoed ? 'LIVE Sentinel Veto' : 'LIVE Squad Verification Complete',
+          message: liveBrowser.title,
+        });
+        return;
+      }
+      const base = runLocalSquadMission({
+        preset: p,
+        query: q,
+        targetId: t,
+        recentOpponentMoves: opponentHistory,
+        waterSplitBps,
+      });
       const signed = await signSquadMissionPqc(base);
       launchMission(signed);
       setChainNote(`Verified · ${signed.posts.length}/${signed.posts.length} links signed`);

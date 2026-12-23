@@ -1108,6 +1108,10 @@ export const ALLOWED_EXTERNAL_HOSTS = [
   'wal-aggregator-testnet.staketab.org',
   'publisher.walrus.space',
   'aggregator.walrus.space',
+  'walrus-testnet-publisher.nodes.guru',
+  'walrus-testnet-aggregator.nodes.guru',
+  'api-sui.cetus.zone',
+  'aftermath.finance',
 ] as const;
 
 export const SUPPORTED_LOCALES = ['en', 'es', 'zh', 'ko'] as const;

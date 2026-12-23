@@ -24,6 +24,10 @@ import { TruthBadge } from '../../components/GlobalOverlays';
 import { translate } from '../../i18n';
 import { acousticDirector } from '../../engine';
 import {
+  auditPackageDirect,
+  scanExposureDirect,
+} from '../../lib/liveDataClient';
+import {
   dryRunRawTxLive,
   fetchLiveAddressExposure,
   fetchLivePackageAudit,
@@ -133,11 +137,22 @@ export const YetiShieldPanel: React.FC = () => {
     setLiveAudit(null);
     try {
       if (networkMode !== 'sandbox') {
+        const direct = await auditPackageDirect(targetPkg.trim(), networkMode);
+        if (direct.live && direct.audit) {
+          setLiveAudit(direct.audit);
+          setDataOrigin('shield', direct.dataOrigin);
+          completeQuest('q-shield-scan');
+          acousticDirector.playCrystalChime(direct.audit.overallScore >= 80 ? 0.7 : 0.25);
+          citadelBus.emit({ type: 'shield.audit_completed', packageId: direct.audit.packageId, grade: direct.audit.grade, score: direct.audit.overallScore });
+          pushToast({ tone: direct.audit.overallScore < 50 ? 'warning' : 'success', title: `${direct.dataOrigin}: Grade ${direct.audit.grade}`, message: `${direct.moduleCount} Move module(s) inspected directly via Sui GraphQL.` });
+          return;
+        }
         const res = await fetchLivePackageAudit(targetPkg.trim(), networkMode);
         if (res?.live && res.audit) {
           setLiveAudit(res.audit);
           setDataOrigin('shield', res.dataOrigin);
           completeQuest('q-shield-scan');
+          citadelBus.emit({ type: 'shield.audit_completed', packageId: res.audit.packageId, grade: res.audit.grade, score: res.audit.overallScore });
           pushToast({ tone: 'success', title: `${res.dataOrigin}: Grade ${res.audit.grade}`, message: `${res.moduleCount} Move module(s) inspected live.` });
           return;
         }
@@ -156,6 +171,14 @@ export const YetiShieldPanel: React.FC = () => {
     setScanning(true);
     try {
       if (networkMode !== 'sandbox') {
+        const direct = await scanExposureDirect(scannedAddress.trim(), networkMode);
+        if (direct.live && direct.exposure) {
+          setOutboundTxCount(direct.exposure.outboundTxCount);
+          setLiveBalance(direct.exposure.suiBalance);
+          setDataOrigin('shield', direct.dataOrigin);
+          pushToast({ tone: 'success', title: `LIVE GraphQL Scan (${networkMode})`, message: `${direct.exposure.outboundTxCount} outbound tx(s), ${direct.exposure.suiBalance.toFixed(3)} SUI.` });
+          return;
+        }
         const res = await fetchLiveAddressExposure(scannedAddress.trim(), networkMode);
         if (res?.live && res.exposure) {
           setOutboundTxCount(res.exposure.outboundTxCount);
@@ -165,7 +188,7 @@ export const YetiShieldPanel: React.FC = () => {
           return;
         }
       }
-      pushToast({ tone: 'info', title: 'Sandbox Exposure Calculated', message: 'Start gateway or pick Mainnet/Testnet for live RPC.' });
+      pushToast({ tone: 'info', title: 'Sandbox Exposure Calculated', message: 'Switch to Mainnet/Testnet for live Sui GraphQL reads.' });
     } finally {
       setScanning(false);
     }

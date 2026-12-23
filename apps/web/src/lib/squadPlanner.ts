@@ -10,6 +10,7 @@ import {
   FOUNDATION_BENCHMARKS,
   LOFI_PACKAGE_ID,
   type DustCoin,
+  type MoveCapabilityAudit,
   type SquadMissionPresetId,
   type SquadMissionResult,
   type SquadPost,
@@ -23,6 +24,7 @@ import {
   compareDexRoutes,
   generateDeepBookSnapshot,
   simulateDustForgePtb,
+  type MultiDexComparisonResult,
 } from '@lofi-citadel/sui-engine';
 import { simulateRedStuff } from '@lofi-citadel/walrus-sdk';
 import {
@@ -763,4 +765,227 @@ export function tamperSquadMission(mission: SquadMissionResult, index = 1): Squa
     posts,
     integrityValid: false,
   };
+}
+
+/**
+ * LIVE Browser 5-Agent Verification Pipeline (`runLiveSquadMission`).
+ * Pulls REAL live Sui GraphQL Move modules (`citadel_core`, `$LOFI`, or any pasted `0x...`)
+ * AND REAL live multi-DEX routing quotes (`Meta-Split (Cetus v3)`, `Aftermath SOR`,
+ * `Cetus`, `Turbos`, `Bluefin`, `DeepBook v3`, `FlowX`) straight into the 5 agents,
+ * then signs every step with real NIST FIPS 204 `ML-DSA-65`.
+ */
+export async function runLiveSquadMission(params: {
+  preset: SquadMissionPresetId;
+  query: string;
+  targetId?: string;
+  network: 'mainnet' | 'testnet';
+  auditPackage: (pkgId: string, net: 'mainnet' | 'testnet') => Promise<{
+    live: boolean;
+    moduleCount: number;
+    audit?: MoveCapabilityAudit;
+    error?: string;
+  }>;
+  fetchRoutes: () => Promise<MultiDexComparisonResult>;
+  fetchExposure?: (addr: string, net: 'mainnet' | 'testnet') => Promise<{
+    live: boolean;
+    exposure?: { suiBalance: number; outboundTxCount: number; publicKeyLikelyExposed: boolean };
+  }>;
+}): Promise<SquadMissionResult | null> {
+  const startedMs = Date.now();
+  const target = (params.targetId ?? '').trim() || LOFI_PACKAGE_ID;
+  const isHex = /^0x[0-9a-fA-F]{4,64}$/.test(target);
+  const pkgNet: 'mainnet' | 'testnet' =
+    target.toLowerCase() === LOFI_PACKAGE_ID.toLowerCase() ? 'mainnet' : params.network;
+
+  const emptyAudit: { live: boolean; moduleCount: number; audit?: MoveCapabilityAudit; error?: string } = {
+    live: false,
+    moduleCount: 0,
+  };
+  const [auditRes, routeRes, expRes] = await Promise.all([
+    isHex ? params.auditPackage(target, pkgNet) : Promise.resolve(emptyAudit),
+    params.fetchRoutes(),
+    isHex && params.fetchExposure ? params.fetchExposure(target, pkgNet) : Promise.resolve(undefined),
+  ]);
+
+  if (!auditRes.live && !routeRes.live) return null;
+
+  const missionId = `msn_live_${startedMs.toString(36).slice(-6)}`;
+  const posts: SquadPost[] = [];
+  const push = (p: Omit<SquadPost, 'id' | 'stepIndex' | 'timestampMs'>) => {
+    posts.push({
+      ...p,
+      id: `${missionId}_p${posts.length + 1}`,
+      stepIndex: posts.length,
+      timestampMs: startedMs + posts.length * 400,
+    });
+  };
+
+  push({
+    from: 'glacier',
+    to: 'all',
+    kind: 'dispatch',
+    status: 'verified',
+    headline: `LIVE Mission Dispatched: ${params.query.slice(0, 52)}`,
+    summarySimple: `Querying Sui ${pkgNet.toUpperCase()} GraphQL & 7 Mainnet DEX venues in real time.`,
+    summaryPro: `target=${target.slice(0, 14)}… net=${pkgNet} routers=CetusV3+AftermathSOR`,
+    toolName: 'live_graphql_dispatch',
+    durationMs: 12,
+    xmlWrapped: true,
+  });
+
+  let vetoed = false;
+  let vetoReason: string | undefined;
+  let verdict: SquadMissionResult['verdict'] = 'SAFE';
+
+  if (auditRes.live && auditRes.audit) {
+    const a = auditRes.audit;
+    const riskHit = a.denyCapPresent || a.overallScore < 50;
+    if (riskHit) {
+      vetoed = true;
+      verdict = 'AVOID';
+      vetoReason = `Live Move scan flagged Grade ${a.grade} (${a.overallScore}/100) with risky caps.`;
+    } else if (a.overallScore < 85) {
+      verdict = 'CAUTION';
+    }
+    push({
+      from: 'sentinel',
+      to: vetoed ? 'router' : 'glacier',
+      kind: vetoed ? 'veto' : 'finding',
+      status: vetoed ? 'veto' : 'verified',
+      headline: vetoed
+        ? `LIVE VETO — Grade ${a.grade} (${a.overallScore}/100)`
+        : `LIVE Move Scan Cleared — Grade ${a.grade} (${a.overallScore}/100)`,
+      summarySimple: `${auditRes.moduleCount} module(s) read live from Sui ${pkgNet}. DenyCap=${a.denyCapPresent ? 'YES' : 'NO'}, TreasuryCap burned=${a.treasuryCapBurned ? 'YES' : 'NO'}, UpgradeCap=${a.upgradeCapImmutable ? 'Immutable' : 'Active'}.`,
+      summaryPro: `modules=${Object.keys(a.graph.nodes).length} riskVectors=${a.riskVectors.length} denyCap=${a.denyCapPresent} upgradeImmutable=${a.upgradeCapImmutable}`,
+      toolName: 'sui_graphql_package_audit',
+      durationMs: 180,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'Modules', value: String(auditRes.moduleCount), tone: 'ice' },
+        { label: 'Grade', value: `${a.grade} (${a.overallScore})`, tone: vetoed ? 'rose' : 'aqua' },
+        { label: 'DenyCap', value: a.denyCapPresent ? 'PRESENT' : 'ABSENT', tone: a.denyCapPresent ? 'rose' : 'aqua' },
+      ],
+    });
+  } else if (expRes?.live && expRes.exposure) {
+    const ex = expRes.exposure;
+    push({
+      from: 'sentinel',
+      to: 'glacier',
+      kind: 'finding',
+      status: 'verified',
+      headline: `LIVE Address Check — ${ex.suiBalance.toFixed(3)} SUI (${ex.outboundTxCount} out txs)`,
+      summarySimple: ex.publicKeyLikelyExposed
+        ? 'Outbound tx found on-chain: Ed25519 public key is visible (consider Hybrid ML-DSA-65 readiness).'
+        : 'Zero outbound txs yet — public key remains hashed behind address.',
+      summaryPro: `sui=${ex.suiBalance} outbound=${ex.outboundTxCount} exposed=${ex.publicKeyLikelyExposed}`,
+      toolName: 'sui_graphql_address_exposure',
+      durationMs: 150,
+      xmlWrapped: true,
+    });
+  } else {
+    push({
+      from: 'sentinel',
+      to: 'glacier',
+      kind: 'finding',
+      status: 'verified',
+      headline: 'Live Move package scan skipped (no modules at target)',
+      summarySimple: `Checked ${target.slice(0, 12)}… on ${pkgNet} — paste a published Move package ID for full bytecode X-Ray.`,
+      summaryPro: `audit_error=${auditRes.error ?? 'not_a_package'}`,
+      toolName: 'sui_graphql_package_audit',
+      durationMs: 90,
+      xmlWrapped: true,
+    });
+  }
+
+  if (routeRes.live) {
+    const best = routeRes.quotes.find((q) => q.isBest);
+    const venuesOk = routeRes.quotes.filter((q) => q.ok).length;
+    if (routeRes.anomalyWarning && verdict === 'SAFE') verdict = 'CAUTION';
+    push({
+      from: 'router',
+      to: 'glacier',
+      kind: routeRes.anomalyWarning ? 'challenge' : 'finding',
+      status: 'verified',
+      headline: `LIVE Best Route: ${routeRes.bestVenue} (${routeRes.bestAmountOut.toLocaleString()} ${routeRes.to.symbol})`,
+      summarySimple: `Quoted ${venuesOk} venues live (${routeRes.from.symbol} → ${routeRes.to.symbol}). Best beats worst by +${routeRes.spreadSavingsPct}%. Cetus vs Aftermath delta: ${routeRes.crossAggregatorDeltaPct}%.`,
+      summaryPro: `via=${best?.protocolsUsed.join('+') ?? 'n/a'} feeBps=${best?.avgFeeBps ?? 0} gas=${best?.gasEstimateSui ?? 0}SUI delta=${routeRes.crossAggregatorDeltaPct}%`,
+      toolName: 'multi_dex_live_router',
+      durationMs: best?.latencyMs ?? 210,
+      xmlWrapped: true,
+      evidence: [
+        { label: 'Winner', value: routeRes.bestVenue, tone: 'aqua' },
+        { label: 'Output', value: `${routeRes.bestAmountOut} ${routeRes.to.symbol}`, tone: 'ice' },
+        { label: 'Edge', value: `+${routeRes.spreadSavingsPct}%`, tone: 'gold' },
+      ],
+    });
+  }
+
+  const digestSeed = sha256Hex(`${missionId}:${target}:${routeRes.bestAmountOut}:${auditRes.audit?.overallScore ?? 'na'}`);
+  push({
+    from: 'archivist',
+    to: 'glacier',
+    kind: 'proof',
+    status: 'verified',
+    headline: `Live Evidence Hashed & Ready for Walrus`,
+    summarySimple: 'Every live GraphQL & DEX result above is locked into this NIST ML-DSA-65 signed chain.',
+    summaryPro: `sha256=${digestSeed.slice(0, 18)}… alg=ML-DSA-65`,
+    toolName: 'sha256_mldsa65_seal',
+    durationMs: 6,
+    xmlWrapped: true,
+  });
+
+  const waterNote = routeRes.live
+    ? `At live swap scale, a 2% clean-water split routes real impact directly toward ${FOUNDATION_BENCHMARKS.solarFacilities} solar hubs.`
+    : 'Clean-water split stays paused unless trade passes Sentinel checks.';
+  push({
+    from: 'ripple',
+    to: 'glacier',
+    kind: 'finding',
+    status: 'verified',
+    headline: vetoed ? 'Water routing blocked on vetoed contract' : 'Clean-water split path calculated on live rate',
+    summarySimple: waterNote,
+    summaryPro: `sites=${FOUNDATION_BENCHMARKS.solarFacilities} vetoed=${vetoed}`,
+    toolName: 'wellspring_impact_quote',
+    durationMs: 4,
+    xmlWrapped: true,
+  });
+
+  push({
+    from: 'glacier',
+    to: 'user',
+    kind: 'verdict',
+    status: vetoed ? 'veto' : 'verified',
+    headline: vetoed
+      ? `FINAL LIVE VERDICT: AVOID (${vetoReason})`
+      : `FINAL LIVE VERDICT: ${verdict} (${routeRes.bestVenue} winner)`,
+    summarySimple: `Live data checked across Sui ${pkgNet.toUpperCase()} GraphQL + ${routeRes.quotes.filter((q) => q.ok).length} live DEX venues. Every step is ML-DSA-65 signed.`,
+    summaryPro: `origin=${pkgNet === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} dag=${digestSeed.slice(0, 16)}`,
+    toolName: 'squad_verdict',
+    durationMs: 2,
+    xmlWrapped: true,
+  });
+
+  const base: SquadMissionResult = {
+    missionId,
+    preset: params.preset,
+    title: `LIVE: ${params.query.slice(0, 56)}`,
+    targetLabel: target.slice(0, 18),
+    verdict,
+    vetoed,
+    vetoReason,
+    summarySimple: posts.at(-1)!.summarySimple,
+    summaryPro: posts.at(-1)!.summaryPro,
+    posts,
+    dagSha256: digestSeed,
+    walrusBlobId: `msn_${digestSeed.slice(0, 28)}`,
+    recommendedAction: {
+      label: vetoed ? 'Inspect in Security Shield' : 'Open Live Multi-DEX Router',
+      district: vetoed ? 'shield' : 'deepbook',
+      kind: vetoed ? 'open_firewall' : 'pin_walrus',
+    },
+    source: pkgNet === 'mainnet' ? 'mainnet_live' : 'testnet_live',
+    dataOrigin: pkgNet === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+  };
+
+  return signSquadMissionPqc(base);
 }

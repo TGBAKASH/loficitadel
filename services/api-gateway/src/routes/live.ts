@@ -8,7 +8,9 @@ import {
   fetchAddressExposureLive,
   fetchDeepBookOrderbookLive,
   fetchFoundationTreasuryLive,
+  fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  SWAP_ROUTE_PAIRS,
   fetchWalletBalancesLive,
   fetchWalletMysticYetisLive,
   mapOnChainAttributesToLoadout,
@@ -503,4 +505,29 @@ export function registerLiveRoutes(app: FastifyInstance, db: CitadelDatabase): v
     }
     return { ok: true, ...result };
   });
+
+  // --- Live Multi-DEX Meta-Router (Cetus v3 + Turbos + Bluefin + DeepBook v3 + FlowX + Aftermath SOR) ---
+  app.get<{ Querystring: { pair?: string; amount?: string } }>(
+    '/api/live/router',
+    async (req, reply) => {
+      const pairId = (req.query.pair ?? 'SUI_LOFI').toUpperCase();
+      const pair = SWAP_ROUTE_PAIRS.find((p) => p.id === pairId);
+      if (!pair) return reply.code(400).send({ error: 'UNSUPPORTED_PAIR' });
+      const amount = Number(req.query.amount ?? pair.defaultAmountIn);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+        return reply.code(400).send({ error: 'INVALID_AMOUNT' });
+      }
+      const key = `router:${pair.id}:${amount}`;
+      const cached = getCached(key);
+      if (cached) return cached;
+      const result = await fetchMultiDexRoutesLive({
+        from: pair.from,
+        to: pair.to,
+        amountIn: amount,
+        timeoutMs: 8000,
+      });
+      setCached(key, result, 15_000);
+      return result;
+    },
+  );
 }

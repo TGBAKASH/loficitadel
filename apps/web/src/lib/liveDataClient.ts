@@ -1,0 +1,292 @@
+/**
+ * Direct-from-Browser Live Sui, Multi-DEX, DeepBook & Walrus Testnet Client (`liveDataClient.ts`).
+ *
+ * Works **directly from `loficitadel.tgbakash64.workers.dev`** AND locally with **zero required
+ * localhost backend** and **zero paid API keys**, because every endpoint below is official,
+ * public, free, and returns `Access-Control-Allow-Origin: *`:
+ *   - Sui GraphQL Mainnet & Testnet (`graphql.{mainnet,testnet}.sui.io/graphql`)
+ *   - Cetus Aggregator v3 (`api-sui.cetus.zone/router_v3/find_routes?v=1010400`)
+ *   - Aftermath Finance Smart-Order Router (`aftermath.finance/api/router/trade-route`)
+ *   - DeepBook v3 Indexer (`deepbook-indexer.mainnet.mystenlabs.com`)
+ *   - Walrus Testnet Publishers/Aggregators (`nodes.guru` -> `walrus.space` fallback)
+ */
+import {
+  auditNormalizedMovePackage,
+  fetchAddressExposureLive,
+  fetchDeepBookOrderbookLive,
+  fetchFoundationTreasuryLive,
+  fetchMultiDexRoutesLive,
+  fetchNormalizedPackageLive,
+  type DexTokenSpec,
+  type LiveAddressExposure,
+  type LiveFoundationSummary,
+  type MultiDexComparisonResult,
+  type SuiNetwork,
+} from '@lofi-citadel/sui-engine';
+import type { L2BookSnapshot, MoveCapabilityAudit } from '@lofi-citadel/shared-types';
+import { sha256HexAsync } from '@lofi-citadel/pqc-core';
+
+export interface LiveDirectPackageAudit {
+  live: boolean;
+  dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX';
+  moduleCount: number;
+  latencyMs: number;
+  audit?: MoveCapabilityAudit;
+  error?: string;
+}
+
+export interface LiveDirectExposureResult {
+  live: boolean;
+  dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX';
+  exposure?: LiveAddressExposure;
+  error?: string;
+}
+
+export interface LiveDirectFoundationResult {
+  live: boolean;
+  dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX';
+  summary?: LiveFoundationSummary;
+  error?: string;
+}
+
+export interface LiveDirectBookResult {
+  live: boolean;
+  dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX';
+  book?: L2BookSnapshot;
+  imbalanceRatio?: number;
+  whaleWalls?: number;
+  anomalyDetected?: boolean;
+  error?: string;
+}
+
+export interface LiveDirectWalrusUpload {
+  live: boolean;
+  blobId?: string;
+  objectId?: string;
+  endEpoch?: number;
+  sizeBytes?: number;
+  sha256?: string;
+  operatorUrl?: string;
+  error?: string;
+}
+
+export interface LiveDirectWalrusFetch {
+  live: boolean;
+  sha256?: string;
+  sizeBytes?: number;
+  previewText?: string;
+  operatorUrl?: string;
+  error?: string;
+}
+
+const WALRUS_TESTNET_PUBLISHERS = [
+  'https://walrus-testnet-publisher.nodes.guru',
+  'https://publisher.walrus-testnet.walrus.space',
+] as const;
+
+const WALRUS_TESTNET_AGGREGATORS = [
+  'https://walrus-testnet-aggregator.nodes.guru',
+  'https://aggregator.walrus-testnet.walrus.space',
+] as const;
+
+export async function auditPackageDirect(
+  packageId: string,
+  network: SuiNetwork,
+): Promise<LiveDirectPackageAudit> {
+  try {
+    const fetched = await fetchNormalizedPackageLive(packageId, network);
+    const audit = auditNormalizedMovePackage(fetched.input);
+    return {
+      live: true,
+      dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+      moduleCount: fetched.rawModuleCount,
+      latencyMs: fetched.latencyMs,
+      audit,
+    };
+  } catch (err) {
+    return {
+      live: false,
+      dataOrigin: 'LOCAL_SANDBOX',
+      moduleCount: 0,
+      latencyMs: 0,
+      error: err instanceof Error ? err.message : 'Sui GraphQL unreachable',
+    };
+  }
+}
+
+export async function scanExposureDirect(
+  address: string,
+  network: SuiNetwork,
+): Promise<LiveDirectExposureResult> {
+  try {
+    const exposure = await fetchAddressExposureLive(address, network);
+    return {
+      live: true,
+      dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+      exposure,
+    };
+  } catch (err) {
+    return {
+      live: false,
+      dataOrigin: 'LOCAL_SANDBOX',
+      error: err instanceof Error ? err.message : 'Sui GraphQL unreachable',
+    };
+  }
+}
+
+export async function fetchFoundationDirect(network: SuiNetwork): Promise<LiveDirectFoundationResult> {
+  try {
+    const summary = await fetchFoundationTreasuryLive(network);
+    return {
+      live: true,
+      dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+      summary,
+    };
+  } catch (err) {
+    return {
+      live: false,
+      dataOrigin: 'LOCAL_SANDBOX',
+      error: err instanceof Error ? err.message : 'Sui GraphQL unreachable',
+    };
+  }
+}
+
+export async function fetchDeepBookDirect(
+  poolKey: string,
+  network: SuiNetwork,
+): Promise<LiveDirectBookResult> {
+  try {
+    const book = await fetchDeepBookOrderbookLive(poolKey, network);
+    const bidSum = book.bidDepthNotional;
+    const askSum = book.askDepthNotional;
+    const imbalanceRatio = Number((bidSum / Math.max(askSum, 1e-9)).toFixed(2));
+    const whaleWalls = [...book.bids, ...book.asks].filter((l) => l.isWhaleWall).length;
+    const anomalyDetected = imbalanceRatio > 2.4 || imbalanceRatio < 0.42 || book.spreadBps > 80;
+    return {
+      live: true,
+      dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+      book,
+      imbalanceRatio,
+      whaleWalls,
+      anomalyDetected,
+    };
+  } catch (err) {
+    return {
+      live: false,
+      dataOrigin: 'LOCAL_SANDBOX',
+      error: err instanceof Error ? err.message : 'DeepBook indexer unavailable',
+    };
+  }
+}
+
+export async function fetchLiveSuiUsdPrice(): Promise<{ price: number; live: boolean }> {
+  try {
+    const book = await fetchDeepBookOrderbookLive('SUI_USDC', 'mainnet', 4500);
+    if (book.midPrice > 0.01 && book.midPrice < 1000) {
+      return { price: Number(book.midPrice.toFixed(4)), live: true };
+    }
+  } catch {
+    // ignore & try fallback below
+  }
+  return { price: 0.56, live: false };
+}
+
+export async function fetchMultiDexDirect(params: {
+  from: DexTokenSpec;
+  to: DexTokenSpec;
+  amountIn: number;
+}): Promise<MultiDexComparisonResult> {
+  return fetchMultiDexRoutesLive({
+    from: params.from,
+    to: params.to,
+    amountIn: params.amountIn,
+    timeoutMs: 8000,
+  });
+}
+
+export async function publishWalrusBlobDirect(
+  bytes: Uint8Array,
+  contentType = 'application/octet-stream',
+  epochs = 1,
+): Promise<LiveDirectWalrusUpload> {
+  if (bytes.byteLength === 0 || bytes.byteLength > 256 * 1024) {
+    return { live: false, error: 'Payload must be between 1 byte and 256 KB.' };
+  }
+  const sha = await sha256HexAsync(bytes);
+  let lastError = 'No Walrus Testnet publisher reachable';
+  for (const base of WALRUS_TESTNET_PUBLISHERS) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9000);
+    try {
+      const bodyBuffer = bytes.slice().buffer as ArrayBuffer;
+      const res = await fetch(`${base}/v1/blobs?epochs=${Math.max(1, Math.min(5, epochs))}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: new Blob([bodyBuffer], { type: contentType }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        lastError = `${base} HTTP ${res.status}`;
+        continue;
+      }
+      const data = (await res.json()) as {
+        newlyCreated?: { blobObject?: { id?: string; blobId?: string; storage?: { endEpoch?: number }; size?: number } };
+        alreadyCertified?: { blobId?: string; endEpoch?: number };
+      };
+      const blobId = data.newlyCreated?.blobObject?.blobId ?? data.alreadyCertified?.blobId;
+      if (!blobId) {
+        lastError = `${base} missing blobId`;
+        continue;
+      }
+      return {
+        live: true,
+        blobId,
+        objectId: data.newlyCreated?.blobObject?.id,
+        endEpoch: data.newlyCreated?.blobObject?.storage?.endEpoch ?? data.alreadyCertified?.endEpoch,
+        sizeBytes: bytes.byteLength,
+        sha256: sha,
+        operatorUrl: base,
+      };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : `${base} failed`;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  return { live: false, error: lastError };
+}
+
+export async function fetchWalrusBlobDirect(blobId: string): Promise<LiveDirectWalrusFetch> {
+  const safeId = blobId.trim();
+  if (!safeId || safeId.length < 10) return { live: false, error: 'Invalid Blob ID.' };
+  let lastError = 'Blob not found on public aggregators';
+  for (const base of WALRUS_TESTNET_AGGREGATORS) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`${base}/v1/blobs/${encodeURIComponent(safeId)}`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        lastError = `${base} HTTP ${res.status}`;
+        continue;
+      }
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const sha = await sha256HexAsync(buf);
+      const preview = new TextDecoder().decode(buf.slice(0, 180));
+      return {
+        live: true,
+        sha256: sha,
+        sizeBytes: buf.byteLength,
+        previewText: preview,
+        operatorUrl: base,
+      };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : `${base} failed`;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  return { live: false, error: lastError };
+}
