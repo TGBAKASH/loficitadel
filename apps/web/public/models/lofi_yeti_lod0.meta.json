@@ -1,41 +1,27 @@
 {
   "asset": "lofi_yeti",
   "lod": "lod0",
-  "path": "apps/web/public/models/lofi_yeti_lod0.glb",
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/lofi_yeti_lod0.glb",
   "triangles": 16648,
   "vertices": 8679,
-  "file_bytes": 1341572,
+  "file_bytes": 3599828,
   "bounds_min": [
-    -0.74506,
-    -0.94149,
-    0.0
+    -1.04736,
+    -0.75179,
+    0.00929
   ],
   "bounds_max": [
-    0.55371,
-    0.3594,
-    2.91905
+    1.0473,
+    0.39432,
+    2.8958
   ],
   "size": [
-    1.29877,
-    1.30089,
-    2.91905
+    2.09466,
+    1.14611,
+    2.88651
   ],
   "materials": [
-    "anodized_mystic_gold",
-    "arctic_emission_aqua",
-    "arctic_emission_cobalt",
-    "arctic_emission_gold",
-    "arctic_emission_rose",
-    "bone_ivory",
-    "brushed_solar_aluminum",
-    "glacial_ice",
-    "honed_obsidian",
-    "lofi_yeti_fur",
-    "lofi_yeti_grillz",
-    "lofi_yeti_lips",
-    "lofi_yeti_sclera",
-    "lofi_yeti_skin",
-    "packed_snow"
+    "lofi_yeti_BakedPBR"
   ],
   "bones": [
     "root",
@@ -60,14 +46,26 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
-  "baked_textures": {}
+  "baked_textures": {
+    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_basecolor.png",
+    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_normal.png",
+    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_orm.png",
+    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_emissive.png",
+    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_thickness.png"
+  }
 }

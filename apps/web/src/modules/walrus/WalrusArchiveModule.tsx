@@ -5,8 +5,10 @@ import {
   diffCrystalBlobs,
   encryptCapsule,
   packQuilt,
+  sharedDualWalrusClient,
   simulateRedStuff,
 } from '@lofi-citadel/walrus-sdk';
+import { simulateRedStuffOffThread } from '../../lib/pqcWorkerClient';
 import { FrostPanel, TelemetryMetric, SparklineChart } from '../../design-system';
 import {
   buildSealPolicyPreview,
@@ -160,15 +162,32 @@ export const WalrusArchivePanel: React.FC = () => {
   }, [tab, setWalrusViewMode, setThreats]);
 
   const crystal = React.useMemo(() => compileBlobCrystal(blobId), [blobId]);
-  const matrix = React.useMemo(
-    () =>
-      simulateRedStuff(
-        blobId,
-        new TextEncoder().encode(`walrus::citadel::archive::${blobId}`),
-        { offlineNodes },
-      ),
-    [blobId, offlineNodes],
+  const [matrix, setMatrix] = React.useState(() =>
+    simulateRedStuff(blobId, new TextEncoder().encode(`walrus::citadel::archive::${blobId}`), { offlineNodes }),
   );
+  React.useEffect(() => {
+    let alive = true;
+    void simulateRedStuffOffThread(
+      blobId,
+      new TextEncoder().encode(`walrus::citadel::archive::${blobId}`),
+      offlineNodes,
+    ).then((m) => {
+      if (alive) setMatrix(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [blobId, offlineNodes]);
+
+  const handleQuorumVerify = async () => {
+    setVerifyNote('Cross-checking SHA-256 across 2 Walrus Mainnet aggregators…');
+    try {
+      const res = await sharedDualWalrusClient.fetchAndVerifyDual(blobId, networkMode === 'testnet' ? 'testnet' : 'mainnet');
+      setVerifyNote(`${res.quorumNote} · sha=${res.sha256Hex.slice(0, 14)}… (${res.bytes.byteLength}B)`);
+    } catch (err) {
+      setVerifyNote(`Quorum fetch: ${err instanceof Error ? err.message : 'unavailable for demo blob'}`);
+    }
+  };
   const crystalDiff = React.useMemo(
     () =>
       diffCrystalBlobs(
@@ -325,6 +344,14 @@ export const WalrusArchivePanel: React.FC = () => {
               />
               <button
                 type="button"
+                onClick={() => void handleQuorumVerify()}
+                className="btn-secondary shrink-0 rounded-[4px] px-2.5 py-2 text-[11px] font-medium"
+                title="Cross-check SHA-256 across 2 independent Walrus aggregators"
+              >
+                Quorum
+              </button>
+              <button
+                type="button"
                 onClick={async () => {
                   const id = draftId.trim();
                   if (!/^[A-Za-z0-9_-]{16,128}$/.test(id)) {
@@ -351,6 +378,7 @@ export const WalrusArchivePanel: React.FC = () => {
               </button>
             </div>
             {liveWalrusMsg && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>{liveWalrusMsg}</p>}
+            {verifyNote && <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>{verifyNote}</p>}
             <div className="space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-medium uppercase tracking-[0.08em]" style={{ color: 'var(--ok)' }}>Publish Real Blob (Walrus Testnet)</span>

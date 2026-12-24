@@ -1,0 +1,193 @@
+import React from 'react';
+import { Columns2, Box, LayoutList } from 'lucide-react';
+import {
+  resolveSuinsReverse,
+  startChainHeartbeatSubscription,
+  type ChainHeartbeatSnapshot,
+} from '@lofi-citadel/sui-engine';
+import { useCitadelStore } from '../stores/useCitadelStore';
+
+/**
+ * Matte Precision Workspace Shell (`WorkspaceShell.tsx`).
+ *
+ * Provides:
+ *   - 3 clean desktop/mobile viewing modes (`Terminal` 2D default | `Split 3D` | `Stage 3D`)
+ *   - Smooth draggable split divider (persistently remembered, clamped 38%-68%)
+ *   - Live Sui Mainnet/Testnet chain heartbeat telemetry (`checkpoint`, `epoch`, `gas`)
+ *   - Automatic `.sui` reverse resolution when a user connects a Sui wallet
+ */
+
+export type ViewSurfaceMode = 'terminal' | 'split' | 'stage';
+
+export const ViewModeToggle: React.FC<{
+  mode: ViewSurfaceMode;
+  supports3D: boolean;
+  onChange: (next: ViewSurfaceMode) => void;
+}> = ({ mode, supports3D, onChange }) => {
+  if (!supports3D) return null;
+  const items: Array<{ id: ViewSurfaceMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'terminal', label: 'Terminal', icon: LayoutList },
+    { id: 'split', label: 'Split 3D', icon: Columns2 },
+    { id: 'stage', label: 'Stage 3D', icon: Box },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Workspace view mode"
+      className="hidden items-center gap-0.5 rounded-[4px] p-0.5 sm:inline-flex"
+      style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+    >
+      {items.map((it) => {
+        const Icon = it.icon;
+        const active = mode === it.id;
+        return (
+          <button
+            key={it.id}
+            type="button"
+            onClick={() => onChange(it.id)}
+            aria-pressed={active}
+            className="inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[11px] font-medium transition-colors"
+            style={{
+              background: active ? 'var(--btn-bg)' : 'transparent',
+              color: active ? 'var(--btn-fg)' : 'var(--text-secondary)',
+            }}
+          >
+            <Icon className="h-3 w-3" />
+            <span>{it.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+export const ChainHeartbeatStrip: React.FC = () => {
+  const networkMode = useCitadelStore((s) => s.networkMode);
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const [pulse, setPulse] = React.useState<ChainHeartbeatSnapshot | null>(null);
+  const [walletSuins, setWalletSuins] = React.useState<string | null>(null);
+  const activeNet = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+
+  React.useEffect(() => {
+    if (networkMode === 'sandbox') {
+      setPulse(null);
+      return;
+    }
+    return startChainHeartbeatSubscription(
+      activeNet,
+      (hb) => setPulse(hb),
+      15_000,
+    );
+  }, [activeNet, networkMode]);
+
+  React.useEffect(() => {
+    if (!walletAddress) {
+      setWalletSuins(null);
+      return;
+    }
+    let alive = true;
+    void resolveSuinsReverse(walletAddress, activeNet).then((name) => {
+      if (alive) setWalletSuins(name);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [walletAddress, activeNet]);
+
+  return (
+    <div
+      className="flex h-7 shrink-0 items-center justify-between gap-4 px-4 text-[10px] sm:px-6 lg:px-8"
+      style={{
+        background: 'var(--bg)',
+        borderTop: '1px solid var(--line)',
+        color: 'var(--text-muted)',
+      }}
+    >
+      <div className="tabular-mono flex items-center gap-3 truncate">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ background: pulse ? 'var(--ok)' : 'var(--text-muted)' }}
+          />
+          {networkMode === 'sandbox' ? 'SANDBOX' : `SUI ${activeNet.toUpperCase()}`}
+        </span>
+        {pulse && (
+          <>
+            <span>Epoch #{pulse.epochId}</span>
+            <span>Checkpoint #{pulse.checkpoint.toLocaleString()}</span>
+            <span className="hidden sm:inline">Gas {pulse.referenceGasPriceMist} MIST</span>
+            <span className="hidden md:inline">{pulse.latencyMs}ms</span>
+          </>
+        )}
+      </div>
+
+      <div className="tabular-mono flex items-center gap-3 truncate">
+        {walletSuins && <span style={{ color: 'var(--accent)' }}>{walletSuins}</span>}
+        <span>0% swap &amp; rebate fee</span>
+      </div>
+    </div>
+  );
+};
+
+export const SplitWorkspaceContainer: React.FC<{
+  splitRatio: number;
+  onResize: (next: number) => void;
+  leftPane: React.ReactNode;
+  rightPane: React.ReactNode;
+}> = ({ splitRatio, onResize, leftPane, rightPane }) => {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const draggingRef = React.useRef(false);
+
+  React.useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!draggingRef.current || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = (e.clientX - rect.left) / rect.width;
+      onResize(Math.max(0.36, Math.min(0.68, Number(ratio.toFixed(3)))));
+    };
+    const onUp = () => {
+      draggingRef.current = false;
+      document.body.style.cursor = '';
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [onResize]);
+
+  return (
+    <div ref={containerRef} className="relative flex h-full w-full flex-col overflow-hidden lg:flex-row">
+      <div
+        className="glass-scope h-1/2 w-full shrink-0 overflow-y-auto px-4 py-5 lg:h-full lg:px-6 lg:py-6"
+        style={{
+          width: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${Math.round(splitRatio * 100)}%` : '100%',
+          background: 'var(--bg)',
+          borderRight: '1px solid var(--line)',
+        }}
+      >
+        {leftPane}
+      </div>
+
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize 2D and 3D split panes"
+        onPointerDown={() => {
+          draggingRef.current = true;
+          document.body.style.cursor = 'col-resize';
+        }}
+        className="hidden h-full w-1.5 shrink-0 cursor-col-resize items-center justify-center transition-colors hover:bg-[var(--accent-soft)] lg:flex"
+        style={{ background: 'var(--surface)' }}
+      >
+        <span className="h-8 w-0.5 rounded-full" style={{ background: 'var(--line-strong)' }} />
+      </div>
+
+      <div className="relative h-1/2 min-w-0 flex-1 overflow-hidden lg:h-full">
+        {rightPane}
+      </div>
+    </div>
+  );
+};

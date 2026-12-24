@@ -28,7 +28,7 @@ ALLOWED_DEEPBOOK_HOSTS = {
     "testnet": "https://deepbook-indexer.testnet.mystenlabs.com",
 }
 ALLOWED_WALRUS_HOSTS = {
-    "mainnet": "https://aggregator.walrus.space",
+    "mainnet": "https://aggregator.walrus-mainnet.walrus.space",
     "testnet": "https://aggregator.walrus-testnet.walrus.space",
 }
 SUI_ID_RE = re.compile(r"^0x[0-9a-fA-F]{1,64}$")

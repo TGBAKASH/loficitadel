@@ -5,6 +5,8 @@ use aegis_vault::policy_vault;
 use aegis_vault::threat_registry::{Self, RegistryAdminCap, ThreatRegistry};
 use std::string;
 use sui::clock;
+use sui::coin;
+use sui::sui::SUI;
 use sui::test_scenario;
 
 const OWNER: address = @0xA1;
@@ -187,5 +189,64 @@ fun test_threat_registry_verify_and_anti_poison_dispute() {
 
     test_scenario::return_shared(reg);
     test_scenario::return_to_address(OWNER, cap);
+    scenario.end();
+}
+
+#[test]
+fun test_treasury_vault_session_and_emergency_withdraw_while_paused() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let mut clk = clock::create_for_testing(scenario.ctx());
+    clk.set_for_testing(10_000);
+
+    let (mut tv, owner_cap) = policy_vault::create_treasury_vault<SUI>(
+        GUARDIAN,
+        500_000_000,
+        100,
+        &clk,
+        scenario.ctx(),
+    );
+    let deposit = coin::mint_for_testing<SUI>(1_000_000_000, scenario.ctx());
+    policy_vault::deposit_treasury(&mut tv, deposit, scenario.ctx());
+    assert!(policy_vault::treasury_balance(&tv) == 1_000_000_000, 0);
+
+    let op = policy_vault::mint_operator_session(&tv, &owner_cap, 200_000_000, 60_000, scenario.ctx());
+    let spent = policy_vault::operator_bounded_withdraw(&mut tv, &op, 150_000_000, sample_sha(), &clk, scenario.ctx());
+    assert!(coin::value(&spent) == 150_000_000, 1);
+    assert!(policy_vault::treasury_balance(&tv) == 850_000_000, 2);
+    assert!(policy_vault::treasury_withdrawn_today(&tv) == 150_000_000, 3);
+    transfer::public_transfer(spent, GUARDIAN);
+
+    // Guardian pauses treasury -> operator blocked, owner emergency withdraw STILL succeeds
+    scenario.next_tx(GUARDIAN);
+    policy_vault::pause_treasury_guardian(&mut tv, scenario.ctx());
+    assert!(policy_vault::treasury_is_paused(&tv), 4);
+
+    scenario.next_tx(OWNER);
+    let rescued = policy_vault::owner_emergency_withdraw(&mut tv, &owner_cap, 850_000_000, scenario.ctx());
+    assert!(coin::value(&rescued) == 850_000_000, 5);
+    assert!(policy_vault::treasury_balance(&tv) == 0, 6);
+    transfer::public_transfer(rescued, OWNER);
+    transfer::public_transfer(op, GUARDIAN);
+    transfer::public_transfer(tv, OWNER);
+    transfer::public_transfer(owner_cap, OWNER);
+    clk.destroy_for_testing();
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = 10, location = policy_vault)]
+fun test_treasury_revoked_operator_session_aborts() {
+    let mut scenario = test_scenario::begin(OWNER);
+    let clk = clock::create_for_testing(scenario.ctx());
+    let (mut tv, owner_cap) = policy_vault::create_treasury_vault<SUI>(GUARDIAN, 500_000, 100, &clk, scenario.ctx());
+    let deposit = coin::mint_for_testing<SUI>(500_000, scenario.ctx());
+    policy_vault::deposit_treasury(&mut tv, deposit, scenario.ctx());
+    let mut op = policy_vault::mint_operator_session(&tv, &owner_cap, 200_000, 60_000, scenario.ctx());
+    policy_vault::revoke_operator_session(&mut op);
+    let c = policy_vault::operator_bounded_withdraw(&mut tv, &op, 100_000, sample_sha(), &clk, scenario.ctx());
+    transfer::public_transfer(c, OWNER);
+    transfer::public_transfer(op, OWNER);
+    transfer::public_transfer(tv, OWNER);
+    transfer::public_transfer(owner_cap, OWNER);
+    clk.destroy_for_testing();
     scenario.end();
 }

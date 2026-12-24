@@ -5,3 +5,5 @@ export * from './AddressPill';
 export * from './HudControls';
 export * from './Overlays';
 export * from './Primitives';
+export * from './motion';
+export * from './MotionPrimitives';

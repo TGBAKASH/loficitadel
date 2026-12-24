@@ -1,4 +1,5 @@
 export * from './constants/lofi.js';
+export * from './constants/deployments.js';
 export * from './constants/errors.js';
 export * from './schemas/walrus.js';
 export * from './schemas/mysticYetis.js';

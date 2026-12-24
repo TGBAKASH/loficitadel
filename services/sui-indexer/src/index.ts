@@ -66,19 +66,23 @@ export class CitadelSuiIndexer {
         await this.sui.getCoinBalance(LOFI_FOUNDATION_TREASURY, '0x2::sui::SUI', 'mainnet');
         cur.cursor = `foundation:${started}`;
       } else if (stream === 'mysticYetisKiosk') {
-        const res = await this.sui.rpcCall<{ data?: Array<{ id?: { txDigest?: string; eventSeq?: string } }> }>(
+        const res = await this.sui.graphqlCall<{
+          events?: { pageInfo?: { endCursor?: string | null }; nodes?: Array<{ timestamp?: string }> };
+        }>(
           'mainnet',
-          'suix_queryEvents',
-          [{ MoveEventType: '0x2::kiosk::ItemListed' }, cur.eventCursor ?? null, 10, true],
+          `query KioskEvents($after: String) {
+            events(first: 10, after: $after, filter: { type: "0x2::kiosk::ItemListed" }) {
+              pageInfo { endCursor }
+              nodes { timestamp }
+            }
+          }`,
+          { after: cur.cursor ?? null },
         );
-        const latestId = res.data?.[0]?.id;
-        if (latestId?.txDigest && latestId?.eventSeq !== undefined) {
-          cur.eventCursor = { txDigest: latestId.txDigest, eventSeq: String(latestId.eventSeq) };
-          cur.cursor = `${latestId.txDigest}:${latestId.eventSeq}`;
+        if (res.events?.pageInfo?.endCursor) {
+          cur.cursor = res.events.pageInfo.endCursor;
         }
       } else {
-        // Real Sui RPC chain health check + event cursor tracking per stream
-        const checkpoint = await this.sui.rpcCall<string>('testnet', 'sui_getLatestCheckpointSequenceNumber', []);
+        const checkpoint = await this.sui.getLatestCheckpoint('mainnet');
         cur.cursor = `${stream}:cp_${checkpoint}`;
       }
       cur.processedCount += 1;

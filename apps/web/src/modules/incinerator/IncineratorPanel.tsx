@@ -26,15 +26,14 @@ import {
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { scanWalletRebatesDirect } from '../../lib/liveDataClient';
 import {
+  buildDustSweepToSuiPtb,
+  dryRunIncineratorBatches,
   dryRunIncineratorPtb,
+  type IncineratorBatchDryRunSummary,
   type IncineratorDryRunReceipt,
 } from '../../lib/incineratorPtb';
-import { clearSignAndSubmitBuiltTx } from '../../lib/suiTxBuilder';
 import { downloadShareCardPng } from '../../lib/shareCardPng';
-import {
-  discoverSuiWallets,
-  normalizeSuiAddress,
-} from '../../lib/walletStandard';
+import { normalizeSuiAddress } from '../../lib/walletStandard';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { acousticDirector } from '../../engine';
 import { renderHighlightedHomoglyph } from '../shared/securityHelpers';
@@ -57,7 +56,6 @@ const REBATE_PRESETS: ReadonlyArray<{
  */
 export const IncineratorPanel: React.FC = () => {
   const connectedAddress = useCitadelStore((s) => s.walletAddress);
-  const connectedWalletName = useCitadelStore((s) => s.connectedWalletName);
   const pendingRefundAddress = useCitadelStore((s) => s.pendingRefundAddress);
   const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
   const pushToast = useCitadelStore((s) => s.pushToast);
@@ -84,7 +82,8 @@ export const IncineratorPanel: React.FC = () => {
 
   const [dryRunBusy, setDryRunBusy] = React.useState(false);
   const [dryRunReceipt, setDryRunReceipt] = React.useState<IncineratorDryRunReceipt | null>(null);
-  const [execBusy, setExecBusy] = React.useState(false);
+  const [batchSummary, setBatchSummary] = React.useState<IncineratorBatchDryRunSummary | null>(null);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
 
   const runScan = React.useCallback(async (overrideAddr?: string, overrideNet?: 'mainnet' | 'testnet') => {
     const a = (overrideAddr ?? address).trim();
@@ -184,65 +183,26 @@ export const IncineratorPanel: React.FC = () => {
   const handleDryRun = async () => {
     if (!report) return;
     setDryRunBusy(true);
+    setBatchSummary(null);
     try {
-      const receipt = await dryRunIncineratorPtb(selectedPlan, report.address, report.network);
-      setDryRunReceipt(receipt);
-      acousticDirector.playUiClick(receipt.ok ? 'confirm' : 'warn');
+      const summary = await dryRunIncineratorBatches(selectedPlan, report.address, report.network);
+      setBatchSummary(summary);
+      const primary = summary.batches[0] ?? (await dryRunIncineratorPtb(selectedPlan, report.address, report.network));
+      setDryRunReceipt(primary);
+      acousticDirector.playUiClick(summary.allOk ? 'confirm' : 'warn');
       pushToast({
-        tone: receipt.ok ? (receipt.isProfitable ? 'success' : 'warning') : 'error',
-        title: receipt.ok
-          ? receipt.isProfitable
-            ? `Net refund proven: +${receipt.netProfitSui.toFixed(6)} SUI`
-            : `Preview complete (net ${receipt.netProfitSui.toFixed(6)} SUI)`
+        tone: summary.allOk ? (summary.totalNetProfitSui > 0 ? 'success' : 'warning') : 'error',
+        title: summary.allOk
+          ? summary.totalBatches > 1
+            ? `${summary.totalBatches} batches verified: +${summary.totalNetProfitSui.toFixed(6)} SUI`
+            : `Net refund proven: +${summary.totalNetProfitSui.toFixed(6)} SUI`
           : 'Preview failed',
-        message: receipt.ok
-          ? `Refund ${receipt.storageRebateSui.toFixed(6)} SUI · Gas ${receipt.gasFeeGrossSui.toFixed(6)} SUI`
-          : receipt.error ?? 'Could not preview transaction.',
+        message: summary.allOk
+          ? `Refund ${summary.totalStorageRebateSui.toFixed(6)} SUI · Gas ${summary.totalGasGrossSui.toFixed(6)} SUI`
+          : primary.error ?? 'Could not preview transaction.',
       });
     } finally {
       setDryRunBusy(false);
-    }
-  };
-
-  const canSignLive =
-    Boolean(dryRunReceipt?.ok && dryRunReceipt.tx) &&
-    Boolean(connectedAddress && connectedWalletName && connectedWalletName !== 'Read-Only Watch') &&
-    normalizeSuiAddress(connectedAddress ?? '') === normalizeSuiAddress(report?.address ?? '');
-
-  const handleExecuteWallet = async () => {
-    if (!dryRunReceipt?.ok || !dryRunReceipt.tx || !report || !connectedAddress) return;
-    const wallets = discoverSuiWallets();
-    const matched = wallets.find((w) => w.name === connectedWalletName) ?? wallets[0];
-    if (!matched) {
-      pushToast({ tone: 'warning', title: 'No browser wallet found', message: 'Connect Slush or Sui Wallet to claim.' });
-      return;
-    }
-    setExecBusy(true);
-    try {
-      const res = await clearSignAndSubmitBuiltTx({
-        entry: matched,
-        network: report.network,
-        tx: dryRunReceipt.tx,
-        dryRun: {
-          ok: dryRunReceipt.ok,
-          network: report.network,
-          txBytesB64: dryRunReceipt.txBytesB64,
-          gasComputationMist: dryRunReceipt.computationCostMist,
-          gasStorageMist: dryRunReceipt.storageCostMist,
-          netGasMist: (BigInt(dryRunReceipt.computationCostMist) + BigInt(dryRunReceipt.storageCostMist) - BigInt(dryRunReceipt.storageRebateMist)).toString(),
-          balanceChanges: dryRunReceipt.balanceChanges,
-        },
-        accountAddress: connectedAddress,
-      });
-      if (res.ok && res.digest) {
-        acousticDirector.playLatticeLockChime();
-        pushToast({ tone: 'success', title: 'SUI refund claimed!', message: `Transaction ${res.digest.slice(0, 12)}…` });
-        void runScan(report.address, report.network);
-      } else {
-        pushToast({ tone: 'error', title: 'Claim cancelled or blocked', message: res.errors.join(' ') });
-      }
-    } finally {
-      setExecBusy(false);
     }
   };
 
@@ -252,7 +212,7 @@ export const IncineratorPanel: React.FC = () => {
       : `Claim (${dryRunReceipt.netProfitSui.toFixed(5)} SUI)`
     : estNetSui > 0
       ? `Claim +${estNetSui.toFixed(5)} SUI`
-      : 'Connect Wallet to Claim';
+      : 'Simulate & Sign Claim';
 
   return (
     <div className="space-y-5 text-xs">
@@ -723,14 +683,70 @@ export const IncineratorPanel: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={!canSignLive || execBusy}
-                onClick={() => void handleExecuteWallet()}
+                disabled={selectedActionCount === 0}
+                onClick={() => {
+                  const firstBatchTx = batchSummary?.batches[0]?.tx ?? dryRunReceipt?.tx;
+                  if (!report) return;
+                  openTxProposal({
+                    id: `incin_${Date.now()}`,
+                    title: `Claim SUI Storage Rebate (${selectedActionCount} objects)`,
+                    subtitle: `Clears empty coins & merges fragments (${waterLegacyPct}% water opt-in)`,
+                    kind: 'incinerator_batch',
+                    network: report.network,
+                    metadataSummary: {
+                      Actions: selectedActionCount,
+                      'Est Rebate': `+${(batchSummary?.totalStorageRebateSui ?? estGrossSui).toFixed(5)} SUI`,
+                      Batches: batchSummary?.totalBatches ?? 1,
+                    },
+                    buildTx: async (senderAddress) => {
+                      if (firstBatchTx && normalizeSuiAddress(senderAddress) === normalizeSuiAddress(report.address)) {
+                        return firstBatchTx;
+                      }
+                      const rebuilt = await dryRunIncineratorPtb(selectedPlan, senderAddress, report.network);
+                      if (!rebuilt.ok || !rebuilt.tx) {
+                        throw new Error(rebuilt.error ?? 'Incinerator PTB failed simulation');
+                      }
+                      return rebuilt.tx;
+                    },
+                    onConfirmed: () => void runScan(report.address, report.network),
+                  });
+                }}
                 className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-5 py-2.5 text-xs font-medium disabled:opacity-40"
-                title={canSignLive ? 'Sign with connected Sui wallet' : 'Connect the matching wallet and run preview first'}
+                title="Open Clear-Sign simulation dialog to claim with wallet"
               >
                 <Wallet className="h-4 w-4" />
-                {execBusy ? 'Waiting for wallet…' : claimLabel}
+                {claimLabel}
               </button>
+              {report.network === 'mainnet' && selectedPlan.mergeGroups.some((g) => !g.isSui && !g.suspicious) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstDust = selectedPlan.mergeGroups.find((g) => !g.isSui && !g.suspicious);
+                    if (!firstDust) return;
+                    openTxProposal({
+                      id: `sweep_${Date.now()}`,
+                      title: `Sweep ${firstDust.symbol} → SUI`,
+                      subtitle: `Aftermath Mainnet dust swap (${firstDust.formattedBalance.toLocaleString()} ${firstDust.symbol})`,
+                      kind: 'dust_sweep',
+                      network: 'mainnet',
+                      buildTx: async (senderAddress) => {
+                        const out = await buildDustSweepToSuiPtb({
+                          walletAddress: senderAddress,
+                          coinType: firstDust.coinType,
+                          totalBalanceRaw: firstDust.totalBalanceRaw,
+                          slippageDecimal: 0.02,
+                        });
+                        if (!out.tx) throw new Error(out.error ?? 'Dust sweep quote unavailable');
+                        return out.tx;
+                      },
+                      onConfirmed: () => void runScan(report.address, report.network),
+                    });
+                  }}
+                  className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-4 py-2.5 text-xs font-medium"
+                >
+                  Sweep Dust → SUI
+                </button>
+              )}
             </div>
 
             {dryRunReceipt && (

@@ -1,8 +1,10 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { SuiGraphQLClient } from '@mysten/sui/graphql';
-import { LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
+import { LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import { bytesToBase64 } from '@lofi-citadel/pqc-core';
 import {
+  AFTERMATH_TX_V1_URL,
+  AFTERMATH_ROUTER_URL,
   mistToSui,
   type FragmentedCoinGroup,
   type SuiNetwork,
@@ -10,30 +12,29 @@ import {
 } from '@lofi-citadel/sui-engine';
 import { normalizeSuiAddress } from './walletStandard';
 import { getSuiGraphqlUrl } from './suiTxBuilder';
+import { solveSuiGasCoins } from './gasReservationSolver';
 
 /**
- * Atomic Sui Incinerator & Storage-Rebate PTB Builder (`incineratorPtb.ts`).
+ * Atomic Sui Incinerator v2 & Multi-Batch Storage-Rebate PTB Engine (`incineratorPtb.ts`).
  *
- * Uses official `@mysten/sui` `Transaction` + live `SuiGraphQLClient.simulateTransaction`:
- *   1. `tx.mergeCoins(tx.gas, extraSuiCoins)` with largest SUI coin pinned as gas payment
- *      → destroys redundant `Coin<SUI>` objects and refunds **~99.99% storageRebate** directly!
- *   2. `tx.mergeCoins(primaryNonSui, extraNonSui)` for each fragmented token group
- *      → preserves 100% of token balance, destroys redundant objects, refunds **~99.99% rebate**!
- *   3. `0x2::coin::destroy_zero<T>` for empty 0-balance coin objects
- *      → permanently frees validator storage & refunds **~99.99% rebate**!
- *   4. Optional `transferObjects(..., 0x0)` ONLY for explicitly checked quarantine/spam items
- *      (clearly disclosed: `0 SUI rebate` on Sui because state remains at `0x0`).
- *   5. Optional clean-water legacy split (`1%–5%` of gross rebate) to Lofi Foundation Treasury.
+ * Improvements over v1:
+ *   - Uses `solveSuiGasCoins` so wallets with many small SUI fragments never fail `InsufficientGas`.
+ *   - Auto-chunks huge selections (`> 380` commands or `> 500` object inputs) into sequential
+ *     clean batches via `buildIncineratorBatches` & `dryRunIncineratorBatches` so large
+ *     wallets never hit Sui's 1,024-command limit.
+ *   - Clean water legacy split (`waterLegacyPct`) defaults cleanly to **`0` (0%)** opt-in.
+ *   - Includes `buildDustSweepToSuiPtb` for optionally swapping non-suspicious micro-balances to SUI!
  */
 
 const DEAD_ADDRESS = '0x0000000000000000000000000000000000000000000000000000000000000000';
 const MAX_MERGE_CHUNK = 100;
+const MAX_COMMANDS_PER_BATCH = 360;
 
 export interface IncineratorSelectionPlan {
   readonly zeroCoins: ZeroBalanceCoinItem[];
   readonly mergeGroups: FragmentedCoinGroup[];
   readonly quarantineObjectIds: string[];
-  /** Optional percentage (0–5) of estimated gross rebate donated to Lofi Foundation clean water */
+  /** Optional percentage (0–5, default 0) of estimated gross rebate donated to Lofi Foundation clean water */
   readonly waterLegacyPct: number;
 }
 
@@ -47,7 +48,6 @@ export interface IncineratorDryRunReceipt {
   readonly computationCostMist: string;
   readonly storageCostMist: string;
   readonly storageRebateMist: string;
-  /** Signed net gain/loss in MIST: `storageRebate - (computationCost + storageCost)` */
   readonly netProfitMist: string;
   readonly netProfitSui: number;
   readonly storageRebateSui: number;
@@ -55,6 +55,16 @@ export interface IncineratorDryRunReceipt {
   readonly isProfitable: boolean;
   readonly balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
   readonly error?: string;
+}
+
+export interface IncineratorBatchDryRunSummary {
+  readonly batches: IncineratorDryRunReceipt[];
+  readonly totalBatches: number;
+  readonly totalDeletedEstimate: number;
+  readonly totalNetProfitSui: number;
+  readonly totalStorageRebateSui: number;
+  readonly totalGasGrossSui: number;
+  readonly allOk: boolean;
 }
 
 function chunkIds<T>(items: readonly T[], size: number): T[][] {
@@ -65,13 +75,80 @@ function chunkIds<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
-export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
-  ok: true;
-  tx: Transaction;
-  commandCount: number;
-  deletedEstimate: number;
-  expectedGrossRebateMist: bigint;
-} | { ok: false; error: string } {
+/**
+ * Splits large Incinerator plans cleanly into <360-command PTB plans with zero ID overlap.
+ */
+export function chunkIncineratorPlan(plan: IncineratorSelectionPlan): IncineratorSelectionPlan[] {
+  const seen = new Set<string>();
+  const dedupedZeros = plan.zeroCoins.filter((z) => {
+    const k = z.objectId.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  const batches: Array<{
+    zeroCoins: ZeroBalanceCoinItem[];
+    mergeGroups: FragmentedCoinGroup[];
+    quarantineObjectIds: string[];
+    cmdEst: number;
+  }> = [];
+
+  const getActiveBatch = (neededCmds: number) => {
+    let last = batches[batches.length - 1];
+    if (!last || last.cmdEst + neededCmds > MAX_COMMANDS_PER_BATCH) {
+      last = { zeroCoins: [], mergeGroups: [], quarantineObjectIds: [], cmdEst: 0 };
+      batches.push(last);
+    }
+    return last;
+  };
+
+  for (const g of plan.mergeGroups) {
+    if (g.extraToMerge.length === 0) continue;
+    const needed = Math.ceil(g.extraToMerge.length / MAX_MERGE_CHUNK);
+    const b = getActiveBatch(needed);
+    b.mergeGroups.push(g);
+    b.cmdEst += needed;
+    seen.add(g.primaryKeep.objectId.toLowerCase());
+    g.extraToMerge.forEach((m) => seen.add(m.objectId.toLowerCase()));
+  }
+
+  for (const z of dedupedZeros) {
+    const b = getActiveBatch(1);
+    b.zeroCoins.push(z);
+    b.cmdEst += 1;
+  }
+
+  const dedupedQuarantine = plan.quarantineObjectIds.filter((id) => {
+    const k = id.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  for (const qChunk of chunkIds(dedupedQuarantine, MAX_MERGE_CHUNK)) {
+    const b = getActiveBatch(1);
+    b.quarantineObjectIds.push(...qChunk);
+    b.cmdEst += 1;
+  }
+
+  return batches.map((b, idx) => ({
+    zeroCoins: b.zeroCoins,
+    mergeGroups: b.mergeGroups,
+    quarantineObjectIds: b.quarantineObjectIds,
+    // Apply water split only once (batch 0) so multi-batch cleanups never over-donate
+    waterLegacyPct: idx === 0 ? plan.waterLegacyPct : 0,
+  }));
+}
+
+export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
+  | {
+      ok: true;
+      tx: Transaction;
+      commandCount: number;
+      deletedEstimate: number;
+      expectedGrossRebateMist: bigint;
+    }
+  | { ok: false; error: string } {
   const totalSelected =
     plan.zeroCoins.length +
     plan.mergeGroups.reduce((acc, g) => acc + g.extraToMerge.length, 0) +
@@ -87,20 +164,23 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
   let deletedEstimate = 0;
   let expectedGrossRebateMist = 0n;
 
-  // 1. Fragmented SUI coins — pin largest SUI object as gas payment, merge extras into tx.gas
+  // 1. Fragmented SUI coins — multi-coin gas reservation solver ensures enough SUI gas, merges all remainder
   const suiGroup = plan.mergeGroups.find((g) => g.isSui);
   if (suiGroup && suiGroup.extraToMerge.length > 0) {
-    seenIds.add(suiGroup.primaryKeep.objectId.toLowerCase());
-    if (suiGroup.primaryKeep.digest && suiGroup.primaryKeep.version > 0) {
-      tx.setGasPayment([
-        {
-          objectId: suiGroup.primaryKeep.objectId,
-          version: String(suiGroup.primaryKeep.version),
-          digest: suiGroup.primaryKeep.digest,
-        },
-      ]);
+    const solved = solveSuiGasCoins(suiGroup.primaryKeep, suiGroup.extraToMerge, 25_000_000n);
+    if (solved.gasPaymentCoins.length > 0) {
+      tx.setGasPayment(
+        solved.gasPaymentCoins.map((c) => ({
+          objectId: c.objectId,
+          version: String(c.version),
+          digest: c.digest,
+        })),
+      );
     }
-    const dedupedExtras = suiGroup.extraToMerge.filter((m) => {
+    for (const gp of solved.gasPaymentCoins) {
+      seenIds.add(gp.objectId.toLowerCase());
+    }
+    const dedupedExtras = solved.mergeIntoGasCoins.filter((m) => {
       const k = m.objectId.toLowerCase();
       if (seenIds.has(k)) return false;
       seenIds.add(k);
@@ -114,8 +194,12 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
       commandCount += 1;
       deletedEstimate += batch.length;
     }
-    if (dedupedExtras.length > 0) {
+    if (dedupedExtras.length > 0 || solved.gasPaymentCoins.length > 1) {
       expectedGrossRebateMist += BigInt(suiGroup.estimatedRefundMist);
+      // Multiple gasPayment coins are also automatically smashed together by Sui gas execution!
+      if (solved.gasPaymentCoins.length > 1) {
+        deletedEstimate += solved.gasPaymentCoins.length - 1;
+      }
     }
   }
 
@@ -143,7 +227,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
     expectedGrossRebateMist += BigInt(group.estimatedRefundMist);
   }
 
-  // 3. Empty zero-balance Coin<T> -> 0x2::coin::destroy_zero<T> (true deletion & 99.99% rebate)
+  // 3. Empty zero-balance Coin<T> -> 0x2::coin::destroy_zero<T>
   for (const z of plan.zeroCoins) {
     const k = z.objectId.toLowerCase();
     if (seenIds.has(k)) continue;
@@ -158,7 +242,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
     expectedGrossRebateMist += BigInt(z.estimatedRefundMist);
   }
 
-  // 4. Optional spam / junk quarantine to 0x0 (explicitly disclosed: 0 SUI rebate!)
+  // 4. Optional spam / junk quarantine to 0x0 (0 SUI rebate)
   const dedupedQuarantine = plan.quarantineObjectIds.filter((id) => {
     const k = id.toLowerCase();
     if (seenIds.has(k)) return false;
@@ -175,7 +259,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
     }
   }
 
-  // 5. Optional clean-water legacy split to verified Lofi Foundation Treasury
+  // 5. Optional opt-in clean-water legacy split (0% default; max 5%)
   const pct = Math.max(0, Math.min(5, Math.floor(plan.waterLegacyPct)));
   if (pct > 0 && expectedGrossRebateMist > 0n) {
     const donationMist = (expectedGrossRebateMist * BigInt(pct)) / 100n;
@@ -195,10 +279,6 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan): {
   };
 }
 
-/**
- * Simulates the real atomic PTB directly against Sui GraphQL (`simulateTransaction`)
- * returning **validator-computed `storageRebate` MIST & exact net SUI profit/loss**!
- */
 export async function dryRunIncineratorPtb(
   plan: IncineratorSelectionPlan,
   senderAddress: string,
@@ -303,6 +383,116 @@ export async function dryRunIncineratorPtb(
       isProfitable: false,
       balanceChanges: [],
       error: err instanceof Error ? err.message : 'dry_run_failed',
+    };
+  }
+}
+
+export async function dryRunIncineratorBatches(
+  plan: IncineratorSelectionPlan,
+  senderAddress: string,
+  network: SuiNetwork,
+): Promise<IncineratorBatchDryRunSummary> {
+  const chunks = chunkIncineratorPlan(plan);
+  if (chunks.length === 0) {
+    const single = await dryRunIncineratorPtb(plan, senderAddress, network);
+    return {
+      batches: [single],
+      totalBatches: 1,
+      totalDeletedEstimate: single.deletedEstimate,
+      totalNetProfitSui: single.netProfitSui,
+      totalStorageRebateSui: single.storageRebateSui,
+      totalGasGrossSui: single.gasFeeGrossSui,
+      allOk: single.ok,
+    };
+  }
+
+  const results: IncineratorDryRunReceipt[] = [];
+  for (const chunk of chunks) {
+    results.push(await dryRunIncineratorPtb(chunk, senderAddress, network));
+  }
+
+  return {
+    batches: results,
+    totalBatches: results.length,
+    totalDeletedEstimate: results.reduce((a, b) => a + b.deletedEstimate, 0),
+    totalNetProfitSui: Number(results.reduce((a, b) => a + b.netProfitSui, 0).toFixed(6)),
+    totalStorageRebateSui: Number(results.reduce((a, b) => a + b.storageRebateSui, 0).toFixed(6)),
+    totalGasGrossSui: Number(results.reduce((a, b) => a + b.gasFeeGrossSui, 0).toFixed(6)),
+    allOk: results.every((b) => b.ok),
+  };
+}
+
+/**
+ * Atomic Dust-to-SUI Sweep PTB Builder (`buildDustSweepToSuiPtb`):
+ * Quotes swapping a selected dust `Coin<T>` balance into native `SUI` via Aftermath v1
+ * so users reclaim both token market value AND 99.99% storage rebate in a single PTB!
+ */
+export async function buildDustSweepToSuiPtb(params: {
+  walletAddress: string;
+  coinType: string;
+  totalBalanceRaw: string;
+  slippageDecimal?: number;
+}): Promise<{
+  ok: boolean;
+  tx?: Transaction;
+  txBytesB64: string;
+  expectedSuiOut: number;
+  error?: string;
+}> {
+  const cleanAddr = normalizeSuiAddress(params.walletAddress);
+  if (!cleanAddr) {
+    return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'Invalid Sui address.' };
+  }
+  try {
+    const routeRes = await fetch(AFTERMATH_ROUTER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        coinInType: params.coinType,
+        coinOutType: SUI_COIN_TYPE,
+        coinInAmount: params.totalBalanceRaw,
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!routeRes.ok) throw new Error(`Aftermath route HTTP ${routeRes.status}`);
+    const route = (await routeRes.json()) as { coinOut?: { amount?: string } };
+    const outClean = String(route.coinOut?.amount ?? '0').replace(/n$/i, '');
+    const outMist = /^\d+$/.test(outClean) ? BigInt(outClean) : 0n;
+    if (outMist <= 0n) {
+      return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'No liquid DEX route for this dust token.' };
+    }
+
+    const txRes = await fetch(AFTERMATH_TX_V1_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        walletAddress: cleanAddr,
+        completeRoute: route,
+        slippage: params.slippageDecimal ?? 0.02,
+        isSponsoredTx: false,
+      }),
+      signal: AbortSignal.timeout(7500),
+    });
+    if (!txRes.ok) throw new Error(`Aftermath tx build HTTP ${txRes.status}`);
+    const txJson = (await txRes.json()) as { txKind?: string };
+    if (!txJson.txKind) throw new Error('Missing txKind');
+
+    const tx = Transaction.fromKind(txJson.txKind);
+    tx.setSender(cleanAddr);
+    const client = new SuiGraphQLClient({ url: getSuiGraphqlUrl('mainnet'), network: 'mainnet' });
+    const bytes = await tx.build({ client });
+    return {
+      ok: true,
+      tx,
+      txBytesB64: bytesToBase64(bytes),
+      expectedSuiOut: Number((Number(outMist) / 1e9).toFixed(6)),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      txBytesB64: '',
+      expectedSuiOut: 0,
+      error: err instanceof Error ? err.message : 'Dust sweep build failed.',
     };
   }
 }

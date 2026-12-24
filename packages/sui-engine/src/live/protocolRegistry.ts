@@ -155,6 +155,16 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     ],
     keywords: ['suins', 'name_service'],
   },
+  {
+    id: 'momentum',
+    name: 'Momentum Finance',
+    category: 'dex',
+    officialUrl: 'https://app.mmt.finance/swap',
+    packageIds: [
+      padSuiHex64('0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860'),
+    ],
+    keywords: ['momentum', 'mmt'],
+  },
 ] as const;
 
 export const OFFICIAL_DEX_URLS: Record<string, string> = {

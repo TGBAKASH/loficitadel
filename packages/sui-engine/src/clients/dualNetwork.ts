@@ -1,14 +1,17 @@
 import {
   ALLOWED_EXTERNAL_HOSTS,
   SUI_COIN_TYPE,
+  SUI_GRAPHQL_ENDPOINTS,
   LOFI_COIN_TYPE,
   LOFI_PACKAGE_ID,
 } from '@lofi-citadel/shared-types';
+import { SuiTransportPool, sharedSuiTransport } from '../transport/suiTransportPool.js';
+import { resolveSuinsForward } from '../transport/suinsResolver.js';
 
 /**
- * Dual-Network Sui JSON-RPC Router (`dualNetwork.ts`):
- * Routes reads to Sui Mainnet and mutating/test transactions to Testnet/Mainnet
- * with strict host allowlisting, jittered retries, and latency telemetry.
+ * Dual-Network 2026 Sui GraphQL & gRPC Client (`dualNetwork.ts`):
+ * Replaces deprecated public JSON-RPC endpoints with pooled Sui GraphQL + gRPC-Web
+ * while maintaining strict HTTPS host allowlisting, jittered retries, and telemetry.
  */
 
 export type SuiNetwork = 'mainnet' | 'testnet';
@@ -18,9 +21,6 @@ export interface SuiRpcClientOptions {
   testnetUrl?: string;
   timeoutMs?: number;
 }
-
-const DEFAULT_MAINNET = 'https://fullnode.mainnet.sui.io:443';
-const DEFAULT_TESTNET = 'https://fullnode.testnet.sui.io:443';
 
 function assertAllowedHost(rawUrl: string): string {
   const parsed = new URL(rawUrl);
@@ -46,56 +46,70 @@ export class DualNetworkSuiClient {
   private readonly mainnetUrl: string;
   private readonly testnetUrl: string;
   private readonly timeoutMs: number;
+  private readonly pool: SuiTransportPool;
   private readonly stats = { requests: 0, errors: 0, lastLatencyMs: 0 };
 
   constructor(options: SuiRpcClientOptions = {}) {
-    this.mainnetUrl = assertAllowedHost(options.mainnetUrl ?? DEFAULT_MAINNET);
-    this.testnetUrl = assertAllowedHost(options.testnetUrl ?? DEFAULT_TESTNET);
+    this.mainnetUrl = assertAllowedHost(options.mainnetUrl ?? SUI_GRAPHQL_ENDPOINTS.mainnet[0]);
+    this.testnetUrl = assertAllowedHost(options.testnetUrl ?? SUI_GRAPHQL_ENDPOINTS.testnet[0]);
     this.timeoutMs = options.timeoutMs ?? 8000;
+    this.pool =
+      options.mainnetUrl || options.testnetUrl
+        ? new SuiTransportPool({
+            customMainnetGraphql: this.mainnetUrl,
+            customTestnetGraphql: this.testnetUrl,
+          })
+        : sharedSuiTransport;
   }
 
   getRpcUrl(network: SuiNetwork): string {
     return network === 'mainnet' ? this.mainnetUrl : this.testnetUrl;
   }
 
-  async rpcCall<T>(
+  async graphqlCall<T>(
     network: SuiNetwork,
-    method: string,
-    params: unknown[] = [],
+    query: string,
+    variables: Record<string, unknown> = {},
   ): Promise<T> {
-    const url = this.getRpcUrl(network);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    const started = Date.now();
     this.stats.requests += 1;
-
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: this.stats.requests, method, params }),
-        redirect: 'error',
-        signal: controller.signal,
+      const res = await this.pool.graphql<T>(network, query, variables, {
+        timeoutMs: this.timeoutMs,
       });
-      if (!res.ok) throw new Error(`Sui RPC HTTP ${res.status}`);
-      const json = (await res.json()) as { result?: T; error?: { message?: string } };
-      if (json.error) throw new Error(json.error.message ?? 'Unknown Sui RPC error');
-      this.stats.lastLatencyMs = Date.now() - started;
-      return json.result as T;
+      this.stats.lastLatencyMs = res.latencyMs;
+      return res.data;
     } catch (err) {
       this.stats.errors += 1;
       throw err;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
   async getCoinBalance(owner: string, coinType: string = SUI_COIN_TYPE, network: SuiNetwork = 'mainnet') {
-    return this.rpcCall<{ totalBalance: string; coinObjectCount: number }>(
+    const data = await this.graphqlCall<{
+      address?: {
+        balance?: { totalBalance?: string } | null;
+        objects?: { nodes?: Array<{ address: string }> };
+      } | null;
+    }>(
       network,
-      'suix_getBalance',
-      [owner, coinType],
+      `query CoinBal($owner: SuiAddress!, $ct: String!, $objFilter: String!) {
+        address(address: $owner) {
+          balance(coinType: $ct) { totalBalance }
+          objects(first: 20, filter: { type: $objFilter }) {
+            nodes { address }
+          }
+        }
+      }`,
+      {
+        owner: owner.trim(),
+        ct: coinType.trim(),
+        objFilter: `0x2::coin::Coin<${coinType.trim()}>`,
+      },
     );
+    return {
+      totalBalance: data?.address?.balance?.totalBalance ?? '0',
+      coinObjectCount: data?.address?.objects?.nodes?.length ?? 0,
+    };
   }
 
   async getLofiBalance(owner: string) {
@@ -103,21 +117,51 @@ export class DualNetworkSuiClient {
   }
 
   async getNormalizedModules(packageId: string = LOFI_PACKAGE_ID, network: SuiNetwork = 'mainnet') {
-    return this.rpcCall<Record<string, unknown>>(
+    const data = await this.graphqlCall<{
+      package?: {
+        version?: number;
+        modules?: {
+          nodes?: Array<{
+            name: string;
+            structs?: { nodes?: Array<{ name: string; abilities?: string[] }> };
+            functions?: { nodes?: Array<{ name: string; isEntry?: boolean; visibility?: string }> };
+          }>;
+        };
+      } | null;
+    }>(
       network,
-      'sui_getNormalizedMoveModulesByPackage',
-      [packageId],
+      `query PkgMods($id: SuiAddress!) {
+        package(address: $id) {
+          version
+          modules(first: 30) {
+            nodes {
+              name
+              structs(first: 35) { nodes { name abilities } }
+              functions(first: 45) { nodes { name isEntry visibility } }
+            }
+          }
+        }
+      }`,
+      { id: packageId.trim() },
     );
+
+    const out: Record<string, unknown> = {};
+    for (const mod of data?.package?.modules?.nodes ?? []) {
+      out[mod.name] = mod;
+    }
+    return out;
   }
 
   async resolveSuinsName(name: string, network: SuiNetwork = 'mainnet'): Promise<string | null> {
-    const clean = name.trim().toLowerCase();
-    if (!/^[a-z0-9-]+\.sui$/.test(clean)) return null;
-    try {
-      return await this.rpcCall<string | null>(network, 'suix_resolveNameServiceAddress', [clean]);
-    } catch {
-      return null;
-    }
+    return resolveSuinsForward(name, network);
+  }
+
+  async getLatestCheckpoint(network: SuiNetwork = 'mainnet'): Promise<number> {
+    const data = await this.graphqlCall<{ checkpoint?: { sequenceNumber?: number } | null }>(
+      network,
+      `query LatestCp { checkpoint { sequenceNumber } }`,
+    );
+    return Number(data?.checkpoint?.sequenceNumber ?? 0);
   }
 
   getStats() {

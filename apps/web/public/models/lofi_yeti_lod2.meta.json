@@ -1,41 +1,27 @@
 {
   "asset": "lofi_yeti",
   "lod": "lod2",
-  "path": "apps/web/public/models/lofi_yeti_lod2.glb",
-  "triangles": 2950,
-  "vertices": 1846,
-  "file_bytes": 515488,
+  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/lofi_yeti_lod2.glb",
+  "triangles": 12490,
+  "vertices": 6600,
+  "file_bytes": 3356016,
   "bounds_min": [
-    -0.74484,
-    -0.93974,
-    0.0009
+    -1.04529,
+    -0.75179,
+    0.00929
   ],
   "bounds_max": [
-    0.55981,
-    0.35758,
-    2.91855
+    1.04542,
+    0.392,
+    2.89506
   ],
   "size": [
-    1.30465,
-    1.29732,
-    2.91765
+    2.09071,
+    1.14379,
+    2.88577
   ],
   "materials": [
-    "anodized_mystic_gold",
-    "arctic_emission_aqua",
-    "arctic_emission_cobalt",
-    "arctic_emission_gold",
-    "arctic_emission_rose",
-    "bone_ivory",
-    "brushed_solar_aluminum",
-    "glacial_ice",
-    "honed_obsidian",
-    "lofi_yeti_fur",
-    "lofi_yeti_grillz",
-    "lofi_yeti_lips",
-    "lofi_yeti_sclera",
-    "lofi_yeti_skin",
-    "packed_snow"
+    "lofi_yeti_BakedPBR"
   ],
   "bones": [
     "root",
@@ -60,14 +46,20 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
   "baked_textures": {}
 }

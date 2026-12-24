@@ -20,10 +20,12 @@ import {
   fetchFoundationTreasuryLive,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
+  inspectCoinHoldersAndLpLive,
   inspectTxDigestLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
   scanWalletRebatesLive,
+  streamWalletRebatesLive,
   scanWebsiteUrlSafety,
   searchDexScreenerSuiTokens,
   type DeepCoinSecurityReport,
@@ -33,6 +35,7 @@ import {
   type LiveAddressExposure,
   type LiveDexQuote,
   type LiveFoundationSummary,
+  type LiveHolderAndLpReport,
   type MultiDexComparisonResult,
   type SuiNetwork,
   type TxForensicReport,
@@ -332,6 +335,16 @@ export async function runDeepCoinScanDirect(
   };
 }
 
+export async function inspectHoldersAndLpDirect(params: {
+  coinType: string;
+  decimals: number;
+  deployerAddress?: string | null;
+  network?: SuiNetwork;
+  dexMarket?: DexScreenerTokenSummary | null;
+}): Promise<LiveHolderAndLpReport> {
+  return inspectCoinHoldersAndLpLive(params);
+}
+
 export async function scanWalletHotCapsDirect(
   address: string,
   network: SuiNetwork,
@@ -347,8 +360,15 @@ export async function scanWalletHotCapsDirect(
 export async function scanWalletRebatesDirect(
   address: string,
   network: SuiNetwork,
+  options?: { maxPages?: number; signal?: AbortSignal; onProgress?: (scanned: number) => void },
 ): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: WalletRebateReport }> {
-  const report = await scanWalletRebatesLive(address, network);
+  const report = options?.onProgress || options?.maxPages
+    ? await streamWalletRebatesLive(address, network, {
+        maxPages: options?.maxPages ?? 30,
+        signal: options?.signal,
+        onProgress: (p) => options?.onProgress?.(p.scannedObjects),
+      })
+    : await scanWalletRebatesLive(address, network);
   return {
     live: report.live,
     dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',

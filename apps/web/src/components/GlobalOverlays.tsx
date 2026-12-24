@@ -45,8 +45,8 @@ export const NetworkSwitchPill: React.FC = () => {
         : 'bg-[#858a90]';
 
   const options: Array<{ id: NetworkMode; label: string; meta: string }> = [
-    { id: 'testnet', label: 'Testnet', meta: 'Sui Testnet contracts' },
-    { id: 'mainnet', label: 'Mainnet', meta: 'Read-only live data' },
+    { id: 'mainnet', label: 'Mainnet', meta: 'Live Sui data + clear-signed PTBs' },
+    { id: 'testnet', label: 'Testnet', meta: 'Published Move contracts & Walrus' },
     { id: 'sandbox', label: 'Sandbox', meta: 'Local deterministic mode' },
   ];
 

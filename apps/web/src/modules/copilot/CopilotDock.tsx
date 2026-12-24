@@ -22,6 +22,9 @@ import {
 } from '../../lib/copilotEngine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { BotCardView, type BotCardActions } from './BotCards';
+import { compileAndSimulateSwapPtb } from '@lofi-citadel/sui-engine';
+import { buildDirectWaterDonationPtb } from '../../lib/waterDonationLive';
+import { LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 
 interface TranscriptEntry {
   id: string;
@@ -344,6 +347,53 @@ export const CopilotDock: React.FC = () => {
       onOpenOrderbook: (poolName) => {
         setPendingDeepBookPool(poolName);
         setDistrict('deepbook');
+      },
+      onSimulateSwapPtb: (card) => {
+        const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+        useCitadelStore.getState().openTxProposal({
+          id: `bot_swap_${Date.now()}`,
+          title: `Swap ${card.amountIn} ${card.fromSymbol} → ${card.toSymbol}`,
+          subtitle: `Via ${card.bestVenue} · 0% protocol fee`,
+          kind: 'swap',
+          network: net,
+          metadataSummary: {
+            'Input': `${card.amountIn} ${card.fromSymbol}`,
+            'Est Out': `${card.bestOut.toFixed(4)} ${card.toSymbol}`,
+            'Venue': card.bestVenue,
+          },
+          buildTx: async (senderAddress) => {
+            const compiled = await compileAndSimulateSwapPtb({
+              walletAddress: senderAddress,
+              from: card.result.from,
+              to: card.result.to,
+              amountIn: card.amountIn,
+              slippageBps: 100,
+              preferredQuote: card.result.quotes.find((q) => q.ok && q.amountOut > 0),
+              waterSplitBps: useCitadelStore.getState().waterSplitBps,
+            });
+            if (!compiled.ok || !compiled.tx) {
+              throw new Error(compiled.error ?? compiled.simulationError ?? 'Swap PTB build failed');
+            }
+            return compiled.tx;
+          },
+        });
+      },
+      onSimulateDonatePtb: (amount, symbol) => {
+        const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+        useCitadelStore.getState().openTxProposal({
+          id: `bot_donate_${Date.now()}`,
+          title: `Donate ${amount} ${symbol} to Clean Water`,
+          subtitle: 'Direct transfer to Lofi Foundation Treasury (non-custodial)',
+          kind: 'water_donate',
+          network: net,
+          expectedRecipient: LOFI_FOUNDATION_TREASURY,
+          actualRecipient: LOFI_FOUNDATION_TREASURY,
+          metadataSummary: { Amount: `${amount} ${symbol}`, Recipient: 'LOFI_FOUNDATION_TREASURY' },
+          buildTx: async (senderAddress) => {
+            const built = await buildDirectWaterDonationPtb({ senderAddress, amountUi: amount, coinSymbol: symbol }, net);
+            return built.tx;
+          },
+        });
       },
       onNavigate: (d) => setDistrict(d),
       onRunCommand: (cmd) => void runPrompt(cmd),

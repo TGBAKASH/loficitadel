@@ -8,6 +8,11 @@ import {
   buildSuiDonationTx,
   dryRunSuiTransaction,
 } from '../../lib/suiTxBuilder';
+import {
+  buildDirectWaterDonationPtb,
+  fetchLiveFoundationLedger,
+  type FoundationLiveSnapshot,
+} from '../../lib/waterDonationLive';
 import { fetchFoundationDirect, fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
 import { fetchLiveFoundation } from '../../lib/apiClient';
 import { SOLAR_STAGES } from '../../scenes/wellspring-globe/WellspringWorld';
@@ -31,14 +36,27 @@ export const WellspringPanel: React.FC = () => {
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [donateSui, setDonateSui] = React.useState(25);
+  const [donateCoin, setDonateCoin] = React.useState<'SUI' | 'LOFI' | 'USDC'>('SUI');
   const [liveTreasurySui, setLiveTreasurySui] = React.useState<string | null>(null);
+  const [liveLedger, setLiveLedger] = React.useState<FoundationLiveSnapshot | null>(null);
   const [dryRunNote, setDryRunNote] = React.useState<string | null>(null);
   const [dryRunning, setDryRunning] = React.useState(false);
   const networkMode = useCitadelStore((s) => s.networkMode);
   const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
   const site = FOUNDATION_SITES.find((s) => s.id === selectedSiteId) ?? FOUNDATION_SITES[0]!;
   const liters = Math.round(donateSui * 850);
   const activeStage = SOLAR_STAGES[solarStageIndex] ?? SOLAR_STAGES[0]!;
+
+  React.useEffect(() => {
+    let alive = true;
+    void fetchLiveFoundationLedger(networkMode === 'testnet' ? 'testnet' : 'mainnet', 8).then((snap) => {
+      if (alive) setLiveLedger(snap);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [networkMode]);
 
   const handleCheckLiveTreasury = async () => {
     const net = networkMode === 'testnet' ? 'testnet' : 'mainnet';
@@ -257,25 +275,95 @@ export const WellspringPanel: React.FC = () => {
           className="w-full"
           style={{ accentColor: 'var(--ok)' }}
         />
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <select
+            value={donateCoin}
+            onChange={(e) => setDonateCoin(e.target.value as 'SUI' | 'LOFI' | 'USDC')}
+            className="h-9 rounded-[4px] px-2.5 text-xs"
+            style={{ background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+            aria-label="Donation token"
+          >
+            <option value="SUI">SUI</option>
+            <option value="LOFI">LOFI</option>
+            <option value="USDC">USDC</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              const targetNet = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+              openTxProposal({
+                id: `donate_${Date.now()}`,
+                title: `Donate ${donateSui} ${donateCoin} to Clean Water`,
+                subtitle: `Direct non-custodial transfer to LOFI_FOUNDATION_TREASURY (${site.country})`,
+                kind: 'water_donate',
+                network: targetNet,
+                expectedRecipient: LOFI_FOUNDATION_TREASURY,
+                actualRecipient: LOFI_FOUNDATION_TREASURY,
+                metadataSummary: {
+                  Amount: `${donateSui} ${donateCoin}`,
+                  Site: `${site.region}, ${site.country}`,
+                  EstLiters: `${liters.toLocaleString()} L`,
+                },
+                buildTx: async (senderAddress) => {
+                  const built = await buildDirectWaterDonationPtb(
+                    { senderAddress, amountUi: donateSui, coinSymbol: donateCoin, siteId: site.id },
+                    targetNet,
+                  );
+                  return built.tx;
+                },
+                onConfirmed: () => {
+                  void fetchLiveFoundationLedger(targetNet, 8).then(setLiveLedger);
+                },
+              });
+            }}
+            className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-4 py-2 text-xs font-medium"
+          >
+            <Droplets className="h-4 w-4" />
+            Simulate &amp; Sign Donation
+          </button>
           <button
             type="button"
             disabled={dryRunning}
             onClick={() => void handleTestnetDryRun()}
-            className="btn-secondary flex-1 rounded-[4px] px-3 py-2 text-xs font-medium disabled:opacity-50"
+            className="btn-secondary rounded-[4px] px-3 py-2 text-xs font-medium disabled:opacity-50"
           >
-            {dryRunning ? 'Simulating…' : 'Dry-Run Real Testnet Tx'}
+            {dryRunning ? 'Simulating…' : 'Testnet Probe'}
           </button>
           <button
             type="button"
             onClick={handleFireDonationAndCert}
-            className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-4 py-2 text-xs font-medium"
+            className="btn-secondary rounded-[4px] px-3 py-2 text-xs font-medium"
           >
-            <Droplets className="h-4 w-4" />
-            Pin &amp; SVG Cert (Demo)
+            Demo Cert
           </button>
         </div>
         {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug" style={{ color: 'var(--ok)' }}>{dryRunNote}</p>}
+
+        {/* Live On-Chain Verified Incoming Treasury Ledger */}
+        {liveLedger && liveLedger.recentDonations.length > 0 && (
+          <div className="mt-3 space-y-1 border-t pt-2.5" style={{ borderColor: 'var(--line)' }}>
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
+                Verified {liveLedger.network} Treasury Receipts (SUI {liveLedger.suiBalance})
+              </span>
+              <span className="tabular-mono" style={{ color: 'var(--ok)' }}>{liveLedger.dataOrigin}</span>
+            </div>
+            <div className="max-h-28 space-y-1 overflow-y-auto">
+              {liveLedger.recentDonations.slice(0, 5).map((r) => (
+                <a
+                  key={`${r.digest}-${r.coinSymbol}`}
+                  href={r.explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tabular-mono flex items-center justify-between text-[10px] hover:underline"
+                >
+                  <span style={{ color: 'var(--text-secondary)' }}>{r.sender.slice(0, 8)}…{r.sender.slice(-4)}</span>
+                  <span style={{ color: 'var(--ok)' }}>{r.formattedAmount} (~{r.estimatedLiters.toLocaleString()} L) ↗</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 max-h-24 space-y-1 overflow-y-auto border-t pt-2" style={{ borderColor: 'var(--line)' }}>
           {donations.slice(0, 4).map((d) => (

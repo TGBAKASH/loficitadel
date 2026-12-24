@@ -16,6 +16,10 @@ module deepbook_forge::deepbook_forge_tests {
         let (i5, r5) = forge_router::compute_split_amounts(10_000_000, 500);
         assert!(i5 == 500_000, 2);
         assert!(r5 == 9_500_000, 3);
+
+        let (i0, r0) = forge_router::compute_split_amounts(10_000_000, 0);
+        assert!(i0 == 0, 4);
+        assert!(r0 == 10_000_000, 5);
     }
 
     #[test]

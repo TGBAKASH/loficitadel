@@ -3,13 +3,21 @@ import { sha256Hex } from '@lofi-citadel/math-physics';
 import {
   SUPPORTED_SWAP_TOKENS,
   formatUsdCompact,
+  inspectMoveBytecodeLive,
+  inspectUpgradeCapAndVersionsLive,
   isLikelyTxDigest,
+  isSuinsName,
+  resolveSuinsForward,
+  resolveSuinsReverse,
   verifyContractAuthenticity,
   type DeepCoinSecurityReport,
   type DexScreenerTokenSummary,
   type DexTokenSpec,
+  type LiveHolderAndLpReport,
+  type MoveBytecodeAuditReport,
   type MultiDexComparisonResult,
   type TxForensicReport,
+  type UpgradeCapInspection,
   type UrlSafetyReport,
   type WalletHygieneReport,
   type WalletRebateReport,
@@ -21,6 +29,7 @@ import {
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
   fetchWalrusBlobDirect,
+  inspectHoldersAndLpDirect,
   inspectTxDigestDirect,
   publishWalrusBlobDirect,
   runDeepCoinScanDirect,
@@ -52,6 +61,12 @@ export const BOT_SLASH_COMMANDS: readonly BotSlashCommand[] = [
   { cmd: '/gas', usage: '/gas [mainnet|testnet]', description: 'Live Sui GraphQL reference gas price & epoch info', example: '/gas', argMode: 'none' },
   { cmd: '/hotcaps', usage: '/hotcaps [0x wallet]', description: 'Scan wallet for exposed UpgradeCap / AdminCap / TreasuryCap keys', example: '/hotcaps', argMode: 'none' },
   { cmd: '/rent', usage: '/rent [0x wallet]', description: 'Scan empty coins, duplicate objects & claimable SUI storage rent', example: '/rent', argMode: 'none' },
+  { cmd: '/clean', usage: '/clean [0x wallet]', description: 'Build & clear-sign Sui Incinerator batch PTB', example: '/clean', argMode: 'optional' },
+  { cmd: '/holders', usage: '/holders <CA | ticker>', description: 'Sample live token holders, SuiNS names & LP pools', example: '/holders LOFI', argMode: 'required' },
+  { cmd: '/bytecode', usage: '/bytecode <packageId | CA>', description: 'Inspect compiled Move ABI functions & capabilities', example: '/bytecode LOFI', argMode: 'required' },
+  { cmd: '/upgradecap', usage: '/upgradecap <packageId | CA>', description: 'Verify UpgradeCap ownership & package version history', example: '/upgradecap LOFI', argMode: 'required' },
+  { cmd: '/suins', usage: '/suins <name.sui | 0x>', description: 'Resolve SuiNS domain <-> 0x address live via GraphQL', example: '/suins lofi.sui', argMode: 'required' },
+  { cmd: '/donate', usage: '/donate <amount> <SUI|LOFI|USDC>', description: 'Prepare direct clean-water treasury donation PTB', example: '/donate 1 SUI', argMode: 'optional' },
   { cmd: '/compare', usage: '/compare <A> vs <B>', description: 'Side-by-side live liquidity, volume, price & FDV comparison', example: '/compare LOFI vs WAL', argMode: 'required' },
   { cmd: '/price', usage: '/price [TICKER]', description: 'Fetch live Sui token price & 24h change', example: '/price SUI', argMode: 'optional' },
   { cmd: '/prove', usage: '/prove <txDigest>', description: 'Hash tx receipt (SHA-256) & anchor live to Walrus Testnet', example: '/prove', argMode: 'required' },
@@ -82,6 +97,11 @@ export type BotIntent =
   | { kind: 'compare'; left: string; right: string }
   | { kind: 'price'; symbol: string }
   | { kind: 'foundation'; network: BotNetwork }
+  | { kind: 'holders'; target: string; network: BotNetwork }
+  | { kind: 'bytecode'; target: string; network: BotNetwork }
+  | { kind: 'upgradecap'; target: string; network: BotNetwork }
+  | { kind: 'suins'; query: string; network: BotNetwork }
+  | { kind: 'donate'; amount: number; symbol: 'SUI' | 'LOFI' | 'USDC' }
   | { kind: 'squad'; target: string; query: string }
   | { kind: 'navigate'; district: 'walrus' | 'wellspring' | 'deepbook' | 'shield' | 'squad' | 'sdk' | 'ops' | 'vault'; reason: string }
   | { kind: 'clarify'; raw: string; suggestions: string[] };
@@ -260,6 +280,37 @@ export type BotCard =
       summary: string;
       target: string;
       missionId: string;
+    }
+  | {
+      kind: 'holders_report';
+      provenance: BotProvenance;
+      symbol: string;
+      report: LiveHolderAndLpReport;
+    }
+  | {
+      kind: 'bytecode_report';
+      provenance: BotProvenance;
+      report: MoveBytecodeAuditReport;
+    }
+  | {
+      kind: 'upgradecap_report';
+      provenance: BotProvenance;
+      report: UpgradeCapInspection;
+    }
+  | {
+      kind: 'suins_result';
+      provenance: BotProvenance;
+      network: BotNetwork;
+      domain: string | null;
+      address: string | null;
+      query: string;
+    }
+  | {
+      kind: 'water_donate_ready';
+      provenance: 'LOCAL';
+      amount: number;
+      symbol: 'SUI' | 'LOFI' | 'USDC';
+      treasury: string;
     }
   | {
       kind: 'navigate_notice';
@@ -470,10 +521,32 @@ export function parseBotIntent(rawInput: string, ctx: BotContextSnapshot): BotIn
       return { kind: 'hotcaps', address: addr, isExample: !hex && !ctx.connectedAddress, network: hex ? network : 'mainnet' };
     }
     if (cmd === '/foundation') return { kind: 'foundation', network };
-    if (cmd === '/rent' || cmd === '/refund' || cmd === '/incinerator') {
+    if (cmd === '/rent' || cmd === '/refund' || cmd === '/incinerator' || cmd === '/clean') {
       const hex = /(0x[0-9a-fA-F]{4,64})/.exec(rest)?.[1];
       const addr = hex ?? ctx.connectedAddress ?? LOFI_FOUNDATION_TREASURY;
       return { kind: 'rent', address: addr, isExample: !hex && !ctx.connectedAddress, network: hex ? network : 'mainnet' };
+    }
+    if (cmd === '/holders') {
+      const target = rest.replace(/\b(mainnet|testnet)\b/gi, '').trim() || ctx.activeScanTarget || 'LOFI';
+      return { kind: 'holders', target, network: explicitNet ? network : 'mainnet' };
+    }
+    if (cmd === '/bytecode' || cmd === '/abi') {
+      const target = rest.replace(/\b(mainnet|testnet)\b/gi, '').trim() || ctx.activeScanTarget || 'LOFI';
+      return { kind: 'bytecode', target, network: explicitNet ? network : 'mainnet' };
+    }
+    if (cmd === '/upgradecap' || cmd === '/upgrade') {
+      const target = rest.replace(/\b(mainnet|testnet)\b/gi, '').trim() || ctx.activeScanTarget || 'LOFI';
+      return { kind: 'upgradecap', target, network: explicitNet ? network : 'mainnet' };
+    }
+    if (cmd === '/suins') {
+      const q = rest.replace(/\b(mainnet|testnet)\b/gi, '').trim() || 'lofi.sui';
+      return { kind: 'suins', query: q, network: explicitNet ? network : 'mainnet' };
+    }
+    if (cmd === '/donate') {
+      const m = /^([0-9.,]+)?\s*(SUI|LOFI|USDC)?$/i.exec(rest.trim());
+      const amt = Math.max(0.05, Number((m?.[1] ?? '1').replace(/,/g, '')) || 1);
+      const sym = ((m?.[2] ?? 'SUI').toUpperCase() as 'SUI' | 'LOFI' | 'USDC');
+      return { kind: 'donate', amount: amt, symbol: sym };
     }
     if (cmd === '/check' || cmd === '/scan' || cmd === '/audit') {
       const target = rest.replace(/\b(mainnet|testnet)\b/gi, '').trim() || ctx.activeScanTarget || 'LOFI';
@@ -1277,6 +1350,95 @@ export async function executeBotIntent(
         card: { kind: 'token_compare', provenance: 'LIVE', left, right },
         steps,
         followUps: [`/check ${left.symbol}`, `/check ${right.symbol}`, `/swap 10 SUI to ${left.symbol}`],
+      };
+    }
+
+    if (intent.kind === 'holders') {
+      const t0 = startStep('holders', `Sample holders & LP (${intent.target})`);
+      const tok = await resolveDexToken(intent.target, options?.signal);
+      const coinType = tok?.coinType ?? (intent.target.includes('::') ? intent.target : '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI');
+      const report = await inspectHoldersAndLpDirect({
+        coinType,
+        decimals: tok?.decimals ?? 9,
+        network: intent.network,
+      });
+      endStep('holders', t0, report.live ? 'done' : 'error', `${report.sampledNonZeroHolders} sampled`);
+      return {
+        intent,
+        card: { kind: 'holders_report', provenance: report.live ? 'LIVE' : 'DEMO', symbol: tok?.symbol ?? 'COIN', report },
+        steps,
+        followUps: [`/check ${tok?.symbol ?? coinType}`, `/bytecode ${coinType}`],
+      };
+    }
+
+    if (intent.kind === 'bytecode') {
+      const t0 = startStep('bytecode', `Inspect Move ABI (${intent.network})`);
+      const tok = await resolveDexToken(intent.target, options?.signal);
+      const pkg = (tok?.coinType ?? intent.target).split('::')[0]!;
+      const report = await inspectMoveBytecodeLive(pkg, intent.network);
+      endStep('bytecode', t0, report.live ? 'done' : 'error', `${report.modules.length} module(s)`);
+      return {
+        intent,
+        card: { kind: 'bytecode_report', provenance: report.live ? 'LIVE' : 'DEMO', report },
+        steps,
+        followUps: [`/upgradecap ${pkg}`, `/check ${pkg}`],
+      };
+    }
+
+    if (intent.kind === 'upgradecap') {
+      const t0 = startStep('upgrade', `Verify UpgradeCap (${intent.network})`);
+      const tok = await resolveDexToken(intent.target, options?.signal);
+      const pkg = (tok?.coinType ?? intent.target).split('::')[0]!;
+      const report = await inspectUpgradeCapAndVersionsLive(pkg, intent.network);
+      endStep('upgrade', t0, report.live ? 'done' : 'error', report.status);
+      return {
+        intent,
+        card: { kind: 'upgradecap_report', provenance: report.live ? 'LIVE' : 'DEMO', report },
+        steps,
+        followUps: [`/bytecode ${pkg}`, `/check ${pkg}`],
+      };
+    }
+
+    if (intent.kind === 'suins') {
+      const t0 = startStep('suins', `Resolve "${intent.query}" via Sui GraphQL`);
+      const q = intent.query.trim();
+      let domain: string | null = null;
+      let address: string | null = null;
+      if (isSuinsName(q)) {
+        domain = q.toLowerCase();
+        address = await resolveSuinsForward(domain, intent.network);
+      } else {
+        address = q;
+        domain = await resolveSuinsReverse(q, intent.network);
+      }
+      endStep('suins', t0, address || domain ? 'done' : 'error', domain ?? address ?? 'Not found');
+      return {
+        intent,
+        card: {
+          kind: 'suins_result',
+          provenance: 'LIVE',
+          network: intent.network,
+          domain,
+          address,
+          query: q,
+        },
+        steps,
+        followUps: address ? [`/rent ${address}`, `/check ${address}`] : ['/suins lofi.sui'],
+      };
+    }
+
+    if (intent.kind === 'donate') {
+      return {
+        intent,
+        card: {
+          kind: 'water_donate_ready',
+          provenance: 'LOCAL',
+          amount: intent.amount,
+          symbol: intent.symbol,
+          treasury: LOFI_FOUNDATION_TREASURY,
+        },
+        steps: [{ id: 'don', label: 'Stage clean-water PTB', state: 'done', detail: `${intent.amount} ${intent.symbol}`, durationMs: 1 }],
+        followUps: ['/foundation', '/check LOFI'],
       };
     }
 

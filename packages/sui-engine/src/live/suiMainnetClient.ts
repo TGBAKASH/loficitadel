@@ -1,18 +1,14 @@
+import { fromBase64 } from '@mysten/sui/utils';
 import { LOFI_FOUNDATION_TREASURY, MYSTIC_YETI_NFT_TYPE, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import { DualNetworkSuiClient, type SuiNetwork } from '../clients/dualNetwork.js';
 import type { NormalizedMoveInput } from '../shield/bytecodeAuditor.js';
+import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 
 /**
  * Live Sui Mainnet / Testnet Read Spine (`suiMainnetClient.ts`):
- * Uses **official Sui GraphQL endpoints** (`https://graphql.testnet.sui.io/graphql` and
- * `https://graphql.mainnet.sui.io/graphql`) because legacy public JSON-RPC fullnode endpoints
- * were deprecated in late 2026! Keeps `dryRunRawTxBytesLive` ready for gRPC/JSON-RPC custom nodes.
+ * Uses **official 2026 Sui GraphQL + gRPC-Web transport pool** via `sharedSuiTransport`
+ * (`graphql.{mainnet,testnet}.sui.io/graphql`), with EWMA latency tracking and zero deprecated JSON-RPC calls!
  */
-
-const GRAPHQL_URL: Record<SuiNetwork, string> = {
-  mainnet: 'https://graphql.mainnet.sui.io/graphql',
-  testnet: 'https://graphql.testnet.sui.io/graphql',
-};
 
 export interface LiveAddressExposure {
   address: string;
@@ -130,25 +126,11 @@ async function graphqlQuery<T>(
   variables: Record<string, unknown> = {},
   timeoutMs = 7000,
 ): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(GRAPHQL_URL[network], {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      redirect: 'error',
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Sui GraphQL HTTP ${res.status}`);
-    const json = (await res.json()) as { data?: T; errors?: Array<{ message?: string }> };
-    if (json.errors?.length && !json.data) {
-      throw new Error(json.errors[0]?.message ?? 'Sui GraphQL query error');
-    }
-    return json.data as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await sharedSuiTransport.graphql<T>(network, query, variables, {
+    timeoutMs,
+    maxRetries: 1,
+  });
+  return res.data;
 }
 
 const defaultClient = new DualNetworkSuiClient({ timeoutMs: 7000 });
@@ -279,41 +261,24 @@ export async function fetchWalletBalancesLive(
 
 export async function dryRunRawTxBytesLive(
   txBytesB64: string,
-  network: SuiNetwork = 'testnet',
-  client: DualNetworkSuiClient = defaultClient,
+  network: SuiNetwork = 'mainnet',
+  _client: DualNetworkSuiClient = defaultClient,
 ): Promise<LiveDryRunResult> {
-  const started = Date.now();
-  const res = await client.rpcCall<{
-    effects?: {
-      status?: { status?: string; error?: string };
-      gasUsed?: { computationCost?: string; storageCost?: string; storageRebate?: string };
-      created?: unknown[];
-      mutated?: unknown[];
-      deleted?: unknown[];
-    };
-    balanceChanges?: Array<{ owner?: { AddressOwner?: string } | string; coinType?: string; amount?: string }>;
-    objectChanges?: unknown[];
-  }>(network, 'sui_dryRunTransactionBlock', [txBytesB64]);
-
-  const eff = res?.effects;
-  const statusStr = eff?.status?.status ?? 'unknown';
+  const rawBytes = fromBase64(txBytesB64.trim());
+  const sim = await sharedSuiTransport.simulateRawTransaction(network, rawBytes);
   return {
-    success: statusStr === 'success',
-    status: statusStr,
-    error: eff?.status?.error,
-    gasComputationMist: eff?.gasUsed?.computationCost ?? '0',
-    gasStorageMist: eff?.gasUsed?.storageCost ?? '0',
-    gasRebateMist: eff?.gasUsed?.storageRebate ?? '0',
-    balanceChanges: (res?.balanceChanges ?? []).map((b) => ({
-      owner: typeof b.owner === 'string' ? b.owner : b.owner?.AddressOwner ?? 'shared',
-      coinType: b.coinType ?? SUI_COIN_TYPE,
-      amount: b.amount ?? '0',
-    })),
-    objectChangesCount: res?.objectChanges?.length ?? 0,
-    createdCount: eff?.created?.length ?? 0,
-    mutatedCount: eff?.mutated?.length ?? 0,
-    deletedCount: eff?.deleted?.length ?? 0,
-    latencyMs: Math.max(1, Date.now() - started),
+    success: sim.success,
+    status: sim.success ? 'success' : 'failure',
+    error: sim.error,
+    gasComputationMist: sim.gasComputationMist,
+    gasStorageMist: sim.gasStorageMist,
+    gasRebateMist: sim.gasRebateMist,
+    balanceChanges: sim.balanceChanges,
+    objectChangesCount: sim.balanceChanges.length,
+    createdCount: 0,
+    mutatedCount: sim.balanceChanges.length,
+    deletedCount: 0,
+    latencyMs: sim.latencyMs,
   };
 }
 

@@ -15,9 +15,16 @@ import {
 } from 'lucide-react';
 import {
   formatUsdCompact,
+  inspectMoveBytecodeLive,
+  inspectUpgradeCapAndVersionsLive,
   type DeepCoinSecurityReport,
+  type LiveHolderAndLpReport,
+  type MoveBytecodeAuditReport,
+  type UpgradeCapInspection,
 } from '@lofi-citadel/sui-engine';
 import { buildShareableScanUrl, readInitialScanParam } from '../../lib/universalInput';
+import { inspectHoldersAndLpDirect } from '../../lib/liveDataClient';
+import { HolderDistributionBar } from '../../components/charts';
 import {
   runSwarmInvestigation,
   type UnifiedInvestigationReport,
@@ -58,6 +65,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<UnifiedInvestigationReport | null>(null);
   const [showDetails, setShowDetails] = React.useState(false);
+  const [upgradeCapInfo, setUpgradeCapInfo] = React.useState<UpgradeCapInspection | null>(null);
+  const [abiReport, setAbiReport] = React.useState<MoveBytecodeAuditReport | null>(null);
+  const [holderReport, setHolderReport] = React.useState<LiveHolderAndLpReport | null>(null);
   const checkSeqRef = React.useRef(0);
 
   const runCheck = React.useCallback(
@@ -71,10 +81,37 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setBusy(true);
       setResult(null);
       setShowDetails(false);
+      setUpgradeCapInfo(null);
+      setAbiReport(null);
+      setHolderReport(null);
       try {
         const res = await runSwarmInvestigation(clean, useNet);
         if (checkSeqRef.current !== seq) return;
-        if (res) setResult(res);
+        if (res) {
+          setResult(res);
+          if (res.kind === 'coin') {
+            const coinNet = res.report.network;
+            const pkg = res.report.packageId;
+            void Promise.all([
+              inspectUpgradeCapAndVersionsLive(pkg, coinNet).catch(() => null),
+              inspectMoveBytecodeLive(pkg, coinNet).catch(() => null),
+              res.report.coinType
+                ? inspectHoldersAndLpDirect({
+                    coinType: res.report.coinType,
+                    decimals: res.report.metadata?.decimals ?? 9,
+                    deployerAddress: res.report.packageInfo.deployerAddress,
+                    network: coinNet,
+                    dexMarket: res.market,
+                  }).catch(() => null)
+                : Promise.resolve(null),
+            ]).then(([up, abi, holders]) => {
+              if (checkSeqRef.current !== seq) return;
+              if (up) setUpgradeCapInfo(up);
+              if (abi) setAbiReport(abi);
+              if (holders) setHolderReport(holders);
+            });
+          }
+        }
       } finally {
         if (checkSeqRef.current === seq) setBusy(false);
       }
@@ -437,12 +474,13 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                         },
                         {
                           title: 'Contract Age & Version',
-                          detail:
-                            result.report.packageInfo.deployAgeDays !== null
+                          detail: upgradeCapInfo?.live
+                            ? `${upgradeCapInfo.policyLabel} · ${upgradeCapInfo.versionCount} on-chain version(s)`
+                            : result.report.packageInfo.deployAgeDays !== null
                               ? `Live for ${Math.floor(result.report.packageInfo.deployAgeDays)} day(s) · Package v${result.report.packageInfo.version}.`
                               : `Package v${result.report.packageInfo.version} on Sui ${result.report.network}.`,
-                          status: `v${result.report.packageInfo.version}`,
-                          tone: result.report.packageInfo.version === 1 ? 'ok' : 'warn',
+                          status: upgradeCapInfo?.status === 'IMMUTABLE_BURNED' ? 'Immutable' : `v${result.report.packageInfo.version}`,
+                          tone: upgradeCapInfo?.status === 'IMMUTABLE_BURNED' || result.report.packageInfo.version === 1 ? 'ok' : 'warn',
                         },
                       ];
                       return rows.map((row) => {
@@ -463,6 +501,43 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       });
                     })()}
                   </div>
+
+                  {/* Live Normalized Move ABI & Holder Concentration Bar */}
+                  {abiReport?.live && (
+                    <div className="rounded-[4px] p-2.5" style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}>
+                      <div className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                        <span>Move ABI: {abiReport.modules.length} module(s) · {(abiReport.totalBytes / 1024).toFixed(1)} KB</span>
+                        <span>
+                          Mint fns: {abiReport.mintCapabilityEntryFns.length} · Freeze fns: {abiReport.freezeCapabilityEntryFns.length} · Friend traps: {abiReport.friendEntryTraps.length}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {holderReport?.live && holderReport.holders.length > 0 && (
+                    <div className="space-y-2 rounded-[4px] p-3" style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}>
+                      <HolderDistributionBar report={holderReport} />
+                      <div className="divide-y pt-1" style={{ borderColor: 'var(--line)' }}>
+                        {holderReport.holders.slice(0, 5).map((h) => (
+                          <div key={h.address} className="flex items-center justify-between py-1 text-[11px]">
+                            <a
+                              href={`https://suiscan.xyz/${result.report.network}/account/${h.address}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="tabular-mono truncate hover:underline"
+                              style={{ color: h.isDeployer ? 'var(--danger)' : h.deployerCoFunded ? 'var(--warn)' : 'var(--accent)' }}
+                            >
+                              {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
+                              {h.isDeployer ? ' (deployer)' : h.deployerCoFunded ? ' (co-funded)' : ''}
+                            </a>
+                            <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
+                              {h.balanceFormatted.toLocaleString()} ({h.shareOfSamplePct.toFixed(1)}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

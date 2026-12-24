@@ -1,6 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { SuiGraphQLClient } from '@mysten/sui/graphql';
-import { CITADEL_TESTNET_DEPLOYMENTS } from '@lofi-citadel/shared-types';
+import { CITADEL_DEPLOYMENTS, CITADEL_TESTNET_DEPLOYMENTS, LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 import { getSuiGraphqlUrl } from './suiTxBuilder';
 
 /**
@@ -256,4 +256,217 @@ export async function simulatePolicyVaultUnauthorizedPause(): Promise<PolicyVaul
       network: 'testnet',
     };
   }
+}
+
+export interface OwnedTreasuryVaultSummary {
+  readonly objectId: string;
+  readonly balanceMist: string;
+  readonly dailyWithdrawCapMist: string;
+  readonly withdrawnTodayMist: string;
+  readonly paused: boolean;
+  readonly network: 'mainnet' | 'testnet';
+}
+
+export interface VaultBuilderOptions {
+  readonly network: 'mainnet' | 'testnet';
+  readonly packageId?: string;
+}
+
+function resolveVaultPackageId(opts: VaultBuilderOptions): string {
+  const pkg = opts.packageId ?? CITADEL_DEPLOYMENTS[opts.network].packages.aegis_vault.packageId;
+  if (!pkg) {
+    throw new Error(
+      `aegis_vault contract is not yet published on ${opts.network}. Switch to Testnet to execute PolicyVault on-chain or run move/scripts/publish-mainnet.mjs.`,
+    );
+  }
+  return pkg;
+}
+
+export async function discoverUserPolicyVaultsLive(
+  ownerAddress: string,
+  network: 'mainnet' | 'testnet' = 'testnet',
+): Promise<{ vaults: PolicyVaultLiveState[]; treasuryVaults: OwnedTreasuryVaultSummary[]; live: boolean; error?: string }> {
+  const pkg = CITADEL_DEPLOYMENTS[network].packages.aegis_vault.packageId;
+  if (!pkg) {
+    return {
+      vaults: [],
+      treasuryVaults: [],
+      live: true,
+      error: `aegis_vault is staged for Mainnet publish; Testnet demo vault remains active.`,
+    };
+  }
+
+  const query = `query UserVaults($owner: SuiAddress!, $policyType: String!, $treasuryType: String!) {
+    address(address: $owner) {
+      policies: objects(first: 10, filter: { type: $policyType }) {
+        nodes {
+          address
+          contents { json }
+        }
+      }
+      treasuries: objects(first: 10, filter: { type: $treasuryType }) {
+        nodes {
+          address
+          contents { json }
+        }
+      }
+    }
+  }`;
+
+  try {
+    const res = await fetch(getSuiGraphqlUrl(network), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query,
+        variables: {
+          owner: ownerAddress,
+          policyType: `${pkg}::policy_vault::PolicyVault`,
+          treasuryType: `${pkg}::policy_vault::TreasuryVault`,
+        },
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const json = (await res.json()) as {
+      data?: {
+        address?: {
+          policies?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
+          treasuries?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
+        };
+      };
+    };
+
+    const vaults: PolicyVaultLiveState[] = (json.data?.address?.policies?.nodes ?? []).map((n) => {
+      const j = (n.contents?.json ?? {}) as Record<string, unknown>;
+      return {
+        live: true,
+        objectId: n.address,
+        owner: String(j.owner ?? ownerAddress),
+        guardian: String(j.guardian ?? LOFI_FOUNDATION_TREASURY),
+        posture: Number(j.posture ?? 0),
+        dailySpendCapMist: String(j.daily_spend_cap_mist ?? '0'),
+        spentTodayMist: String(j.spent_today_mist ?? '0'),
+        maxSlippageBps: Number(j.max_slippage_bps ?? 150),
+        paused: Boolean(j.paused ?? false),
+        rotationCount: Number(j.rotation_count ?? 0),
+      };
+    });
+
+    const treasuryVaults: OwnedTreasuryVaultSummary[] = (json.data?.address?.treasuries?.nodes ?? []).map((n) => {
+      const j = (n.contents?.json ?? {}) as Record<string, unknown>;
+      return {
+        objectId: n.address,
+        balanceMist: String(j.balance ?? '0'),
+        dailyWithdrawCapMist: String(j.daily_withdraw_cap_raw ?? '0'),
+        withdrawnTodayMist: String(j.withdrawn_today_raw ?? '0'),
+        paused: Boolean(j.paused ?? false),
+        network,
+      };
+    });
+
+    return { vaults, treasuryVaults, live: true };
+  } catch (err) {
+    return {
+      vaults: [],
+      treasuryVaults: [],
+      live: false,
+      error: err instanceof Error ? err.message : 'vault_discovery_failed',
+    };
+  }
+}
+
+export function buildCreatePolicyVaultPtb(args: {
+  senderAddress: string;
+  guardianAddress?: string;
+  dailySpendCapSui: number;
+  maxSlippageBps: number;
+  network?: 'mainnet' | 'testnet';
+}): Transaction {
+  const pkg = resolveVaultPackageId({ network: args.network ?? 'testnet' });
+  const guardian = args.guardianAddress && args.guardianAddress !== args.senderAddress
+    ? args.guardianAddress
+    : LOFI_FOUNDATION_TREASURY;
+  const dailyMist = BigInt(Math.max(10_000_000, Math.round(args.dailySpendCapSui * 1e9)));
+  const slippage = Math.min(500, Math.max(10, Math.round(args.maxSlippageBps)));
+
+  const tx = new Transaction();
+  tx.setSender(args.senderAddress);
+  tx.moveCall({
+    target: `${pkg}::policy_vault::create_vault_entry`,
+    arguments: [
+      tx.pure.address(guardian),
+      tx.pure.u64(dailyMist),
+      tx.pure.u64(slippage),
+      tx.object(SUI_CLOCK),
+    ],
+  });
+  return tx;
+}
+
+export function buildCreateTreasuryVaultPtb(args: {
+  senderAddress: string;
+  guardianAddress?: string;
+  dailyWithdrawCapSui: number;
+  maxSlippageBps: number;
+  network?: 'mainnet' | 'testnet';
+}): Transaction {
+  const pkg = resolveVaultPackageId({ network: args.network ?? 'testnet' });
+  const guardian = args.guardianAddress && args.guardianAddress !== args.senderAddress
+    ? args.guardianAddress
+    : LOFI_FOUNDATION_TREASURY;
+  const dailyMist = BigInt(Math.max(10_000_000, Math.round(args.dailyWithdrawCapSui * 1e9)));
+  const slippage = Math.min(500, Math.max(10, Math.round(args.maxSlippageBps)));
+
+  const tx = new Transaction();
+  tx.setSender(args.senderAddress);
+  tx.moveCall({
+    target: `${pkg}::policy_vault::create_treasury_vault_entry`,
+    typeArguments: ['0x2::sui::SUI'],
+    arguments: [
+      tx.pure.address(guardian),
+      tx.pure.u64(dailyMist),
+      tx.pure.u64(slippage),
+      tx.object(SUI_CLOCK),
+    ],
+  });
+  return tx;
+}
+
+export function buildDepositTreasuryVaultSuiPtb(args: {
+  senderAddress: string;
+  vaultId: string;
+  amountSui: number;
+  network?: 'mainnet' | 'testnet';
+}): Transaction {
+  const pkg = resolveVaultPackageId({ network: args.network ?? 'testnet' });
+  const mist = BigInt(Math.max(1_000_000, Math.round(args.amountSui * 1e9)));
+  const tx = new Transaction();
+  tx.setSender(args.senderAddress);
+  const [depositCoin] = tx.splitCoins(tx.gas, [tx.pure.u64(mist)]);
+  tx.moveCall({
+    target: `${pkg}::policy_vault::deposit_treasury`,
+    typeArguments: ['0x2::sui::SUI'],
+    arguments: [tx.object(args.vaultId), depositCoin],
+  });
+  return tx;
+}
+
+export function buildEmergencyWithdrawTreasuryVaultSuiPtb(args: {
+  senderAddress: string;
+  vaultId: string;
+  ownerCapId: string;
+  amountSui: number;
+  network?: 'mainnet' | 'testnet';
+}): Transaction {
+  const pkg = resolveVaultPackageId({ network: args.network ?? 'testnet' });
+  const mist = BigInt(Math.max(1, Math.round(args.amountSui * 1e9)));
+  const tx = new Transaction();
+  tx.setSender(args.senderAddress);
+  const [rescued] = tx.moveCall({
+    target: `${pkg}::policy_vault::owner_emergency_withdraw`,
+    typeArguments: ['0x2::sui::SUI'],
+    arguments: [tx.object(args.vaultId), tx.object(args.ownerCapId), tx.pure.u64(mist)],
+  });
+  if (rescued) tx.transferObjects([rescued], tx.pure.address(args.senderAddress));
+  return tx;
 }

@@ -45,7 +45,7 @@ const AGENT_PLAIN_PURPOSE: Record<string, string> = {
   sentinel: 'Hunts rugs, DenyCaps & honeypots',
   router: 'Finds cheapest DEX swap route',
   archivist: 'Hashes proofs & seals receipts',
-  ripple: 'Splits 2% into clean-water impact',
+  ripple: 'Opt-in clean-water impact (0% default)',
 };
 
 /**

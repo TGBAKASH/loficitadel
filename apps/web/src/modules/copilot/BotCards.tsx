@@ -20,6 +20,8 @@ export interface BotCardActions {
   onOpenRefund: (address: string) => void;
   onOpenSwap: (coinType: string) => void;
   onOpenOrderbook: (poolName: string) => void;
+  onSimulateSwapPtb?: (card: Extract<BotCard, { kind: 'multi_dex_route' }>) => void;
+  onSimulateDonatePtb?: (amount: number, symbol: 'SUI' | 'LOFI' | 'USDC') => void;
   onNavigate: (district: 'walrus' | 'wellspring' | 'deepbook' | 'shield' | 'squad' | 'sdk' | 'ops' | 'vault') => void;
   onRunCommand: (cmd: string) => void;
   onCopy: (label: string, text: string) => void;
@@ -294,13 +296,24 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
           <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
             Best: {card.bestVenue}
           </span>
-          <button
-            type="button"
-            onClick={() => actions.onOpenSwap(card.toCoinType)}
-            className="btn-primary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
-          >
-            Load in Swap
-          </button>
+          <div className="flex items-center gap-1.5">
+            {actions.onSimulateSwapPtb && (
+              <button
+                type="button"
+                onClick={() => actions.onSimulateSwapPtb?.(card)}
+                className="btn-primary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
+              >
+                Simulate & Sign
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => actions.onOpenSwap(card.toCoinType)}
+              className="btn-secondary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
+            >
+              Load in Markets
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -643,6 +656,125 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
         >
           Open 3D War Table
         </button>
+      </div>
+    );
+  }
+
+  if (card.kind === 'holders_report') {
+    return (
+      <div className="space-y-2 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            Holders · {card.symbol}
+          </span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          Sampled {card.report.sampledNonZeroHolders} accounts · Gini {card.report.sampledGini} · LP {formatUsdCompact(card.report.liquiditySummary.totalLiquidityUsd)}
+        </div>
+        <div className="divide-y" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', borderColor: 'var(--line)' }}>
+          {card.report.holders.slice(0, 5).map((h) => (
+            <div key={h.address} className="flex items-center justify-between py-1 text-[11px]">
+              <span className="tabular-mono truncate" style={{ color: h.isDeployer ? 'var(--warn)' : 'var(--text-secondary)' }}>
+                {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
+                {h.isDeployer ? ' (deployer)' : ''}
+              </span>
+              <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
+                {h.shareOfSamplePct.toFixed(1)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (card.kind === 'bytecode_report') {
+    return (
+      <div className="space-y-1.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="tabular-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+            Move ABI · {card.report.packageId.slice(0, 10)}… (v{card.report.version})
+          </span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          {card.report.modules.length} module(s) · {(card.report.totalBytes / 1024).toFixed(1)} KB
+        </div>
+        <div className="text-[11px]" style={{ color: card.report.friendEntryTraps.length + card.report.freezeCapabilityEntryFns.length > 0 ? 'var(--warn)' : 'var(--ok)' }}>
+          Mint entry fns: {card.report.mintCapabilityEntryFns.length} · Freeze entry fns: {card.report.freezeCapabilityEntryFns.length} · Friend traps: {card.report.friendEntryTraps.length}
+        </div>
+      </div>
+    );
+  }
+
+  if (card.kind === 'upgradecap_report') {
+    return (
+      <div className="space-y-1.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            UpgradeCap · v{card.report.latestVersion} ({card.report.versionCount} version(s))
+          </span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        <div className="text-[11px]" style={{ color: card.report.status === 'IMMUTABLE_BURNED' ? 'var(--ok)' : 'var(--warn)' }}>
+          {card.report.policyLabel}
+        </div>
+        <div className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+          Owner: {card.report.upgradeCapOwnerSuins ?? card.report.upgradeCapOwnerAddress?.slice(0, 14) ?? card.report.upgradeCapOwnerKind}
+        </div>
+      </div>
+    );
+  }
+
+  if (card.kind === 'suins_result') {
+    return (
+      <div className="space-y-1.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>SuiNS ({card.network})</span>
+          <ProvenanceTag value={card.provenance} />
+        </div>
+        <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-primary)' }}>
+          {card.domain ?? 'No primary .sui name'}
+        </div>
+        <div className="tabular-mono text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+          {card.address ?? 'Unresolved address'}
+        </div>
+        {card.address && (
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => actions.onOpenInspector(card.address!, card.network)} className="btn-secondary rounded-[4px] px-2 py-0.5 text-[10px]">
+              Inspect Address
+            </button>
+            <button type="button" onClick={() => actions.onCopy('Address', card.address!)} className="btn-secondary rounded-[4px] px-2 py-0.5 text-[10px]">
+              Copy
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (card.kind === 'water_donate_ready') {
+    return (
+      <div className="space-y-2 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            Clean-Water Donation ({card.amount} {card.symbol})
+          </span>
+          <ProvenanceTag value="LOCAL" />
+        </div>
+        <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          Recipient: {card.treasury.slice(0, 12)}…{card.treasury.slice(-8)}
+        </div>
+        {actions.onSimulateDonatePtb && (
+          <button
+            type="button"
+            onClick={() => actions.onSimulateDonatePtb?.(card.amount, card.symbol)}
+            className="btn-primary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
+          >
+            Simulate & Sign Donation
+          </button>
+        )}
       </div>
     );
   }

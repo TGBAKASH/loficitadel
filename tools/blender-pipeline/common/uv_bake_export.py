@@ -112,11 +112,15 @@ def pack_and_unwrap_uvs(
 
 
 def _configure_cycles_cpu(samples: int = 24) -> None:
+    try:
+        from .gpu_cycles import configure_cycles_gpu
+        configure_cycles_gpu(samples=samples, width=1024, height=1024, use_denoiser=True)
+    except Exception:
+        scene = bpy.context.scene
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = samples
     scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = samples
-    scene.cycles.use_denoising = False
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.04
     scene.cycles.max_bounces = 4
@@ -456,7 +460,7 @@ def generate_lod_copy(
                 mod.object = mapping[mod.object]
 
     for dup in copies:
-        if dup.type != "MESH" or dup.data is None or len(dup.data.polygons) < 16:
+        if dup.type != "MESH" or dup.data is None or len(dup.data.polygons) < 16 or dup.data.shape_keys is not None:
             continue
         dec = dup.modifiers.new(name=f"Decimate_{suffix}", type="DECIMATE")
         dec.decimate_type = "COLLAPSE"
@@ -544,6 +548,8 @@ def export_glb(
             export_materials="EXPORT",
             export_animations=export_animations,
             export_skins=has_armature,
+            export_morph=True,
+            export_morph_normal=True,
             export_all_influences=False,
             export_def_bones=True,
             export_nla_strips=True,

@@ -10,6 +10,7 @@ import {
   PostFXPipeline,
   SANCTUARY_TOUR_KEYFRAMES,
   StudioEnvironmentController,
+  applySplitViewportFrustum,
   sharedQualityGovernor,
   type DistrictId,
 } from '../engine';
@@ -189,14 +190,24 @@ const CameraAndTelemetryBridge: React.FC<{
   entranceActive: boolean;
   entranceProgress: number;
   showCutaway: boolean;
+  splitLeftOcclusion: number;
   controlsRef: React.RefObject<React.ComponentRef<typeof OrbitControls> | null>;
-}> = ({ district, tourActive, entranceActive, entranceProgress, showCutaway, controlsRef }) => {
+}> = ({ district, tourActive, entranceActive, entranceProgress, showCutaway, splitLeftOcclusion, controlsRef }) => {
   const { camera, size } = useThree();
   const rigRef = React.useRef(new CitadelCameraRig());
   const lookVecRef = React.useRef(new THREE.Vector3());
   const transitioningRef = React.useRef(false);
   const timerRef = React.useRef(0);
   const isPortrait = size.width / Math.max(1, size.height) < 0.85;
+
+  React.useEffect(() => {
+    applySplitViewportFrustum(
+      camera as THREE.PerspectiveCamera,
+      size.width,
+      size.height,
+      isPortrait ? 0 : splitLeftOcclusion,
+    );
+  }, [camera, size.width, size.height, isPortrait, splitLeftOcclusion]);
 
   React.useEffect(() => {
     if (entranceActive) {
@@ -246,7 +257,9 @@ const CameraAndTelemetryBridge: React.FC<{
   return null;
 };
 
-export const CitadelCanvas: React.FC = () => {
+export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
+  splitLeftOcclusion = 0,
+}) => {
   const district = useCitadelStore((s) => s.activeDistrict);
   const qualityPreset = useCitadelStore((s) => s.qualityPreset);
   const setQualityPreset = useCitadelStore((s) => s.setQualityPreset);
@@ -271,24 +284,25 @@ export const CitadelCanvas: React.FC = () => {
   const activeTrialStance = useCitadelStore((s) => s.activeTrialStance);
   const trialPulse = useCitadelStore((s) => s.trialPulse);
   const shieldViewMode = useCitadelStore((s) => s.shieldViewMode);
+  const swarm = useCitadelStore((s) => s.swarmInvestigation);
 
   const controlsRef = React.useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
 
   const presetAudit = React.useMemo(() => buildPresetLofiAudit(), []);
-  const presetClusters = React.useMemo(
-    () =>
-      buildHolderClusterReport(
-        '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
-        [
-          { address: '0x11', balance: 2800000, funder: '0xf1' },
-          { address: '0x12', balance: 1100000, funder: '0xf1' },
-          { address: '0x13', balance: 950000, funder: '0xf1' },
-          { address: '0x21', balance: 1900000, funder: '0xf2' },
-          { address: '0x31', balance: 1400000, funder: '0xf3' },
-        ],
-      ),
-    [],
-  );
+  const liveClusters = React.useMemo(() => {
+    const pools = swarm.pools;
+    if (pools.length > 0) {
+      return buildHolderClusterReport(
+        swarm.target || '0x0',
+        pools.map((p, i) => ({
+          address: `0x${p.dexId.slice(0, 8)}${String(i).padStart(4, '0')}`,
+          balance: Math.max(1, Math.round(p.liquidityUsd)),
+          funder: p.dexId,
+        })),
+      );
+    }
+    return buildHolderClusterReport(swarm.target || '0x0', []);
+  }, [swarm.target, swarm.pools]);
 
   React.useEffect(() => {
     sharedQualityGovernor.setPreset(qualityPreset);
@@ -341,6 +355,7 @@ export const CitadelCanvas: React.FC = () => {
           entranceActive={entranceActive}
           entranceProgress={entranceProgress}
           showCutaway={showSolarCutaway}
+          splitLeftOcclusion={splitLeftOcclusion}
           controlsRef={controlsRef}
         />
 
@@ -367,7 +382,7 @@ export const CitadelCanvas: React.FC = () => {
               onSelectSite={setSelectedSiteId}
             />
           ) : district === 'shield' ? (
-            <ShieldGraphWorld audit={presetAudit} clusters={presetClusters} viewMode={shieldViewMode} />
+            <ShieldGraphWorld audit={presetAudit} clusters={liveClusters} viewMode={shieldViewMode} />
           ) : district === 'flurry' ? (
             <FlurryStudioWorld stage={flurryStage} pose={flurryPose} />
           ) : (

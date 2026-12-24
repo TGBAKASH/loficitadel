@@ -247,14 +247,14 @@ export function runLocalSquadMission(params: {
         to: 'glacier',
         kind: 'finding',
         status: 'verified',
-        headline: `Cleared — Grade ${audit.grade} (${audit.overallScore}/100)`,
+        headline: 'Supply locked — zero DenyCap, immutable TreasuryCap',
         summarySimple: 'Fixed 1B supply verified, TreasuryCap permanently burned, zero freeze risk, clean holder spread.',
         summaryPro: `caps_ok=true denyCap=false hhi=${clusters.hhiIndex} gini=${clusters.giniCoefficient}`,
         toolName: 'audit_move_capabilities',
         durationMs: 16,
         xmlWrapped: true,
         evidence: [
-          { label: 'Grade', value: `${audit.grade} (${audit.overallScore})`, tone: 'aqua' },
+          { label: 'Caps', value: 'LOCKED', tone: 'aqua' },
           { label: 'TreasuryCap', value: 'BURNED', tone: 'aqua' },
           { label: 'HHI', value: String(clusters.hhiIndex), tone: 'ice' },
         ],
@@ -266,10 +266,10 @@ export function runLocalSquadMission(params: {
       to: 'archivist',
       kind: 'finding',
       status: 'verified',
-      headline: vetoed ? 'Skipping clean-water routing on vetoed token' : '2% clean-water split ready (~1,700 L / $2 SUI)',
+      headline: vetoed ? 'Skipping clean-water routing on vetoed token' : '0% default fee · opt-in water split ready',
       summarySimple: vetoed
         ? 'No donation split attached because SENTINEL blocked the trade.'
-        : 'Routing just 2% of your trade funds solar-pumped drinking water for rural families.',
+        : 'Default fee is 0% — optional 1–5% split funds solar-pumped drinking water for rural families.',
       summaryPro: `impact_benchmark=${FOUNDATION_BENCHMARKS.totalDailyLiters}L/day treasury=0xb1a9…69c`,
       toolName: 'foundation_estimator',
       durationMs: 6,
@@ -909,8 +909,8 @@ export async function runLiveSquadMission(params: {
       kind: vetoed ? 'veto' : 'finding',
       status: vetoed ? 'veto' : 'verified',
       headline: vetoed
-        ? `LIVE VETO — Grade ${a.grade} (${a.overallScore}/100)`
-        : `LIVE Move Scan Cleared — Grade ${a.grade} (${a.overallScore}/100)`,
+        ? 'LIVE VETO — High-risk capability detected'
+        : `LIVE Move Scan Cleared — ${auditRes.moduleCount} module(s)`,
       summarySimple: `${auditRes.moduleCount} module(s) read live from Sui ${pkgNet}. DenyCap=${a.denyCapPresent ? 'YES' : 'NO'}, TreasuryCap burned=${a.treasuryCapBurned ? 'YES' : 'NO'}, UpgradeCap=${a.upgradeCapImmutable ? 'Immutable' : 'Active'}.`,
       summaryPro: `modules=${Object.keys(a.graph.nodes).length} riskVectors=${a.riskVectors.length} denyCap=${a.denyCapPresent} upgradeImmutable=${a.upgradeCapImmutable}`,
       toolName: 'sui_graphql_package_audit',
@@ -918,7 +918,7 @@ export async function runLiveSquadMission(params: {
       xmlWrapped: true,
       evidence: [
         { label: 'Modules', value: String(auditRes.moduleCount), tone: 'ice' },
-        { label: 'Grade', value: `${a.grade} (${a.overallScore})`, tone: vetoed ? 'rose' : 'aqua' },
+        { label: 'Status', value: vetoed ? 'BLOCKED' : 'CLEAR', tone: vetoed ? 'rose' : 'aqua' },
         { label: 'DenyCap', value: a.denyCapPresent ? 'PRESENT' : 'ABSENT', tone: a.denyCapPresent ? 'rose' : 'aqua' },
       ],
     });
@@ -991,7 +991,7 @@ export async function runLiveSquadMission(params: {
   });
 
   const waterNote = routeRes.live
-    ? `At live swap scale, a 2% clean-water split routes real impact directly toward ${FOUNDATION_BENCHMARKS.solarFacilities} solar hubs.`
+    ? `At live swap scale, default fee is 0% — optional 1–5% clean-water split routes impact directly toward ${FOUNDATION_BENCHMARKS.solarFacilities} solar hubs.`
     : 'Clean-water split stays paused unless trade passes Sentinel checks.';
   push({
     from: 'ripple',

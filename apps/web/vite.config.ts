@@ -5,6 +5,9 @@ import path from 'node:path';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    exclude: ['@mysten/walrus-wasm'],
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

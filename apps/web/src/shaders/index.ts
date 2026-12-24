@@ -12,6 +12,8 @@ import * as pqcLatticeShield from './pqcLatticeShield.glsl';
 import * as comicInkCel from './comicInkCel.glsl';
 import * as yetiArchetypeFx from './yetiArchetypeFx.glsl';
 import * as diamondGrillzSparkle from './diamondGrillzSparkle.glsl';
+import * as handoffRibbon from './handoffRibbon.glsl';
+import * as warTableRunes from './warTableRunes.glsl';
 
 export {
   beerLambertIce,
@@ -28,6 +30,8 @@ export {
   comicInkCel,
   yetiArchetypeFx,
   diamondGrillzSparkle,
+  handoffRibbon,
+  warTableRunes,
 };
 
 export interface RegisteredShaderEntry {
@@ -51,4 +55,6 @@ export const ALL_CITADEL_SHADERS: readonly RegisteredShaderEntry[] = [
   { id: 'comicInkCel', vertexShader: comicInkCel.VERTEX_SHADER, fragmentShader: comicInkCel.FRAGMENT_SHADER },
   { id: 'yetiArchetypeFx', vertexShader: yetiArchetypeFx.VERTEX_SHADER, fragmentShader: yetiArchetypeFx.FRAGMENT_SHADER },
   { id: 'diamondGrillzSparkle', vertexShader: diamondGrillzSparkle.VERTEX_SHADER, fragmentShader: diamondGrillzSparkle.FRAGMENT_SHADER },
+  { id: 'handoffRibbon', vertexShader: handoffRibbon.VERTEX_SHADER, fragmentShader: handoffRibbon.FRAGMENT_SHADER },
+  { id: 'warTableRunes', vertexShader: warTableRunes.VERTEX_SHADER, fragmentShader: warTableRunes.FRAGMENT_SHADER },
 ];

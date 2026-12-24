@@ -4,21 +4,21 @@
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_glacier_lod0.glb",
   "triangles": 15288,
   "vertices": 7919,
-  "file_bytes": 1283236,
+  "file_bytes": 1395980,
   "bounds_min": [
-    -0.58115,
-    -0.73436,
-    0.0
+    -0.81694,
+    -0.60544,
+    0.00724
   ],
   "bounds_max": [
-    0.4407,
-    0.37058,
-    2.6222
+    0.81689,
+    0.30757,
+    2.63553
   ],
   "size": [
-    1.02185,
-    1.10494,
-    2.6222
+    1.63383,
+    0.91301,
+    2.62829
   ],
   "materials": [
     "glacier_accent",
@@ -54,14 +54,20 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
   "baked_textures": {}
 }

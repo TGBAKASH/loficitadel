@@ -153,3 +153,24 @@ fun test_revoked_agent_vault_blocks_execution() {
     agent_vault::authorize_execution(&mut v, RECIPIENT, 100_000_000, 50, 2_000_000, b"nonce-rev", hash32(1), hash32(2), &clk, scenario.ctx());
     abort 999
 }
+
+#[test]
+#[expected_failure(abort_code = 6, location = enclave_registry)]
+fun test_authorize_with_enclave_signature_rejects_bad_sig() {
+    let mut scenario = ts::begin(ADMIN);
+    let mut clk = clock::create_for_testing(scenario.ctx());
+    clk.set_for_testing(1_000_000);
+    let (cap, mut cfg) = enclave_registry::create_config_for_testing(scenario.ctx());
+    enclave_registry::update_pcrs(&mut cfg, &cap, pcr48(1), pcr48(2), pcr48(3), scenario.ctx());
+    let enc = enclave_registry::create_enclave_for_testing(
+        &cfg,
+        x"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        scenario.ctx(),
+    );
+    let mut v = agent_vault::create_agent_vault(GUARDIAN, RECIPIENT, 500_000_000, 150, &clk, scenario.ctx());
+    let bad_sig = x"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+    agent_vault::authorize_with_enclave_signature(
+        &mut v, &enc, &cfg, RECIPIENT, 100_000_000, 50, 2_000_000, b"nonce-sig", hash32(1), hash32(2), bad_sig, &clk, scenario.ctx()
+    );
+    abort 999
+}

@@ -5,6 +5,14 @@ import {
   fromRawUnits,
   toRawUnits,
 } from './multiDexRouter.js';
+import {
+  inspectUpgradeCapAndVersionsLive,
+  type UpgradeCapInspection,
+} from '../forensics/upgradeCapInspector.js';
+import {
+  inspectMoveBytecodeLive,
+  type MoveBytecodeAuditReport,
+} from '../forensics/moveBytecodeInspector.js';
 
 /**
  * AEGIS Deep Coin & Contract Security Engine v2 (`deepCoinSecurity.ts`).
@@ -94,6 +102,8 @@ export interface DeepCoinSecurityReport {
   readonly capQueryOk: boolean;
   readonly isRegulated: boolean;
   readonly capOwnership: CapOwnershipRecord[];
+  readonly upgradeCap?: UpgradeCapInspection;
+  readonly bytecodeAudit?: MoveBytecodeAuditReport;
   readonly honeypot: HoneypotRoundTripResult;
   readonly checks: DeepSecurityCheck[];
   readonly scannedAtMs: number;
@@ -573,7 +583,7 @@ export async function runDeepCoinSecurityAuditLive(
   const metaQuery = `query Meta($ct: String!) { coinMetadata(coinType: $ct) { name symbol decimals description iconUrl supply } }`;
 
   try {
-    const [pkgData, metaData, capData] = await Promise.all([
+    const [pkgData, metaData, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
       gql<{
         package?: {
           version?: number;
@@ -607,6 +617,8 @@ export async function runDeepCoinSecurityAuditLive(
             d2: `0x2::coin::DenyCapV2<${coinType}>`,
           }).catch(() => null)
         : Promise.resolve(null),
+      inspectUpgradeCapAndVersionsLive(packageId, network),
+      inspectMoveBytecodeLive(packageId, network),
     ]);
 
     const modNodes = pkgData?.package?.modules?.nodes ?? [];
@@ -739,13 +751,44 @@ export async function runDeepCoinSecurityAuditLive(
       deployAgeDays,
       moduleNames,
       structNames,
-      dangerousFunctions,
-      packageEntryTraps,
+      dangerousFunctions: Array.from(
+        new Set([
+          ...dangerousFunctions,
+          ...(bytecodeInfo.live ? bytecodeInfo.coinDrainRiskFns : []),
+        ]),
+      ),
+      packageEntryTraps: Array.from(
+        new Set([
+          ...packageEntryTraps,
+          ...(bytecodeInfo.live ? bytecodeInfo.friendEntryTraps : []),
+        ]),
+      ),
       otwValid,
       capQueryOk,
       capOwnership,
       honeypot,
     });
+
+    const extraChecks: DeepSecurityCheck[] = [...evaluated.checks];
+    if (upgradeCapInfo.live && upgradeCapInfo.upgradeCapId) {
+      extraChecks.push({
+        id: 'live-upgradecap-owner',
+        category: 'upgrade',
+        title: 'Live UpgradeCap Authority',
+        status:
+          upgradeCapInfo.status === 'IMMUTABLE_BURNED' || upgradeCapInfo.status === 'POLICY_DEP_ONLY'
+            ? 'pass'
+            : upgradeCapInfo.status === 'OBJECT_MULTISIG_OR_TIMELOCK'
+              ? 'info'
+              : 'warn',
+        scoreDelta: 0,
+        evidence: `${upgradeCapInfo.policyLabel} (${upgradeCapInfo.upgradeCapOwnerSuins ?? upgradeCapInfo.upgradeCapOwnerKind})`,
+        explanation:
+          upgradeCapInfo.status === 'IMMUTABLE_BURNED'
+            ? 'Genesis UpgradeCap was permanently destroyed/immutable — code cannot be changed.'
+            : `UpgradeCap ${upgradeCapInfo.upgradeCapId.slice(0, 10)}… is currently controlled by ${upgradeCapInfo.upgradeCapOwnerKind}.`,
+      });
+    }
 
     return {
       live: true,
@@ -753,7 +796,10 @@ export async function runDeepCoinSecurityAuditLive(
       targetInput: clean,
       packageId,
       coinType,
-      ...evaluated,
+      score: evaluated.score,
+      grade: evaluated.grade,
+      riskVerdict: evaluated.riskVerdict,
+      checks: extraChecks,
       metadata,
       packageInfo: {
         version: pkgData?.package?.version ?? 1,
@@ -770,6 +816,8 @@ export async function runDeepCoinSecurityAuditLive(
       capQueryOk,
       isRegulated,
       capOwnership,
+      upgradeCap: upgradeCapInfo,
+      bytecodeAudit: bytecodeInfo,
       honeypot,
       scannedAtMs: Date.now(),
       latencyMs: Math.max(1, Date.now() - started),

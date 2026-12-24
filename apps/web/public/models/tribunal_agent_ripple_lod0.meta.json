@@ -4,21 +4,21 @@
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_ripple_lod0.glb",
   "triangles": 15688,
   "vertices": 8121,
-  "file_bytes": 1319540,
+  "file_bytes": 1432344,
   "bounds_min": [
-    -0.59821,
-    -0.73436,
-    0.0
+    -0.81694,
+    -0.45026,
+    0.00724
   ],
   "bounds_max": [
-    0.43189,
-    0.28033,
-    2.27686
+    0.81689,
+    0.30757,
+    2.25873
   ],
   "size": [
-    1.0301,
-    1.01469,
-    2.27686
+    1.63383,
+    0.75783,
+    2.25149
   ],
   "materials": [
     "honed_obsidian",
@@ -54,14 +54,20 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
   "baked_textures": {}
 }

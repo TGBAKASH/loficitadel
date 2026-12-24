@@ -8,6 +8,14 @@ import {
 } from 'lucide-react';
 import {
   SUPPORTED_SWAP_TOKENS,
+  analyzeSwapExecutionRisk,
+  buildCreateBalanceManagerPtb,
+  buildOhlcvCandlesFromTrades,
+  buildPlaceDeepBookLimitOrderPtb,
+  compileAndSimulateSwapPtb,
+  discoverUserBalanceManagersLive,
+  fetchDeepBookOrderUpdatesLive,
+  fetchDeepBookRecentTradesLive,
   formatUsdCompact,
   getOfficialDexUrl,
   simulateOrderbookFill,
@@ -15,8 +23,14 @@ import {
   type DexScreenerTokenSummary,
   type DexTokenSpec,
   type MultiDexComparisonResult,
+  type OhlcvCandle,
 } from '@lofi-citadel/sui-engine';
 import { FrostPanel } from '../../design-system';
+import {
+  OrderbookDepthCanvas,
+  RouteComparisonBars,
+  TradesAndCandlesCanvas,
+} from '../../components/charts';
 import {
   fetchDeepBookDirect,
   fetchDeepBookPoolsDirect,
@@ -229,12 +243,26 @@ export const DeepBookPanel: React.FC = () => {
     venue: string;
   }> | null>(null);
 
-  // Live DeepBook v3 pools (all 27!) + L2 Fill & Slippage Simulator
+  // Live DeepBook v3 pools (all 27!), candles, maker flow, BalanceManagers & Fill Simulator
   const [allPools, setAllPools] = React.useState<string[]>(QUICK_DEEPBOOK_POOLS);
   const [poolSearch, setPoolSearch] = React.useState('');
   const [bookBusy, setBookBusy] = React.useState(false);
   const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
   const [simSizeDraft, setSimSizeDraft] = React.useState<string>('5000');
+  const [slippageBps, setSlippageBps] = React.useState<number>(100);
+  const [ohlcvCandles, setOhlcvCandles] = React.useState<OhlcvCandle[]>([]);
+  const [orderFlowStats, setOrderFlowStats] = React.useState<{ cancelRatioPct: number; sampleSize: number; note: string } | null>(null);
+  const [balanceManagers, setBalanceManagers] = React.useState<string[]>([]);
+  const [selectedManagerId, setSelectedManagerId] = React.useState<string>('');
+  const [limitPrice, setLimitPrice] = React.useState<string>('');
+  const [limitQty, setLimitQty] = React.useState<string>('10');
+  const [limitSide, setLimitSide] = React.useState<'buy' | 'sell'>('buy');
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const waterSplitBps = useCitadelStore((s) => s.waterSplitBps);
+  const setWaterSplitBps = useCitadelStore((s) => s.setWaterSplitBps);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
+  const networkMode = useCitadelStore((s) => s.networkMode);
+  const activeNet: 'mainnet' | 'testnet' = networkMode === 'testnet' ? 'testnet' : 'mainnet';
 
   const fillSim = React.useMemo(
     () => simulateOrderbookFill(book, simSide, Number(simSizeDraft) || 0),
@@ -347,17 +375,44 @@ export const DeepBookPanel: React.FC = () => {
     const seq = ++bookSeqRef.current;
     setBookBusy(true);
     try {
-      const res = await fetchDeepBookDirect(targetPool, 'mainnet');
+      const [res, tradesRes, updatesRes] = await Promise.all([
+        fetchDeepBookDirect(targetPool, 'mainnet'),
+        fetchDeepBookRecentTradesLive(targetPool, 'mainnet', 80).catch(() => []),
+        fetchDeepBookOrderUpdatesLive(targetPool, 'mainnet', 60).catch(() => null),
+      ]);
       if (bookSeqRef.current !== seq) return;
       if (res.live && res.book) {
         setBookSnapshotDirect(res.book, res.dataOrigin);
+        setLimitPrice((prev) => (prev ? prev : res.book!.midPrice > 0 ? res.book!.midPrice.toFixed(4) : '1.0000'));
       } else {
         pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
+      }
+      setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
+      if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
+        setOrderFlowStats({
+          cancelRatioPct: Math.round(updatesRes.metrics.cancelToPlaceRatio * 100),
+          sampleSize: updatesRes.metrics.totalUpdates,
+          note: updatesRes.metrics.anomalyAlert ?? 'Normal maker flow',
+        });
+      } else {
+        setOrderFlowStats(null);
       }
     } finally {
       if (bookSeqRef.current === seq) setBookBusy(false);
     }
   }, [poolKey, setBookSnapshotDirect, pushToast]);
+
+  React.useEffect(() => {
+    if (!walletAddress) {
+      setBalanceManagers([]);
+      setSelectedManagerId('');
+      return;
+    }
+    void discoverUserBalanceManagersLive(walletAddress, activeNet).then((list) => {
+      setBalanceManagers(list);
+      if (list[0]) setSelectedManagerId(list[0]);
+    });
+  }, [walletAddress, activeNet]);
 
   const initRef = React.useRef(false);
   React.useEffect(() => {
@@ -630,6 +685,104 @@ export const DeepBookPanel: React.FC = () => {
               </div>
             )}
 
+            {/* Live MEV / Slippage Advice + Executable Swap PTB Action */}
+            {liveRoute?.live && liveRoute.bestAmountOut > 0 && (() => {
+              const advisor = analyzeSwapExecutionRisk({
+                route: liveRoute,
+                tradeUsd: Number(amountDraft) * (fromToken.symbol === 'SUI' && liveSuiUsd > 0 ? liveSuiUsd : 1),
+                totalPoolLiquidityUsd: marketInfo?.totalLiquidityUsd,
+                volatility24hPct: marketInfo?.priceChange24h,
+              });
+              const bestQuote = liveRoute.quotes.find((q) => q.isBest) ?? liveRoute.quotes.find((q) => q.ok && q.amountOut > 0);
+              return (
+                <div
+                  className="space-y-3 rounded-[4px] p-3.5"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                        Execution Plan · {amountDraft} {fromToken.symbol} → {liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
+                      </div>
+                      <div className="tabular-mono text-[11px]" style={{ color: advisor.executionStyle === 'market_single' ? 'var(--ok)' : 'var(--warn)' }}>
+                        {advisor.headline} · Recommended slippage: {advisor.recommendedSlippageBps} bps
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        <span>Slippage</span>
+                        <select
+                          value={slippageBps}
+                          onChange={(e) => setSlippageBps(Number(e.target.value))}
+                          className="tabular-mono rounded-[4px] px-2 py-1 text-[11px]"
+                          style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                        >
+                          <option value={25}>0.25%</option>
+                          <option value={50}>0.50%</option>
+                          <option value={100}>1.00%</option>
+                          <option value={250}>2.50%</option>
+                        </select>
+                      </label>
+
+                      <label className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        <span>Water opt-in</span>
+                        <select
+                          value={waterSplitBps}
+                          onChange={(e) => setWaterSplitBps(Number(e.target.value))}
+                          className="tabular-mono rounded-[4px] px-2 py-1 text-[11px]"
+                          style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                        >
+                          <option value={0}>0% (default)</option>
+                          <option value={100}>1%</option>
+                          <option value={200}>2%</option>
+                          <option value={500}>5%</option>
+                        </select>
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openTxProposal({
+                            id: `swap_${Date.now()}`,
+                            title: `Swap ${amountDraft} ${fromToken.symbol} → ${toToken.symbol}`,
+                            subtitle: `Clear-signed Mainnet PTB via ${liveRoute.bestVenue}`,
+                            kind: 'swap',
+                            network: 'mainnet',
+                            metadataSummary: {
+                              Input: `${amountDraft} ${fromToken.symbol}`,
+                              'Est Output': `${liveRoute.bestAmountOut.toFixed(4)} ${toToken.symbol}`,
+                              Slippage: `${(slippageBps / 100).toFixed(2)}%`,
+                              'Water Opt-In': `${(waterSplitBps / 100).toFixed(1)}%`,
+                            },
+                            buildTx: async (senderAddress) => {
+                              const compiled = await compileAndSimulateSwapPtb({
+                                walletAddress: senderAddress,
+                                from: fromToken,
+                                to: toToken,
+                                amountIn: Number(amountDraft) || 1,
+                                slippageBps,
+                                preferredQuote: bestQuote,
+                                waterSplitBps,
+                              });
+                              if (!compiled.ok || !compiled.tx) {
+                                throw new Error(compiled.error ?? compiled.simulationError ?? 'Swap PTB simulation failed');
+                              }
+                              return compiled.tx;
+                            },
+                          })
+                        }
+                        className="btn-primary h-8 rounded-[4px] px-4 text-[12px] font-medium"
+                      >
+                        Simulate &amp; Sign Swap
+                      </button>
+                    </div>
+                  </div>
+                  <RouteComparisonBars quotes={liveRoute.quotes} toSymbol={toToken.symbol} />
+                </div>
+              );
+            })()}
+
             {/* Borderless Quote Comparison Table + Official DEX Links */}
             <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
               <div
@@ -865,6 +1018,154 @@ export const DeepBookPanel: React.FC = () => {
                     {fillSim.isComplete ? `Filled · ${fillSim.levelsConsumed} lvls` : `Partial (${fillSim.filledQty.toLocaleString()})`}
                   </strong>
                 </div>
+              </div>
+            </div>
+
+            {/* 60fps Canvas Cumulative Depth & Executed OHLCV Candlestick Charts */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <OrderbookDepthCanvas
+                bids={book.bids}
+                asks={book.asks}
+                midPrice={book.midPrice}
+                baseSymbol={book.baseSymbol}
+                quoteSymbol={book.quoteSymbol}
+              />
+              <TradesAndCandlesCanvas
+                candles={ohlcvCandles}
+                pairLabel={`${book.baseSymbol}/${book.quoteSymbol}`}
+              />
+            </div>
+
+            {orderFlowStats && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] px-3 py-2 text-[11px]"
+                style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
+              >
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  DeepBook Maker Flow ({orderFlowStats.sampleSize} recent events): {orderFlowStats.note}
+                </span>
+                <span className="tabular-mono" style={{ color: orderFlowStats.cancelRatioPct > 65 ? 'var(--warn)' : 'var(--ok)' }}>
+                  Cancel ratio: {orderFlowStats.cancelRatioPct}%
+                </span>
+              </div>
+            )}
+
+            {/* Direct On-Chain DeepBook v3 Limit Order & BalanceManager Console */}
+            <div
+              className="space-y-3 rounded-[4px] p-3.5 text-xs"
+              style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    DeepBook v3 CLOB Limit Order ({poolKey.replace('_', '/')})
+                  </h4>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {balanceManagers.length > 0
+                      ? `${balanceManagers.length} BalanceManager(s) detected on ${activeNet}`
+                      : walletAddress
+                        ? `No BalanceManager owned on ${activeNet} — create one below`
+                        : 'Preview limit order PTB or connect wallet to use your BalanceManager'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openTxProposal({
+                      id: `db_mgr_${Date.now()}`,
+                      title: 'Create DeepBook v3 BalanceManager',
+                      subtitle: `Mints & shares your non-custodial DeepBook Margin/CLOB account on ${activeNet}`,
+                      kind: 'deepbook_deposit',
+                      network: activeNet,
+                      buildTx: async (senderAddress) => {
+                        const built = await buildCreateBalanceManagerPtb(senderAddress, activeNet);
+                        if (!built.ok || !built.tx) throw new Error(built.error ?? 'Failed to build BalanceManager PTB');
+                        return built.tx;
+                      },
+                      onConfirmed: () => {
+                        if (walletAddress) {
+                          void discoverUserBalanceManagersLive(walletAddress, activeNet).then(setBalanceManagers);
+                        }
+                      },
+                    })
+                  }
+                  className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
+                >
+                  + Create BalanceManager
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                <select
+                  value={limitSide}
+                  onChange={(e) => setLimitSide(e.target.value as 'buy' | 'sell')}
+                  className="rounded-[4px] px-2.5 py-1.5 text-[11px]"
+                  style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                >
+                  <option value="buy">Buy Limit (Bid)</option>
+                  <option value="sell">Sell Limit (Ask)</option>
+                </select>
+                <input
+                  type="number"
+                  step="any"
+                  value={limitPrice}
+                  onChange={(e) => setLimitPrice(e.target.value)}
+                  placeholder="Limit price"
+                  className="tabular-mono rounded-[4px] px-2.5 py-1.5 text-[11px] outline-none"
+                  style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                />
+                <input
+                  type="number"
+                  step="any"
+                  value={limitQty}
+                  onChange={(e) => setLimitQty(e.target.value)}
+                  placeholder={`Qty (${book.baseSymbol})`}
+                  className="tabular-mono rounded-[4px] px-2.5 py-1.5 text-[11px] outline-none"
+                  style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                />
+                <input
+                  value={selectedManagerId}
+                  onChange={(e) => setSelectedManagerId(e.target.value)}
+                  placeholder="BalanceManager 0x… (optional)"
+                  className="tabular-mono rounded-[4px] px-2.5 py-1.5 text-[11px] outline-none"
+                  style={{ background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const priceNum = Number(limitPrice) || book.midPrice || 1;
+                    const qtyNum = Number(limitQty) || 10;
+                    const mgr = selectedManagerId.trim() || balanceManagers[0];
+                    if (!mgr) {
+                      pushToast({ tone: 'warning', title: 'BalanceManager Required', message: 'Create or paste a BalanceManager 0x ID first.' });
+                      return;
+                    }
+                    openTxProposal({
+                      id: `db_limit_${Date.now()}`,
+                      title: `${limitSide.toUpperCase()} Limit ${qtyNum} ${book.baseSymbol} @ ${priceNum}`,
+                      subtitle: `DeepBook v3 ${poolKey} · Manager ${mgr.slice(0, 10)}…`,
+                      kind: 'deepbook_limit',
+                      network: activeNet,
+                      metadataSummary: { Pool: poolKey, Price: priceNum, Quantity: qtyNum, Side: limitSide },
+                      buildTx: async (senderAddress) => {
+                        const built = await buildPlaceDeepBookLimitOrderPtb({
+                          sender: senderAddress,
+                          network: activeNet,
+                          managerId: mgr,
+                          poolKey,
+                          price: priceNum,
+                          quantity: qtyNum,
+                          side: limitSide,
+                        });
+                        if (!built.ok || !built.tx) throw new Error(built.error ?? 'Failed to build Limit Order PTB');
+                        return built.tx;
+                      },
+                    });
+                  }}
+                  className="btn-primary rounded-[4px] px-3 py-1.5 text-[11px] font-medium"
+                >
+                  Simulate Limit Order
+                </button>
               </div>
             </div>
 

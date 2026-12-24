@@ -5,6 +5,7 @@ import {
   USDC_MAINNET_TYPE,
 } from '@lofi-citadel/shared-types';
 import { OFFICIAL_DEX_URLS } from './protocolRegistry.js';
+import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
 
 /**
  * Live Multi-DEX Meta-Router Engine (`multiDexRouter.ts`).
@@ -55,7 +56,21 @@ export interface DexTokenSpec {
   readonly symbol: string;
   readonly coinType: string;
   readonly decimals: number;
+  readonly decimalsUnverified?: boolean;
   readonly category?: 'bluechip' | 'stable' | 'meme' | 'defi' | 'lst';
+}
+
+export async function resolveSwapTokenSpec(spec: DexTokenSpec): Promise<DexTokenSpec> {
+  if (!spec.decimalsUnverified && SUPPORTED_SWAP_TOKENS.some((t) => t.coinType === spec.coinType)) {
+    return spec;
+  }
+  const meta = await getCoinMetadataLive(spec.coinType, 'mainnet');
+  return {
+    ...spec,
+    symbol: meta.symbol || spec.symbol,
+    decimals: meta.decimals,
+    decimalsUnverified: false,
+  };
 }
 
 export const SUPPORTED_SWAP_TOKENS: readonly DexTokenSpec[] = [
@@ -131,6 +146,8 @@ export interface LiveDexQuote {
   readonly savingsVsWorstPct: number;
   readonly savingsVsWorstOut: number;
   readonly routeKey?: string;
+  readonly rawAftermathRoute?: unknown;
+  readonly executableKind?: 'aftermath_v1_txkind' | 'deepbook_v3_direct' | 'external_only';
 }
 
 export interface MultiDexComparisonResult {
@@ -394,6 +411,8 @@ export function parseAftermathSorResponse(params: {
     isBest: false,
     savingsVsWorstPct: 0,
     savingsVsWorstOut: 0,
+    rawAftermathRoute: params.payload,
+    executableKind: 'aftermath_v1_txkind',
   };
 }
 
@@ -522,20 +541,24 @@ export async function fetchMultiDexRoutesLive(params: {
   signal?: AbortSignal;
   onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
-  const amountInRaw = toRawUnits(params.amountIn, params.from.decimals);
+  const [resolvedFrom, resolvedTo] = await Promise.all([
+    resolveSwapTokenSpec(params.from),
+    resolveSwapTokenSpec(params.to),
+  ]);
+  const amountInRaw = toRawUnits(params.amountIn, resolvedFrom.decimals);
   const timeoutMs = params.timeoutMs ?? 9000;
   const aftermathTimeoutMs = Math.min(timeoutMs, 4500);
-  if (amountInRaw <= 0n || params.from.coinType === params.to.coinType) {
+  if (amountInRaw <= 0n || resolvedFrom.coinType === resolvedTo.coinType) {
     return rankMultiDexQuotes({
-      from: params.from,
-      to: params.to,
+      from: resolvedFrom,
+      to: resolvedTo,
       amountIn: params.amountIn,
       amountInRaw,
       quotes: [],
     });
   }
 
-  const cacheKey = `${params.from.coinType}|${params.to.coinType}|${amountInRaw.toString()}`;
+  const cacheKey = `${resolvedFrom.coinType}|${resolvedTo.coinType}|${amountInRaw.toString()}`;
   const cached = quoteCache.get(cacheKey);
   if (cached && Date.now() - cached.at < QUOTE_CACHE_TTL_MS) {
     return cached.result;
@@ -548,8 +571,8 @@ export async function fetchMultiDexRoutesLive(params: {
       params.onQuote(
         q,
         rankMultiDexQuotes({
-          from: params.from,
-          to: params.to,
+          from: resolvedFrom,
+          to: resolvedTo,
           amountIn: params.amountIn,
           amountInRaw,
           quotes: [...partialQuotes],
@@ -562,8 +585,8 @@ export async function fetchMultiDexRoutesLive(params: {
     ...CETUS_VENUE_QUERIES.map(async (v) => {
       const started = Date.now();
       const qs = new URLSearchParams({
-        from: params.from.coinType,
-        target: params.to.coinType,
+        from: resolvedFrom.coinType,
+        target: resolvedTo.coinType,
         amount: amountInRaw.toString(),
         by_amount_in: 'true',
         v: CETUS_ROUTER_V3_VERSION,
@@ -582,8 +605,8 @@ export async function fetchMultiDexRoutesLive(params: {
           venueLabel: v.venueLabel,
           payload,
           amountInRaw,
-          fromDecimals: params.from.decimals,
-          toDecimals: params.to.decimals,
+          fromDecimals: resolvedFrom.decimals,
+          toDecimals: resolvedTo.decimals,
           latencyMs: Math.max(1, Date.now() - started),
         });
       } catch (err) {
@@ -622,8 +645,8 @@ export async function fetchMultiDexRoutesLive(params: {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              coinInType: params.from.coinType,
-              coinOutType: params.to.coinType,
+              coinInType: resolvedFrom.coinType,
+              coinOutType: resolvedTo.coinType,
               coinInAmount: amountInRaw.toString(),
             }),
           },
@@ -633,8 +656,8 @@ export async function fetchMultiDexRoutesLive(params: {
         quote = parseAftermathSorResponse({
           payload,
           amountInRaw,
-          fromDecimals: params.from.decimals,
-          toDecimals: params.to.decimals,
+          fromDecimals: resolvedFrom.decimals,
+          toDecimals: resolvedTo.decimals,
           latencyMs: Math.max(1, Date.now() - started),
         });
       } catch (err) {
@@ -667,8 +690,8 @@ export async function fetchMultiDexRoutesLive(params: {
 
   const settled = await Promise.all(tasks);
   const finalResult = rankMultiDexQuotes({
-    from: params.from,
-    to: params.to,
+    from: resolvedFrom,
+    to: resolvedTo,
     amountIn: params.amountIn,
     amountInRaw,
     quotes: settled,

@@ -16,6 +16,10 @@ import {
   diamondGrillzSparkle,
   yetiArchetypeFx,
 } from '../../shaders';
+import {
+  YetiAnimationController,
+  type YetiMoodState,
+} from '../../engine/AnimationDirector';
 
 /**
  * Cached GLB asset loader + Canonical `@lofitheyeti` 3D Avatar Engine (`GlbAsset.tsx`).
@@ -268,7 +272,7 @@ export const CanonicalYetiAvatar: React.FC<CanonicalYetiAvatarProps> = ({
 }) => {
   const url = `/models/lofi_yeti_${lod}.glb`;
   const [gltf, setGltf] = React.useState<GLTF | null>(null);
-  const mixerRef = React.useRef<THREE.AnimationMixer | null>(null);
+  const animCtrlRef = React.useRef<YetiAnimationController | null>(null);
   const furMatRef = React.useRef<THREE.ShaderMaterial | null>(null);
   const grillzMatRef = React.useRef<THREE.ShaderMaterial | null>(null);
   const outlineMatRef = React.useRef<THREE.ShaderMaterial | null>(null);
@@ -436,25 +440,34 @@ export const CanonicalYetiAvatar: React.FC<CanonicalYetiAvatarProps> = ({
 
   React.useEffect(() => {
     if (!gltf || !sceneRoot || gltf.animations.length === 0) return;
-    const mixer = new THREE.AnimationMixer(sceneRoot);
-    mixerRef.current = mixer;
-    const match =
-      gltf.animations.find((a) => a.name.toLowerCase().includes(effectiveAction.toLowerCase())) ||
-      gltf.animations.find((a) => a.name.toLowerCase().includes('idle_breathe')) ||
-      gltf.animations[0];
-    if (match) {
-      const action = mixer.clipAction(match);
-      action.reset().fadeIn(0.22).play();
+    const ctrl = new YetiAnimationController(sceneRoot, gltf.animations);
+    animCtrlRef.current = ctrl;
+    ctrl.playClip(effectiveAction, 0.25);
+    const actLow = effectiveAction.toLowerCase();
+    const mood: YetiMoodState =
+      actLow.includes('veto') || actLow.includes('alert')
+        ? 'veto'
+        : actLow.includes('analyze') || actLow.includes('meditate') || actLow.includes('scan')
+          ? 'working'
+          : actLow.includes('celebrate') || actLow.includes('victory') || actLow.includes('grillz')
+            ? 'success'
+            : 'idle';
+    if (mood === 'working') ctrl.setMorph('squint_scan', 0.55, 1.0);
+    else if (mood === 'veto') {
+      ctrl.setMorph('brow_furrow', 0.85, 1.0);
+      ctrl.setMorph('snarl_veto', 0.75, 1.0);
+    } else if (mood === 'success') {
+      ctrl.setMorph('grin_open', 0.65, 1.0);
     }
     return () => {
-      mixer.stopAllAction();
-      mixerRef.current = null;
+      ctrl.dispose();
+      animCtrlRef.current = null;
     };
   }, [gltf, sceneRoot, effectiveAction]);
 
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
-    mixerRef.current?.update(Math.min(delta, 0.05));
+    animCtrlRef.current?.update(delta);
     const fu = furMatRef.current?.uniforms;
     if (fu) {
       if (fu.uTime) fu.uTime.value = t;

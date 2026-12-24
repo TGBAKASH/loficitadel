@@ -4,21 +4,21 @@
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_sentinel_lod0.glb",
   "triangles": 10988,
   "vertices": 5744,
-  "file_bytes": 1008384,
+  "file_bytes": 1120764,
   "bounds_min": [
-    -1.07876,
-    -0.77907,
-    0.0
+    -0.98236,
+    -0.46954,
+    0.00724
   ],
   "bounds_max": [
-    0.53881,
-    0.28033,
-    2.27686
+    0.81689,
+    0.30757,
+    2.25873
   ],
   "size": [
-    1.61757,
-    1.0594,
-    2.27686
+    1.79925,
+    0.77711,
+    2.25149
   ],
   "materials": [
     "anodized_mystic_gold",
@@ -53,14 +53,20 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
   "baked_textures": {}
 }

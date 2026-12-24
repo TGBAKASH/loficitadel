@@ -1,0 +1,539 @@
+import React from 'react';
+import type { Transaction } from '@mysten/sui/transactions';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import {
+  clearSignAndSubmitBuiltTx,
+  dryRunSuiTransaction,
+  type DryRunSummary,
+} from '../lib/suiTxBuilder';
+import {
+  DEFAULT_FIREWALL_POLICY,
+  evaluateTxFirewallPolicy,
+  type FirewallDecision,
+} from '../lib/txFirewall';
+import {
+  connectSuiWallet,
+  discoverSuiWallets,
+  type DiscoveredSuiWallet,
+} from '../lib/walletStandard';
+import { useCitadelStore } from '../stores/useCitadelStore';
+
+/**
+ * Mandatory Non-Custodial Clear-Signing & Simulation Modal (`TxExecutionModal.tsx`).
+ *
+ * Enforces the strict 5-stage Sui execution pipeline on every state-changing user action:
+ *   1. Build PTB via `@mysten/sui` `Transaction`
+ *   2. Dry-Run via Sui 2026 GraphQL `simulateTransaction`
+ *   3. Evaluate Programmable Sentinel Firewall (`ALLOW` / `WARN` / `DENY`)
+ *   4. Wallet Standard `sui:signAndExecuteTransaction` (user explicit wallet approval)
+ *   5. Poll GraphQL finality & record verified Suiscan TX digest
+ */
+
+export interface TxExecutionRequest {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly kind:
+    | 'swap'
+    | 'deepbook_limit'
+    | 'deepbook_deposit'
+    | 'deepbook_withdraw'
+    | 'deepbook_cancel'
+    | 'incinerator_batch'
+    | 'dust_sweep'
+    | 'water_donate'
+    | 'vault_tx'
+    | 'walrus_certify'
+    | 'custom_ptb';
+  readonly network: 'mainnet' | 'testnet';
+  readonly buildTx: (senderAddress: string) => Promise<Transaction>;
+  readonly expectedRecipient?: string;
+  readonly actualRecipient?: string;
+  readonly targetHasDenyCap?: boolean;
+  readonly targetPackageVersion?: number;
+  readonly metadataSummary?: Record<string, string | number>;
+  readonly onConfirmed?: (result: {
+    digest: string;
+    balanceChanges: DryRunSummary['balanceChanges'];
+  }) => void;
+}
+
+type StageId = 'building' | 'simulating' | 'firewall' | 'ready' | 'signing' | 'finalizing' | 'confirmed' | 'error';
+
+export const TxExecutionModal: React.FC = () => {
+  const proposal = useCitadelStore((s) => s.pendingTxProposal);
+  const closeTxProposal = useCitadelStore((s) => s.closeTxProposal);
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const connectedWalletName = useCitadelStore((s) => s.connectedWalletName);
+  const setConnectedWallet = useCitadelStore((s) => s.setConnectedWallet);
+  const recordTxHistory = useCitadelStore((s) => s.recordTxHistory);
+  const pushToast = useCitadelStore((s) => s.pushToast);
+
+  const [wallets, setWallets] = React.useState<DiscoveredSuiWallet[]>([]);
+  const [selectedWallet, setSelectedWallet] = React.useState<DiscoveredSuiWallet | null>(null);
+  const [stage, setStage] = React.useState<StageId>('building');
+  const [builtTx, setBuiltTx] = React.useState<Transaction | null>(null);
+  const [dryRun, setDryRun] = React.useState<DryRunSummary | null>(null);
+  const [firewall, setFirewall] = React.useState<FirewallDecision | null>(null);
+  const [overrideWarn, setOverrideWarn] = React.useState(false);
+  const [digest, setDigest] = React.useState<string | null>(null);
+  const [errMsg, setErrMsg] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const found = discoverSuiWallets();
+    setWallets(found);
+    if (found.length > 0) {
+      const matched =
+        (connectedWalletName && found.find((w) => w.name === connectedWalletName)) || found[0]!;
+      setSelectedWallet(matched);
+    }
+  }, [connectedWalletName, proposal?.id]);
+
+  const runBuildAndSimulate = React.useCallback(async () => {
+    if (!proposal) return;
+    setStage('building');
+    setErrMsg(null);
+    setDigest(null);
+    setOverrideWarn(false);
+
+    // Use connected wallet address for exact coin-input/dry-run simulation, or read-only preview fallback address
+    const simSender =
+      walletAddress ||
+      '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c';
+
+    try {
+      const tx = await proposal.buildTx(simSender);
+      setBuiltTx(tx);
+      setStage('simulating');
+
+      const sim = await dryRunSuiTransaction(tx, simSender, proposal.network);
+      setDryRun(sim);
+      setStage('firewall');
+
+      const fw = evaluateTxFirewallPolicy({
+        dryRun: sim,
+        senderAddress: simSender,
+        policy: DEFAULT_FIREWALL_POLICY,
+        expectedRecipient: proposal.expectedRecipient,
+        actualRecipient: proposal.actualRecipient,
+        targetHasDenyCap: proposal.targetHasDenyCap,
+        targetPackageVersion: proposal.targetPackageVersion,
+      });
+      setFirewall(fw);
+      setStage('ready');
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'PTB construction failed.');
+      setStage('error');
+    }
+  }, [proposal, walletAddress]);
+
+  React.useEffect(() => {
+    if (!proposal) return;
+    void runBuildAndSimulate();
+  }, [proposal?.id, walletAddress]);
+
+  if (!proposal) return null;
+
+  const hasWallet = Boolean(walletAddress && selectedWallet);
+  const fwBlocked =
+    !dryRun?.ok ||
+    firewall?.action === 'DENY' ||
+    (firewall?.action === 'WARN' && !overrideWarn);
+  const canSign = stage === 'ready' && hasWallet && builtTx && dryRun && !fwBlocked;
+
+  const handleConnectWallet = async (entry: DiscoveredSuiWallet) => {
+    try {
+      const addr = await connectSuiWallet(entry);
+      if (addr) {
+        setSelectedWallet(entry);
+        setConnectedWallet(addr, entry.name);
+        pushToast({ tone: 'success', title: `${entry.name} connected`, message: `${addr.slice(0, 8)}…${addr.slice(-6)}` });
+      }
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Wallet connection canceled.');
+    }
+  };
+
+  const handleSignAndBroadcast = async () => {
+    if (!selectedWallet || !walletAddress || !builtTx || !dryRun) return;
+    setStage('signing');
+    setErrMsg(null);
+    try {
+      const res = await clearSignAndSubmitBuiltTx({
+        entry: selectedWallet,
+        network: proposal.network,
+        tx: builtTx,
+        dryRun,
+        accountAddress: walletAddress,
+      });
+      if (!res.ok || !res.digest) {
+        setErrMsg(res.errors.join(' ') || 'Wallet did not submit transaction.');
+        setStage('error');
+        return;
+      }
+
+      setDigest(res.digest);
+      setStage('finalizing');
+      recordTxHistory({
+        id: `${proposal.id}_${Date.now()}`,
+        network: proposal.network,
+        kind: 'wallet_tx',
+        label: proposal.title,
+        digest: res.digest,
+        status: 'pending',
+        createdAtMs: Date.now(),
+      });
+
+      const finality = await sharedSuiTransport.waitForTxFinality(
+        proposal.network,
+        res.digest,
+        18_000,
+      );
+      if (finality.status === 'FAILURE') {
+        setErrMsg(finality.error ?? 'Transaction failed on-chain.');
+        setStage('error');
+        return;
+      }
+
+      setStage('confirmed');
+      recordTxHistory({
+        id: `${proposal.id}_done_${Date.now()}`,
+        network: proposal.network,
+        kind: 'wallet_tx',
+        label: proposal.title,
+        digest: res.digest,
+        status: 'success',
+        createdAtMs: Date.now(),
+      });
+      pushToast({
+        tone: 'success',
+        title: `${proposal.title} confirmed`,
+        message: `Digest ${res.digest.slice(0, 10)}… finalized on Sui ${proposal.network}.`,
+      });
+      proposal.onConfirmed?.({ digest: res.digest, balanceChanges: dryRun.balanceChanges });
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Transaction broadcast failed.');
+      setStage('error');
+    }
+  };
+
+  const explorerUrl = digest
+    ? `https://suiscan.xyz/${proposal.network}/tx/${digest}`
+    : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center p-4"
+      style={{ background: 'rgba(10, 12, 16, 0.78)' }}
+      onClick={closeTxProposal}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tx-clear-sign-title"
+    >
+      <div
+        className="w-full max-w-xl rounded-[6px] p-5"
+        style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--line-strong)',
+          color: 'var(--text-primary)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div
+          className="flex items-start justify-between gap-3 pb-3"
+          style={{ borderBottom: '1px solid var(--line)' }}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className="tabular-mono rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                style={{
+                  border: '1px solid var(--line)',
+                  color: proposal.network === 'mainnet' ? 'var(--ok)' : 'var(--accent)',
+                }}
+              >
+                {proposal.network}
+              </span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
+                Clear-Sign Simulation
+              </span>
+            </div>
+            <h2 id="tx-clear-sign-title" className="mt-1 text-[16px] font-semibold tracking-[-0.015em]">
+              {proposal.title}
+            </h2>
+            <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+              {proposal.subtitle}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={closeTxProposal}
+            aria-label="Close transaction clear-signing dialog"
+            className="rounded-[4px] p-1.5 transition hover:bg-white/5"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* 5-Stage Stepper */}
+        <div className="mt-3 grid grid-cols-5 gap-1.5 text-[10px]">
+          {[
+            { id: 'building', label: '1. Build PTB' },
+            { id: 'simulating', label: '2. Dry-Run' },
+            { id: 'firewall', label: '3. Firewall' },
+            { id: 'signing', label: '4. Wallet Sign' },
+            { id: 'confirmed', label: '5. Finality' },
+          ].map((s, idx) => {
+            const order: Record<StageId, number> = {
+              building: 0,
+              simulating: 1,
+              firewall: 2,
+              ready: 3,
+              signing: 3,
+              finalizing: 4,
+              confirmed: 5,
+              error: 2,
+            };
+            const curIdx = order[stage];
+            const done = curIdx > idx || stage === 'confirmed';
+            const active = curIdx === idx && stage !== 'error';
+            return (
+              <div
+                key={s.id}
+                className="tabular-mono rounded-[3px] px-2 py-1 text-center font-medium"
+                style={{
+                  border: `1px solid ${active ? 'var(--accent)' : done ? 'var(--ok)' : 'var(--line)'}`,
+                  background: done ? 'var(--ok-bg)' : 'var(--surface-raised)',
+                  color: done ? 'var(--ok)' : active ? 'var(--accent)' : 'var(--text-muted)',
+                }}
+              >
+                {s.label}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Summary Params */}
+        {proposal.metadataSummary && Object.keys(proposal.metadataSummary).length > 0 && (
+          <div
+            className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-[4px] p-2.5 text-[11px] sm:grid-cols-3"
+            style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
+          >
+            {Object.entries(proposal.metadataSummary).map(([k, v]) => (
+              <div key={k} className="min-w-0">
+                <div className="text-[10px] uppercase tracking-[0.05em]" style={{ color: 'var(--text-muted)' }}>
+                  {k}
+                </div>
+                <div className="tabular-mono truncate font-medium">{String(v)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Simulation & Sentinel Balance Diff */}
+        <div className="mt-3 space-y-2.5">
+          {stage === 'building' || stage === 'simulating' || stage === 'firewall' ? (
+            <div
+              className="rounded-[4px] px-3 py-4 text-[12px]"
+              style={{ background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
+            >
+              Running live Sui {proposal.network} GraphQL `simulateTransaction` & Sentinel checks…
+            </div>
+          ) : null}
+
+          {firewall && (
+            <div
+              className="rounded-[4px] p-3"
+              style={{
+                background: 'var(--bg)',
+                border: `1px solid ${
+                  firewall.action === 'DENY'
+                    ? 'var(--danger)'
+                    : firewall.action === 'WARN'
+                      ? 'var(--warn)'
+                      : 'var(--ok)'
+                }`,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold"
+                  style={{
+                    color:
+                      firewall.action === 'DENY'
+                        ? 'var(--danger)'
+                        : firewall.action === 'WARN'
+                          ? 'var(--warn)'
+                          : 'var(--ok)',
+                  }}
+                >
+                  {firewall.action === 'ALLOW' ? (
+                    <ShieldCheck className="h-4 w-4" />
+                  ) : firewall.action === 'WARN' ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <ShieldAlert className="h-4 w-4" />
+                  )}
+                  Sentinel Verdict: {firewall.action}
+                </span>
+                <span className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Net Gas: {firewall.gasSui.toFixed(6)} SUI
+                </span>
+              </div>
+
+              <ul className="mt-2 space-y-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                {firewall.plainEnglish.map((line, i) => (
+                  <li key={i} className="tabular-mono text-[11px]">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+
+              {firewall.triggeredRules.length > 0 && (
+                <div className="mt-2.5 space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+                  {firewall.triggeredRules.map((rule) => (
+                    <div key={rule.id} className="text-[11px]">
+                      <span
+                        className="font-semibold"
+                        style={{ color: rule.severity === 'deny' ? 'var(--danger)' : 'var(--warn)' }}
+                      >
+                        [{rule.severity.toUpperCase()}] {rule.title}:
+                      </span>{' '}
+                      <span style={{ color: 'var(--text-secondary)' }}>{rule.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {firewall.action === 'WARN' && dryRun?.ok && (
+                <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px]">
+                  <input
+                    type="checkbox"
+                    checked={overrideWarn}
+                    onChange={(e) => setOverrideWarn(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    I reviewed the simulated balance diff above and approve proceeding.
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {errMsg && (
+            <div
+              className="rounded-[4px] p-2.5 text-[11px]"
+              style={{
+                border: '1px solid var(--danger)',
+                background: 'var(--danger-bg)',
+                color: 'var(--danger)',
+              }}
+            >
+              {errMsg}
+            </div>
+          )}
+
+          {explorerUrl && (
+            <div
+              className="flex items-center justify-between gap-2 rounded-[4px] p-2.5 text-[11px]"
+              style={{
+                border: '1px solid var(--ok)',
+                background: 'var(--ok-bg)',
+                color: 'var(--ok)',
+              }}
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {stage === 'confirmed' ? 'Finalized On-Chain' : 'Submitted — Awaiting Finality'}
+              </span>
+              <a
+                href={explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tabular-mono inline-flex items-center gap-1 underline underline-offset-2"
+              >
+                {digest?.slice(0, 10)}… <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Wallet Connection or Action Footer */}
+        <div
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3"
+          style={{ borderTop: '1px solid var(--line)' }}
+        >
+          {!hasWallet ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {wallets.length > 0 ? (
+                wallets.map((w) => (
+                  <button
+                    key={w.name}
+                    type="button"
+                    onClick={() => void handleConnectWallet(w)}
+                    className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-[12px] font-medium"
+                  >
+                    <Wallet className="h-3.5 w-3.5" /> Connect {w.name} to Sign
+                  </button>
+                ))
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <Lock className="h-3.5 w-3.5" /> Install Slush / Sui Wallet / Phantom to sign this simulated PTB.
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              Signer: {selectedWallet?.name} ({walletAddress?.slice(0, 6)}…{walletAddress?.slice(-4)})
+            </div>
+          )}
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void runBuildAndSimulate()}
+              className="btn-secondary h-8 rounded-[4px] px-3 text-[12px] font-medium"
+            >
+              Re-Simulate
+            </button>
+            {stage === 'confirmed' ? (
+              <button
+                type="button"
+                onClick={closeTxProposal}
+                className="btn-primary h-8 rounded-[4px] px-4 text-[12px] font-medium"
+              >
+                Done
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canSign}
+                onClick={() => void handleSignAndBroadcast()}
+                className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-4 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {stage === 'signing'
+                  ? 'Approve in Wallet…'
+                  : stage === 'finalizing'
+                    ? 'Confirming…'
+                    : 'Sign & Broadcast'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

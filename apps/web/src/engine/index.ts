@@ -4,5 +4,7 @@ export * from './PostFXPipeline';
 export * from './AssetStreamer';
 export * from './QualityGovernor';
 export * from './CameraRig';
+export * from './AnimationDirector';
+export * from './CameraChoreographer';
 export * from './SpatialAudioSynth';
 export * from './AcousticDirector';

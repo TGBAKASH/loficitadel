@@ -13,12 +13,17 @@ import type { WalletHygieneReport } from '@lofi-citadel/sui-engine';
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { scanWalletHotCapsDirect } from '../../lib/liveDataClient';
 import {
+  buildCreatePolicyVaultPtb,
+  buildCreateTreasuryVaultPtb,
+  discoverUserPolicyVaultsLive,
   fetchDemoPolicyVaultLive,
   simulatePolicyVaultSpend,
   simulatePolicyVaultUnauthorizedPause,
+  type OwnedTreasuryVaultSummary,
   type PolicyVaultLiveState,
   type PolicyVaultSimResult,
 } from '../../lib/policyVaultClient';
+import { useCitadelStore } from '../../stores/useCitadelStore';
 import { acousticDirector } from '../../engine';
 
 const VAULT_META = CITADEL_TESTNET_DEPLOYMENTS.packages.aegis_vault;
@@ -37,6 +42,19 @@ export const GuardrailVaultPanel: React.FC = () => {
   const [results, setResults] = React.useState<PolicyVaultSimResult[]>([]);
   const [capAuditBusy, setCapAuditBusy] = React.useState(false);
   const [selfCapAudit, setSelfCapAudit] = React.useState<WalletHygieneReport | null>(null);
+  const [ownedVaults, setOwnedVaults] = React.useState<{ vaults: PolicyVaultLiveState[]; treasuryVaults: OwnedTreasuryVaultSummary[] }>({ vaults: [], treasuryVaults: [] });
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
+
+  React.useEffect(() => {
+    if (!walletAddress) {
+      setOwnedVaults({ vaults: [], treasuryVaults: [] });
+      return;
+    }
+    void discoverUserPolicyVaultsLive(walletAddress, 'testnet').then((r) => {
+      setOwnedVaults({ vaults: r.vaults, treasuryVaults: r.treasuryVaults });
+    });
+  }, [walletAddress]);
 
   const runSelfCapCheck = async () => {
     setCapAuditBusy(true);
@@ -259,6 +277,75 @@ export const GuardrailVaultPanel: React.FC = () => {
           })}
         </div>
       )}
+
+      {/* User-Owned Vault Creation & Discovery */}
+      <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              Personal Policy &amp; Treasury Vaults ({ownedVaults.vaults.length + ownedVaults.treasuryVaults.length} owned on Testnet)
+            </p>
+            <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+              Mint an owned PolicyVault or bounded-cap TreasuryVault&lt;SUI&gt; with non-custodial clear signing.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                openTxProposal({
+                  id: `pv_create_${Date.now()}`,
+                  title: 'Create Personal PolicyVault (Testnet)',
+                  subtitle: 'Sets 0.50 SUI/day agent cap & 1.50% slippage ceiling on-chain',
+                  kind: 'vault_tx',
+                  network: 'testnet',
+                  metadataSummary: { 'Daily Cap': '0.50 SUI', 'Max Slippage': '1.50%', Guardian: 'LOFI Treasury' },
+                  buildTx: async (senderAddress) =>
+                    buildCreatePolicyVaultPtb({
+                      senderAddress,
+                      dailySpendCapSui: 0.5,
+                      maxSlippageBps: 150,
+                      network: 'testnet',
+                    }),
+                  onConfirmed: () => {
+                    if (walletAddress) {
+                      void discoverUserPolicyVaultsLive(walletAddress, 'testnet').then((r) =>
+                        setOwnedVaults({ vaults: r.vaults, treasuryVaults: r.treasuryVaults }),
+                      );
+                    }
+                  },
+                })
+              }
+              className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
+            >
+              + Create PolicyVault
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openTxProposal({
+                  id: `tv_create_${Date.now()}`,
+                  title: 'Create Custody TreasuryVault<SUI> (Testnet)',
+                  subtitle: 'Separates OwnerCap, time-limited OperatorSessionCap, and emergency rescue',
+                  kind: 'vault_tx',
+                  network: 'testnet',
+                  metadataSummary: { 'Withdraw Cap': '0.50 SUI/24h', Asset: 'SUI' },
+                  buildTx: async (senderAddress) =>
+                    buildCreateTreasuryVaultPtb({
+                      senderAddress,
+                      dailyWithdrawCapSui: 0.5,
+                      maxSlippageBps: 100,
+                      network: 'testnet',
+                    }),
+                })
+              }
+              className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
+            >
+              + Create TreasuryVault
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Honest Self-Audit: Verify Our Own Testnet Deployer UpgradeCaps */}
       <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>

@@ -9,7 +9,7 @@ module deepbook_forge::forge_router {
     const E_SLIPPAGE_EXCEEDED: u64 = 4002;
     const E_ZERO_INPUT: u64 = 4004;
 
-    const MIN_SPLIT_BPS: u64 = 100;
+    const MIN_SPLIT_BPS: u64 = 0;
     const MAX_SPLIT_BPS: u64 = 500;
     const BPS_DENOM: u128 = 10_000;
 

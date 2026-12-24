@@ -55,6 +55,14 @@ module water_steward::steward_badge {
         site_id: String,
     }
 
+    public struct MultiCoinWaterDonated<phantom T> has copy, drop {
+        donor: address,
+        treasury: address,
+        amount_raw: u64,
+        estimated_liters: u64,
+        site_id: String,
+    }
+
     fun init(ctx: &mut TxContext) {
         transfer::share_object(WaterRegistry {
             id: object::new(ctx),
@@ -181,6 +189,34 @@ module water_steward::steward_badge {
         assert!(tx_context::sender(ctx) == badge.donor, E_NOT_BADGE_OWNER);
         assert_safe_id(&blob_id, MAX_BLOB_ID_LEN);
         badge.certificate_blob_id = option::some(blob_id);
+    }
+
+    /// Permissionless direct donation in any Sui coin (`SUI`, `LOFI`, `USDC`, etc.)
+    /// transferred atomically to the Lofi Foundation treasury with verifiable event emission.
+    public fun donate_coin_direct<T>(
+        cfg: &ProtocolConfig,
+        registry: &mut WaterRegistry,
+        payment: Coin<T>,
+        estimated_liters: u64,
+        site_id: String,
+        ctx: &TxContext,
+    ) {
+        config::assert_operational(cfg, 1);
+        assert_safe_id(&site_id, MAX_SITE_ID_LEN);
+        let amount_raw = coin::value(&payment);
+        assert!(amount_raw > 0, E_ZERO_DONATION);
+        let treasury = config::treasury_address(cfg);
+        let donor = tx_context::sender(ctx);
+        transfer::public_transfer(payment, treasury);
+        registry.total_liters_funded = registry.total_liters_funded + (estimated_liters as u128);
+        registry.total_donors = registry.total_donors + 1;
+        event::emit(MultiCoinWaterDonated<T> {
+            donor,
+            treasury,
+            amount_raw,
+            estimated_liters,
+            site_id,
+        });
     }
 
     public fun badge_tier(badge: &WaterStewardBadge): u8 { badge.tier }

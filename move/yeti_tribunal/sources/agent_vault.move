@@ -1,9 +1,12 @@
 /// YETI TRIBUNAL — Restricted Agent Execution Vault, Nonce Replay Guard & Receipt Ledger.
 module yeti_tribunal::agent_vault;
 
+use std::hash;
+use sui::bcs;
 use sui::clock::Clock;
 use sui::event;
 use sui::table::{Self, Table};
+use yeti_tribunal::enclave_registry::{Self, EnclaveConfig, RegisteredEnclave};
 
 const MAX_SLIPPAGE_BPS: u64 = 500;
 
@@ -163,3 +166,72 @@ public fun execution_count(vault: &AgentVault): u64 { vault.execution_count }
 public fun spent_today_mist(vault: &AgentVault): u64 { vault.spent_today_mist }
 public fun is_revoked(vault: &AgentVault): bool { vault.revoked }
 public fun is_paused(vault: &AgentVault): bool { vault.paused }
+
+/// Builds the canonical SHA-256 intent digest that the AWS Nitro / TEE enclave signs
+/// with its hardware-bound Ed25519 key before execution authorization.
+public fun build_attestation_digest(
+    vault_id: ID,
+    recipient: address,
+    amount_mist: u64,
+    slippage_bps: u64,
+    expires_at_ms: u64,
+    nonce: &vector<u8>,
+    policy_hash: &vector<u8>,
+    receipt_sha256: &vector<u8>,
+): vector<u8> {
+    let mut raw = b"YETI_TRIBUNAL_ATTEST_V1";
+    raw.append(bcs::to_bytes(&vault_id));
+    raw.append(bcs::to_bytes(&recipient));
+    raw.append(bcs::to_bytes(&amount_mist));
+    raw.append(bcs::to_bytes(&slippage_bps));
+    raw.append(bcs::to_bytes(&expires_at_ms));
+    raw.append(*nonce);
+    raw.append(*policy_hash);
+    raw.append(*receipt_sha256);
+    hash::sha2_256(raw)
+}
+
+/// Authorizes an agent execution ONLY if BOTH the on-chain policy invariants hold AND
+/// an active hardware-attested enclave (verified by `enclave_registry`) signed the digest.
+public fun authorize_with_enclave_signature(
+    vault: &mut AgentVault,
+    enclave: &RegisteredEnclave,
+    enclave_cfg: &EnclaveConfig,
+    recipient: address,
+    amount_mist: u64,
+    slippage_bps: u64,
+    expires_at_ms: u64,
+    nonce: vector<u8>,
+    policy_hash: vector<u8>,
+    receipt_sha256: vector<u8>,
+    enclave_signature: vector<u8>,
+    clock: &Clock,
+    ctx: &TxContext,
+) {
+    let digest = build_attestation_digest(
+        object::id(vault),
+        recipient,
+        amount_mist,
+        slippage_bps,
+        expires_at_ms,
+        &nonce,
+        &policy_hash,
+        &receipt_sha256,
+    );
+    assert!(
+        enclave_registry::verify_enclave_signature(enclave, enclave_cfg, &enclave_signature, &digest),
+        EEnclaveRevoked,
+    );
+    authorize_execution(
+        vault,
+        recipient,
+        amount_mist,
+        slippage_bps,
+        expires_at_ms,
+        nonce,
+        policy_hash,
+        receipt_sha256,
+        clock,
+        ctx,
+    );
+}

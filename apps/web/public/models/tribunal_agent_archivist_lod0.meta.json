@@ -4,21 +4,21 @@
   "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_archivist_lod0.glb",
   "triangles": 13092,
   "vertices": 6807,
-  "file_bytes": 1128112,
+  "file_bytes": 1240852,
   "bounds_min": [
-    -0.58115,
-    -0.73436,
-    0.0
+    -0.81694,
+    -0.4588,
+    0.00724
   ],
   "bounds_max": [
-    0.68731,
-    0.28033,
-    2.27686
+    0.95183,
+    0.30757,
+    2.25873
   ],
   "size": [
-    1.26846,
-    1.01469,
-    2.27686
+    1.76877,
+    0.76637,
+    2.25149
   ],
   "materials": [
     "archivist_brass",
@@ -55,14 +55,20 @@
     "foot.R"
   ],
   "actions": [
+    "analyze_scan",
     "celebrate_water",
     "grillz_flex",
     "idle_breathe",
     "meditate_think",
+    "reach_console",
     "shield_alert",
     "snowboard_stance",
     "strike_combo",
-    "vibe_coder_lean"
+    "turn_left_scan",
+    "veto_slam",
+    "vibe_coder_lean",
+    "victory_leap",
+    "walk_cycle"
   ],
   "baked_textures": {}
 }

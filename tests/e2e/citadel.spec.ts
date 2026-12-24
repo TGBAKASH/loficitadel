@@ -253,12 +253,35 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await openNav(page, isMobile, 'Swap');
     await expect(page.getByText('Swap & orderbook')).toBeVisible();
     await page.waitForTimeout(3500);
+
+    // Open Clear-Signing Modal from Swap button on desktop
+    if (!isMobile) {
+      const signSwapBtn = page.getByRole('button', { name: 'Simulate & Sign Swap' });
+      if (await signSwapBtn.isVisible().catch(() => false)) {
+        await signSwapBtn.click();
+        await expect(page.getByRole('dialog', { name: /Swap 10 SUI/i })).toBeVisible({ timeout: 12000 });
+        await page.waitForTimeout(1200);
+        await page.screenshot({ path: 'test-results/06c-clear-sign-modal.png' });
+        await page.getByRole('button', { name: 'Close transaction clear-signing dialog' }).click();
+      }
+    }
+
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
     await page.getByRole('button', { name: /DeepBook Orderbook/i }).click();
     await page.waitForTimeout(1800);
     await expect(page.getByText(/Bids /i)).toBeVisible();
+    await expect(page.getByText(/Cumulative Orderbook Depth/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}06b-deepbook-book.png` });
+
+    // Split 3D mode test on desktop
+    if (!isMobile) {
+      const splitBtn = page.getByRole('button', { name: 'Split 3D' });
+      await splitBtn.click();
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: 'test-results/06d-split-3d.png' });
+      await page.getByRole('button', { name: 'Terminal' }).click();
+    }
 
     await openNav(page, isMobile, 'Water');
     await expect(page.getByText('The Wellspring')).toBeVisible();
@@ -292,6 +315,12 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await botInput.fill('/gas');
       await botInput.press('Enter');
       await expect(page.getByText(/Sui Gas ·/i)).toBeVisible({ timeout: 12000 });
+      await botInput.fill('/suins lofi.sui');
+      await botInput.press('Enter');
+      await expect(page.getByText(/SuiNS \(mainnet\)/i)).toBeVisible({ timeout: 12000 });
+      await botInput.fill('/upgradecap LOFI');
+      await botInput.press('Enter');
+      await expect(page.getByText(/UpgradeCap ·/i)).toBeVisible({ timeout: 15000 });
       await page.screenshot({ path: 'test-results/09b-command-bot-result.png' });
       await page.getByRole('button', { name: 'Close Command Bot' }).click();
     }

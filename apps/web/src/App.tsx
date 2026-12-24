@@ -49,6 +49,13 @@ import {
   ShortcutsModal,
   WalletConnectModal,
 } from './components/GlobalOverlays';
+import { TxExecutionModal } from './components/TxExecutionModal';
+import {
+  ChainHeartbeatStrip,
+  SplitWorkspaceContainer,
+  ViewModeToggle,
+  type ViewSurfaceMode,
+} from './components/WorkspaceShell';
 import { readInitialScanParam } from './lib/universalInput';
 
 const CitadelCanvas = React.lazy(() =>
@@ -160,7 +167,15 @@ export const App: React.FC = () => {
   const [walletModalOpen, setWalletModalOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
-  const [view3D, setView3D] = React.useState(false);
+  const [surfaceMode, setSurfaceMode] = React.useState<ViewSurfaceMode>('terminal');
+  const [splitRatio, setSplitRatio] = React.useState<number>(0.48);
+  const view3D = surfaceMode !== 'terminal';
+  const setView3D = React.useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setSurfaceMode((cur) => {
+      const resolved = typeof next === 'function' ? next(cur !== 'terminal') : next;
+      return resolved ? 'stage' : 'terminal';
+    });
+  }, []);
 
   const handleMainScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const norm = Math.min(1, e.currentTarget.scrollTop / 180);
@@ -274,7 +289,7 @@ export const App: React.FC = () => {
 
   const selectDistrict = (id: CitadelDistrictId) => {
     setDistrict(id);
-    setView3D(id === 'squad');
+    setSurfaceMode(id === 'squad' ? 'stage' : 'terminal');
     setMobileMenuOpen(false);
   };
 
@@ -349,6 +364,11 @@ export const App: React.FC = () => {
 
           {/* Right: Quiet Flat Utilities */}
           <div className="flex shrink-0 items-center gap-2">
+            <ViewModeToggle
+              mode={surfaceMode}
+              supports3D={supports3D}
+              onChange={(m) => setSurfaceMode(m)}
+            />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -559,80 +579,110 @@ export const App: React.FC = () => {
 
       {/* Main Content Stage */}
       <main className="relative z-10 flex-1 overflow-hidden">
-        {view3D && supports3D && (
-          <div className="absolute inset-0 z-0">
-            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-secondary)' }}>Loading 3D world…</div>}>
-              <CitadelCanvas />
-            </React.Suspense>
-          </div>
-        )}
-        <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
-
-        {district === 'vault' ? (
-          <div className="glass-scope h-full w-full overflow-hidden">
-            <React.Suspense fallback={<div className="p-8"><PanelFallback /></div>}>
-              <YetiRunwayModule />
-            </React.Suspense>
-          </div>
-        ) : district === 'squad' && view3D && supports3D ? (
-          !cinemaMode && (
-            <div className="glass-scope pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {surfaceMode === 'split' && supports3D ? (
+          <SplitWorkspaceContainer
+            splitRatio={splitRatio}
+            onResize={setSplitRatio}
+            leftPane={
               <React.Suspense fallback={<PanelFallback />}>
-                <YetiSquadPanel is3DOverlay onOpen3D={() => setView3D(false)} />
+                {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} isSplitPane />}
+                {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('stage')} />}
+                {district === 'walrus' && <WalrusArchivePanel />}
+                {district === 'deepbook' && <DeepBookPanel />}
+                {district === 'shield' && (
+                  <YetiShieldPanel onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('split'); }} />
+                )}
+                {district === 'wellspring' && <WellspringPanel />}
               </React.Suspense>
-            </div>
-          )
-        ) : view3D && supports3D ? (
-          !cinemaMode && (
-            <div className="pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4 sm:p-6">
-              <div className="glass-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
-                <React.Suspense fallback={<PanelFallback />}>
-                  {district === 'sanctuary' && (
-                    <Overview3DHud
-                      onBack={() => setView3D(false)}
-                      onLaunchSwarm={(raw) => {
-                        useCitadelStore.getState().requestCheckTarget(raw);
-                      }}
-                    />
-                  )}
-                  {district === 'walrus' && <WalrusArchivePanel />}
-                  {district === 'deepbook' && <DeepBookPanel />}
-                  {district === 'shield' && (
-                    <YetiShieldPanel
-                      onOpenSwarm3D={() => { setDistrict('squad'); setView3D(true); }}
-                    />
-                  )}
-                  {district === 'wellspring' && <WellspringPanel />}
+            }
+            rightPane={
+              <div className="relative h-full w-full">
+                <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-secondary)' }}>Loading 3D world…</div>}>
+                  <CitadelCanvas splitLeftOcclusion={0} />
+                </React.Suspense>
+                <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+              </div>
+            }
+          />
+        ) : (
+          <>
+            {view3D && supports3D && (
+              <div className="absolute inset-0 z-0">
+                <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-secondary)' }}>Loading 3D world…</div>}>
+                  <CitadelCanvas splitLeftOcclusion={district === 'squad' || cinemaMode ? 0 : 0.24} />
                 </React.Suspense>
               </div>
-            </div>
-          )
-        ) : (
-          <div key={district} onScroll={handleMainScroll} className="page-enter h-full w-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
-            <React.Suspense fallback={<PanelFallback />}>
-              {district === 'sanctuary' ? (
-                <SanctuaryOverview onOpen3D={() => setView3D(true)} />
-              ) : (
-                <div className="glass-scope">
-                  {district === 'squad' && <YetiSquadPanel onOpen3D={() => setView3D(true)} />}
-                  {district === 'walrus' && <div className="mx-auto max-w-[1060px]"><WalrusArchivePanel /></div>}
-                  {district === 'deepbook' && <div className="mx-auto max-w-[1060px]"><DeepBookPanel /></div>}
-                  {district === 'shield' && (
-                    <div className="mx-auto max-w-[1080px]">
-                      <YetiShieldPanel
-                        onOpenSwarm3D={() => { setDistrict('squad'); setView3D(true); }}
-                      />
+            )}
+            <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+
+            {district === 'vault' ? (
+              <div className="glass-scope h-full w-full overflow-hidden">
+                <React.Suspense fallback={<div className="p-8"><PanelFallback /></div>}>
+                  <YetiRunwayModule />
+                </React.Suspense>
+              </div>
+            ) : district === 'squad' && view3D && supports3D ? (
+              !cinemaMode && (
+                <div className="glass-scope pointer-events-none absolute inset-0 z-20 overflow-hidden">
+                  <React.Suspense fallback={<PanelFallback />}>
+                    <YetiSquadPanel is3DOverlay onOpen3D={() => setSurfaceMode('terminal')} />
+                  </React.Suspense>
+                </div>
+              )
+            ) : view3D && supports3D ? (
+              !cinemaMode && (
+                <div className="pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4 sm:p-6">
+                  <div className="glass-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
+                    <React.Suspense fallback={<PanelFallback />}>
+                      {district === 'sanctuary' && (
+                        <Overview3DHud
+                          onBack={() => setSurfaceMode('terminal')}
+                          onLaunchSwarm={(raw) => {
+                            useCitadelStore.getState().requestCheckTarget(raw);
+                          }}
+                        />
+                      )}
+                      {district === 'walrus' && <WalrusArchivePanel />}
+                      {district === 'deepbook' && <DeepBookPanel />}
+                      {district === 'shield' && (
+                        <YetiShieldPanel
+                          onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('stage'); }}
+                        />
+                      )}
+                      {district === 'wellspring' && <WellspringPanel />}
+                    </React.Suspense>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div key={district} onScroll={handleMainScroll} className="page-enter h-full w-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+                <React.Suspense fallback={<PanelFallback />}>
+                  {district === 'sanctuary' ? (
+                    <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} />
+                  ) : (
+                    <div className="glass-scope">
+                      {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('split')} />}
+                      {district === 'walrus' && <div className="mx-auto max-w-[1060px]"><WalrusArchivePanel /></div>}
+                      {district === 'deepbook' && <div className="mx-auto max-w-[1060px]"><DeepBookPanel /></div>}
+                      {district === 'shield' && (
+                        <div className="mx-auto max-w-[1080px]">
+                          <YetiShieldPanel
+                            onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('stage'); }}
+                          />
+                        </div>
+                      )}
+                      {district === 'wellspring' && <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>}
+                      {district === 'sdk' && <div className="mx-auto max-w-[1060px]"><SdkHubPanel /></div>}
+                      {district === 'ops' && <div className="mx-auto max-w-[1060px]"><OpsConsolePanel /></div>}
                     </div>
                   )}
-                  {district === 'wellspring' && <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>}
-                  {district === 'sdk' && <div className="mx-auto max-w-[1060px]"><SdkHubPanel /></div>}
-                  {district === 'ops' && <div className="mx-auto max-w-[1060px]"><OpsConsolePanel /></div>}
-                </div>
-              )}
-            </React.Suspense>
-          </div>
+                </React.Suspense>
+              </div>
+            )}
+          </>
         )}
       </main>
+      {!cinemaMode && <ChainHeartbeatStrip />}
 
       <div className="glass-scope">
         <MissionHubDrawer />
@@ -640,6 +690,7 @@ export const App: React.FC = () => {
         {!cinemaMode && <AudioMixerPopover />}
         <ShortcutsModal />
         <WalletConnectModal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} />
+        <TxExecutionModal />
         <CinemaRestorePill />
         <CommandPalette
           open={commandOpen}

@@ -89,20 +89,46 @@ export const TRADEPORT_COLLECTION_SNAPSHOT = {
 export interface OfficialWalrusEndpoint {
   readonly id: string;
   readonly network: 'mainnet' | 'testnet';
-  readonly role: 'publisher' | 'aggregator';
+  readonly role: 'publisher' | 'aggregator' | 'relay';
   readonly url: string;
   readonly operator: string;
   readonly weight: number;
 }
 
+export const SUI_GRAPHQL_ENDPOINTS = {
+  mainnet: [
+    'https://graphql.mainnet.sui.io/graphql',
+  ] as const,
+  testnet: [
+    'https://graphql.testnet.sui.io/graphql',
+  ] as const,
+} as const;
+
+export const SUI_GRPC_ENDPOINTS = {
+  mainnet: [
+    'https://fullnode.mainnet.sui.io:443',
+  ] as const,
+  testnet: [
+    'https://fullnode.testnet.sui.io:443',
+  ] as const,
+} as const;
+
 export const WALRUS_ENDPOINTS: readonly OfficialWalrusEndpoint[] = [
+  {
+    id: 'testnet-nodesguru-pub',
+    network: 'testnet',
+    role: 'publisher',
+    url: 'https://walrus-testnet-publisher.nodes.guru',
+    operator: 'Nodes.Guru',
+    weight: 1.0,
+  },
   {
     id: 'testnet-mysten-pub',
     network: 'testnet',
     role: 'publisher',
     url: 'https://publisher.walrus-testnet.walrus.space',
     operator: 'Mysten Labs',
-    weight: 1.0,
+    weight: 0.95,
   },
   {
     id: 'testnet-staketab-pub',
@@ -113,12 +139,20 @@ export const WALRUS_ENDPOINTS: readonly OfficialWalrusEndpoint[] = [
     weight: 0.9,
   },
   {
+    id: 'testnet-nodesguru-agg',
+    network: 'testnet',
+    role: 'aggregator',
+    url: 'https://walrus-testnet-aggregator.nodes.guru',
+    operator: 'Nodes.Guru',
+    weight: 1.0,
+  },
+  {
     id: 'testnet-mysten-agg',
     network: 'testnet',
     role: 'aggregator',
     url: 'https://aggregator.walrus-testnet.walrus.space',
     operator: 'Mysten Labs',
-    weight: 1.0,
+    weight: 0.95,
   },
   {
     id: 'testnet-staketab-agg',
@@ -129,20 +163,36 @@ export const WALRUS_ENDPOINTS: readonly OfficialWalrusEndpoint[] = [
     weight: 0.9,
   },
   {
-    id: 'mainnet-mysten-pub',
+    id: 'mainnet-mysten-agg',
     network: 'mainnet',
-    role: 'publisher',
-    url: 'https://publisher.walrus.space',
+    role: 'aggregator',
+    url: 'https://aggregator.walrus-mainnet.walrus.space',
     operator: 'Mysten Labs',
     weight: 1.0,
   },
   {
-    id: 'mainnet-mysten-agg',
+    id: 'mainnet-staketab-agg',
     network: 'mainnet',
     role: 'aggregator',
-    url: 'https://aggregator.walrus.space',
+    url: 'https://wal-aggregator-mainnet.staketab.org',
+    operator: 'Staketab',
+    weight: 0.95,
+  },
+  {
+    id: 'mainnet-mysten-relay',
+    network: 'mainnet',
+    role: 'relay',
+    url: 'https://upload-relay.mainnet.walrus.space',
     operator: 'Mysten Labs',
     weight: 1.0,
+  },
+  {
+    id: 'mainnet-staketab-pub',
+    network: 'mainnet',
+    role: 'publisher',
+    url: 'https://walrus-mainnet-publisher-1.staketab.org',
+    operator: 'Staketab',
+    weight: 0.9,
   },
 ] as const;
 
@@ -1127,10 +1177,15 @@ export const ALLOWED_EXTERNAL_HOSTS = [
   'wal-aggregator-testnet.staketab.org',
   'publisher.walrus.space',
   'aggregator.walrus.space',
+  'aggregator.walrus-mainnet.walrus.space',
+  'wal-aggregator-mainnet.staketab.org',
+  'walrus-mainnet-publisher-1.staketab.org',
+  'upload-relay.mainnet.walrus.space',
   'walrus-testnet-publisher.nodes.guru',
   'walrus-testnet-aggregator.nodes.guru',
   'api-sui.cetus.zone',
   'aftermath.finance',
+  'api.dexscreener.com',
 ] as const;
 
 export const SUPPORTED_LOCALES = ['en', 'es', 'zh', 'ko'] as const;

@@ -29,6 +29,8 @@ import type { ToastItem } from '../design-system';
 import { citadelBus } from './citadelBus';
 import { runLocalSquadMission } from '../lib/squadPlanner';
 import { savePersisted } from '../lib/persistence';
+import type { WalletTxHistoryRecord } from '../lib/walletStandard';
+import type { TxExecutionRequest } from '../components/TxExecutionModal';
 
 export interface WalrusArtifactEntry {
   blobId: string;
@@ -183,6 +185,8 @@ export interface CitadelStoreState {
   dataOriginMap: Record<string, DataOriginBadge>;
   squadTamperIndex: number | null;
   dryRunReceipt: PtbSimulationReceipt | null;
+  pendingTxProposal: TxExecutionRequest | null;
+  txHistory: WalletTxHistoryRecord[];
   toasts: ToastItem[];
 
   // Shared Nervous System Ledgers
@@ -287,6 +291,9 @@ export interface CitadelStoreState {
   setSquadTamperIndex: (idx: number | null) => void;
   setSquadMissionDirect: (mission: SquadMissionResult) => void;
   setDryRunReceipt: (receipt: PtbSimulationReceipt | null) => void;
+  openTxProposal: (proposal: TxExecutionRequest) => void;
+  closeTxProposal: () => void;
+  recordTxHistory: (entry: WalletTxHistoryRecord) => void;
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: string) => void;
 
@@ -429,6 +436,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   },
   squadTamperIndex: null,
   dryRunReceipt: null,
+  pendingTxProposal: null,
+  txHistory: [],
   toasts: [],
 
   artifacts: [
@@ -464,7 +473,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   selectedPoolKey: 'LOFI_SUI',
   replayHourIndex: 23,
   replayPlaying: false,
-  waterSplitBps: 200,
+  waterSplitBps: 0,
   showSolarCutaway: false,
   solarStageIndex: 0,
   solarHourUtc: 11,
@@ -1057,4 +1066,10 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       swarmInvestigation: IDLE_SWARM_STATE,
     }));
   },
+  openTxProposal: (pendingTxProposal) => set({ pendingTxProposal }),
+  closeTxProposal: () => set({ pendingTxProposal: null }),
+  recordTxHistory: (entry) =>
+    set((s) => ({
+      txHistory: [entry, ...s.txHistory.filter((h) => h.id !== entry.id)].slice(0, 24),
+    })),
 }));

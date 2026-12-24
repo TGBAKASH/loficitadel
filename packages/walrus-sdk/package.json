@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "@lofi-citadel/math-physics": "1.0.0",
-    "@lofi-citadel/shared-types": "1.0.0"
+    "@lofi-citadel/shared-types": "1.0.0",
+    "@mysten/sui": "^3.2.0",
+    "@mysten/walrus": "^2.0.6"
   }
 }

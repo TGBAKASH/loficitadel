@@ -44,6 +44,7 @@ from assets.build_lofi_yeti import (
     _build_skin_parts,
     _create_sculpted_ellipsoid,
 )
+from assets.build_rigged_yetis_v2 import bake_six_additional_actions
 from common.gpu_cycles import configure_cycles_gpu
 from common.mesh_utils import (
     apply_smooth_by_angle,
@@ -290,6 +291,7 @@ def _build_canonical_specialist(agent_id: str, col: bpy.types.Collection, scale_
         _bind_gear(g_obj, arm_obj, bone_name)
 
     _bake_eight_actions(arm_obj)
+    bake_six_additional_actions(arm_obj)
 
     # Apply subtle character scale to match Tribunal War Table proportions (~2.15m)
     arm_obj.scale = Vector((scale_factor, scale_factor, scale_factor))

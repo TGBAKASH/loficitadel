@@ -98,4 +98,22 @@ module water_steward::water_steward_tests {
         test_scenario::return_shared(dir);
         sc.end();
     }
+
+    #[test]
+    fun test_donate_coin_direct() {
+        let donor = @0xF3;
+        let mut sc = test_scenario::begin(donor);
+        config::init_for_testing(sc.ctx());
+        steward_badge::init_for_testing(sc.ctx());
+        sc.next_tx(donor);
+
+        let cfg = sc.take_shared<ProtocolConfig>();
+        let mut reg = sc.take_shared<WaterRegistry>();
+        let payment = coin::mint_for_testing<SUI>(5_000_000_000, sc.ctx());
+        steward_badge::donate_coin_direct<SUI>(&cfg, &mut reg, payment, 4250, string::utf8(b"ke-turkana"), sc.ctx());
+        assert!(steward_badge::total_liters(&reg) == 4250, 0);
+        test_scenario::return_shared(reg);
+        test_scenario::return_shared(cfg);
+        sc.end();
+    }
 }

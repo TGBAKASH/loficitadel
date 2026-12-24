@@ -48,7 +48,10 @@ function formatPrice(value: number): string {
  * Home Terminal (`SanctuaryModule.tsx`).
  * Straight into the live working app — zero hero slogan, zero marketing brochure cards.
  */
-export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3D }) => {
+export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: boolean }> = ({
+  onOpen3D,
+  isSplitPane = false,
+}) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
   const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
@@ -213,10 +216,10 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
         </div>
       </div>
 
-      {/* Main Asymmetric Working Grid (8 / 4 split separated by single 1px vertical rule) */}
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-12">
+      {/* Main Asymmetric Working Grid (8 / 4 split separated by single 1px vertical rule; stacked in split pane) */}
+      <div className={isSplitPane ? 'flex flex-1 flex-col' : 'grid flex-1 grid-cols-1 lg:grid-cols-12'}>
         {/* Left: Real Live Sui Markets & Tokens Table */}
-        <section className="min-w-0 py-5 lg:col-span-8 lg:pr-8">
+        <section className={isSplitPane ? 'min-w-0 py-5' : 'min-w-0 py-5 lg:col-span-8 lg:pr-8'}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--line)' }}>
             <div className="flex items-center gap-5">
               {([
@@ -245,15 +248,15 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
 
           {tableTab !== 'pools' ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] text-left text-[13px]">
+              <table className="w-full text-left text-[12px] sm:text-[13px]">
                 <thead>
                   <tr style={{ color: 'var(--text-muted)', borderBottom: '1px solid var(--line)' }}>
-                    <th className="py-2 pr-3 font-normal">Token</th>
-                    <th className="py-2 px-2 text-right font-normal">Price</th>
-                    <th className="py-2 px-2 text-right font-normal">Liquidity</th>
-                    <th className="py-2 px-2 text-right font-normal">24h vol</th>
-                    <th className="py-2 px-2 text-right font-normal">24h</th>
-                    <th className="py-2 pl-3 text-right font-normal" />
+                    <th className="py-2 pr-1.5 font-normal sm:pr-3">Token</th>
+                    <th className="py-2 px-1 text-right font-normal sm:px-2">Price</th>
+                    <th className="py-2 px-1 text-right font-normal sm:px-2">Liquidity</th>
+                    <th className="hidden py-2 px-2 text-right font-normal sm:table-cell">24h vol</th>
+                    <th className="hidden py-2 px-1.5 text-right font-normal sm:table-cell sm:px-2">24h</th>
+                    <th className="py-2 pl-1.5 text-right font-normal sm:pl-3" />
                   </tr>
                 </thead>
                 <tbody>
@@ -280,11 +283,11 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                         <td className="tabular-mono py-2.5 px-2 text-right" style={{ color: 'var(--text-secondary)' }}>
                           {m ? formatUsdCompact(m.totalLiquidityUsd) : '—'}
                         </td>
-                        <td className="tabular-mono py-2.5 px-2 text-right" style={{ color: 'var(--text-secondary)' }}>
+                        <td className="tabular-mono hidden py-2.5 px-2 text-right sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
                           {m ? formatUsdCompact(m.totalVolume24hUsd) : '—'}
                         </td>
                         <td
-                          className="tabular-mono py-2.5 px-2 text-right"
+                          className="tabular-mono hidden py-2.5 px-1.5 text-right sm:table-cell sm:px-2"
                           style={{
                             color: !m
                               ? 'var(--text-muted)'
@@ -297,11 +300,11 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                         >
                           {m ? `${chg > 0 ? '+' : ''}${chg.toFixed(1)}%` : '—'}
                         </td>
-                        <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                        <td className="py-2.5 pl-1.5 text-right whitespace-nowrap sm:pl-3">
                           <button
                             type="button"
                             onClick={() => inspectTarget(tok.coinType)}
-                            className="mr-3 text-[12px] font-medium hover:underline"
+                            className="mr-2 text-[11px] font-medium hover:underline sm:mr-3 sm:text-[12px]"
                             style={{ color: 'var(--accent)' }}
                           >
                             Check
@@ -309,7 +312,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
                           <button
                             type="button"
                             onClick={() => openSwapForToken(tok.coinType)}
-                            className="text-[12px] hover:underline"
+                            className="text-[11px] hover:underline sm:text-[12px]"
                             style={{ color: 'var(--text-secondary)' }}
                           >
                             Swap
@@ -346,7 +349,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void }> = ({ onOpen3
 
         {/* Right Sidebar Tools (single left rule — no nested boxes) */}
         <aside
-          className="flex flex-col gap-7 py-5 lg:col-span-4 lg:border-l lg:pl-8"
+          className={isSplitPane ? 'flex flex-col gap-7 border-t py-5' : 'flex flex-col gap-7 py-5 lg:col-span-4 lg:border-l lg:pl-8'}
           style={{ borderColor: 'var(--line)' }}
         >
           {/* 1. Direct Rent Refund Scanner */}
