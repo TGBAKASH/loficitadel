@@ -27,6 +27,7 @@ import {
   type DiscoveredSuiWallet,
 } from '../lib/walletStandard';
 import { useCitadelStore } from '../stores/useCitadelStore';
+import { VerdictSummaryCard } from './VerdictSummaryCard';
 
 /**
  * Mandatory Non-Custodial Clear-Signing & Simulation Modal (`TxExecutionModal.tsx`).
@@ -446,9 +447,35 @@ export const TxExecutionModal: React.FC = () => {
             </div>
           )}
 
-          {explorerUrl && (
+          {stage === 'confirmed' && explorerUrl && (
+            <VerdictSummaryCard
+              compact
+              tone="verified"
+              badge="Confirmed On-Chain"
+              title="Transaction Complete"
+              explanation={
+                firewall && firewall.plainEnglish.length > 0
+                  ? `${firewall.plainEnglish.join(' · ')}. Network gas paid: ${firewall.gasSui.toFixed(6)} SUI.`
+                  : `Your Sui ${proposal.network} transaction finalized on-chain.`
+              }
+              actions={[
+                {
+                  label: 'View on SuiScan ↗',
+                  variant: 'secondary',
+                  onClick: () => window.open(explorerUrl, '_blank', 'noopener,noreferrer'),
+                },
+                {
+                  label: 'Done',
+                  variant: 'primary',
+                  onClick: closeTxProposal,
+                },
+              ]}
+            />
+          )}
+
+          {explorerUrl && stage !== 'confirmed' && (
             <div
-              className="flex items-center justify-between gap-2 rounded-[4px] p-2.5 text-[11px]"
+              className="flex items-center justify-between gap-2 rounded-lg p-2.5 text-[11px]"
               style={{
                 border: '1px solid var(--ok)',
                 background: 'var(--ok-bg)',
@@ -457,7 +484,7 @@ export const TxExecutionModal: React.FC = () => {
             >
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {stage === 'confirmed' ? 'Finalized On-Chain' : 'Submitted — Awaiting Finality'}
+                Submitted — Awaiting Finality
               </span>
               <a
                 href={explorerUrl}

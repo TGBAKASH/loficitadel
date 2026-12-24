@@ -34,8 +34,8 @@ export const ViewModeToggle: React.FC<{
     <div
       role="group"
       aria-label="Workspace view mode"
-      className="hidden items-center gap-0.5 rounded-[4px] p-0.5 sm:inline-flex"
-      style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+      className="hidden items-center gap-0.5 rounded-lg p-0.5 sm:inline-flex"
+      style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
     >
       {items.map((it) => {
         const Icon = it.icon;
@@ -46,10 +46,11 @@ export const ViewModeToggle: React.FC<{
             type="button"
             onClick={() => onChange(it.id)}
             aria-pressed={active}
-            className="inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[11px] font-medium transition-colors"
+            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[11px] font-medium transition-all duration-150"
             style={{
-              background: active ? 'var(--btn-bg)' : 'transparent',
-              color: active ? 'var(--btn-fg)' : 'var(--text-secondary)',
+              background: active ? 'var(--surface-raised)' : 'transparent',
+              color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: active ? '0 1px 2px rgba(15,23,42,0.10)' : 'none',
             }}
           >
             <Icon className="h-3 w-3" />
@@ -137,6 +138,15 @@ export const SplitWorkspaceContainer: React.FC<{
 }> = ({ splitRatio, onResize, leftPane, rightPane }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const draggingRef = React.useRef(false);
+  const [isDesktop, setIsDesktop] = React.useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+
+  React.useEffect(() => {
+    const onResizeWin = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResizeWin);
+    return () => window.removeEventListener('resize', onResizeWin);
+  }, []);
 
   React.useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -161,11 +171,12 @@ export const SplitWorkspaceContainer: React.FC<{
   return (
     <div ref={containerRef} className="relative flex h-full w-full flex-col overflow-hidden lg:flex-row">
       <div
-        className="glass-scope h-1/2 w-full shrink-0 overflow-y-auto px-4 py-5 lg:h-full lg:px-6 lg:py-6"
+        className="glass-scope workspace-pane h-1/2 w-full shrink-0 overflow-y-auto px-4 py-5 lg:h-full lg:px-5 lg:py-5"
         style={{
-          width: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${Math.round(splitRatio * 100)}%` : '100%',
+          width: isDesktop ? `${Math.round(splitRatio * 100)}%` : '100%',
           background: 'var(--bg)',
-          borderRight: '1px solid var(--line)',
+          borderRight: isDesktop ? '1px solid var(--line)' : 'none',
+          borderBottom: isDesktop ? 'none' : '1px solid var(--line)',
         }}
       >
         {leftPane}

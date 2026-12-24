@@ -1,8 +1,6 @@
 import React from 'react';
 import {
-  AlertTriangle,
   Box,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -10,8 +8,6 @@ import {
   Link2,
   RefreshCw,
   Search,
-  ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   formatUsdCompact,
@@ -26,6 +22,7 @@ import { runMoveBytecodeAnalysisOffThread } from '../../lib/forensicsWorkerClien
 import { buildShareableScanUrl, readInitialScanParam } from '../../lib/universalInput';
 import { inspectHoldersAndLpDirect } from '../../lib/liveDataClient';
 import { HolderDistributionBar } from '../../components/charts';
+import { VerdictSummaryCard, type VerdictCheckPill, type VerdictTone } from '../../components/VerdictSummaryCard';
 import {
   runSwarmInvestigation,
   type UnifiedInvestigationReport,
@@ -60,6 +57,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const activeScanTarget = useCitadelStore((s) => s.activeScanTarget);
   const activeScanNetwork = useCitadelStore((s) => s.activeScanNetwork);
   const swarm = useCitadelStore((s) => s.swarmInvestigation);
+  const setLastLiveAuditReport = useCitadelStore((s) => s.setLastLiveAuditReport);
+  const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
+  const setDistrict = useCitadelStore((s) => s.setDistrict);
 
   const [input, setInput] = React.useState(activeScanTarget);
   const [net, setNet] = React.useState<'mainnet' | 'testnet'>(activeScanNetwork);
@@ -91,6 +91,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         if (res) {
           setResult(res);
           if (res.kind === 'coin') {
+            setLastLiveAuditReport(res.report);
             const coinNet = res.report.network;
             const pkg = res.report.packageId;
             void Promise.all([
@@ -203,62 +204,133 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         </form>
       </div>
 
-      {/* Live Brief Summary Card (zero grades/scores!) */}
+      {/* Plain-English Post-Process Verdict Summary (never yellow warning while loading!) */}
+      {(busy || swarm.status === 'done') && (() => {
+        let tone: VerdictTone = 'loading';
+        let badge = `Checking · ${swarm.network}`;
+        let explanation = 'Checking Sui contract caps, live DEX pools, and running a real buy → sell exit test…';
+        let pills: VerdictCheckPill[] = [];
+
+        if (!busy && swarm.status === 'done') {
+          if (swarm.verdict === 'risk') {
+            tone = 'risk';
+            badge = 'High Risk — Caution';
+          } else if (swarm.verdict === 'caution') {
+            tone = 'caution';
+            badge = 'Tradeable · Review Permissions';
+          } else if (swarm.verdict === 'verified') {
+            tone = 'verified';
+            badge = 'Verified Official';
+          } else {
+            tone = 'tradeable';
+            badge = 'Tradeable';
+          }
+
+          if (result?.kind === 'coin') {
+            const rep = result.report;
+            const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
+            const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+            const supplyLocked = !tCap || tCap.ownerKind === 'Immutable';
+            const freezeNone = !dCap || dCap.ownerKind === 'Immutable';
+            const canSell = rep.honeypot.tested && rep.honeypot.sellable;
+            const liqText = result.market?.found ? formatUsdCompact(result.market.totalLiquidityUsd) : 'No indexed pool';
+
+            explanation =
+              rep.honeypot.verdict === 'HONEYPOT_RISK'
+                ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
+                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in live round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${supplyLocked ? 'Supply is permanently fixed (mint authority locked).' : `Note: a wallet (${tCap?.ownerKind}) still holds mint permission (TreasuryCap), meaning extra supply can be created.`}`;
+
+            pills = [
+              {
+                label: 'Can You Sell?',
+                value: rep.honeypot.tested ? (canSell ? `Yes (${rep.honeypot.retentionPct}%)` : 'Blocked / Low') : 'Unquoted',
+                tone: canSell ? 'ok' : rep.honeypot.tested ? 'risk' : 'neutral',
+              },
+              {
+                label: 'Supply Fixed?',
+                value: supplyLocked ? 'Locked Forever' : 'Creator Can Mint',
+                tone: supplyLocked ? 'ok' : 'warn',
+              },
+              {
+                label: 'Freeze Risk?',
+                value: freezeNone ? 'None' : 'Active DenyCap',
+                tone: freezeNone ? 'ok' : 'risk',
+              },
+            ];
+          } else if (result?.kind === 'wallet') {
+            const reb = result.rebate;
+            const hotCount = result.permissions?.hotCaps.length ?? 0;
+            explanation = `Scanned ${reb.totalObjectsSampled} objects in this wallet on Sui ${reb.network}. Found ${reb.zeroBalanceCoins.length} empty coins and ${reb.fragmentedCoins.length} split coin groups locking +${reb.netEstimatedRebateSui.toFixed(5)} SUI in refundable storage rent${hotCount > 0 ? ` — plus ${hotCount} admin cap(s) sitting in a hot wallet.` : ' — with zero exposed admin keys.'}`;
+            pills = [
+              { label: 'Empty Coins', value: `${reb.zeroBalanceCoins.length}`, tone: reb.zeroBalanceCoins.length > 0 ? 'ok' : 'neutral' },
+              { label: 'Refund Est.', value: `+${reb.netEstimatedRebateSui.toFixed(4)} SUI`, tone: reb.netEstimatedRebateSui > 0 ? 'ok' : 'neutral' },
+              { label: 'Admin Keys', value: hotCount === 0 ? 'None Exposed' : `${hotCount} In Hot Wallet`, tone: hotCount === 0 ? 'ok' : 'warn' },
+            ];
+          } else {
+            explanation = swarm.summaryLines.join(' · ');
+          }
+        }
+
+        return (
+          <VerdictSummaryCard
+            tone={tone}
+            badge={badge}
+            title={swarm.title}
+            explanation={explanation}
+            pills={pills}
+            actions={
+              busy
+                ? undefined
+                : [
+                    ...(result?.kind === 'coin' && result.report.coinType
+                      ? [{
+                          label: `Swap ${result.report.metadata?.symbol ?? 'Token'}`,
+                          variant: 'accent' as const,
+                          onClick: () => {
+                            setPendingSwapCoinType(result.report.coinType!);
+                            setDistrict('deepbook');
+                          },
+                        }]
+                      : []),
+                    ...(result?.kind === 'wallet'
+                      ? [{
+                          label: 'Open Rent Refund',
+                          variant: 'accent' as const,
+                          onClick: () => {
+                            useCitadelStore.getState().setPendingRefundAddress(result.rebate.address);
+                            useCitadelStore.getState().setShieldTab('cleaner');
+                          },
+                        }]
+                      : []),
+                    ...(onLaunch3DSwarm
+                      ? [{
+                          label: '3D Swarm View',
+                          variant: 'secondary' as const,
+                          icon: <Box className="h-3.5 w-3.5" />,
+                          onClick: onLaunch3DSwarm,
+                        }]
+                      : []),
+                    {
+                      label: 'Copy Link',
+                      variant: 'ghost' as const,
+                      icon: <Link2 className="h-3 w-3" />,
+                      onClick: handleCopyLink,
+                    },
+                  ]
+            }
+          />
+        );
+      })()}
+
+      {/* Live Timeline & Details Panel */}
       {(busy || swarm.status === 'done') && (
         <div
-          className="space-y-3 rounded-[4px] p-4 sm:p-5"
+          className="space-y-3 rounded-xl p-4 sm:p-5"
           style={{
-            background: 'var(--glass-inset)',
-            border: '1px solid var(--line-strong)',
+            background: 'var(--surface-inset)',
+            border: '1px solid var(--line)',
           }}
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                {swarm.verdict === 'risk' ? (
-                  <ShieldAlert className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
-                ) : swarm.verdict === 'verified' || swarm.verdict === 'tradeable' ? (
-                  <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />
-                ) : (
-                  <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warn)' }} />
-                )}
-                <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {swarm.title}
-                </h3>
-                <span className="tabular-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
-                  Live {swarm.network}
-                </span>
-              </div>
-
-              <ul className="mt-2.5 space-y-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {swarm.summaryLines.map((line, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: swarm.verdict === 'risk' && i === 0 ? 'var(--danger)' : 'var(--accent)' }} />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {onLaunch3DSwarm && (
-                <button
-                  type="button"
-                  onClick={onLaunch3DSwarm}
-                  className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-[11px] font-medium"
-                >
-                  <Box className="h-3.5 w-3.5" /> 3D Swarm View
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="btn-secondary inline-flex h-8 items-center gap-1 rounded-[4px] px-3 text-[11px]"
-              >
-                <Link2 className="h-3 w-3" /> Copy Link
-              </button>
-            </div>
-          </div>
 
           {/* Live Event-Driven 5-Yeti Timeline */}
           {swarm.events.length > 0 && (

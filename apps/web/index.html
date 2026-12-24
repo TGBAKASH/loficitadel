@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,17 +7,17 @@
       name="description"
       content="Lofi Citadel — Sui token verification, live DEX quotes, storage rent refunds, and Walrus proofs."
     />
-    <meta name="theme-color" content="#0D0E10" />
+    <meta name="theme-color" content="#F4F7FB" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://aggregator.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://arweave.net https://ipfs.io https://*.sui.io; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://api.dexscreener.com https://aggregator.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://api.dexscreener.com https://aggregator.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <link rel="icon" type="image/png" href="/logo-1024.png" />
     <title>Lofi Citadel</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <style>
@@ -30,14 +30,14 @@
         align-items: center;
         justify-content: center;
         gap: 14px;
-        background: #0d0e10;
-        color: #f0f1ed;
+        background: #f4f7fb;
+        color: #0f172a;
         font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        transition: opacity 0.2s ease, visibility 0.2s;
+        transition: opacity 0.22s ease, visibility 0.22s;
       }
-      html[data-theme='light'] #boot-loader {
-        background: #f7f7f4;
-        color: #141517;
+      html[data-theme='dark'] #boot-loader {
+        background: #0b111e;
+        color: #f8fafc;
       }
       #boot-loader.is-done {
         opacity: 0;
@@ -45,35 +45,38 @@
         pointer-events: none;
       }
       .boot-mark {
-        width: 32px;
-        height: 32px;
-        border-radius: 4px;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
         object-fit: cover;
+        box-shadow: 0 8px 24px -6px rgba(2, 132, 199, 0.25);
       }
       .boot-title {
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
         margin: 0;
       }
       .boot-track {
-        width: 120px;
-        height: 1px;
-        background: rgba(240, 241, 237, 0.18);
+        width: 140px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.10);
         overflow: hidden;
       }
-      html[data-theme='light'] .boot-track {
-        background: rgba(20, 21, 23, 0.14);
+      html[data-theme='dark'] .boot-track {
+        background: rgba(248, 250, 252, 0.12);
       }
       .boot-bar {
-        width: 40%;
+        width: 42%;
         height: 100%;
-        background: #f0f1ed;
-        animation: bootSlide 1s linear infinite;
+        border-radius: 999px;
+        background: #0284c7;
+        animation: bootSlide 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
       }
-      html[data-theme='light'] .boot-bar {
-        background: #141517;
+      html[data-theme='dark'] .boot-bar {
+        background: #38bdf8;
       }
       @keyframes bootSlide {
         0% { transform: translateX(-100%); }

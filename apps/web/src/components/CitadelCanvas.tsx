@@ -2,8 +2,8 @@ import React from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
-import { buildHolderClusterReport, buildPresetLofiAudit } from '@lofi-citadel/sui-engine';
+import type { CitadelDistrictId, MoveCapabilityAudit } from '@lofi-citadel/shared-types';
+import { buildHolderClusterReport, buildPresetLofiAudit, type DeepCoinSecurityReport } from '@lofi-citadel/sui-engine';
 import {
   ARCTIC_VOID_HEX,
   CitadelCameraRig,
@@ -11,6 +11,7 @@ import {
   SANCTUARY_TOUR_KEYFRAMES,
   StudioEnvironmentController,
   applySplitViewportFrustum,
+  computeAspectFitPosition,
   sharedQualityGovernor,
   type DistrictId,
 } from '../engine';
@@ -44,18 +45,76 @@ const SquadWarTableWorld = React.lazy(() =>
 );
 
 const CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
-  sanctuary: { pos: [-1.1, 4.8, 15.8], target: [-1.1, 2.55, 0.2] },
-  squad: { pos: [0, 6.2, 16.5], target: [0, 1.9, 0] },
-  walrus: { pos: [-1.8, 5.8, 16.4], target: [-2.8, 2.5, 0] },
-  vault: { pos: [-1.6, 3.8, 13.0], target: [-2.2, 1.95, 0.2] },
-  deepbook: { pos: [-0.8, 13.2, 20.5], target: [-2.8, 1.2, 0] },
-  shield: { pos: [-3.0, 3.4, 14.8], target: [-3.8, 1.4, 0] },
-  wellspring: { pos: [-1.8, 2.4, 12.2], target: [-2.2, 0.2, 0] },
-  flurry: { pos: [-1.2, 2.75, 10.6], target: [-1.6, 2.0, 0] },
-  trials: { pos: [-1.6, 5.0, 14.2], target: [-2.2, 1.7, 0] },
-  sdk: { pos: [-2.6, 8.6, 19.2], target: [-2.4, 1.8, 0] },
-  ops: { pos: [-3.2, 12.4, 18.8], target: [-2.4, 1.4, 0] },
+  sanctuary: { pos: [0.0, 5.2, 17.6], target: [0.0, 2.3, 0.4] },
+  squad: { pos: [0, 6.2, 16.8], target: [0, 1.85, 0] },
+  walrus: { pos: [0.0, 5.6, 16.4], target: [0.0, 2.5, 0] },
+  vault: { pos: [0.0, 3.8, 13.0], target: [0.0, 1.95, 0.2] },
+  deepbook: { pos: [0.0, 12.8, 20.4], target: [0.0, 1.0, 0] },
+  shield: { pos: [0.0, 2.6, 14.6], target: [0.0, 1.4, 0] },
+  wellspring: { pos: [0.0, 2.6, 12.6], target: [0.0, 0.3, 0] },
+  flurry: { pos: [0.0, 2.75, 10.6], target: [0.0, 2.0, 0] },
+  trials: { pos: [0.0, 5.0, 14.2], target: [0.0, 1.7, 0] },
+  sdk: { pos: [0.0, 8.6, 19.2], target: [0.0, 1.8, 0] },
+  ops: { pos: [0.0, 12.4, 18.8], target: [0.0, 1.4, 0] },
 };
+
+function liveReportToAuditGraph(report: DeepCoinSecurityReport, fallback: MoveCapabilityAudit): MoveCapabilityAudit {
+  const pkgId = report.packageId;
+  const label = report.metadata?.symbol ? `${report.metadata.symbol} Pkg` : `${pkgId.slice(0, 6)}…`;
+  const nodes: MoveCapabilityAudit['graph']['nodes'] = [
+    {
+      id: 'pkg-root',
+      label,
+      kind: 'package',
+      riskLevel: report.honeypot.verdict === 'HONEYPOT_RISK' ? 'critical' : 'safe',
+      x: 0,
+      y: 0,
+      z: 0,
+    },
+  ];
+  const edges: MoveCapabilityAudit['graph']['edges'] = [];
+
+  report.packageInfo.moduleNames.slice(0, 5).forEach((modName, idx, arr) => {
+    const angle = (idx / Math.max(1, arr.length)) * Math.PI * 2;
+    const id = `mod-${idx}`;
+    nodes.push({
+      id,
+      label: modName.slice(0, 14),
+      kind: 'module',
+      riskLevel: 'info',
+      x: Math.cos(angle) * 2.1,
+      y: 0.35 + (idx % 2 === 0 ? 0.25 : -0.25),
+      z: Math.sin(angle) * 2.1,
+    });
+    edges.push({ source: 'pkg-root', target: id, relation: 'contains', weight: 1 });
+  });
+
+  report.capOwnership.slice(0, 5).forEach((cap, idx, arr) => {
+    const angle = (idx / Math.max(1, arr.length)) * Math.PI * 2 + Math.PI / 5;
+    const id = `cap-${idx}`;
+    const isUnsafe =
+      (cap.capType === 'DenyCap' || cap.capType === 'DenyCapV2') && cap.ownerKind !== 'Immutable';
+    const isWarn = cap.capType === 'TreasuryCap' && cap.ownerKind !== 'Immutable';
+    nodes.push({
+      id,
+      label: `${cap.capType} (${cap.ownerKind})`,
+      kind: 'capability',
+      riskLevel: isUnsafe ? 'critical' : isWarn ? 'medium' : 'safe',
+      x: Math.cos(angle) * 3.45,
+      y: isUnsafe ? 1.05 : isWarn ? 0.55 : -0.35,
+      z: Math.sin(angle) * 3.45,
+    });
+    edges.push({ source: 'pkg-root', target: id, relation: 'guards', weight: isUnsafe ? 3 : isWarn ? 2 : 1 });
+  });
+
+  if (nodes.length <= 1) return fallback;
+  return {
+    ...fallback,
+    packageId: pkgId,
+    symbol: report.metadata?.symbol,
+    graph: { packageId: pkgId, nodes, edges },
+  };
+}
 
 const MOBILE_CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
   sanctuary: { pos: [0, 8.6, 29.5], target: [0, -0.8, 0] },
@@ -229,18 +288,20 @@ const CameraAndTelemetryBridge: React.FC<{
       return;
     }
     rigRef.current.stopTour();
-    const spec =
+    const aspect = size.width / Math.max(1, size.height);
+    const rawSpec =
       district === 'wellspring' && showCutaway
         ? isPortrait
-          ? { pos: [0.4, 6.8, 17.5] as [number, number, number], target: [0.2, -0.6, 0] as [number, number, number] }
-          : { pos: [-1.4, 5.2, 12.6] as [number, number, number], target: [-1.8, 0.8, 0] as [number, number, number] }
+          ? { pos: [0.2, 6.8, 17.5] as [number, number, number], target: [0.0, -0.6, 0] as [number, number, number] }
+          : { pos: [0.0, 5.2, 13.0] as [number, number, number], target: [0.0, 0.8, 0] as [number, number, number] }
         : isPortrait
           ? MOBILE_CAMERA_BY_DISTRICT[district]
           : CAMERA_BY_DISTRICT[district];
-    rigRef.current.setTarget(spec.pos, spec.target);
+    const fitPos = isPortrait ? rawSpec.pos : computeAspectFitPosition(rawSpec.pos, rawSpec.target, aspect);
+    rigRef.current.setTarget(fitPos, rawSpec.target);
     transitioningRef.current = true;
     timerRef.current = 0;
-  }, [district, tourActive, entranceActive, entranceProgress, showCutaway, isPortrait]);
+  }, [district, tourActive, entranceActive, entranceProgress, showCutaway, isPortrait, size.width, size.height]);
 
   useFrame((_state, delta) => {
     sharedQualityGovernor.recordFrame(delta * 1000);
@@ -284,11 +345,17 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
   const activeTrialStance = useCitadelStore((s) => s.activeTrialStance);
   const trialPulse = useCitadelStore((s) => s.trialPulse);
   const shieldViewMode = useCitadelStore((s) => s.shieldViewMode);
+  const shieldSplitView = useCitadelStore((s) => s.shieldSplitView);
+  const lastLiveAuditReport = useCitadelStore((s) => s.lastLiveAuditReport);
   const swarm = useCitadelStore((s) => s.swarmInvestigation);
 
   const controlsRef = React.useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
 
   const presetAudit = React.useMemo(() => buildPresetLofiAudit(), []);
+  const activeAudit = React.useMemo(
+    () => (lastLiveAuditReport ? liveReportToAuditGraph(lastLiveAuditReport, presetAudit) : presetAudit),
+    [lastLiveAuditReport, presetAudit],
+  );
   const liveClusters = React.useMemo(() => {
     const pools = swarm.pools;
     if (pools.length > 0) {
@@ -382,7 +449,11 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
               onSelectSite={setSelectedSiteId}
             />
           ) : district === 'shield' ? (
-            <ShieldGraphWorld audit={presetAudit} clusters={liveClusters} viewMode={shieldViewMode} />
+            shieldSplitView === 'swarm' ? (
+              <SquadWarTableWorld />
+            ) : (
+              <ShieldGraphWorld audit={activeAudit} clusters={liveClusters} viewMode={shieldViewMode} />
+            )
           ) : district === 'flurry' ? (
             <FlurryStudioWorld stage={flurryStage} pose={flurryPose} />
           ) : (

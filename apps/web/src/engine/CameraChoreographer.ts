@@ -3,16 +3,32 @@ import * as THREE from 'three';
 /**
  * Split-Pane & Frustum Offset Camera Choreographer (`CameraChoreographer.ts`).
  *
- * Uses `PerspectiveCamera.setViewOffset` so when desktop shows Split 3D mode
- * (2D terminal inspector panel on the left, live 3D world on the right), the active
- * 3D focal subject centers cleanly in the unobstructed viewport instead of getting
- * clipped behind the frosted panel!
+ * Uses `PerspectiveCamera.setViewOffset` for stage overlay occlusion AND
+ * aspect-aware distance pullback when narrow Split 3D panes compress horizontal FOV
+ * so rings, archways, and canyon walls never clip at left/right borders!
  */
 
 export interface CameraPresetTarget {
   readonly position: [number, number, number];
   readonly target: [number, number, number];
   readonly fov?: number;
+}
+
+export function computeAspectFitPosition(
+  pos: [number, number, number],
+  target: [number, number, number],
+  aspect: number,
+): [number, number, number] {
+  if (!Number.isFinite(aspect) || aspect <= 0 || aspect >= 1.08) return pos;
+  const pull = THREE.MathUtils.clamp(1.08 / Math.max(0.55, aspect), 1.0, 1.42);
+  const tx = target[0];
+  const ty = target[1];
+  const tz = target[2];
+  return [
+    tx + (pos[0] - tx) * pull,
+    ty + (pos[1] - ty) * Math.min(1.22, 1 + (pull - 1) * 0.55),
+    tz + (pos[2] - tz) * pull,
+  ];
 }
 
 export function applySplitViewportFrustum(
@@ -28,7 +44,6 @@ export function applySplitViewportFrustum(
     camera.updateProjectionMatrix();
     return;
   }
-  // Shift virtual principal point rightwards so world origin lands centered in visible right pane
   const shiftX = -width * clamped * 0.5;
   camera.setViewOffset(width, height, shiftX, 0, width, height);
   camera.updateProjectionMatrix();

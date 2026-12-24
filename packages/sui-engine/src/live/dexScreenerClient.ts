@@ -49,13 +49,38 @@ export interface DexScreenerTokenSummary {
   readonly queriedAtMs: number;
 }
 
-interface RawDexScreenerPair {
+export interface DexScreenerPoolVenue {
+  readonly dexId: string;
+  readonly pairAddress: string;
+  readonly quoteSymbol: string;
+  readonly liquidityUsd: number;
+  readonly volume24hUsd: number;
+  readonly priceUsd: number;
+  readonly url: string;
+}
+
+export interface DeduplicatedDexTokenMatch {
+  readonly coinType: string;
+  readonly normalizedCoinType: string;
+  readonly symbol: string;
+  readonly name: string;
+  readonly iconUrl?: string;
+  readonly priceUsd: number;
+  readonly priceChange24h: number;
+  readonly totalLiquidityUsd: number;
+  readonly totalVolume24hUsd: number;
+  readonly poolCount: number;
+  readonly venues: DexScreenerPoolVenue[];
+}
+
+export interface RawDexScreenerPair {
   chainId?: string;
   dexId?: string;
   pairAddress?: string;
   url?: string;
   baseToken?: { address?: string; name?: string; symbol?: string };
-  quoteToken?: { symbol?: string };
+  quoteToken?: { address?: string; name?: string; symbol?: string };
+  info?: { imageUrl?: string };
   priceUsd?: string | number;
   priceChange?: { h24?: number };
   liquidity?: { usd?: number };
@@ -98,7 +123,180 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
 
 const tokenCache = new Map<string, { at: number; data: DexScreenerTokenSummary }>();
 const searchCache = new Map<string, { at: number; data: DexScreenerPoolInfo[] }>();
+const uniqueSearchCache = new Map<string, { at: number; data: DeduplicatedDexTokenMatch[] }>();
 const CACHE_TTL_MS = 20_000;
+
+/**
+ * Pure deduplication & multi-pool aggregation engine for DexScreener Sui pairs.
+ * - Matches EITHER `baseToken` OR `quoteToken` against `query` (fixes `SUI/BLUB` returning `SUI`!).
+ * - Deduplicates strictly by normalized 64-char hex `coinType`.
+ * - Aggregates total liquidity, 24h volume, pool count, and sorted venues[] per unique coin.
+ */
+export function deduplicateDexScreenerPairs(
+  rawPairs: readonly RawDexScreenerPair[],
+  query: string,
+): DeduplicatedDexTokenMatch[] {
+  const qLower = query.trim().toLowerCase();
+  const isFullCoinType = /^0x[0-9a-f]+::/i.test(qLower);
+  const qNorm = isFullCoinType ? normalizeSuiCoinType(query) : '';
+  const seenPairPerToken = new Set<string>();
+  const map = new Map<
+    string,
+    {
+      coinType: string;
+      normalizedCoinType: string;
+      symbol: string;
+      name: string;
+      iconUrl?: string;
+      priceUsd: number;
+      priceChange24h: number;
+      topLiq: number;
+      totalLiquidityUsd: number;
+      totalVolume24hUsd: number;
+      venues: DexScreenerPoolVenue[];
+    }
+  >();
+
+  for (const rp of rawPairs) {
+    if (rp.chainId !== 'sui') continue;
+    const liq = Number(rp.liquidity?.usd ?? 0);
+    if (!Number.isFinite(liq) || liq <= 0) continue;
+    const dexId = String(rp.dexId ?? 'dex');
+    const pairAddress = String(rp.pairAddress ?? '');
+    const url = String(rp.url ?? '');
+    const vol = Number(rp.volume?.h24 ?? 0) || 0;
+    const priceUsd = Number(rp.priceUsd ?? 0) || 0;
+    const change24h = Number(rp.priceChange?.h24 ?? 0) || 0;
+
+    const candidates: Array<{
+      side: 'base' | 'quote';
+      address: string;
+      symbol: string;
+      name: string;
+      otherSymbol: string;
+    }> = [];
+
+    if (rp.baseToken?.address?.includes('::')) {
+      candidates.push({
+        side: 'base',
+        address: rp.baseToken.address,
+        symbol: String(rp.baseToken.symbol ?? 'COIN'),
+        name: String(rp.baseToken.name ?? rp.baseToken.symbol ?? 'Coin'),
+        otherSymbol: String(rp.quoteToken?.symbol ?? 'SUI'),
+      });
+    }
+    if (rp.quoteToken?.address?.includes('::')) {
+      candidates.push({
+        side: 'quote',
+        address: rp.quoteToken.address,
+        symbol: String(rp.quoteToken.symbol ?? 'COIN'),
+        name: String(rp.quoteToken.name ?? rp.quoteToken.symbol ?? 'Coin'),
+        otherSymbol: String(rp.baseToken?.symbol ?? 'SUI'),
+      });
+    }
+
+    for (const c of candidates) {
+      const norm = normalizeSuiCoinType(c.address);
+      const matches = !qLower
+        ? c.side === 'base'
+        : isFullCoinType
+          ? norm === qNorm || c.address.toLowerCase() === qLower
+          : c.symbol.toLowerCase().includes(qLower) ||
+            c.name.toLowerCase().includes(qLower) ||
+            norm.includes(qLower);
+      if (!matches) continue;
+
+      const pairDedupeKey = `${norm}::${dexId}:${pairAddress}`;
+      if (seenPairPerToken.has(pairDedupeKey)) continue;
+      seenPairPerToken.add(pairDedupeKey);
+
+      const iconUrl = c.side === 'base' && rp.info?.imageUrl ? String(rp.info.imageUrl) : undefined;
+      const venue: DexScreenerPoolVenue = {
+        dexId,
+        pairAddress,
+        quoteSymbol: c.otherSymbol,
+        liquidityUsd: liq,
+        volume24hUsd: vol,
+        priceUsd: c.side === 'base' ? priceUsd : 0,
+        url,
+      };
+
+      const existing = map.get(norm);
+      if (!existing) {
+        map.set(norm, {
+          coinType: c.address,
+          normalizedCoinType: norm,
+          symbol: c.symbol,
+          name: c.name,
+          iconUrl,
+          priceUsd: c.side === 'base' ? priceUsd : 0,
+          priceChange24h: c.side === 'base' ? change24h : 0,
+          topLiq: liq,
+          totalLiquidityUsd: liq,
+          totalVolume24hUsd: vol,
+          venues: [venue],
+        });
+      } else {
+        existing.totalLiquidityUsd += liq;
+        existing.totalVolume24hUsd += vol;
+        existing.venues.push(venue);
+        if (iconUrl && !existing.iconUrl) existing.iconUrl = iconUrl;
+        if (c.side === 'base' && (liq > existing.topLiq || existing.priceUsd === 0)) {
+          existing.topLiq = liq;
+          existing.priceUsd = priceUsd;
+          existing.priceChange24h = change24h;
+          existing.symbol = c.symbol;
+          existing.name = c.name;
+        }
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry) => {
+      const sortedVenues = [...entry.venues].sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+      return {
+        coinType: entry.coinType,
+        normalizedCoinType: entry.normalizedCoinType,
+        symbol: entry.symbol,
+        name: entry.name,
+        iconUrl: entry.iconUrl,
+        priceUsd: entry.priceUsd,
+        priceChange24h: entry.priceChange24h,
+        totalLiquidityUsd: entry.totalLiquidityUsd,
+        totalVolume24hUsd: entry.totalVolume24hUsd,
+        poolCount: sortedVenues.length,
+        venues: sortedVenues,
+      };
+    })
+    .sort((a, b) => b.totalLiquidityUsd - a.totalLiquidityUsd);
+}
+
+export async function searchUniqueSuiTokensLive(
+  query: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<DeduplicatedDexTokenMatch[]> {
+  const clean = query.trim();
+  if (clean.length < 2) return [];
+  const key = clean.toLowerCase();
+  const cached = uniqueSearchCache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
+
+  const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 6500);
+  try {
+    const res = await fetch(`${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(clean)}`, {
+      signal,
+    });
+    if (!res.ok) throw new Error(`DexScreener search HTTP ${res.status}`);
+    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    const deduped = deduplicateDexScreenerPairs(rawPairs, clean).slice(0, 14);
+    uniqueSearchCache.set(key, { at: Date.now(), data: deduped });
+    return deduped;
+  } finally {
+    cleanup();
+  }
+}
 
 function mergeAbortSignals(userSignal: AbortSignal | undefined, timeoutMs: number): {
   signal: AbortSignal;

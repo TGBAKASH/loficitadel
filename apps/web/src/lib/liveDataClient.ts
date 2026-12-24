@@ -27,6 +27,8 @@ import {
   streamWalletRebatesLive,
   scanWebsiteUrlSafety,
   searchDexScreenerSuiTokens,
+  searchUniqueSuiTokensLive,
+  type DeduplicatedDexTokenMatch,
   type DeepCoinSecurityReport,
   type DexScreenerPoolInfo,
   type DexScreenerTokenSummary,
@@ -255,6 +257,17 @@ export async function searchDexScreenerDirect(
 ): Promise<DexScreenerPoolInfo[]> {
   try {
     return await searchDexScreenerSuiTokens(query, options);
+  } catch {
+    return [];
+  }
+}
+
+export async function searchUniqueSuiTokensDirect(
+  query: string,
+  options?: { signal?: AbortSignal },
+): Promise<DeduplicatedDexTokenMatch[]> {
+  try {
+    return await searchUniqueSuiTokensLive(query, options);
   } catch {
     return [];
   }

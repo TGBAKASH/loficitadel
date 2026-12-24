@@ -1,5 +1,5 @@
 import React from 'react';
-import { FrostPanel } from '../../design-system';
+import { FrostPanel, SlidingTabs } from '../../design-system';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { UniversalCheckBar } from './UniversalCheckBar';
 import { IncineratorPanel } from '../incinerator/IncineratorPanel';
@@ -31,32 +31,16 @@ export const YetiShieldPanel: React.FC<{ onOpenSwarm3D?: () => void }> = ({ onOp
             : 'Paste a coin address, wallet, website URL, or transaction hash.'
         }
       >
-        <div
-          className="mb-6 flex items-center gap-6"
-          style={{ borderBottom: '1px solid var(--line)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setStoreTab('deep')}
-            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
-            style={{
-              color: activeTab === 'inspector' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: activeTab === 'inspector' ? 'var(--text-primary)' : 'transparent',
-            }}
-          >
-            Universal Inspector
-          </button>
-          <button
-            type="button"
-            onClick={() => setStoreTab('cleaner')}
-            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
-            style={{
-              color: activeTab === 'cleaner' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: activeTab === 'cleaner' ? 'var(--text-primary)' : 'transparent',
-            }}
-          >
-            Sui Rent Reclaimer
-          </button>
+        <div className="mb-5">
+          <SlidingTabs
+            value={activeTab}
+            ariaLabel="Security workspace tabs"
+            onChange={(next) => setStoreTab(next === 'cleaner' ? 'cleaner' : 'deep')}
+            tabs={[
+              { id: 'inspector', label: 'Universal Inspector' },
+              { id: 'cleaner', label: 'Sui Rent Reclaimer' },
+            ]}
+          />
         </div>
 
         {activeTab === 'inspector' ? (

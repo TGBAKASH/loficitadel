@@ -320,9 +320,11 @@ export const WorldAnchorCallout: React.FC<WorldAnchorCalloutProps> = ({
     anchor.getWorldPosition(projVec);
     projVec.project(camera);
     const inFront = projVec.z >= -1 && projVec.z <= 1;
-    const x = (projVec.x * 0.5 + 0.5) * size.width;
-    const y = (-projVec.y * 0.5 + 0.5) * size.height;
-    const inBounds = x >= -60 && x <= size.width + 60 && y >= -30 && y <= size.height + 30;
+    const x = THREE.MathUtils.clamp((projVec.x * 0.5 + 0.5) * size.width, 46, Math.max(46, size.width - 46));
+    const y = THREE.MathUtils.clamp((-projVec.y * 0.5 + 0.5) * size.height, 26, Math.max(26, size.height - 26));
+    const rawX = (projVec.x * 0.5 + 0.5) * size.width;
+    const rawY = (-projVec.y * 0.5 + 0.5) * size.height;
+    const inBounds = rawX >= -60 && rawX <= size.width + 60 && rawY >= -30 && rawY <= size.height + 30;
     if (inFront && inBounds) {
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       el.style.opacity = '1';

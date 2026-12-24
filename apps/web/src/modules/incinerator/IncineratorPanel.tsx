@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Coins,
@@ -24,13 +23,16 @@ import {
   type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
 import { TruthBadge } from '../../components/GlobalOverlays';
+import { VerdictSummaryCard } from '../../components/VerdictSummaryCard';
 import { scanWalletRebatesDirect } from '../../lib/liveDataClient';
 import {
   buildDustSweepToSuiPtb,
+  chunkIncineratorPlan,
   dryRunIncineratorBatches,
-  dryRunIncineratorPtb,
+  dryRunIncineratorWithIsolation,
   type IncineratorBatchDryRunSummary,
   type IncineratorDryRunReceipt,
+  type SkippedIncineratorObject,
 } from '../../lib/incineratorPtb';
 import { downloadShareCardPng } from '../../lib/shareCardPng';
 import { normalizeSuiAddress } from '../../lib/walletStandard';
@@ -43,7 +45,7 @@ const REBATE_PRESETS: ReadonlyArray<{
   address: string;
   network: 'mainnet' | 'testnet';
 }> = [
-  { label: 'Lofi Treasury (Mainnet)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
+  { label: 'Sample Mainnet Wallet (Read-Only Demo)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
   { label: 'Citadel Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
 ];
 
@@ -85,6 +87,13 @@ export const IncineratorPanel: React.FC = () => {
   const [dryRunBusy, setDryRunBusy] = React.useState(false);
   const [dryRunReceipt, setDryRunReceipt] = React.useState<IncineratorDryRunReceipt | null>(null);
   const [batchSummary, setBatchSummary] = React.useState<IncineratorBatchDryRunSummary | null>(null);
+  const [skippedObjects, setSkippedObjects] = React.useState<SkippedIncineratorObject[]>([]);
+  const [claimProgress, setClaimProgress] = React.useState<{
+    currentBatch: number;
+    totalBatches: number;
+    reclaimedMist: bigint;
+    completed: boolean;
+  } | null>(null);
   const openTxProposal = useCitadelStore((s) => s.openTxProposal);
 
   const runScan = React.useCallback(async (overrideAddr?: string, overrideNet?: 'mainnet' | 'testnet') => {
@@ -196,27 +205,107 @@ export const IncineratorPanel: React.FC = () => {
     if (!report) return;
     setDryRunBusy(true);
     setBatchSummary(null);
+    setSkippedObjects([]);
+    setClaimProgress(null);
     try {
-      const summary = await dryRunIncineratorBatches(selectedPlan, report.address, report.network);
-      setBatchSummary(summary);
-      const primary = summary.batches[0] ?? (await dryRunIncineratorPtb(selectedPlan, report.address, report.network));
-      setDryRunReceipt(primary);
-      acousticDirector.playUiClick(summary.allOk ? 'confirm' : 'warn');
-      pushToast({
-        tone: summary.allOk ? (summary.totalNetProfitSui > 0 ? 'success' : 'warning') : 'error',
-        title: summary.allOk
-          ? summary.totalBatches > 1
+      const chunks = chunkIncineratorPlan(selectedPlan);
+      if (chunks.length > 1) {
+        const summary = await dryRunIncineratorBatches(selectedPlan, report.address, report.network);
+        setBatchSummary(summary);
+        const primary = summary.batches[0];
+        if (primary) setDryRunReceipt(primary);
+        acousticDirector.playUiClick(summary.allOk ? 'confirm' : 'warn');
+        pushToast({
+          tone: summary.allOk ? (summary.totalNetProfitSui > 0 ? 'success' : 'warning') : 'error',
+          title: summary.allOk
             ? `${summary.totalBatches} batches verified: +${summary.totalNetProfitSui.toFixed(6)} SUI`
-            : `Net refund proven: +${summary.totalNetProfitSui.toFixed(6)} SUI`
-          : 'Preview failed',
-        message: summary.allOk
-          ? `Refund ${summary.totalStorageRebateSui.toFixed(6)} SUI · Gas ${summary.totalGasGrossSui.toFixed(6)} SUI`
-          : primary.error ?? 'Could not preview transaction.',
-      });
+            : 'Preview failed on one or more batches',
+          message: summary.allOk
+            ? `Refund ${summary.totalStorageRebateSui.toFixed(6)} SUI · Gas ${summary.totalGasGrossSui.toFixed(6)} SUI`
+            : primary?.error ?? 'Could not preview transaction.',
+        });
+      } else {
+        const isolated = await dryRunIncineratorWithIsolation(selectedPlan, report.address, report.network);
+        setDryRunReceipt(isolated.receipt);
+        setSkippedObjects(isolated.skippedObjects);
+        setBatchSummary({
+          batches: [isolated.receipt],
+          totalBatches: 1,
+          totalDeletedEstimate: isolated.receipt.deletedEstimate,
+          totalNetProfitSui: isolated.receipt.netProfitSui,
+          totalStorageRebateSui: isolated.receipt.storageRebateSui,
+          totalGasGrossSui: isolated.receipt.gasFeeGrossSui,
+          allOk: isolated.receipt.ok,
+        });
+        acousticDirector.playUiClick(isolated.receipt.ok ? 'confirm' : 'warn');
+        pushToast({
+          tone: isolated.receipt.ok ? (isolated.receipt.netProfitSui > 0 ? 'success' : 'warning') : 'error',
+          title: isolated.receipt.ok
+            ? `Net refund proven: +${isolated.receipt.netProfitSui.toFixed(6)} SUI`
+            : 'Preview failed',
+          message: isolated.receipt.ok
+            ? isolated.skippedObjects.length > 0
+              ? `Skipped ${isolated.skippedObjects.length} frozen/restricted object(s) automatically.`
+              : `Refund ${isolated.receipt.storageRebateSui.toFixed(6)} SUI · Gas ${isolated.receipt.gasFeeGrossSui.toFixed(6)} SUI`
+            : isolated.receipt.error ?? 'Could not preview transaction.',
+        });
+      }
     } finally {
       setDryRunBusy(false);
     }
   };
+
+  const launchClaimQueue = React.useCallback((batchIdx = 0, runningMist = 0n) => {
+    if (!report) return;
+    const chunks = chunkIncineratorPlan(selectedPlan);
+    const total = Math.max(1, chunks.length);
+    const chunkPlan = chunks[batchIdx] ?? selectedPlan;
+    const cachedBatch = batchSummary?.batches[batchIdx];
+    const skipIds = new Set(skippedObjects.map((s) => s.objectId.toLowerCase()));
+    const sanitizedPlan = {
+      ...chunkPlan,
+      zeroCoins: chunkPlan.zeroCoins.filter((z) => !skipIds.has(z.objectId.toLowerCase())),
+      mergeGroups: chunkPlan.mergeGroups.filter((g) => !skipIds.has(g.primaryKeep.objectId.toLowerCase())),
+    };
+
+    setClaimProgress({ currentBatch: batchIdx + 1, totalBatches: total, reclaimedMist: runningMist, completed: false });
+    openTxProposal({
+      id: `incin_${Date.now()}_b${batchIdx + 1}`,
+      title: total > 1
+        ? `Claim SUI Storage Rent — Batch ${batchIdx + 1} of ${total}`
+        : `Claim SUI Storage Rebate (${selectedActionCount} objects)`,
+      subtitle: `Clears empty coins & merges fragments (${waterLegacyPct}% water opt-in)`,
+      kind: 'incinerator_batch',
+      network: report.network,
+      metadataSummary: {
+        Batch: `${batchIdx + 1} / ${total}`,
+        'Est Rebate': `+${(cachedBatch?.storageRebateSui ?? estGrossSui / total).toFixed(5)} SUI`,
+        Skipped: skippedObjects.length > 0 ? `${skippedObjects.length} frozen` : 'None',
+      },
+      buildTx: async (senderAddress) => {
+        if (cachedBatch?.tx && normalizeSuiAddress(senderAddress) === normalizeSuiAddress(report.address)) {
+          return cachedBatch.tx;
+        }
+        const rebuilt = await dryRunIncineratorWithIsolation(sanitizedPlan, senderAddress, report.network);
+        if (!rebuilt.receipt.ok || !rebuilt.receipt.tx) {
+          throw new Error(rebuilt.receipt.error ?? 'Incinerator PTB failed simulation');
+        }
+        return rebuilt.receipt.tx;
+      },
+      onConfirmed: ({ balanceChanges }) => {
+        const suiDelta = balanceChanges
+          .filter((b) => b.coinType.toLowerCase().includes('::sui::sui'))
+          .reduce((acc, b) => acc + BigInt(b.amount || '0'), 0n);
+        const nextTotalMist = runningMist + (suiDelta > 0n ? suiDelta : 0n);
+        if (batchIdx + 1 < total) {
+          window.setTimeout(() => launchClaimQueue(batchIdx + 1, nextTotalMist), 350);
+        } else {
+          setClaimProgress({ currentBatch: total, totalBatches: total, reclaimedMist: nextTotalMist, completed: true });
+          void runScan(report.address, report.network);
+        }
+      },
+    });
+  }, [report, selectedPlan, batchSummary, skippedObjects, openTxProposal, selectedActionCount, waterLegacyPct, estGrossSui, runScan]);
 
   const claimLabel = dryRunReceipt?.ok
     ? dryRunReceipt.isProfitable
@@ -362,8 +451,11 @@ export const IncineratorPanel: React.FC = () => {
           >
             <div className="flex flex-wrap items-baseline gap-6">
               {usingExample && (
-                <div className="w-full text-[11px]" style={{ color: 'var(--warn)' }}>
-                  Example wallet — paste your own 0x address above or connect a wallet to scan yours.
+                <div
+                  className="w-full rounded-lg px-3 py-2 text-[11px]"
+                  style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', color: 'var(--text-primary)' }}
+                >
+                  <strong>Read-Only Demo:</strong> Viewing public sample wallet <span className="tabular-mono">0xb1a9…69c</span> (Lofi Foundation) so you can preview how storage rent refunds work before connecting your own wallet. Nothing is claimed or charged.
                 </div>
               )}
               <div>
@@ -732,34 +824,8 @@ export const IncineratorPanel: React.FC = () => {
               <button
                 type="button"
                 disabled={selectedActionCount === 0}
-                onClick={() => {
-                  const firstBatchTx = batchSummary?.batches[0]?.tx ?? dryRunReceipt?.tx;
-                  if (!report) return;
-                  openTxProposal({
-                    id: `incin_${Date.now()}`,
-                    title: `Claim SUI Storage Rebate (${selectedActionCount} objects)`,
-                    subtitle: `Clears empty coins & merges fragments (${waterLegacyPct}% water opt-in)`,
-                    kind: 'incinerator_batch',
-                    network: report.network,
-                    metadataSummary: {
-                      Actions: selectedActionCount,
-                      'Est Rebate': `+${(batchSummary?.totalStorageRebateSui ?? estGrossSui).toFixed(5)} SUI`,
-                      Batches: batchSummary?.totalBatches ?? 1,
-                    },
-                    buildTx: async (senderAddress) => {
-                      if (firstBatchTx && normalizeSuiAddress(senderAddress) === normalizeSuiAddress(report.address)) {
-                        return firstBatchTx;
-                      }
-                      const rebuilt = await dryRunIncineratorPtb(selectedPlan, senderAddress, report.network);
-                      if (!rebuilt.ok || !rebuilt.tx) {
-                        throw new Error(rebuilt.error ?? 'Incinerator PTB failed simulation');
-                      }
-                      return rebuilt.tx;
-                    },
-                    onConfirmed: () => void runScan(report.address, report.network),
-                  });
-                }}
-                className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-5 py-2.5 text-xs font-medium disabled:opacity-40"
+                onClick={() => launchClaimQueue(0, 0n)}
+                className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-lg px-5 py-2.5 text-xs font-medium disabled:opacity-40"
                 title="Open Clear-Sign simulation dialog to claim with wallet"
               >
                 <Wallet className="h-4 w-4" />
@@ -797,32 +863,74 @@ export const IncineratorPanel: React.FC = () => {
               )}
             </div>
 
+            {claimProgress?.completed && (
+              <VerdictSummaryCard
+                compact
+                tone="verified"
+                badge={`Claimed · ${claimProgress.totalBatches} Batch${claimProgress.totalBatches === 1 ? '' : 'es'}`}
+                title="Total SUI Storage Rent Reclaimed"
+                explanation={`All ${claimProgress.totalBatches} batch(es) confirmed on Sui ${report.network}. Net SUI added to your wallet: +${mistToSui(claimProgress.reclaimedMist).toFixed(6)} SUI. 100% of your token balances remain safely intact.`}
+              />
+            )}
+
             {dryRunReceipt && (
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]"
-                style={{ borderColor: 'var(--glass-border)' }}
-              >
-                <span
-                  className="inline-flex items-center gap-1.5 font-medium"
-                  style={{ color: !dryRunReceipt.ok ? 'var(--danger)' : dryRunReceipt.isProfitable ? 'var(--ok)' : 'var(--warn)' }}
-                >
-                  {dryRunReceipt.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
-                  {dryRunReceipt.ok
-                    ? `Verified refund +${dryRunReceipt.storageRebateSui.toFixed(6)} SUI · gas −${dryRunReceipt.gasFeeGrossSui.toFixed(6)} SUI · net ${dryRunReceipt.netProfitSui >= 0 ? '+' : ''}${dryRunReceipt.netProfitSui.toFixed(6)} SUI`
-                    : `Preview failed: ${dryRunReceipt.error}`}
-                </span>
-                {dryRunReceipt.ok && dryRunReceipt.txBytesB64 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64);
-                      pushToast({ tone: 'info', title: 'Copied unsigned transaction bytes' });
-                    }}
-                    className="inline-flex items-center gap-1 transition hover:opacity-80"
-                    style={{ color: 'var(--text-muted)' }}
+              <div className="space-y-2 pt-2">
+                <VerdictSummaryCard
+                  compact
+                  tone={!dryRunReceipt.ok ? 'risk' : dryRunReceipt.isProfitable ? 'verified' : 'caution'}
+                  badge={
+                    !dryRunReceipt.ok
+                      ? 'Preview Failed'
+                      : batchSummary && batchSummary.totalBatches > 1
+                        ? `Verified · ${batchSummary.totalBatches} Batches`
+                        : 'Verified by Simulation'
+                  }
+                  title={
+                    !dryRunReceipt.ok
+                      ? 'Simulation could not complete'
+                      : `Net refund: ${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui) >= 0 ? '+' : ''}${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui).toFixed(5)} SUI`
+                  }
+                  explanation={
+                    !dryRunReceipt.ok
+                      ? dryRunReceipt.error ?? 'Could not preview transaction on Sui.'
+                      : `Verified by Sui ${report.network} simulation: closing ${selectedPlan.zeroCoins.length} empty coin(s) and combining ${selectedPlan.mergeGroups.reduce((a, g) => a + g.mergeCount, 0)} split balance(s) will add ${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui) >= 0 ? '+' : ''}${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui).toFixed(5)} SUI net to your wallet (after ${(batchSummary?.totalGasGrossSui ?? dryRunReceipt.gasFeeGrossSui).toFixed(5)} SUI network gas). ${report.protectedObjects.length} important items remain safely locked.`
+                  }
+                  pills={
+                    dryRunReceipt.ok
+                      ? [
+                          { label: 'Gross Refund', value: `+${(batchSummary?.totalStorageRebateSui ?? dryRunReceipt.storageRebateSui).toFixed(5)} SUI`, tone: 'ok' },
+                          { label: 'Network Gas', value: `-${(batchSummary?.totalGasGrossSui ?? dryRunReceipt.gasFeeGrossSui).toFixed(5)} SUI`, tone: 'neutral' },
+                          { label: 'Citadel Fee', value: '0%', tone: 'ok' },
+                        ]
+                      : undefined
+                  }
+                  actions={
+                    dryRunReceipt.ok && dryRunReceipt.txBytesB64
+                      ? [
+                          {
+                            label: 'Copy Bytes',
+                            variant: 'ghost',
+                            icon: <Copy className="h-3 w-3" />,
+                            onClick: () => {
+                              void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64);
+                              pushToast({ tone: 'info', title: 'Copied unsigned transaction bytes' });
+                            },
+                          },
+                        ]
+                      : undefined
+                  }
+                />
+                {skippedObjects.length > 0 && (
+                  <div
+                    className="rounded-lg px-3 py-2 text-[11px]"
+                    style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn)', color: 'var(--text-primary)' }}
                   >
-                    <Copy className="h-3 w-3" /> Copy bytes
-                  </button>
+                    Skipped {skippedObjects.length} frozen/restricted coin object(s) (
+                    <span className="tabular-mono">
+                      {skippedObjects.map((s) => `${s.label} ${s.objectId.slice(0, 8)}…`).join(', ')}
+                    </span>
+                    ) so the rest of your refund succeeds cleanly.
+                  </div>
                 )}
               </div>
             )}

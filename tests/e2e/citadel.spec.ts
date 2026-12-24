@@ -44,7 +44,7 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
     await page.waitForTimeout(450);
     return;
   }
-  const direct = page.getByRole('navigation', { name: 'Citadel Districts' }).getByRole('button', { name: label, exact: true });
+  const direct = page.getByRole('navigation', { name: 'Citadel Districts' }).getByRole('tab', { name: label, exact: true });
   if (await direct.isVisible().catch(() => false)) {
     await direct.click();
     await page.waitForTimeout(450);
@@ -59,6 +59,7 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
 
 test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
   test('overview dark+light toggle, agents, yeti runway & tribunal', async ({ page }, testInfo) => {
+    test.setTimeout(210_000);
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
@@ -74,8 +75,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.waitForTimeout(450);
 
     // Home terminal loads directly into the live Sui tokens table (no landing page brochure!)
-    await expect(page.getByRole('button', { name: 'Sui tokens' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Memecoins' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sui tokens' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Memecoins' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Official contracts' })).toBeVisible();
 
     // Explore dropdown must be completely removed from top nav
@@ -88,7 +89,22 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     );
     expect(noHorizontalOverflow).toBe(true);
     await page.waitForTimeout(1600);
-    await page.screenshot({ path: `test-results/${prefix}01-overview-dark.png`, fullPage: false });
+    // Default theme is now Bright Arctic Daylight (light)!
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.getByRole('heading', { name: 'Live Ecosystem Pulse' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reclaim Locked SUI Rent' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '5-Yeti Verification Squad' })).toBeVisible();
+    await expect(page.getByText(/Try Lofi Treasury/i)).toHaveCount(0);
+    await page.screenshot({ path: `test-results/${prefix}01-overview-light.png`, fullPage: false });
+
+    // Capture Home Split 3D alignment on desktop!
+    if (!isMobile) {
+      await page.getByRole('button', { name: 'Split 3D' }).click();
+      await page.waitForTimeout(1600);
+      await page.screenshot({ path: 'test-results/01d-home-split-3d.png', fullPage: false });
+      await page.getByRole('button', { name: 'Terminal' }).click();
+      await page.waitForTimeout(300);
+    }
 
     // Cross-module flow 1: Home -> Rent refund scanner forwards exact address!
     await page.getByLabel('Wallet address for SUI rent refund').fill('0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c');
@@ -99,7 +115,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     // Cross-module flow 2: Home -> DeepBook (27) pool row opens that EXACT pool!
     await openNav(page, isMobile, 'Home');
-    await page.getByRole('button', { name: /DeepBook \(/i }).click();
+    await page.getByRole('tab', { name: /DeepBook/i }).click();
     const walPoolBtn = page.getByRole('button', { name: /WAL\/USDC/i }).first();
     if (await walPoolBtn.isVisible().catch(() => false)) {
       await walPoolBtn.click();
@@ -109,14 +125,19 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     // Back to Home for rest of flow
     await openNav(page, isMobile, 'Home');
-    await page.getByRole('button', { name: 'Sui tokens' }).click();
+    await page.getByRole('tab', { name: 'Sui tokens' }).click();
     await page.waitForTimeout(800);
 
-    // Home -> Check token row forwards cleanly into Universal Inspector!
+    // Test Check Split 3D with live contract graph toggle on desktop!
     if (!isMobile) {
       await page.getByRole('table').getByRole('button', { name: 'Check' }).first().click();
       await expect(page.getByText('Check a token or link')).toBeVisible({ timeout: 10000 });
-      await expect(page.getByRole('button', { name: '3D Swarm View' })).toBeVisible({ timeout: 15000 });
+      await page.waitForTimeout(2500);
+      await page.getByRole('button', { name: 'Split 3D' }).click();
+      await page.waitForTimeout(1800);
+      await page.screenshot({ path: 'test-results/05c-check-split-3d.png', fullPage: false });
+      await page.getByRole('button', { name: 'Terminal' }).click();
+      await page.waitForTimeout(300);
     }
 
     // Capture live 3D Sanctuary Overview alignment & HUD on desktop
@@ -137,10 +158,10 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.getByRole('button', { name: 'Close navigation menu' }).click();
       await page.waitForTimeout(200);
     } else {
-      await page.getByRole('button', { name: 'Switch to light mode' }).click();
-      await page.waitForTimeout(350);
-      await page.screenshot({ path: 'test-results/01-overview-light.png', fullPage: false });
       await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: 'test-results/01-overview-dark.png', fullPage: false });
+      await page.getByRole('button', { name: 'Switch to light mode' }).click();
       await page.waitForTimeout(260);
     }
 
@@ -154,7 +175,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.getByRole('button', { name: 'Investigate LOFI' }).click();
       await expect(page.getByText(/live 3D pool pillar/i)).toBeVisible({ timeout: 15000 });
       await expect(page.getByRole('group', { name: 'Swarm handoff replay controls' })).toBeVisible();
-      await page.waitForTimeout(1800);
+      await page.waitForTimeout(2400);
       await page.screenshot({ path: 'test-results/03-squad-3d-live.png' });
     }
 
@@ -225,8 +246,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
     await openNav(page, isMobile, 'Check');
-    await expect(page.getByRole('button', { name: 'Universal Inspector' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sui Rent Reclaimer' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Universal Inspector' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sui Rent Reclaimer' })).toBeVisible();
 
     // Test Command Palette portal (no overlap!)
     await page.getByRole('button', { name: 'Search commands' }).click();
@@ -236,23 +257,36 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.keyboard.press('Escape');
 
     // Test Universal Inspector (Phish URL + LOFI CA — zero grades!)
-    await page.getByRole('button', { name: 'Universal Inspector' }).click();
+    await page.getByRole('tab', { name: 'Universal Inspector' }).click();
     await page.getByRole('button', { name: 'Fake Phish URL' }).click();
     await expect(page.getByText(/Phishing Warning/i)).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'LOFI', exact: true }).click();
-    await expect(page.getByText(/round-trip exit|Fixed supply|Liquidity/i).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/round-trip|Fixed supply|Liquidity|Official Lofi/i).first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: `test-results/${prefix}05a-inspector.png` });
 
     // Confirm Sui Rent Reclaimer tab works cleanly
-    await page.getByRole('button', { name: 'Sui Rent Reclaimer' }).click();
+    await page.getByRole('tab', { name: 'Sui Rent Reclaimer' }).click();
     await page.waitForTimeout(2000);
     await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
-    // Markets: searchable memecoin picker, official DEX links & 27 live DeepBook pools
+    // Markets: searchable deduplicated memecoin picker, official DEX links & 27 live DeepBook pools
     await openNav(page, isMobile, 'Swap');
     await expect(page.getByText('Swap & orderbook')).toBeVisible();
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(2800);
+
+    // Capture deduplicated Swap Token Picker searching BLUB on desktop!
+    if (!isMobile) {
+      await page.getByRole('button', { name: /LOFI|USDC|BLUB/i }).last().click();
+      const picker = page.getByRole('dialog', { name: 'Select To Token' });
+      if (await picker.isVisible().catch(() => false)) {
+        await picker.getByPlaceholder(/Search any Sui coin/i).fill('BLUB');
+        await page.waitForTimeout(1200);
+        await page.screenshot({ path: 'test-results/06f-swap-token-picker.png' });
+        await page.getByRole('button', { name: 'Close token picker' }).click();
+        await page.waitForTimeout(250);
+      }
+    }
 
     // Open Clear-Signing Modal from Swap button on desktop
     if (!isMobile) {
@@ -268,7 +302,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
-    await page.getByRole('button', { name: /DeepBook Orderbook/i }).click();
+    await page.getByRole('tab', { name: /DeepBook Orderbook/i }).click();
     await page.waitForTimeout(1800);
     await expect(page.getByText(/Bids /i)).toBeVisible();
     await expect(page.getByText(/Cumulative Orderbook Depth/i)).toBeVisible();

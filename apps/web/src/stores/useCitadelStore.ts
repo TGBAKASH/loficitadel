@@ -22,6 +22,7 @@ import {
   type YetiRenderStyle,
   type YetiStance,
 } from '@lofi-citadel/shared-types';
+import type { DeepCoinSecurityReport } from '@lofi-citadel/sui-engine';
 import { generateDeepBookSnapshot, generate24hDepthReplay } from '@lofi-citadel/sui-engine';
 import type { QualityPreset } from '../engine';
 import { acousticDirector } from '../engine';
@@ -224,6 +225,8 @@ export interface CitadelStoreState {
   selectedSiteId: string;
   shieldSelectedNodeId: string | null;
   shieldViewMode: 'capabilities' | 'whales';
+  shieldSplitView: 'graph' | 'swarm';
+  lastLiveAuditReport: DeepCoinSecurityReport | null;
   shieldTab: 'cleaner' | 'vault' | 'deep' | 'wallet' | 'firewall' | 'xray' | 'quantum' | 'bench';
   flurryStage: 'GlacierPeak' | 'TokyoAlley' | 'SolarWellSite' | 'LunarOrbit';
   flurryLens: '35' | '50' | '85';
@@ -326,6 +329,8 @@ export interface CitadelStoreState {
   setSelectedSiteId: (siteId: string) => void;
   setShieldSelectedNodeId: (id: string | null) => void;
   setShieldViewMode: (mode: 'capabilities' | 'whales') => void;
+  setShieldSplitView: (mode: 'graph' | 'swarm') => void;
+  setLastLiveAuditReport: (report: DeepCoinSecurityReport | null) => void;
   setShieldTab: (tab: CitadelStoreState['shieldTab']) => void;
   setFlurryStage: (stage: CitadelStoreState['flurryStage']) => void;
   setFlurryLens: (lens: CitadelStoreState['flurryLens']) => void;
@@ -480,6 +485,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   selectedSiteId: 'pk-thar',
   shieldSelectedNodeId: null,
   shieldViewMode: 'capabilities',
+  shieldSplitView: 'graph',
+  lastLiveAuditReport: null,
   shieldTab: 'cleaner',
   flurryStage: 'GlacierPeak',
   flurryLens: '50',
@@ -844,6 +851,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   setSelectedSiteId: (selectedSiteId) => set({ selectedSiteId }),
   setShieldSelectedNodeId: (shieldSelectedNodeId) => set({ shieldSelectedNodeId }),
   setShieldViewMode: (shieldViewMode) => set({ shieldViewMode }),
+  setShieldSplitView: (shieldSplitView) => set({ shieldSplitView }),
+  setLastLiveAuditReport: (lastLiveAuditReport) => set({ lastLiveAuditReport }),
   setFlurryStage: (flurryStage) => {
     set({ flurryStage });
     acousticDirector.playUiClick('soft');

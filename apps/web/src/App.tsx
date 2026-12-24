@@ -28,6 +28,7 @@ import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
 import {
   CommandPalette,
   ModeSwitch,
+  SlidingTabs,
   ToastStack,
   TxDryRunDrawer,
   type CommandItem,
@@ -126,6 +127,8 @@ export const App: React.FC = () => {
   const district = useCitadelStore((s) => s.activeDistrict);
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
+  const shieldSplitView = useCitadelStore((s) => s.shieldSplitView);
+  const setShieldSplitView = useCitadelStore((s) => s.setShieldSplitView);
   const mode = useCitadelStore((s) => s.mode);
   const setMode = useCitadelStore((s) => s.setMode);
   const locale = useCitadelStore((s) => s.locale);
@@ -162,7 +165,7 @@ export const App: React.FC = () => {
     } catch {
       // ignore storage errors
     }
-    return 'dark';
+    return 'light';
   });
   const [walletModalOpen, setWalletModalOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -185,7 +188,7 @@ export const App: React.FC = () => {
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B0D10' : '#F7F4EC');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B111E' : '#F4F7FB');
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -291,6 +294,13 @@ export const App: React.FC = () => {
     setDistrict(id);
     setSurfaceMode(id === 'squad' ? 'stage' : 'terminal');
     setMobileMenuOpen(false);
+    // Clean stale ?scan=... from URL when returning to Home / other pages
+    if (id !== 'shield' && typeof window !== 'undefined' && window.location.search.includes('scan=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('scan');
+      url.searchParams.delete('net');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
   };
 
   return (
@@ -298,32 +308,32 @@ export const App: React.FC = () => {
       <AmbientBackdrop />
       <BootSplashController />
 
-      {/* Flat 56px Architectural Header — hairline rule, underline nav, zero glowing pills */}
+      {/* Flat 56px Architectural Header — hairline rule, sliding underline nav */}
       {!cinemaMode && (
         <header className="glass-rail relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          {/* Left: Brand + Desktop Underline Navigation */}
+          {/* Left: Brand + Desktop Sliding Underline Navigation */}
           <div className="flex h-full min-w-0 items-center gap-7">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
-                className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] lg:hidden"
+                className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={() => selectDistrict('sanctuary')}
-                className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-75"
+                className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-80"
                 aria-label="LOFI CITADEL"
               >
                 <img
                   src="/logo-1024.png"
                   alt="LOFI CITADEL"
-                  className="h-6 w-6 shrink-0 rounded-[4px] object-cover"
+                  className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-sm"
                 />
-                <span className="hidden truncate text-[14px] font-semibold tracking-[-0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                <span className="hidden truncate text-[15px] font-bold tracking-[-0.02em] sm:inline" style={{ color: 'var(--text-primary)' }}>
                   lofi
                 </span>
               </button>
@@ -339,26 +349,15 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            <nav aria-label="Citadel Districts" className="hidden h-full items-center gap-6 lg:flex">
-              {PRIMARY_NAV.map((item) => {
-                const active = district === item.id || Boolean(item.matchesDistricts?.includes(district));
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectDistrict(item.id)}
-                    aria-label={item.label}
-                    aria-current={active ? 'page' : undefined}
-                    className="flex h-full items-center border-b-2 text-[13px] font-medium transition-colors"
-                    style={{
-                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      borderBottomColor: active ? 'var(--text-primary)' : 'transparent',
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+            <nav aria-label="Citadel Districts" className="hidden h-full items-center lg:flex">
+              <SlidingTabs
+                variant="underline"
+                ariaLabel="Primary navigation"
+                value={PRIMARY_NAV.find((item) => district === item.id || Boolean(item.matchesDistricts?.includes(district)))?.id ?? 'sanctuary'}
+                onChange={(id) => selectDistrict(id)}
+                tabs={PRIMARY_NAV.map((item) => ({ id: item.id, label: item.label }))}
+                className="h-full border-b-0"
+              />
             </nav>
           </div>
 
@@ -600,6 +599,32 @@ export const App: React.FC = () => {
                 <React.Suspense fallback={<div className="flex h-full items-center justify-center text-xs" style={{ color: 'var(--text-secondary)' }}>Loading 3D world…</div>}>
                   <CitadelCanvas splitLeftOcclusion={0} />
                 </React.Suspense>
+                {district === 'shield' && (
+                  <div className="absolute right-4 top-4 z-20 inline-flex items-center gap-1 rounded-xl p-1 shadow-md" style={{ background: 'var(--rail-bg)', border: '1px solid var(--line-strong)', backdropFilter: 'blur(10px)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShieldSplitView('graph')}
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
+                      style={{
+                        background: shieldSplitView === 'graph' ? 'var(--accent)' : 'transparent',
+                        color: shieldSplitView === 'graph' ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      3D Contract Graph
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShieldSplitView('swarm')}
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
+                      style={{
+                        background: shieldSplitView === 'swarm' ? 'var(--accent)' : 'transparent',
+                        color: shieldSplitView === 'swarm' ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      5-Yeti Swarm
+                    </button>
+                  </div>
+                )}
                 <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
               </div>
             }
@@ -655,7 +680,7 @@ export const App: React.FC = () => {
                 </div>
               )
             ) : (
-              <div key={district} onScroll={handleMainScroll} className="page-enter h-full w-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+              <div key={district} onScroll={handleMainScroll} className="workspace-pane page-enter h-full w-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
                 <React.Suspense fallback={<PanelFallback />}>
                   {district === 'sanctuary' ? (
                     <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} />

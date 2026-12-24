@@ -360,43 +360,44 @@ const FlyingPacketOrb: React.FC<{
   }, [from, to, arcHeight]);
 
   useFrame((_, delta) => {
-    progressRef.current = (progressRef.current + delta * 0.85) % 1;
+    progressRef.current = (progressRef.current + delta * 0.92) % 1;
     const t = progressRef.current;
     const pos = curve.getPoint(t);
-    const pulse = 1 + Math.sin(t * Math.PI) * 0.45;
+    const pulse = 0.88 + Math.sin(t * Math.PI) * 0.25;
     if (orbRef.current) {
       orbRef.current.position.copy(pos);
       orbRef.current.scale.setScalar(pulse);
+      orbRef.current.lookAt(curve.getPoint(Math.min(1, t + 0.04)));
     }
     if (haloRef.current) {
       haloRef.current.position.copy(pos);
-      haloRef.current.scale.setScalar(pulse * 2.1);
+      haloRef.current.scale.setScalar(pulse * 1.15);
     }
     if (tail1Ref.current) {
-      tail1Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.08)));
+      tail1Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.06)));
     }
     if (tail2Ref.current) {
-      tail2Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.16)));
+      tail2Ref.current.position.copy(curve.getPoint(Math.max(0, t - 0.12)));
     }
   });
 
   return (
     <group userData={{ skipAO: true }}>
       <mesh ref={orbRef}>
-        <sphereGeometry args={[0.26, 16, 16]} />
+        <octahedronGeometry args={[0.10, 0]} />
         <meshBasicMaterial color="#FFFFFF" />
       </mesh>
       <mesh ref={haloRef}>
-        <sphereGeometry args={[0.34, 16, 16]} />
-        <meshBasicMaterial color={color} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <sphereGeometry args={[0.17, 12, 12]} />
+        <meshBasicMaterial color={color} transparent opacity={0.34} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
       <mesh ref={tail1Ref}>
-        <sphereGeometry args={[0.16, 12, 12]} />
-        <meshBasicMaterial color={color} transparent opacity={0.65} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <sphereGeometry args={[0.065, 10, 10]} />
+        <meshBasicMaterial color={color} transparent opacity={0.42} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
       <mesh ref={tail2Ref}>
-        <sphereGeometry args={[0.1, 10, 10]} />
-        <meshBasicMaterial color={color} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <sphereGeometry args={[0.04, 8, 8]} />
+        <meshBasicMaterial color={color} transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
     </group>
   );
@@ -776,6 +777,7 @@ export const SquadWarTableWorld: React.FC = () => {
 
   const beams: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
   const packetOrbs: Array<{ key: string; from: [number, number, number]; to: [number, number, number]; color: string }> = [];
+  const showPackets = swarm.status === 'running' || swarm.handoffPlaying;
   if (activeHandoff) {
     const fromP = agentCoords[activeHandoff.from];
     const hoColor =
@@ -788,15 +790,15 @@ export const SquadWarTableWorld: React.FC = () => {
             : '#5CE1E6';
     if (activeHandoff.to === 'all') {
       beams.push({ key: `ho-core-${activeHandoff.id}`, from: fromP, to: [0, 1.95, 0], color: hoColor });
-      packetOrbs.push({ key: `orb-core-${activeHandoff.id}`, from: fromP, to: [0, 1.95, 0], color: hoColor });
+      if (showPackets) packetOrbs.push({ key: `orb-core-${activeHandoff.id}`, from: fromP, to: [0, 1.95, 0], color: hoColor });
       SQUAD_AGENTS.filter((a) => a.id !== activeHandoff.from).forEach((t) => {
         beams.push({ key: `ho-${activeHandoff.id}-${t.id}`, from: fromP, to: agentCoords[t.id], color: hoColor });
-        packetOrbs.push({ key: `orb-${activeHandoff.id}-${t.id}`, from: fromP, to: agentCoords[t.id], color: hoColor });
+        if (showPackets) packetOrbs.push({ key: `orb-${activeHandoff.id}-${t.id}`, from: fromP, to: agentCoords[t.id], color: hoColor });
       });
     } else {
       const toP = agentCoords[activeHandoff.to];
       beams.push({ key: `ho-${activeHandoff.id}`, from: fromP, to: toP, color: hoColor });
-      packetOrbs.push({ key: `orb-${activeHandoff.id}`, from: fromP, to: toP, color: hoColor });
+      if (showPackets) packetOrbs.push({ key: `orb-${activeHandoff.id}`, from: fromP, to: toP, color: hoColor });
     }
   } else if (swarmActive && swarm.activeAgent) {
     const fromP = agentCoords[swarm.activeAgent];
@@ -806,12 +808,14 @@ export const SquadWarTableWorld: React.FC = () => {
       to: [0, 1.95, 0],
       color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
     });
-    packetOrbs.push({
-      key: `orb-swarm-${swarm.activeAgent}`,
-      from: fromP,
-      to: [0, 1.95, 0],
-      color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
-    });
+    if (showPackets) {
+      packetOrbs.push({
+        key: `orb-swarm-${swarm.activeAgent}`,
+        from: fromP,
+        to: [0, 1.95, 0],
+        color: swarm.verdict === 'risk' ? ASTRA_SSS_RIM_HEX : '#5CE1E6',
+      });
+    }
   } else if (activePost) {
     const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from)!;
     const fromP = agentCoords[activePost.from];
@@ -904,7 +908,7 @@ export const SquadWarTableWorld: React.FC = () => {
           liquidityUsd={pp.liquidityUsd}
           selected={swarm.selectedPoolIndex === i}
           isTop={i === 0}
-          showLabel={showCallouts && !cinemaMode && (i === 0 || swarm.selectedPoolIndex === i)}
+          showLabel={showCallouts && !cinemaMode && (swarm.selectedPoolIndex === i || (!activeHandoff && i === 0))}
           onSelect={() => {
             useCitadelStore.getState().setSwarmSelectedPool(
               swarm.selectedPoolIndex === i ? null : i,
@@ -1012,7 +1016,7 @@ export const SquadWarTableWorld: React.FC = () => {
               label={a.codename}
               value={st.label}
               color={isActive ? st.color : AGENT_RIM_HEX[a.id]}
-              visible={showCallouts && !cinemaMode && activeHandoff?.from !== a.id}
+              visible={showCallouts && !cinemaMode && (!activeHandoff ? true : a.id === activeHandoff.to || (activeHandoff.to === 'all' && a.id === 'sentinel'))}
             />
           </group>
         );

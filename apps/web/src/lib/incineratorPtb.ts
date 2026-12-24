@@ -5,9 +5,12 @@ import { bytesToBase64 } from '@lofi-citadel/pqc-core';
 import {
   AFTERMATH_TX_V1_URL,
   AFTERMATH_ROUTER_URL,
+  fetchWalletCoinInventory,
   mistToSui,
+  normalizeCoinTypeLookupKey,
   type EmptyKioskItem,
   type FragmentedCoinGroup,
+  type OwnedCoinObject,
   type SuiNetwork,
   type ZeroBalanceCoinItem,
 } from '@lofi-citadel/sui-engine';
@@ -31,14 +34,65 @@ const DEAD_ADDRESS = '0x00000000000000000000000000000000000000000000000000000000
 const MAX_MERGE_CHUNK = 100;
 const MAX_COMMANDS_PER_BATCH = 360;
 
+export interface GasCoinRef {
+  readonly objectId: string;
+  readonly version: string;
+  readonly digest: string;
+  readonly balanceRaw: bigint;
+}
+
 export interface IncineratorSelectionPlan {
   readonly zeroCoins: ZeroBalanceCoinItem[];
   readonly mergeGroups: FragmentedCoinGroup[];
   readonly quarantineObjectIds: string[];
   readonly emptyKiosks?: EmptyKioskItem[];
   readonly ownerAddress?: string;
+  /** Optional explicit non-zero Coin<SUI> gas objects (prevents DuplicateObjectRef on destroy_zero<SUI>) */
+  readonly explicitGasCoins?: GasCoinRef[];
   /** Optional percentage (0–5, default 0) of estimated gross rebate donated to Lofi Foundation clean water */
   readonly waterLegacyPct: number;
+}
+
+export interface SkippedIncineratorObject {
+  readonly objectId: string;
+  readonly label: string;
+  readonly reason: string;
+}
+
+export interface IsolatedIncineratorDryRunResult {
+  readonly receipt: IncineratorDryRunReceipt;
+  readonly skippedObjects: SkippedIncineratorObject[];
+}
+
+export function isSuiCoinType(coinType: string): boolean {
+  const norm = normalizeCoinTypeLookupKey(coinType);
+  return norm === normalizeCoinTypeLookupKey(SUI_COIN_TYPE) || norm === '0x2::sui::sui';
+}
+
+/**
+ * Tight validator-derived gas budget for low-SUI wallets (e.g. 0.005-0.02 SUI balance).
+ * Adds 2M MIST safety margin over simulated computation + storage cost, bounded cleanly.
+ */
+export function computeTightGasBudget(computationCostMist: bigint, storageCostMist: bigint): bigint {
+  const derived = computationCostMist + storageCostMist + 2_000_000n;
+  if (derived < 3_000_000n) return 3_000_000n;
+  if (derived > 50_000_000n) return 50_000_000n;
+  return derived;
+}
+
+/**
+ * Selects strictly non-zero Coin<SUI> gas payment objects NOT appearing anywhere in `excludedIds`.
+ * Guarantees `destroy_zero<SUI>` can NEVER collide with wallet/SDK auto-selected gas (`DuplicateObjectRef`).
+ */
+export function pickNonZeroGasPayment(
+  candidates: ReadonlyArray<GasCoinRef>,
+  excludedIds: ReadonlySet<string>,
+  maxCoins = 4,
+): GasCoinRef[] {
+  return candidates
+    .filter((c) => c.balanceRaw > 0n && !excludedIds.has(c.objectId.toLowerCase()))
+    .sort((a, b) => (b.balanceRaw > a.balanceRaw ? 1 : b.balanceRaw < a.balanceRaw ? -1 : 0))
+    .slice(0, maxCoins);
 }
 
 export interface IncineratorDryRunReceipt {
@@ -182,6 +236,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
 
   // 1. Fragmented SUI coins — multi-coin gas reservation solver ensures enough SUI gas, merges all remainder
   const suiGroup = plan.mergeGroups.find((g) => g.isSui);
+  let gasPinned = false;
   if (suiGroup && suiGroup.extraToMerge.length > 0) {
     const solved = solveSuiGasCoins(suiGroup.primaryKeep, suiGroup.extraToMerge, 25_000_000n);
     if (solved.gasPaymentCoins.length > 0) {
@@ -192,6 +247,7 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
           digest: c.digest,
         })),
       );
+      gasPinned = true;
     }
     for (const gp of solved.gasPaymentCoins) {
       seenIds.add(gp.objectId.toLowerCase());
@@ -216,6 +272,25 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
       if (solved.gasPaymentCoins.length > 1) {
         deletedEstimate += solved.gasPaymentCoins.length - 1;
       }
+    }
+  }
+
+  // 1b. Explicit non-zero SUI gas pinning when destroying 0-balance Coin<SUI> without a SUI merge group
+  // Prevents DuplicateObjectRef collisions with wallet/SDK auto-selected gas objects on Mainnet!
+  const destroysZeroSui = plan.zeroCoins.some((z) => isSuiCoinType(z.coinType));
+  if (!gasPinned && destroysZeroSui && (plan.explicitGasCoins?.length ?? 0) > 0) {
+    const zeroSuiIds = new Set(plan.zeroCoins.map((z) => z.objectId.toLowerCase()));
+    const safeGas = pickNonZeroGasPayment(plan.explicitGasCoins!, zeroSuiIds);
+    if (safeGas.length > 0) {
+      tx.setGasPayment(
+        safeGas.map((c) => ({
+          objectId: c.objectId,
+          version: String(c.version),
+          digest: c.digest,
+        })),
+      );
+      for (const gp of safeGas) seenIds.add(gp.objectId.toLowerCase());
+      gasPinned = true;
     }
   }
 
@@ -340,8 +415,35 @@ export async function dryRunIncineratorPtb(
     };
   }
 
+  // Fetch non-zero Coin<SUI> gas refs if destroying 0-balance SUI without a SUI merge group
+  let explicitGasCoins = plan.explicitGasCoins;
+  const needsZeroSuiGasPin =
+    plan.zeroCoins.some((z) => isSuiCoinType(z.coinType)) &&
+    !plan.mergeGroups.some((g) => g.isSui && g.extraToMerge.length > 0) &&
+    !(explicitGasCoins && explicitGasCoins.length > 0);
+
+  if (needsZeroSuiGasPin) {
+    try {
+      const inv = await fetchWalletCoinInventory(cleanSender, network, {
+        coinTypeFilter: SUI_COIN_TYPE,
+        maxPages: 2,
+      });
+      const suiObjs: OwnedCoinObject[] =
+        inv.coinsByType.get(normalizeCoinTypeLookupKey(SUI_COIN_TYPE)) ?? [];
+      explicitGasCoins = suiObjs.map((c) => ({
+        objectId: c.objectId,
+        version: c.version,
+        digest: c.digest,
+        balanceRaw: c.balanceRaw,
+      }));
+    } catch {
+      // non-fatal; proceed with default RPC gas estimation
+    }
+  }
+
   const built = buildIncineratorPtb({
     ...plan,
+    explicitGasCoins,
     ownerAddress: cleanSender,
   });
   if (!built.ok) {
@@ -381,6 +483,11 @@ export async function dryRunIncineratorPtb(
     const reb = BigInt(gas?.storageRebate ?? '0');
     const netProfit = reb - (comp + stor);
     const ok = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
+
+    // Pin tight validator-derived gas budget so low-SUI wallets (0.005–0.02 SUI) succeed!
+    if (ok) {
+      built.tx.setGasBudget(computeTightGasBudget(comp, stor));
+    }
 
     return {
       ok,
@@ -458,6 +565,87 @@ export async function dryRunIncineratorBatches(
     totalGasGrossSui: Number(results.reduce((a, b) => a + b.gasFeeGrossSui, 0).toFixed(6)),
     allOk: results.every((b) => b.ok),
   };
+}
+
+/**
+ * Fault-Isolating Bisection (`dryRunIncineratorWithIsolation`):
+ * If a batch fails simulation due to a frozen DenyList/regulated coin or restricted object,
+ * bisects the candidate items to isolate and skip ONLY the offending object(s), returning
+ * a clean verified profitable PTB for everything else!
+ */
+export async function dryRunIncineratorWithIsolation(
+  plan: IncineratorSelectionPlan,
+  senderAddress: string,
+  network: SuiNetwork,
+  simulateFn: (
+    p: IncineratorSelectionPlan,
+    addr: string,
+    net: SuiNetwork,
+  ) => Promise<IncineratorDryRunReceipt> = dryRunIncineratorPtb,
+): Promise<IsolatedIncineratorDryRunResult> {
+  const initial = await simulateFn(plan, senderAddress, network);
+  if (initial.ok) {
+    return { receipt: initial, skippedObjects: [] };
+  }
+
+  // Only bisect if there are multiple items worth isolating
+  const skippedObjects: SkippedIncineratorObject[] = [];
+  const totalItems =
+    plan.zeroCoins.length +
+    plan.mergeGroups.length +
+    plan.quarantineObjectIds.length +
+    (plan.emptyKiosks?.length ?? 0);
+  if (totalItems <= 1) {
+    return { receipt: initial, skippedObjects };
+  }
+
+  const bisectZeroCoins = async (coins: ZeroBalanceCoinItem[]): Promise<ZeroBalanceCoinItem[]> => {
+    if (coins.length === 0) return [];
+    const test = await simulateFn(
+      { zeroCoins: coins, mergeGroups: [], quarantineObjectIds: [], waterLegacyPct: 0, explicitGasCoins: plan.explicitGasCoins },
+      senderAddress,
+      network,
+    );
+    if (test.ok) return coins;
+    if (coins.length === 1) {
+      skippedObjects.push({
+        objectId: coins[0]!.objectId,
+        label: coins[0]!.symbol,
+        reason: test.error ?? 'Frozen or restricted object (e.g. DenyList)',
+      });
+      return [];
+    }
+    const mid = Math.floor(coins.length / 2);
+    const left = await bisectZeroCoins(coins.slice(0, mid));
+    const right = await bisectZeroCoins(coins.slice(mid));
+    return [...left, ...right];
+  };
+
+  const validMergeGroups: FragmentedCoinGroup[] = [];
+  for (const g of plan.mergeGroups) {
+    const test = await simulateFn(
+      { zeroCoins: [], mergeGroups: [g], quarantineObjectIds: [], waterLegacyPct: 0, explicitGasCoins: plan.explicitGasCoins },
+      senderAddress,
+      network,
+    );
+    if (test.ok) validMergeGroups.push(g);
+    else {
+      skippedObjects.push({
+        objectId: g.primaryKeep.objectId,
+        label: `${g.symbol} group`,
+        reason: test.error ?? 'Coin group restricted or frozen',
+      });
+    }
+  }
+
+  const validZeroCoins = await bisectZeroCoins(plan.zeroCoins);
+  const cleanPlan: IncineratorSelectionPlan = {
+    ...plan,
+    zeroCoins: validZeroCoins,
+    mergeGroups: validMergeGroups,
+  };
+  const finalReceipt = await simulateFn(cleanPlan, senderAddress, network);
+  return { receipt: finalReceipt, skippedObjects };
 }
 
 /**

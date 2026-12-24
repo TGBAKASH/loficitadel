@@ -39,6 +39,7 @@ import {
   verifySquadMissionPqc,
 } from '../../lib/squadPlanner';
 import { useCitadelStore } from '../../stores/useCitadelStore';
+import { VerdictSummaryCard } from '../../components/VerdictSummaryCard';
 import { TribunalArenaPanel } from './TribunalArenaPanel';
 
 const AGENT_PLAIN_PURPOSE: Record<string, string> = {
@@ -723,85 +724,114 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
   if (is3DOverlay) {
     return (
       <div className="pointer-events-none relative h-full w-full">
-        {/* Live Swarm summary card only (idle 3D scene breathes without slogan text) */}
-        <div className="pointer-events-none absolute left-5 top-5 z-20 flex max-w-[360px] flex-col gap-3 sm:left-7 sm:top-6">
-          {(swarm.status === 'running' || swarm.status === 'done') && (
-            <div
-              className="pointer-events-auto p-3.5 text-xs"
-              style={{
-                background: 'rgba(13, 14, 16, 0.92)',
-                border: '1px solid #2b3036',
-                borderRadius: '4px',
-                color: '#f0f1ed',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-semibold">{swarm.title}</span>
-                <span className="tabular-mono shrink-0 text-[10px] uppercase" style={{ color: swarm.status === 'running' ? 'var(--accent)' : swarm.verdict === 'risk' ? 'var(--danger)' : 'var(--ok)' }}>
-                  {swarm.status === 'running' ? `Scanning · ${swarm.activeAgent ?? ''}` : swarm.verdict}
-                </span>
-              </div>
-              <ul className="mt-2 space-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                {swarm.summaryLines.slice(0, 3).map((l, i) => (
-                  <li key={i} className="truncate">• {l}</li>
-                ))}
-              </ul>
-              {swarm.pools.length > 0 && (
-                <div className="mt-2.5 space-y-2 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
-                  <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>
+        {/* Live Swarm plain-English summary & progress card */}
+        <div className="pointer-events-none absolute left-4 top-4 z-20 flex w-[calc(100%-2rem)] max-w-[360px] flex-col gap-2.5 sm:left-6 sm:top-5">
+          {(swarm.status === 'running' || swarm.status === 'done') && (() => {
+            const atFinal = swarm.status === 'done';
+            const tone = !atFinal
+              ? 'loading'
+              : swarm.verdict === 'risk'
+                ? 'risk'
+                : swarm.verdict === 'caution'
+                  ? 'caution'
+                  : 'verified';
+            const badge = !atFinal
+              ? `Checking · ${swarm.activeAgent ?? 'glacier'}`
+              : swarm.verdict === 'risk'
+                ? 'High Risk'
+                : swarm.verdict === 'caution'
+                  ? 'Review Permissions'
+                  : swarm.verdict === 'verified'
+                    ? 'Verified Official'
+                    : 'Tradeable';
+            const explanation = !atFinal
+              ? 'Checking Sui Mainnet contract caps, live DEX pools, and round-trip exit quote…'
+              : swarm.summaryLines.join(' · ');
+            return (
+              <div className="pointer-events-auto">
+                <VerdictSummaryCard
+                  compact
+                  tone={tone}
+                  badge={badge}
+                  title={swarm.title}
+                  explanation={explanation}
+                  pills={atFinal ? [
+                    ...(swarm.exitRetentionPct !== null
+                      ? [{
+                          label: 'Sell Test',
+                          value: `${swarm.exitRetentionPct}%`,
+                          tone: (swarm.exitRetentionPct >= 92 ? 'ok' : 'warn') as 'ok' | 'warn',
+                        }]
+                      : []),
+                    ...(swarm.pools.length > 0
+                      ? [{ label: 'Pools', value: `${swarm.pools.length} live`, tone: 'ok' as const }]
+                      : []),
+                    ...(swarm.handoffs.length > 0
+                      ? [{ label: 'Step', value: `${Math.min(swarm.activeHandoffIndex + 1, swarm.handoffs.length)}/${swarm.handoffs.length}`, tone: 'neutral' as const }]
+                      : []),
+                  ] : undefined}
+                  actions={atFinal ? [
+                    ...(swarm.kind === 'coin_type' || swarm.kind === 'ticker'
+                      ? [{
+                          label: 'Swap',
+                          variant: 'accent' as const,
+                          onClick: () => {
+                            if (swarm.target.includes('::')) {
+                              useCitadelStore.getState().setPendingSwapCoinType(swarm.target);
+                            }
+                            setDistrict('deepbook');
+                          },
+                        }]
+                      : []),
+                    {
+                      label: 'Full Report',
+                      variant: 'secondary' as const,
+                      onClick: () => useCitadelStore.getState().requestCheckTarget(swarm.target, swarm.network),
+                    },
+                    ...(swarm.handoffs.length > 0
+                      ? [{
+                          label: 'Replay',
+                          variant: 'ghost' as const,
+                          onClick: () => setSwarmHandoffCursor(0, true),
+                        }]
+                      : []),
+                  ] : undefined}
+                />
+                {swarm.selectedPoolIndex !== null && swarm.pools[swarm.selectedPoolIndex] && (() => {
+                  const sp = swarm.pools[swarm.selectedPoolIndex]!;
+                  return (
+                    <div
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px] shadow-md"
+                      style={{ background: 'var(--surface)', border: '1px solid var(--warn)', color: 'var(--text-primary)' }}
+                    >
+                      <div>
+                        <p className="font-semibold">{sp.dexId.toUpperCase()} · {sp.pairLabel}</p>
+                        <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                          Liq ${(sp.liquidityUsd >= 1e6 ? `${(sp.liquidityUsd / 1e6).toFixed(2)}M` : `${(sp.liquidityUsd / 1e3).toFixed(1)}K`)} · 24h Vol ${(sp.volume24hUsd >= 1e6 ? `${(sp.volume24hUsd / 1e6).toFixed(2)}M` : `${(sp.volume24hUsd / 1e3).toFixed(1)}K`)}
+                        </p>
+                      </div>
+                      {sp.url && (
+                        <a
+                          href={sp.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold"
+                          style={{ background: 'var(--warn)', color: '#0f172a' }}
+                        >
+                          Open Pool ↗
+                        </a>
+                      )}
+                    </div>
+                  );
+                })()}
+                {swarm.pools.length > 0 && (
+                  <p className="tabular-mono mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px]" style={{ background: 'rgba(11,17,30,0.78)', color: '#bae6fd' }}>
                     {Math.min(6, swarm.pools.length)} live 3D pool pillar{swarm.pools.length === 1 ? '' : 's'} · click a pillar to inspect
                   </p>
-                  {swarm.selectedPoolIndex !== null && swarm.pools[swarm.selectedPoolIndex] && (() => {
-                    const sp = swarm.pools[swarm.selectedPoolIndex]!;
-                    return (
-                      <div
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[11px]"
-                        style={{ background: 'rgba(245, 185, 85, 0.12)', border: '1px solid rgba(245, 185, 85, 0.45)' }}
-                      >
-                        <div>
-                          <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                            {sp.dexId.toUpperCase()} · {sp.pairLabel}
-                          </p>
-                          <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                            Liq ${(sp.liquidityUsd >= 1e6 ? `${(sp.liquidityUsd / 1e6).toFixed(2)}M` : `${(sp.liquidityUsd / 1e3).toFixed(1)}K`)} · 24h Vol ${(sp.volume24hUsd >= 1e6 ? `${(sp.volume24hUsd / 1e6).toFixed(2)}M` : `${(sp.volume24hUsd / 1e3).toFixed(1)}K`)}
-                          </p>
-                        </div>
-                        {sp.url && (
-                          <a
-                            href={sp.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
-                            style={{ background: 'var(--warn)', color: '#101418' }}
-                          >
-                            Open Pool ↗
-                          </a>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-
-              {swarm.handoffs.length > 0 && swarm.activeHandoffIndex >= 0 && (() => {
-                const ho = swarm.handoffs[Math.min(swarm.activeHandoffIndex, swarm.handoffs.length - 1)]!;
-                return (
-                  <div className="mt-2.5 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
-                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                      <span className="tabular-mono font-semibold uppercase" style={{ color: 'var(--accent)' }}>
-                        {ho.from} → {ho.to === 'all' ? 'all' : ho.to}
-                      </span>
-                      <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
-                        Step {swarm.activeHandoffIndex + 1}/{swarm.handoffs.length}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>{ho.topic}</p>
-                    <p className="truncate text-[10px]" style={{ color: 'var(--text-secondary)' }}>{ho.detail}</p>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Slim vertical toggle tab pinned right-center when drawer is closed */}
@@ -834,86 +864,120 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           <button
             type="button"
             onClick={onOpen3D}
-            className="pointer-events-auto absolute bottom-5 left-5 z-20 inline-flex h-8 items-center gap-1.5 rounded-[4px] border px-3 text-[12px] font-medium transition hover:bg-[#191c20] sm:left-7"
-            style={{ background: 'rgba(13, 14, 16, 0.92)', borderColor: '#2b3036', color: '#f0f1ed' }}
+            className="pointer-events-auto absolute bottom-5 left-4 z-20 inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12px] font-medium shadow-lg transition hover:brightness-110 sm:left-6"
+            style={{ background: 'rgba(11, 17, 30, 0.88)', borderColor: 'rgba(148,163,184,0.28)', color: '#f8fafc', backdropFilter: 'blur(10px)' }}
           >
             <ChevronRight className="h-3.5 w-3.5" />
             Editorial View
           </button>
         )}
 
-        {/* Floating Live 3D Swarm Replay Controls + Paste Bar & 1-Click Triggers */}
-        <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[720px] -translate-x-1/2 flex-col items-center gap-2 px-4 md:flex">
+        {/* Unified Sleek 3D Squad Bottom Command Dock */}
+        <div
+          className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[660px] -translate-x-1/2 flex-col gap-2 rounded-2xl p-2.5 shadow-2xl md:flex"
+          style={{
+            background: 'rgba(11, 17, 30, 0.88)',
+            border: '1px solid rgba(148, 163, 184, 0.25)',
+            backdropFilter: 'blur(12px)',
+          }}
+        >
           {swarm.handoffs.length > 0 && (
             <div
-              className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-[4px] px-2.5 py-1.5 text-[10px]"
-              style={{
-                background: 'rgba(13, 14, 16, 0.94)',
-                border: '1px solid #2b3036',
-              }}
+              className="flex flex-nowrap items-center justify-between gap-1 overflow-x-auto whitespace-nowrap px-1 text-[10px]"
               role="group"
               aria-label="Swarm handoff replay controls"
             >
-              <button
-                type="button"
-                onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex - 1, false)}
-                disabled={swarm.activeHandoffIndex <= 0}
-                aria-label="Previous handoff"
-                className="p-1 transition hover:opacity-80 disabled:opacity-30"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <SkipBack className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const atEnd = swarm.activeHandoffIndex >= swarm.handoffs.length - 1;
-                  setSwarmHandoffCursor(atEnd ? 0 : swarm.activeHandoffIndex, !swarm.handoffPlaying || atEnd);
-                }}
-                aria-label={swarm.handoffPlaying ? 'Pause swarm handoffs' : 'Play swarm handoffs'}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[3px]"
-                style={{ background: '#f0f1ed', color: '#0d0e10' }}
-              >
-                {swarm.handoffPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex + 1, false)}
-                disabled={swarm.activeHandoffIndex >= swarm.handoffs.length - 1}
-                aria-label="Next handoff"
-                className="p-1 transition hover:opacity-80 disabled:opacity-30"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <SkipForward className="h-3 w-3" />
-              </button>
-              <span className="mx-1 h-3 w-px" style={{ background: 'var(--glass-border-strong)' }} />
-              {swarm.handoffs.map((ho, idx) => {
-                const active = idx === swarm.activeHandoffIndex;
-                return (
-                  <button
-                    key={ho.id}
-                    type="button"
-                    onClick={() => setSwarmHandoffCursor(idx, false)}
-                    className="tabular-mono rounded-[3px] px-2.5 py-0.5 text-[10px] font-medium uppercase"
-                    style={{
-                      background: active ? '#f0f1ed' : 'transparent',
-                      color: active ? '#0d0e10' : '#a0a6ad',
-                    }}
-                  >
-                    {idx + 1} {ho.from}
-                  </button>
-                );
-              })}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex - 1, false)}
+                  disabled={swarm.activeHandoffIndex <= 0}
+                  aria-label="Previous handoff"
+                  className="rounded-lg p-1 text-slate-300 transition hover:bg-white/10 disabled:opacity-30"
+                >
+                  <SkipBack className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const atEnd = swarm.activeHandoffIndex >= swarm.handoffs.length - 1;
+                    setSwarmHandoffCursor(atEnd ? 0 : swarm.activeHandoffIndex, !swarm.handoffPlaying || atEnd);
+                  }}
+                  aria-label={swarm.handoffPlaying ? 'Pause swarm handoffs' : 'Play swarm handoffs'}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-sky-400 text-slate-950"
+                >
+                  {swarm.handoffPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSwarmHandoffCursor(swarm.activeHandoffIndex + 1, false)}
+                  disabled={swarm.activeHandoffIndex >= swarm.handoffs.length - 1}
+                  aria-label="Next handoff"
+                  className="rounded-lg p-1 text-slate-300 transition hover:bg-white/10 disabled:opacity-30"
+                >
+                  <SkipForward className="h-3 w-3" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                {swarm.handoffs.map((ho, idx) => {
+                  const active = idx === swarm.activeHandoffIndex;
+                  return (
+                    <button
+                      key={ho.id}
+                      type="button"
+                      onClick={() => setSwarmHandoffCursor(idx, false)}
+                      className="tabular-mono rounded-lg px-2 py-0.5 text-[10px] font-medium uppercase transition"
+                      style={{
+                        background: active ? '#38bdf8' : 'rgba(255,255,255,0.10)',
+                        color: active ? '#071220' : '#f1f5f9',
+                      }}
+                    >
+                      {idx + 1} {ho.from}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 onClick={() => setSwarmHandoffCursor(0, true)}
-                className="tabular-mono ml-1 rounded-[3px] border px-2 py-0.5 text-[10px] transition hover:bg-white/10"
-                style={{ color: '#f0f1ed', borderColor: '#393f47' }}
+                className="tabular-mono rounded-lg border border-slate-600 px-2 py-0.5 text-[10px] text-slate-100 transition hover:bg-white/10"
               >
                 Replay
               </button>
             </div>
           )}
+
+          <div className="flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = swarmPaste.trim();
+                if (!clean) return;
+                const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+                void runSwarmInvestigation(clean, net);
+              }}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 p-1 pl-3"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+              <input
+                value={swarmPaste}
+                onChange={(e) => setSwarmPaste(e.target.value)}
+                placeholder="Paste coin CA, memecoin, wallet, URL, or tx digest…"
+                aria-label="Live 3D Swarm input"
+                className="tabular-mono min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400"
+                style={{ color: '#f8fafc' }}
+              />
+              <button
+                type="submit"
+                disabled={swarm.status === 'running'}
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-sky-400 px-3 text-[11px] font-semibold text-slate-950 transition hover:bg-sky-300 disabled:opacity-50"
+              >
+                <Radio className="h-3 w-3" />
+                {swarm.status === 'running' ? 'Scanning…' : 'Run Swarm'}
+              </button>
+            </form>
+          </div>
+
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {([
               ['Investigate LOFI', LOFI_COIN_TYPE],
@@ -928,50 +992,12 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
                   setSwarmPaste(label === 'Investigate LOFI' ? LOFI_COIN_TYPE : value);
                   void runSwarmInvestigation(value, 'mainnet');
                 }}
-                className="rounded-[4px] px-2.5 py-1 text-[10px] font-medium transition hover:bg-[#1f2328]"
-                style={{
-                  background: 'rgba(13, 14, 16, 0.92)',
-                  border: '1px solid #2b3036',
-                  color: '#d4d8dc',
-                }}
+                className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-medium text-slate-200 transition hover:border-sky-400/60 hover:bg-slate-800"
               >
                 {label}
               </button>
             ))}
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const clean = swarmPaste.trim();
-              if (!clean) return;
-              const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
-              void runSwarmInvestigation(clean, net);
-            }}
-            className="flex w-full max-w-[560px] items-center gap-2 rounded-[4px] p-1 pl-3"
-            style={{
-              background: 'rgba(13, 14, 16, 0.95)',
-              border: '1px solid #393f47',
-            }}
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-            <input
-              value={swarmPaste}
-              onChange={(e) => setSwarmPaste(e.target.value)}
-              placeholder="Paste any coin CA, memecoin, wallet, URL, or tx digest…"
-              aria-label="Live 3D Swarm input"
-              className="tabular-mono min-w-0 flex-1 bg-transparent text-xs outline-none"
-              style={{ color: 'var(--text-primary)' }}
-            />
-            <button
-              type="submit"
-              disabled={swarm.status === 'running'}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] px-3.5 text-[11px] font-medium disabled:opacity-50"
-              style={{ background: '#f0f1ed', color: '#0d0e10' }}
-            >
-              <Radio className="h-3 w-3" />
-              {swarm.status === 'running' ? 'Scanning…' : 'Run Swarm'}
-            </button>
-          </form>
         </div>
 
         {/* Collapsible Right Matte Inspector Drawer */}

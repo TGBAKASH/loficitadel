@@ -46,6 +46,12 @@ export const ShieldGraphWorld: React.FC<{
 
   return (
     <group>
+      <color attach="background" args={['#0c1626']} />
+      <fog attach="fog" args={['#0c1626', 18, 48]} />
+      <ambientLight intensity={0.85} color="#cbd5e1" />
+      <directionalLight position={[8, 12, 10]} intensity={2.1} color="#e0f2fe" />
+      <pointLight position={[-6, 4, 6]} intensity={14} distance={24} decay={2} color="#38bdf8" />
+      <pointLight position={[6, 2, -4]} intensity={10} distance={22} decay={2} color="#2dd4bf" />
       <ArcticBackdrop particleCount={550} />
       <GlbModel
         url="/models/shield_scanner_ring_lod0.glb"

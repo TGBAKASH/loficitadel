@@ -23,15 +23,16 @@ import {
   getOfficialDexUrl,
   normalizeCoinTypeLookupKey,
   simulateOrderbookFill,
+  type DeduplicatedDexTokenMatch,
   type DeepBookTradeFill,
-  type DexScreenerPoolInfo,
   type DexScreenerTokenSummary,
   type DexTokenSpec,
   type MultiDexComparisonResult,
   type OhlcvCandle,
 } from '@lofi-citadel/sui-engine';
-import { FrostPanel } from '../../design-system';
+import { FrostPanel, SlidingTabs } from '../../design-system';
 import { TickFlashValue } from '../../design-system/MotionPrimitives';
+import { TokenAvatar } from '../../components/TokenAvatar';
 import {
   OrderbookDepthCanvas,
   RouteComparisonBars,
@@ -43,7 +44,7 @@ import {
   fetchDexScreenerTokenDirect,
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
-  searchDexScreenerDirect,
+  searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { useCitadelStore } from '../../stores/useCitadelStore';
@@ -66,13 +67,15 @@ const TokenPickerModal: React.FC<{
   onClose: () => void;
 }> = ({ open, title, onSelect, onClose }) => {
   const [q, setQ] = React.useState('');
-  const [results, setResults] = React.useState<DexScreenerPoolInfo[]>([]);
+  const [results, setResults] = React.useState<DeduplicatedDexTokenMatch[]>([]);
   const [searching, setSearching] = React.useState(false);
+  const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open) {
       setQ('');
       setResults([]);
+      setExpandedKey(null);
       return;
     }
     const clean = q.trim();
@@ -83,14 +86,14 @@ const TokenPickerModal: React.FC<{
     const ac = new AbortController();
     const timer = window.setTimeout(() => {
       setSearching(true);
-      void searchDexScreenerDirect(clean, { signal: ac.signal })
+      void searchUniqueSuiTokensDirect(clean, { signal: ac.signal })
         .then((list) => {
           if (!ac.signal.aborted) setResults(list);
         })
         .finally(() => {
           if (!ac.signal.aborted) setSearching(false);
         });
-    }, 280);
+    }, 260);
     return () => {
       window.clearTimeout(timer);
       ac.abort();
@@ -99,9 +102,81 @@ const TokenPickerModal: React.FC<{
 
   if (!open) return null;
 
-  const filteredCurated = SUPPORTED_SWAP_TOKENS.filter((t) =>
-    !q.trim() || t.symbol.toLowerCase().includes(q.trim().toLowerCase()),
-  );
+  const qLower = q.trim().toLowerCase();
+  const curatedByNorm = new Map<string, (typeof SUPPORTED_SWAP_TOKENS)[number]>();
+  const verifiedSymbols = new Set<string>();
+  for (const t of SUPPORTED_SWAP_TOKENS) {
+    curatedByNorm.set(normalizeCoinTypeLookupKey(t.coinType), t);
+    verifiedSymbols.add(t.symbol.toUpperCase());
+  }
+
+  // Merge curated + live DexScreener into ONE strictly deduplicated list by normalized coinType!
+  type UnifiedPickerRow = {
+    key: string;
+    coinType: string;
+    symbol: string;
+    name: string;
+    decimals?: number;
+    category?: string;
+    iconUrl?: string;
+    verified: boolean;
+    copycatWarning: boolean;
+    totalLiquidityUsd: number;
+    poolCount: number;
+    venues: DeduplicatedDexTokenMatch['venues'];
+  };
+
+  const unifiedMap = new Map<string, UnifiedPickerRow>();
+  for (const t of SUPPORTED_SWAP_TOKENS) {
+    const matches =
+      !qLower ||
+      t.symbol.toLowerCase().includes(qLower) ||
+      t.coinType.toLowerCase().includes(qLower);
+    if (!matches) continue;
+    const norm = normalizeCoinTypeLookupKey(t.coinType);
+    unifiedMap.set(norm, {
+      key: norm,
+      coinType: t.coinType,
+      symbol: t.symbol,
+      name: t.category === 'meme' ? `${t.symbol} (Sui Meme)` : t.symbol,
+      decimals: t.decimals,
+      category: t.category,
+      verified: true,
+      copycatWarning: false,
+      totalLiquidityUsd: 0,
+      poolCount: 0,
+      venues: [],
+    });
+  }
+
+  for (const live of results) {
+    const existing = unifiedMap.get(live.normalizedCoinType);
+    if (existing) {
+      existing.totalLiquidityUsd = live.totalLiquidityUsd;
+      existing.poolCount = live.poolCount;
+      existing.venues = live.venues;
+      if (live.iconUrl) existing.iconUrl = live.iconUrl;
+    } else {
+      const symUpper = live.symbol.toUpperCase();
+      unifiedMap.set(live.normalizedCoinType, {
+        key: live.normalizedCoinType,
+        coinType: live.coinType,
+        symbol: live.symbol,
+        name: live.name,
+        iconUrl: live.iconUrl,
+        verified: false,
+        copycatWarning: verifiedSymbols.has(symUpper),
+        totalLiquidityUsd: live.totalLiquidityUsd,
+        poolCount: live.poolCount,
+        venues: live.venues,
+      });
+    }
+  }
+
+  const unifiedRows = Array.from(unifiedMap.values()).sort((a, b) => {
+    if (a.verified !== b.verified) return a.verified ? -1 : 1;
+    return b.totalLiquidityUsd - a.totalLiquidityUsd;
+  });
 
   const handlePasteCustom = async () => {
     const raw = q.trim();
@@ -116,28 +191,38 @@ const TokenPickerModal: React.FC<{
   return (
     <div
       className="fixed inset-0 z-[130] flex items-center justify-center p-4"
-      style={{ background: 'rgba(5, 8, 12, 0.72)', backdropFilter: 'blur(8px)' }}
+      style={{ background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(6px)' }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-2xl"
-        style={{ background: 'var(--bg)', border: '1px solid var(--glass-border-strong)', color: 'var(--text-primary)' }}
+        className="animate-citadel-in w-full max-w-lg overflow-hidden rounded-2xl"
+        style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--line-strong)',
+          boxShadow: 'var(--shadow-elevated)',
+          color: 'var(--text-primary)',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--glass-border)' }}>
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close token picker" style={{ color: 'var(--text-secondary)' }}>
+        <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--line)' }}>
+          <div>
+            <h3 className="text-sm font-semibold">{title}</h3>
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Deduplicated by exact contract address across all Sui DEX pools
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close token picker" className="btn-secondary rounded-lg p-1.5">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="p-3">
           <div
-            className="flex items-center gap-2 rounded-xl px-3 py-2"
-            style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
+            className="flex items-center gap-2 rounded-xl px-3 py-2.5 transition focus-within:border-[var(--accent)]"
+            style={{ background: 'var(--surface-inset)', border: '1px solid var(--line-strong)' }}
           >
             <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <input
@@ -148,80 +233,134 @@ const TokenPickerModal: React.FC<{
                 if (e.key === 'Enter') void handlePasteCustom();
               }}
               placeholder="Search any Sui coin, memecoin (BLUB, FUD…) or paste 0x…"
-              className="w-full bg-transparent text-xs outline-none"
+              className="w-full bg-transparent text-[13px] outline-none"
               style={{ color: 'var(--text-primary)' }}
             />
+            {searching && <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: 'var(--accent)' }} />}
           </div>
         </div>
 
-        <div className="max-h-80 overflow-y-auto px-3 pb-3">
-          {filteredCurated.length > 0 && (
-            <div className="mb-3">
-              <p className="mb-1.5 px-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
-                Bluechips &amp; Popular Memecoins
-              </p>
-              <div className="grid grid-cols-3 gap-1.5">
-                {filteredCurated.map((t) => (
-                  <button
-                    key={t.coinType}
-                    type="button"
-                    onClick={() => { onSelect(t); onClose(); }}
-                    className="flex items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition hover:opacity-90"
-                    style={{ background: 'var(--glass-inset)', border: '1px solid var(--glass-border)' }}
-                  >
-                    <span className="font-medium">{t.symbol}</span>
-                    {t.category === 'meme' && (
-                      <span className="text-[9px] uppercase" style={{ color: 'var(--accent)' }}>meme</span>
-                    )}
-                  </button>
-                ))}
-              </div>
+        <div className="max-h-96 space-y-1 overflow-y-auto px-3 pb-3">
+          {unifiedRows.length === 0 ? (
+            <div className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              {searching ? 'Searching Sui pools…' : 'No matching coins. Paste a full 0x…::mod::COIN address and press Enter.'}
             </div>
-          )}
-
-          {q.trim().length >= 2 && (
-            <div>
-              <p className="mb-1.5 px-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
-                {searching ? 'Searching live Sui pools…' : `Live DexScreener Sui Matches (${results.length})`}
-              </p>
-              {results.map((r) => (
-                <button
-                  key={`${r.baseAddress}-${r.pairAddress}`}
-                  type="button"
-                  onClick={() => {
-                    void (async () => {
-                      const seeded = SUPPORTED_SWAP_TOKENS.find(
-                        (t) => t.coinType.toLowerCase() === r.baseAddress.toLowerCase(),
-                      );
-                      const meta = seeded
-                        ? null
-                        : await getCoinMetadataLive(r.baseAddress, 'mainnet').catch(() => null);
-                      onSelect({
-                        symbol: meta?.symbol ?? r.baseSymbol,
-                        coinType: r.baseAddress,
-                        decimals: seeded?.decimals ?? meta?.decimals ?? 9,
-                      });
-                      onClose();
-                    })();
+          ) : (
+            unifiedRows.map((row) => {
+              const isExpanded = expandedKey === row.key;
+              const venueLabel = row.venues.length > 0
+                ? Array.from(new Set(row.venues.map((v) => v.dexId))).slice(0, 3).join(', ')
+                : '';
+              return (
+                <div
+                  key={row.key}
+                  className="rounded-xl transition"
+                  style={{
+                    background: isExpanded ? 'var(--surface-inset)' : 'transparent',
+                    border: `1px solid ${isExpanded ? 'var(--line-strong)' : 'transparent'}`,
                   }}
-                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition hover:opacity-90"
-                  style={{ borderBottom: '1px solid var(--glass-border)' }}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {r.baseSymbol} <span className="font-normal" style={{ color: 'var(--text-muted)' }}>· {r.dexId}</span>
-                    </p>
-                    <p className="tabular-mono truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                      {r.baseAddress.slice(0, 14)}…
-                    </p>
+                  <div className="interactive-row flex items-center justify-between gap-2 rounded-xl px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void (async () => {
+                          const seeded = curatedByNorm.get(row.key);
+                          const meta = seeded
+                            ? null
+                            : await getCoinMetadataLive(row.coinType, 'mainnet').catch(() => null);
+                          onSelect({
+                            symbol: meta?.symbol ?? row.symbol,
+                            coinType: row.coinType,
+                            decimals: seeded?.decimals ?? row.decimals ?? meta?.decimals ?? 9,
+                          });
+                          onClose();
+                        })();
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    >
+                      <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={32} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                            {row.symbol}
+                          </span>
+                          {row.verified ? (
+                            <span
+                              className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+                              style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
+                            >
+                              Verified
+                            </span>
+                          ) : (
+                            <span
+                              className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+                              style={{
+                                background: row.copycatWarning ? 'var(--danger-bg)' : 'var(--warn-bg)',
+                                color: row.copycatWarning ? 'var(--danger)' : 'var(--warn)',
+                              }}
+                            >
+                              {row.copycatWarning ? 'Copycat Ticker Risk' : 'Unverified CA'}
+                            </span>
+                          )}
+                          {row.category === 'meme' && (
+                            <span
+                              className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase"
+                              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                            >
+                              meme
+                            </span>
+                          )}
+                        </div>
+                        <p className="tabular-mono truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                          {row.name} · {row.coinType.slice(0, 8)}…{row.coinType.slice(-6)}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                      {row.poolCount > 0 ? (
+                        <>
+                          <span className="tabular-mono text-[12px] font-semibold" style={{ color: 'var(--ok)' }}>
+                            {formatUsdCompact(row.totalLiquidityUsd)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedKey(isExpanded ? null : row.key)}
+                            className="text-[10px] font-medium hover:underline"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            {row.poolCount} pool{row.poolCount === 1 ? '' : 's'} {isExpanded ? '▴' : '▾'}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          Curated
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right tabular-mono">
-                    <p className="text-[11px]" style={{ color: 'var(--ok)' }}>{formatUsdCompact(r.liquidityUsd)}</p>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>liq</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+
+                  {isExpanded && row.venues.length > 0 && (
+                    <div className="space-y-1 border-t px-3 py-2 text-[11px]" style={{ borderColor: 'var(--line)' }}>
+                      <p className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                        Aggregated venues ({venueLabel}):
+                      </p>
+                      {row.venues.slice(0, 5).map((v) => (
+                        <div key={`${v.dexId}-${v.pairAddress}`} className="flex items-center justify-between gap-2">
+                          <span className="tabular-mono font-medium" style={{ color: 'var(--text-secondary)' }}>
+                            {v.dexId} · {row.symbol}/{v.quoteSymbol}
+                          </span>
+                          <span className="tabular-mono" style={{ color: 'var(--ok)' }}>
+                            {formatUsdCompact(v.liquidityUsd)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       </div>
@@ -572,41 +711,27 @@ export const DeepBookPanel: React.FC = () => {
         subtitle="Compare live quotes across 6 Sui DEXes and DeepBook v3."
         action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
       >
-        <div
-          className="mb-6 flex items-center gap-6"
-          style={{ borderBottom: '1px solid var(--line)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setTab('router')}
-            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
-            style={{
-              color: tab === 'router' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: tab === 'router' ? 'var(--text-primary)' : 'transparent',
+        <div className="mb-5">
+          <SlidingTabs
+            value={tab}
+            ariaLabel="Markets view mode"
+            onChange={(next) => {
+              setTab(next);
+              if (next === 'canyon' && book.source !== 'deepbook_v3_live') {
+                void handleRefreshLiveBook('SUI_USDC');
+              }
             }}
-          >
-            Swap Router
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('canyon');
-              if (book.source !== 'deepbook_v3_live') void handleRefreshLiveBook('SUI_USDC');
-            }}
-            className="border-b-2 pb-2.5 text-[13px] font-medium transition-colors"
-            style={{
-              color: tab === 'canyon' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: tab === 'canyon' ? 'var(--text-primary)' : 'transparent',
-            }}
-          >
-            DeepBook Orderbook ({allPools.length})
-          </button>
+            tabs={[
+              { id: 'router', label: 'Swap Router' },
+              { id: 'canyon', label: 'DeepBook Orderbook', count: allPools.length },
+            ]}
+          />
         </div>
 
         {tab === 'router' && (
           <div className="space-y-4">
-            {/* Coin A -> Coin B Bar with Searchable Memecoin Picker */}
-            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_36px_1fr_auto]">
+            {/* Coin A -> Coin B Bar with Searchable Memecoin Picker (@container safe!) */}
+            <div className="grid grid-cols-1 items-center gap-2 @min-[680px]:grid-cols-[1fr_36px_1fr_auto]">
               <div
                 className="flex items-center gap-2 rounded-[4px] px-3 py-2"
                 style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)' }}
@@ -624,8 +749,9 @@ export const DeepBookPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPickerSlot('from')}
-                  className="btn-secondary shrink-0 rounded-[3px] px-2.5 py-1 text-xs font-medium"
+                  className="btn-secondary inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold"
                 >
+                  <TokenAvatar symbol={fromToken.symbol} coinType={fromToken.coinType} size={18} />
                   {fromToken.symbol} ▾
                 </button>
               </div>
@@ -651,8 +777,9 @@ export const DeepBookPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPickerSlot('to')}
-                  className="btn-secondary shrink-0 rounded-[3px] px-2.5 py-1 text-xs font-medium"
+                  className="btn-secondary inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold"
                 >
+                  <TokenAvatar symbol={toToken.symbol} coinType={toToken.coinType} size={18} />
                   {toToken.symbol} ▾
                 </button>
               </div>
