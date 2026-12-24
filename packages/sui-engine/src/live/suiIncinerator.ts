@@ -50,6 +50,15 @@ export interface RawWalletObject {
   readonly storageRebateMist: string;
   readonly typeRepr: string;
   readonly balanceRaw?: string | null;
+  readonly kioskItemCount?: number | null;
+  readonly kioskCapForId?: string | null;
+}
+
+export interface EmptyKioskItem {
+  readonly kioskId: string;
+  readonly kioskCapId: string;
+  readonly storageRebateMist: string;
+  readonly estimatedRefundSui: number;
 }
 
 export interface CoinMetaLite {
@@ -140,6 +149,7 @@ export interface WalletRebateReport {
   readonly fragmentedCoins: FragmentedCoinGroup[];
   readonly suspiciousJunk: SuspiciousJunkItem[];
   readonly protectedObjects: ProtectedObjectItem[];
+  readonly emptyKiosks: EmptyKioskItem[];
   readonly otherObjects: OtherDisposableItem[];
   readonly totalLockedRebateMist: string;
   readonly totalLockedRebateSui: number;
@@ -220,7 +230,35 @@ export function classifyWalletObjectsForRebate(input: {
   const zeroBalanceCoins: ZeroBalanceCoinItem[] = [];
   const suspiciousJunk: SuspiciousJunkItem[] = [];
   const protectedObjects: ProtectedObjectItem[] = [];
+  const emptyKiosks: EmptyKioskItem[] = [];
   const otherObjects: OtherDisposableItem[] = [];
+
+  // Map empty 0x2::kiosk::Kiosk + matching 0x2::kiosk::KioskOwnerCap before main loop
+  const kioskCapByKioskId = new Map<string, RawWalletObject>();
+  const emptyKioskIds = new Set<string>();
+  const emptyKioskCapIds = new Set<string>();
+  for (const obj of input.objects) {
+    if (/^0x0*2::kiosk::KioskOwnerCap\b/i.test(obj.typeRepr) && obj.kioskCapForId) {
+      kioskCapByKioskId.set(normalizeHexPrefix(obj.kioskCapForId).toLowerCase(), obj);
+    }
+  }
+  for (const obj of input.objects) {
+    if (/^0x0*2::kiosk::Kiosk\b/i.test(obj.typeRepr) && obj.kioskItemCount === 0) {
+      const capObj = kioskCapByKioskId.get(normalizeHexPrefix(obj.objectId).toLowerCase());
+      if (capObj) {
+        const combinedRebate = BigInt(obj.storageRebateMist || '0') + BigInt(capObj.storageRebateMist || '0');
+        const refundMist = refundMist9999(combinedRebate);
+        emptyKiosks.push({
+          kioskId: obj.objectId,
+          kioskCapId: capObj.objectId,
+          storageRebateMist: combinedRebate.toString(),
+          estimatedRefundSui: mistToSui(refundMist),
+        });
+        emptyKioskIds.add(obj.objectId.toLowerCase());
+        emptyKioskCapIds.add(capObj.objectId.toLowerCase());
+      }
+    }
+  }
 
   const coinBuckets = new Map<string, FragmentedCoinMember[]>();
   let totalLockedMist = 0n;
@@ -228,6 +266,10 @@ export function classifyWalletObjectsForRebate(input: {
   for (const obj of input.objects) {
     const rebate = BigInt(obj.storageRebateMist || '0');
     totalLockedMist += rebate;
+    const objIdLow = obj.objectId.toLowerCase();
+    if (emptyKioskIds.has(objIdLow) || emptyKioskCapIds.has(objIdLow)) {
+      continue;
+    }
 
     const coinType = extractCoinType(obj.typeRepr);
     if (coinType) {
@@ -389,6 +431,7 @@ export function classifyWalletObjectsForRebate(input: {
     fragmentedCoins,
     suspiciousJunk,
     protectedObjects,
+    emptyKiosks,
     otherObjects,
     totalLockedRebateMist: totalLockedMist.toString(),
     totalLockedRebateSui: mistToSui(totalLockedMist),
@@ -577,6 +620,7 @@ export async function scanWalletRebatesLive(
       fragmentedCoins: [],
       suspiciousJunk: [],
       protectedObjects: [],
+      emptyKiosks: [],
       otherObjects: [],
       totalLockedRebateMist: '0',
       totalLockedRebateSui: 0,

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-24T14:33:43.587Z",
+  "generatedAt": "2026-12-24T15:14:20.141Z",
   "assetCount": 61,
   "totalBytes": 76682748,
-  "landingBytes": 7492240,
+  "landingBytes": 3892412,
   "landingBudgetBytes": 4404019.2,
-  "withinLandingBudget": false,
+  "withinLandingBudget": true,
   "assets": [
     {
       "path": "aegis_lattice_dome_lod0.glb",

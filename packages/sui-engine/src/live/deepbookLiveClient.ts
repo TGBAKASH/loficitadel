@@ -14,7 +14,7 @@ const INDEXER_BASE: Record<SuiNetwork, string> = {
 function parseLevels(rows: unknown, descending: boolean): OrderbookLevel[] {
   if (!Array.isArray(rows)) return [];
   const parsed = rows
-    .slice(0, 14)
+    .slice(0, 50)
     .map((entry) => {
       if (Array.isArray(entry) && entry.length >= 2) {
         return { price: Number(entry[0]), quantity: Number(entry[1]) };
@@ -52,7 +52,7 @@ export async function fetchDeepBookOrderbookLive(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`DeepBook timed out after ${timeoutMs}ms`)), timeoutMs);
   try {
-    const res = await fetch(`${base}/orderbook/${encodeURIComponent(safePool)}?level=2&depth=14`, {
+    const res = await fetch(`${base}/orderbook/${encodeURIComponent(safePool)}?level=2&depth=50`, {
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`DeepBook indexer HTTP ${res.status}`);

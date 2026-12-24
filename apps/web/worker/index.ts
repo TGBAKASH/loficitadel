@@ -111,6 +111,24 @@ export default {
       }
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/edge/dex-cache') {
+      const q = (url.searchParams.get('q') ?? '').trim();
+      if (!q || q.length > 160) {
+        return Response.json({ error: 'invalid_query' }, { status: 400 });
+      }
+      try {
+        const upstream = q.includes('::')
+          ? `https://api.dexscreener.com/tokens/v1/sui/${encodeURIComponent(q)}`
+          : `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`;
+        return await cachedUpstreamJson(url.toString(), upstream, 10);
+      } catch (err) {
+        return Response.json(
+          { error: err instanceof Error ? err.message : 'upstream_error' },
+          { status: 502 },
+        );
+      }
+    }
+
     const assetRes = await env.ASSETS.fetch(request);
     return applySecurityHeaders(assetRes);
   },

@@ -5,6 +5,7 @@ import {
   Download,
   Radio,
 } from 'lucide-react';
+import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import { FrostPanel, TelemetryMetric } from '../../design-system';
 import { translate } from '../../i18n';
 import {
@@ -29,15 +30,20 @@ export const OpsConsolePanel: React.FC = () => {
   const setCircuitBreakerPaused = useCitadelStore((s) => s.setCircuitBreakerPaused);
   const pqcPosture = useCitadelStore((s) => s.pqcPosture);
   const [busFeed, setBusFeed] = React.useState(() => citadelBus.getHistory(10));
+  const [transportHealth, setTransportHealth] = React.useState(() => sharedSuiTransport.getHealthSnapshot());
   const [serverMem, setServerMem] = React.useState<string>(IS_GATEWAY_CONFIGURED ? 'Checking' : 'Browser-only');
   const [adminTokenDraft, setAdminTokenDraft] = React.useState('');
   const [cbSyncStatus, setCbSyncStatus] = React.useState<string>(
     IS_GATEWAY_CONFIGURED ? 'Ready to sync' : 'Local toggle (no API gateway configured)',
   );
 
-  React.useEffect(() => citadelBus.subscribe(() => setBusFeed(citadelBus.getHistory(10))), []);
+  React.useEffect(() => citadelBus.subscribe(() => {
+    setBusFeed(citadelBus.getHistory(10));
+    setTransportHealth(sharedSuiTransport.getHealthSnapshot());
+  }), []);
 
   const refreshHealth = async () => {
+    setTransportHealth(sharedSuiTransport.getHealthSnapshot());
     const h = await probeBackendHealth();
     setBackendStatus(h.mode, h.latencyMs);
     if (h.online) {
@@ -171,6 +177,25 @@ export const OpsConsolePanel: React.FC = () => {
           </div>
           <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             Posture · {pqcPosture.toUpperCase()}
+          </div>
+        </div>
+
+        {/* Live SuiTransportPool Health Metrics (GraphQL + gRPC EWMA Latency) */}
+        <div className="mt-3 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+          <p className="tabular-mono mb-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+            Sui Transport Pool Health ({transportHealth.length} endpoints)
+          </p>
+          <div className="tabular-mono max-h-28 space-y-1 overflow-y-auto text-[10px]">
+            {transportHealth.map((ep) => (
+              <div key={`${ep.network}-${ep.url}`} className="flex items-center justify-between gap-2 rounded-[4px] border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+                <span className="truncate" style={{ color: !ep.healthy || ep.cooldownUntilMs > Date.now() ? 'var(--danger)' : 'var(--ok)' }}>
+                  [{ep.network.slice(0, 2).toUpperCase()}] {ep.kind} · {new URL(ep.url).hostname}
+                </span>
+                <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  {Math.round(ep.ewmaLatencyMs)}ms · {ep.totalRequests - ep.totalErrors}/{ep.totalRequests}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 

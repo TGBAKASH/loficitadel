@@ -2,12 +2,13 @@ import React from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SQUAD_AGENTS, type SquadAgentId } from '@lofi-citadel/shared-types';
 import { GlbModel } from '../shared/GlbAsset';
 import { BurstParticles, FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { ArcticBackdrop } from '../sanctuary/SanctuaryWorld';
-import { pqcLatticeShield } from '../../shaders';
+import { handoffRibbon, pqcLatticeShield, warTableRunes } from '../../shaders';
 import {
   ASTRA_FILL_HEX,
   ASTRA_KEY_HEX,
@@ -39,6 +40,7 @@ function agentPos(angleDeg: number, radius = 5.15, y = 0.08): [number, number, n
 }
 
 const sharedGltfLoader = new GLTFLoader();
+sharedGltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const specialistCache = new Map<string, Promise<GLTF | null>>();
 
 function loadSpecialistGlb(url: string): Promise<GLTF | null> {
@@ -401,6 +403,51 @@ const FlyingPacketOrb: React.FC<{
 };
 
 /**
+ * Animated Gradient Signed-Attestation Handoff Ribbon (`GlslHandoffTube`).
+ * Connects specialist positions using `handoffRibbon.glsl.ts`.
+ */
+const GlslHandoffTube: React.FC<{
+  from: [number, number, number];
+  to: [number, number, number];
+  color: string;
+  isVeto: boolean;
+}> = ({ from, to, color, isVeto }) => {
+  const geo = React.useMemo(() => {
+    const p0 = new THREE.Vector3(from[0], from[1] + 1.4, from[2]);
+    const p2 = new THREE.Vector3(to[0], to[1] + 1.4, to[2]);
+    const mid = new THREE.Vector3().addVectors(p0, p2).multiplyScalar(0.5);
+    mid.y += 1.65;
+    const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+    return new THREE.TubeGeometry(curve, 32, 0.055, 8, false);
+  }, [from, to]);
+
+  const mat = React.useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: handoffRibbon.VERTEX_SHADER,
+        fragmentShader: handoffRibbon.FRAGMENT_SHADER,
+        uniforms: handoffRibbon.createHandoffRibbonUniforms(color) as unknown as Record<string, THREE.IUniform>,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    [color],
+  );
+
+  React.useEffect(() => () => {
+    geo.dispose();
+    mat.dispose();
+  }, [geo, mat]);
+
+  useFrame((state) => {
+    if (mat.uniforms.uTime) mat.uniforms.uTime.value = state.clock.elapsedTime;
+    if (mat.uniforms.uVeto) mat.uniforms.uVeto.value = isVeto ? 1.0 : 0.0;
+  });
+
+  return <mesh geometry={geo} material={mat} userData={{ skipAO: true }} />;
+};
+
+/**
  * Single Focused 3D Speech Pop-Up Card (`HandoffSpeechPopUp`).
  * Creates the DOM card ONCE and updates text/accent in place so switching steps
  * NEVER destroys or hides the card between frames (zero flicker even on low-FPS GPUs).
@@ -611,7 +658,24 @@ export const SquadWarTableWorld: React.FC = () => {
     [],
   );
 
-  React.useEffect(() => () => shieldMat.dispose(), [shieldMat]);
+  const runesMat = React.useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: warTableRunes.VERTEX_SHADER,
+        fragmentShader: warTableRunes.FRAGMENT_SHADER,
+        uniforms: warTableRunes.createWarTableRunesUniforms() as unknown as Record<string, THREE.IUniform>,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    [],
+  );
+
+  React.useEffect(() => () => {
+    shieldMat.dispose();
+    runesMat.dispose();
+  }, [shieldMat, runesMat]);
 
   const agentCoords = React.useMemo(() => {
     const map = {} as Record<SquadAgentId, [number, number, number]>;
@@ -675,6 +739,9 @@ export const SquadWarTableWorld: React.FC = () => {
     if (shieldMat.uniforms.uTime) shieldMat.uniforms.uTime.value = t;
     if (shieldMat.uniforms.uTamper) shieldMat.uniforms.uTamper.value = isTampered ? 1.0 : 0.0;
     if (shieldMat.uniforms.uExposure) shieldMat.uniforms.uExposure.value = isVetoNow && !isTampered ? 0.65 : 0.08;
+    if (runesMat.uniforms.uTime) runesMat.uniforms.uTime.value = t;
+    if (runesMat.uniforms.uHealth) runesMat.uniforms.uHealth.value = isVetoNow || isTampered ? 0.15 : 1.0;
+    if (runesMat.uniforms.uVetoPulse) runesMat.uniforms.uVetoPulse.value = isVetoNow ? 1.0 : 0.0;
 
     if (coreRef.current) {
       coreRef.current.rotation.y = t * 0.45;
@@ -819,6 +886,9 @@ export const SquadWarTableWorld: React.FC = () => {
       <mesh position={[0, 1.95, 0]} material={shieldMat} userData={{ skipAO: true }}>
         <sphereGeometry args={[1.05, 28, 20]} />
       </mesh>
+      <mesh position={[0, 0.14, 0]} rotation={[-Math.PI / 2, 0, 0]} material={runesMat} userData={{ skipAO: true }}>
+        <planeGeometry args={[5.8, 5.8]} />
+      </mesh>
 
       <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={70} trigger={playbackIdx + swarm.events.length + (isVetoNow ? 50 : 1)} speed={4.2} />
 
@@ -863,7 +933,10 @@ export const SquadWarTableWorld: React.FC = () => {
         <FlowBeam key={`idle-${a.id}`} from={agentCoords[a.id]} to={[0, 1.55, 0]} arcHeight={0.35} color={AGENT_RIM_HEX[a.id]} radius={0.015} speed={0.4} opacity={0.3} />
       ))}
       {beams.map((b) => (
-        <FlowBeam key={b.key} from={b.from} to={b.to} arcHeight={1.65} color={b.color} radius={0.056} speed={2.2} opacity={0.98} />
+        <React.Fragment key={b.key}>
+          <FlowBeam from={b.from} to={b.to} arcHeight={1.65} color={b.color} radius={0.04} speed={2.2} opacity={0.85} />
+          <GlslHandoffTube from={b.from} to={b.to} color={b.color} isVeto={isVetoNow} />
+        </React.Fragment>
       ))}
       {packetOrbs.map((o) => (
         <FlyingPacketOrb key={o.key} from={o.from} to={o.to} color={o.color} arcHeight={1.95} />

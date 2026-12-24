@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { LOFI_COIN_TYPE, SQUAD_AGENTS, type SquadMissionPresetId } from '@lofi-citadel/shared-types';
+import { executeAgentDagLive } from '../../lib/agentExecutionGraph';
 import { runSwarmInvestigation } from '../../lib/swarmController';
 import { acousticDirector } from '../../engine';
 import { SWAP_ROUTE_PAIRS } from '@lofi-citadel/sui-engine';
@@ -207,6 +208,44 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
       }
       const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
       const wantsForcedBadFixture = t.toLowerCase().includes('0xbad000');
+      if (p === 'custom' && !wantsForcedBadFixture) {
+        const dag = await executeAgentDagLive(t || q, net, controller.signal).catch(() => null);
+        if (controller.signal.aborted) return;
+        if (dag && dag.posts.length > 0) {
+          setLlmBadge('Live DAG · Worker PQC');
+          launchMission({
+            missionId: `dag_${Date.now().toString(36)}`,
+            preset: 'custom',
+            title: dag.missionTitle,
+            targetLabel: dag.target,
+            verdict: dag.verdict === 'VETO' ? 'AVOID' : dag.verdict,
+            vetoed: dag.verdict === 'VETO',
+            summarySimple: dag.posts[dag.posts.length - 1]?.summarySimple ?? dag.missionTitle,
+            summaryPro: `root=${dag.rootDigestSha256.slice(0, 16)} sig=ML-DSA-65`,
+            posts: dag.posts,
+            dagSha256: dag.rootDigestSha256,
+            walrusBlobId: `dag_${dag.rootDigestSha256.slice(0, 24)}`,
+            chainAlgorithm: 'ML-DSA-65',
+            agentPubKeyB64: dag.pubKeyB64,
+            integrityValid: true,
+            source: net === 'mainnet' ? 'mainnet_live' : 'testnet_live',
+            recommendedAction: dag.recommendedAction
+              ? {
+                  label: dag.recommendedAction.label,
+                  district: dag.recommendedAction.district,
+                  kind: dag.recommendedAction.district === 'shield' ? 'open_firewall' : 'pin_walrus',
+                }
+              : undefined,
+          });
+          setChainNote(`${dag.posts.length}/${dag.posts.length} worker ML-DSA-65 links`);
+          pushToast({
+            tone: dag.verdict === 'VETO' ? 'warning' : 'success',
+            title: dag.verdict === 'VETO' ? 'DAG Sentinel Veto' : 'Live Mainnet DAG Sealed',
+            message: dag.missionTitle,
+          });
+          return;
+        }
+      }
       const liveBrowser = wantsForcedBadFixture
         ? null
         : await runLiveSquadMission({

@@ -24,7 +24,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - clamped / 100);
   const stroke =
-    accent ?? (clamped >= 85 ? '#B6F92B' : clamped >= 65 ? '#2DD4BF' : clamped >= 45 ? '#FBBF24' : '#FB7185');
+    accent ?? (clamped >= 85 ? 'var(--ok)' : clamped >= 65 ? 'var(--accent)' : clamped >= 45 ? 'var(--warn)' : 'var(--danger)');
 
   return (
     <div className="inline-flex flex-col items-center gap-1.5">
@@ -35,7 +35,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="rgba(143,178,180,0.2)"
+            stroke="var(--line)"
             strokeWidth={strokeWidth}
           />
           <circle
@@ -52,15 +52,15 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="tabular-mono text-xl font-bold text-[#EEF5F2]">
+          <span className="tabular-mono text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
             {badge ?? Math.round(clamped)}
           </span>
-          {badge && <span className="tabular-mono text-[10px] text-[#8FB2B4]">{Math.round(clamped)}/100</span>}
+          {badge && <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{Math.round(clamped)}/100</span>}
         </div>
       </div>
       <div className="text-center">
-        <p className="text-xs font-medium text-[#EEF5F2]">{label}</p>
-        {sublabel && <p className="text-[10px] text-[#8FB2B4]">{sublabel}</p>}
+        <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>{label}</p>
+        {sublabel && <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{sublabel}</p>}
       </div>
     </div>
   );

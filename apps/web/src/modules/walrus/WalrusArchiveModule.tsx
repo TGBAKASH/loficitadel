@@ -7,6 +7,7 @@ import {
   packQuilt,
   sharedDualWalrusClient,
   simulateRedStuff,
+  type MainnetUploadTipQuote,
 } from '@lofi-citadel/walrus-sdk';
 import { simulateRedStuffOffThread } from '../../lib/pqcWorkerClient';
 import { FrostPanel, TelemetryMetric, SparklineChart } from '../../design-system';
@@ -56,6 +57,8 @@ export const WalrusArchivePanel: React.FC = () => {
   const addThreatCrystal = useCitadelStore((s) => s.addThreatCrystal);
   const disputeThreatLocal = useCitadelStore((s) => s.disputeThreatLocal);
   const networkMode = useCitadelStore((s) => s.networkMode);
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
   const walrusOrigin = useCitadelStore((s) => s.dataOriginMap.walrus ?? 'LOCAL_SANDBOX');
   const setDataOrigin = useCitadelStore((s) => s.setDataOrigin);
   const pinArtifact = useCitadelStore((s) => s.pinArtifact);
@@ -73,8 +76,76 @@ export const WalrusArchivePanel: React.FC = () => {
   const [uploadBusy, setUploadBusy] = React.useState(false);
   const [lastUpload, setLastUpload] = React.useState<{ blobId: string; sha256: string; title: string; sizeBytes: number } | null>(null);
   const [verifyNote, setVerifyNote] = React.useState<string | null>(null);
+  const [relayTip, setRelayTip] = React.useState<MainnetUploadTipQuote | null>(null);
   const [dragOver, setDragOver] = React.useState(false);
   const [quiltRoot, setQuiltRoot] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let alive = true;
+    void sharedDualWalrusClient.inspectUploadRelayTip('mainnet').then((tip) => {
+      if (alive) setRelayTip(tip);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handlePublishMainnetWal = async () => {
+    const bytes = utf8ToBytes(uploadText);
+    if (bytes.byteLength === 0 || bytes.byteLength > 256 * 1024) {
+      pushToast({ tone: 'warning', title: 'Size Limit', message: 'Mainnet write flow supports 1 byte to 256 KB.' });
+      return;
+    }
+    setUploadBusy(true);
+    try {
+      const flow = sharedDualWalrusClient.createMainnetWriteFlow(bytes);
+      const encoded = await flow.encode();
+      setBlobId(encoded.blobId);
+      setDraftId(encoded.blobId);
+      openTxProposal({
+        id: `wal_reg_${Date.now()}`,
+        title: `Register Walrus Mainnet Blob (${bytes.byteLength}B)`,
+        subtitle: `Clear-signed 3-step Mainnet WAL write via upload-relay.mainnet.walrus.space`,
+        kind: 'walrus_certify',
+        network: 'mainnet',
+        metadataSummary: {
+          BlobId: encoded.blobId,
+          Bytes: `${bytes.byteLength} B`,
+          Epochs: 3,
+          Relay: relayTip?.relayUrl ?? 'upload-relay.mainnet.walrus.space',
+        },
+        buildTx: async (senderAddress) =>
+          flow.register({
+            owner: senderAddress,
+            epochs: 3,
+            deletable: true,
+          }),
+        onConfirmed: async (res) => {
+          try {
+            await flow.upload({ digest: res.digest });
+            openTxProposal({
+              id: `wal_cert_${Date.now()}`,
+              title: 'Certify Walrus Mainnet Blob',
+              subtitle: `Finalizes availability proof for ${encoded.blobId.slice(0, 16)}…`,
+              kind: 'walrus_certify',
+              network: 'mainnet',
+              buildTx: async () => flow.certify(),
+              onConfirmed: () => {
+                setDataOrigin('walrus', 'LIVE_MAINNET');
+                pinArtifact({ blobId: encoded.blobId, title: 'Mainnet WAL Blob', kind: 'audit', entropyScore: 0.78 });
+              },
+            });
+          } catch (err) {
+            setVerifyNote(`Relay upload failed after register: ${err instanceof Error ? err.message : 'retry'}`);
+          }
+        },
+      });
+    } catch (err) {
+      setVerifyNote(`Mainnet flow init error: ${err instanceof Error ? err.message : 'unavailable'}`);
+    } finally {
+      setUploadBusy(false);
+    }
+  };
 
   const performWalrusUpload = async (rawBytes: Uint8Array, contentType: string, title: string) => {
     if (rawBytes.byteLength === 0 || rawBytes.byteLength > 256 * 1024) {
@@ -380,9 +451,13 @@ export const WalrusArchivePanel: React.FC = () => {
             {liveWalrusMsg && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>{liveWalrusMsg}</p>}
             {verifyNote && <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>{verifyNote}</p>}
             <div className="space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-medium uppercase tracking-[0.08em]" style={{ color: 'var(--ok)' }}>Publish Real Blob (Walrus Testnet)</span>
-                <span className="tabular-mono text-[9px]" style={{ color: 'var(--text-muted)' }}>PUT /v1/blobs</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-medium uppercase tracking-[0.08em]" style={{ color: 'var(--ok)' }}>
+                  {networkMode === 'mainnet' ? 'Mainnet WAL / Testnet Free Publish' : 'Publish Real Blob (WALRUS_TESTNET_FREE_RELAY)'}
+                </span>
+                <span className="tabular-mono text-[9px]" style={{ color: 'var(--text-muted)' }}>
+                  {relayTip?.reachable ? 'Mainnet Relay OK' : 'PUT /v1/blobs'}
+                </span>
               </div>
               <div className="flex gap-1.5">
                 <input
@@ -392,13 +467,23 @@ export const WalrusArchivePanel: React.FC = () => {
                   className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1 text-[10px] outline-none"
                   style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}
                 />
+                {walletAddress && networkMode === 'mainnet' && (
+                  <button
+                    type="button"
+                    disabled={uploadBusy}
+                    onClick={() => void handlePublishMainnetWal()}
+                    className="btn-primary shrink-0 rounded-[4px] px-2.5 py-1 text-[10px] font-medium disabled:opacity-50"
+                  >
+                    {uploadBusy ? 'Preparing…' : 'Mainnet WAL'}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={uploadBusy}
                   onClick={() => void performWalrusUpload(utf8ToBytes(uploadText), 'application/json', 'Citadel Evidence Upload')}
-                  className="btn-primary shrink-0 rounded-[4px] px-2.5 py-1 text-[10px] font-medium disabled:opacity-50"
+                  className="btn-secondary shrink-0 rounded-[4px] px-2.5 py-1 text-[10px] font-medium disabled:opacity-50"
                 >
-                  {uploadBusy ? 'Sending…' : 'Publish'}
+                  {uploadBusy ? 'Sending…' : 'Testnet Free'}
                 </button>
               </div>
               <label

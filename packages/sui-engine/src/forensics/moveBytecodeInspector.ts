@@ -183,6 +183,9 @@ export function analyzeNormalizedMoveModules(params: {
 export async function inspectMoveBytecodeLive(
   packageId: string,
   network: SuiNetwork = 'mainnet',
+  analyzeFn: (
+    params: Parameters<typeof analyzeNormalizedMoveModules>[0],
+  ) => MoveBytecodeAuditReport | Promise<MoveBytecodeAuditReport> = analyzeNormalizedMoveModules,
 ): Promise<MoveBytecodeAuditReport> {
   const cleanPkg = padSuiHex64(packageId);
   try {
@@ -268,7 +271,7 @@ export async function inspectMoveBytecodeLive(
       };
     }
 
-    return analyzeNormalizedMoveModules({
+    return await analyzeFn({
       packageId: cleanPkg,
       network,
       version: Number(res.data?.package?.version ?? 1),

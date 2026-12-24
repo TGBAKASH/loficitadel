@@ -6,6 +6,7 @@ import {
   AFTERMATH_TX_V1_URL,
   AFTERMATH_ROUTER_URL,
   mistToSui,
+  type EmptyKioskItem,
   type FragmentedCoinGroup,
   type SuiNetwork,
   type ZeroBalanceCoinItem,
@@ -34,6 +35,8 @@ export interface IncineratorSelectionPlan {
   readonly zeroCoins: ZeroBalanceCoinItem[];
   readonly mergeGroups: FragmentedCoinGroup[];
   readonly quarantineObjectIds: string[];
+  readonly emptyKiosks?: EmptyKioskItem[];
+  readonly ownerAddress?: string;
   /** Optional percentage (0–5, default 0) of estimated gross rebate donated to Lofi Foundation clean water */
   readonly waterLegacyPct: number;
 }
@@ -131,10 +134,21 @@ export function chunkIncineratorPlan(plan: IncineratorSelectionPlan): Incinerato
     b.cmdEst += 1;
   }
 
+  if (batches.length === 0 && (plan.emptyKiosks?.length ?? 0) > 0) {
+    batches.push({
+      zeroCoins: [],
+      mergeGroups: [],
+      quarantineObjectIds: [],
+      cmdEst: plan.emptyKiosks!.length * 2,
+    });
+  }
+
   return batches.map((b, idx) => ({
     zeroCoins: b.zeroCoins,
     mergeGroups: b.mergeGroups,
     quarantineObjectIds: b.quarantineObjectIds,
+    emptyKiosks: idx === 0 ? plan.emptyKiosks : undefined,
+    ownerAddress: plan.ownerAddress,
     // Apply water split only once (batch 0) so multi-batch cleanups never over-donate
     waterLegacyPct: idx === 0 ? plan.waterLegacyPct : 0,
   }));
@@ -149,10 +163,12 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
       expectedGrossRebateMist: bigint;
     }
   | { ok: false; error: string } {
+  const emptyKiosks = plan.emptyKiosks ?? [];
   const totalSelected =
     plan.zeroCoins.length +
     plan.mergeGroups.reduce((acc, g) => acc + g.extraToMerge.length, 0) +
-    plan.quarantineObjectIds.length;
+    plan.quarantineObjectIds.length +
+    emptyKiosks.length;
 
   if (totalSelected === 0) {
     return { ok: false, error: 'Select at least one coin or object to clean.' };
@@ -259,6 +275,25 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
     }
   }
 
+  // 4b. Empty personal Kiosks (item_count === 0 + matching KioskOwnerCap) -> 0x2::kiosk::close_and_withdraw
+  const ownerNorm = plan.ownerAddress ? normalizeSuiAddress(plan.ownerAddress) : null;
+  for (const ek of emptyKiosks) {
+    if (!ownerNorm) break;
+    const kKey = ek.kioskId.toLowerCase();
+    const cKey = ek.kioskCapId.toLowerCase();
+    if (seenIds.has(kKey) || seenIds.has(cKey)) continue;
+    seenIds.add(kKey);
+    seenIds.add(cKey);
+    const [withdrawnCoin] = tx.moveCall({
+      target: '0x2::kiosk::close_and_withdraw',
+      arguments: [tx.object(ek.kioskId), tx.object(ek.kioskCapId)],
+    });
+    if (withdrawnCoin) tx.transferObjects([withdrawnCoin], ownerNorm);
+    commandCount += 2;
+    deletedEstimate += 2;
+    expectedGrossRebateMist += BigInt(ek.storageRebateMist);
+  }
+
   // 5. Optional opt-in clean-water legacy split (0% default; max 5%)
   const pct = Math.max(0, Math.min(5, Math.floor(plan.waterLegacyPct)));
   if (pct > 0 && expectedGrossRebateMist > 0n) {
@@ -305,7 +340,10 @@ export async function dryRunIncineratorPtb(
     };
   }
 
-  const built = buildIncineratorPtb(plan);
+  const built = buildIncineratorPtb({
+    ...plan,
+    ownerAddress: cleanSender,
+  });
   if (!built.ok) {
     return {
       ok: false,

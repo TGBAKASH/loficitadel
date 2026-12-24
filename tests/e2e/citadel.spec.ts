@@ -274,12 +274,17 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText(/Cumulative Orderbook Depth/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}06b-deepbook-book.png` });
 
-    // Split 3D mode test on desktop
+    // Split 3D + Tablet (1024x768) responsive check on desktop run
     if (!isMobile) {
       const splitBtn = page.getByRole('button', { name: 'Split 3D' });
       await splitBtn.click();
       await page.waitForTimeout(1200);
       await page.screenshot({ path: 'test-results/06d-split-3d.png' });
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForTimeout(350);
+      await expect(page.getByText('Swap & orderbook')).toBeVisible();
+      await page.screenshot({ path: 'test-results/06e-tablet-split.png' });
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.getByRole('button', { name: 'Terminal' }).click();
     }
 

@@ -22,6 +22,7 @@ import {
   type MoveBytecodeAuditReport,
   type UpgradeCapInspection,
 } from '@lofi-citadel/sui-engine';
+import { runMoveBytecodeAnalysisOffThread } from '../../lib/forensicsWorkerClient';
 import { buildShareableScanUrl, readInitialScanParam } from '../../lib/universalInput';
 import { inspectHoldersAndLpDirect } from '../../lib/liveDataClient';
 import { HolderDistributionBar } from '../../components/charts';
@@ -94,7 +95,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const pkg = res.report.packageId;
             void Promise.all([
               inspectUpgradeCapAndVersionsLive(pkg, coinNet).catch(() => null),
-              inspectMoveBytecodeLive(pkg, coinNet).catch(() => null),
+              inspectMoveBytecodeLive(pkg, coinNet, runMoveBytecodeAnalysisOffThread).catch(() => null),
               res.report.coinType
                 ? inspectHoldersAndLpDirect({
                     coinType: res.report.coinType,
@@ -502,15 +503,30 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     })()}
                   </div>
 
-                  {/* Live Normalized Move ABI & Holder Concentration Bar */}
+                  {/* Live Normalized Move ABI, Version Diffs & Holder Concentration Bar */}
                   {abiReport?.live && (
-                    <div className="rounded-[4px] p-2.5" style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}>
+                    <div className="rounded-[4px] p-2.5 space-y-1" style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}>
                       <div className="tabular-mono flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                        <span>Move ABI: {abiReport.modules.length} module(s) · {(abiReport.totalBytes / 1024).toFixed(1)} KB</span>
+                        <span>Move ABI (Worker): {abiReport.modules.length} module(s) · {(abiReport.totalBytes / 1024).toFixed(1)} KB</span>
                         <span>
                           Mint fns: {abiReport.mintCapabilityEntryFns.length} · Freeze fns: {abiReport.freezeCapabilityEntryFns.length} · Friend traps: {abiReport.friendEntryTraps.length}
                         </span>
                       </div>
+                      {upgradeCapInfo?.live && (upgradeCapInfo.deployerSuins || upgradeCapInfo.versionDiffs.length > 0) && (
+                        <div className="tabular-mono flex flex-wrap items-center gap-3 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          {upgradeCapInfo.deployerSuins && (
+                            <span>Deployer SuiNS: <strong style={{ color: 'var(--accent)' }}>{upgradeCapInfo.deployerSuins}</strong></span>
+                          )}
+                          {upgradeCapInfo.upgradeCapOwnerSuins && (
+                            <span>UpgradeCap owner: <strong style={{ color: 'var(--accent)' }}>{upgradeCapInfo.upgradeCapOwnerSuins}</strong></span>
+                          )}
+                          {upgradeCapInfo.versionDiffs.map((d) => (
+                            <span key={d.toVersion}>
+                              v{d.fromVersion}→v{d.toVersion}: +{d.addedModules.length} mod, +{d.addedEntryFunctions.length} entry, {d.signatureChanges.length} sig Δ
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 

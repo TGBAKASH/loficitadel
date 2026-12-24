@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
-import { type ZeroBalanceCoinItem, type FragmentedCoinMember } from '@lofi-citadel/sui-engine';
+import {
+  classifyWalletObjectsForRebate,
+  type FragmentedCoinMember,
+  type ZeroBalanceCoinItem,
+} from '@lofi-citadel/sui-engine';
 import { solveSuiGasCoins } from '../../apps/web/src/lib/gasReservationSolver';
 import {
   buildIncineratorPtb,
@@ -60,6 +64,61 @@ describe('Phase 4 — Incinerator v2 Gas Solver & Multi-Batch PTB Chunker', () =
       if (built.ok) totalCommands += built.commandCount;
     }
     expect(totalCommands).toBe(902); // 900 destroy_zero + 2 donation split/transfer cmds
+  });
+
+  it('detects empty personal Kiosks with matching KioskOwnerCap while locking non-empty Kiosks', () => {
+    const owner = '0x000000000000000000000000000000000000000000000000000000000000cafe';
+    const emptyKioskId = '0x0000000000000000000000000000000000000000000000000000000000001111';
+    const emptyCapId = '0x0000000000000000000000000000000000000000000000000000000000002222';
+    const fullKioskId = '0x0000000000000000000000000000000000000000000000000000000000003333';
+
+    const rep = classifyWalletObjectsForRebate({
+      address: owner,
+      network: 'mainnet',
+      objects: [
+        {
+          objectId: emptyKioskId,
+          version: 1,
+          digest: '11111111111111111111111111111111',
+          storageRebateMist: '35000000',
+          typeRepr: '0x2::kiosk::Kiosk',
+          kioskItemCount: 0,
+        },
+        {
+          objectId: emptyCapId,
+          version: 1,
+          digest: '22222222222222222222222222222222',
+          storageRebateMist: '1800000',
+          typeRepr: '0x2::kiosk::KioskOwnerCap',
+          kioskCapForId: emptyKioskId,
+        },
+        {
+          objectId: fullKioskId,
+          version: 1,
+          digest: '33333333333333333333333333333333',
+          storageRebateMist: '42000000',
+          typeRepr: '0x2::kiosk::Kiosk',
+          kioskItemCount: 4,
+        },
+      ],
+    });
+
+    expect(rep.emptyKiosks).toHaveLength(1);
+    expect(rep.emptyKiosks[0]?.kioskId).toBe(emptyKioskId);
+    expect(rep.protectedObjects.some((p) => p.objectId === fullKioskId)).toBe(true);
+
+    const batches = chunkIncineratorPlan({
+      zeroCoins: [],
+      mergeGroups: [],
+      quarantineObjectIds: [],
+      emptyKiosks: rep.emptyKiosks,
+      ownerAddress: owner,
+      waterLegacyPct: 0,
+    });
+    expect(batches).toHaveLength(1);
+    const built = buildIncineratorPtb(batches[0]!);
+    expect(built.ok).toBe(true);
+    if (built.ok) expect(built.commandCount).toBe(2);
   });
 });
 

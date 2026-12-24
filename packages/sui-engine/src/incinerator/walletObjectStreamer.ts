@@ -38,7 +38,11 @@ interface RebateStreamGqlResponse {
         storageRebate?: string | number | null;
         contents?: {
           type?: { repr?: string };
-          json?: { balance?: string | number } | null;
+          json?: {
+            balance?: string | number;
+            item_count?: string | number;
+            for?: string;
+          } | null;
         } | null;
       }>;
     };
@@ -97,6 +101,8 @@ export async function streamWalletRebatesLive(
       for (const n of nodes) {
         const typeRepr = n.contents?.type?.repr ?? 'unknown::Unknown';
         const rawBal = n.contents?.json?.balance;
+        const rawItemCount = n.contents?.json?.item_count;
+        const rawFor = n.contents?.json?.for;
         rawObjects.push({
           objectId: n.address,
           version: Number(n.version ?? 0),
@@ -104,6 +110,9 @@ export async function streamWalletRebatesLive(
           storageRebateMist: String(n.storageRebate ?? '0'),
           typeRepr,
           balanceRaw: rawBal !== undefined && rawBal !== null ? String(rawBal) : null,
+          kioskItemCount:
+            rawItemCount !== undefined && rawItemCount !== null ? Number(rawItemCount) : null,
+          kioskCapForId: typeof rawFor === 'string' ? rawFor : null,
         });
       }
 
@@ -173,6 +182,7 @@ export async function streamWalletRebatesLive(
       fragmentedCoins: [],
       suspiciousJunk: [],
       protectedObjects: [],
+      emptyKiosks: [],
       otherObjects: [],
       totalLockedRebateMist: '0',
       totalLockedRebateSui: 0,

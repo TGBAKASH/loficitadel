@@ -24,7 +24,6 @@ import {
   inspectTxDigestLive,
   runDeepCoinSecurityAuditLive,
   scanWalletHotCapsLive,
-  scanWalletRebatesLive,
   streamWalletRebatesLive,
   scanWebsiteUrlSafety,
   searchDexScreenerSuiTokens,
@@ -360,15 +359,13 @@ export async function scanWalletHotCapsDirect(
 export async function scanWalletRebatesDirect(
   address: string,
   network: SuiNetwork,
-  options?: { maxPages?: number; signal?: AbortSignal; onProgress?: (scanned: number) => void },
+  options?: { maxPages?: number; signal?: AbortSignal; onProgress?: (scanned: number, page: number) => void },
 ): Promise<{ live: boolean; dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET' | 'LOCAL_SANDBOX'; report: WalletRebateReport }> {
-  const report = options?.onProgress || options?.maxPages
-    ? await streamWalletRebatesLive(address, network, {
-        maxPages: options?.maxPages ?? 30,
-        signal: options?.signal,
-        onProgress: (p) => options?.onProgress?.(p.scannedObjects),
-      })
-    : await scanWalletRebatesLive(address, network);
+  const report = await streamWalletRebatesLive(address, network, {
+    maxPages: options?.maxPages ?? 40,
+    signal: options?.signal,
+    onProgress: (p) => options?.onProgress?.(p.scannedObjects, p.page),
+  });
   return {
     live: report.live,
     dataOrigin: report.live ? (network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET') : 'LOCAL_SANDBOX',

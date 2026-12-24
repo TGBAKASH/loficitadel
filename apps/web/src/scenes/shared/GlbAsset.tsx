@@ -2,6 +2,7 @@ import React from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   DEFAULT_YETI_LOADOUT,
@@ -35,6 +36,7 @@ import {
 
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 const sharedLoader = new GLTFLoader();
+sharedLoader.setMeshoptDecoder(MeshoptDecoder);
 
 function loadCachedGlb(url: string): Promise<GLTF | null> {
   let promise = gltfCache.get(url);

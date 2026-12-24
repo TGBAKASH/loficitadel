@@ -12,7 +12,8 @@ export const ModeSwitch: React.FC<{
   proLabel?: string;
 }> = ({ mode, onChange, simpleLabel = 'Simple', proLabel = 'Pro' }) => (
   <div
-    className="inline-flex rounded-md border border-[#D4CFC2] bg-[#F7F4EC] p-0.5"
+    className="inline-flex rounded-[4px] border p-0.5"
+    style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}
     role="group"
     aria-label="Interface Complexity Mode"
   >
@@ -21,11 +22,11 @@ export const ModeSwitch: React.FC<{
         key={item}
         type="button"
         onClick={() => onChange(item)}
-        className={`rounded-[5px] px-2.5 py-1 text-[11px] font-medium transition ${
-          mode === item
-            ? 'bg-[#D4CFC2] text-[#1B2430]'
-            : 'text-[#43505C] hover:text-[#1B2430]'
-        }`}
+        className="rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition"
+        style={{
+          background: mode === item ? 'var(--btn-bg)' : 'transparent',
+          color: mode === item ? 'var(--btn-fg)' : 'var(--text-secondary)',
+        }}
       >
         {item === 'simple' ? simpleLabel : proLabel}
       </button>
@@ -43,17 +44,18 @@ export const LocaleSwitch: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 text-[11px] font-medium text-[#1B2430] transition hover:border-[#8D959C]"
+        className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px] font-medium"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Globe className="h-3.5 w-3.5 text-[#43505C]" />
+        <Globe className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
         <span>{LOCALE_META[locale].flag}</span>
       </button>
       {open && (
         <div
           role="menu"
-          className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[136px] rounded-lg p-1"
+          className="animate-citadel-in absolute right-0 top-9 z-50 min-w-[136px] rounded-[6px] p-1"
+          style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)' }}
         >
           {(['en', 'es', 'zh', 'ko'] as const).map((code) => (
             <button
@@ -64,11 +66,11 @@ export const LocaleSwitch: React.FC<{
                 onChange(code);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition ${
-                locale === code
-                  ? 'bg-[#D4CFC2] text-[#1B2430]'
-                  : 'text-[#43505C] hover:bg-[#E5DFD2] hover:text-[#1B2430]'
-              }`}
+              className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-xs transition"
+              style={{
+                background: locale === code ? 'var(--surface-raised)' : 'transparent',
+                color: locale === code ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
             >
               <span>{LOCALE_META[code].nativeLabel}</span>
               <span className="tabular-mono text-[10px] opacity-75">{code.toUpperCase()}</span>
@@ -93,16 +95,19 @@ export const QualityBadge: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="tabular-mono inline-flex h-8 items-center gap-1.5 rounded-md border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 text-[10px] font-medium text-[#1B2430] transition hover:border-[#8D959C]"
+        className="btn-secondary tabular-mono inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[10px] font-medium"
         aria-label="Graphics Quality"
       >
-        <Cpu className="h-3 w-3 text-[#43505C]" />
+        <Cpu className="h-3 w-3" style={{ color: 'var(--text-muted)' }} />
         <span className="uppercase">{preset === 'auto' ? `AUTO·${resolvedTier}` : preset}</span>
-        {resolvedTier !== '2d' && <span className="text-[#43505C]">{fps}fps</span>}
+        {resolvedTier !== '2d' && <span style={{ color: 'var(--text-muted)' }}>{fps}fps</span>}
       </button>
       {open && (
-        <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 min-w-[164px] rounded-lg p-1.5">
-          <div className="tabular-mono mb-1 flex justify-between px-2 text-[10px] text-[#5E6A75]">
+        <div
+          className="animate-citadel-in absolute right-0 top-9 z-50 min-w-[164px] rounded-[6px] p-1.5"
+          style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)' }}
+        >
+          <div className="tabular-mono mb-1 flex justify-between px-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>
             <span>p95 frame</span>
             <span>{p95Ms} ms</span>
           </div>
@@ -114,14 +119,14 @@ export const QualityBadge: React.FC<{
                 onSelect(p);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs uppercase transition ${
-                preset === p
-                  ? 'bg-[#D4CFC2] text-[#1B2430]'
-                  : 'text-[#43505C] hover:bg-[#E5DFD2] hover:text-[#1B2430]'
-              }`}
+              className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-xs uppercase transition"
+              style={{
+                background: preset === p ? 'var(--surface-raised)' : 'transparent',
+                color: preset === p ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
             >
               <span>{p === '2d' ? '2D Fallback' : p}</span>
-              {preset === p && <span className="h-1.5 w-1.5 rounded-full bg-[#4D7EAF]" />}
+              {preset === p && <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />}
             </button>
           ))}
         </div>
@@ -314,7 +319,7 @@ export const SparklineChart: React.FC<{
 
   return (
     <div>
-      {label && <p className="mb-1 text-[11px] font-medium text-[#5E6A75]">{label}</p>}
+      {label && <p className="mb-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{label}</p>}
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" style={{ height }}>
         <polygon points={areaPoints} fill={color} fillOpacity="0.1" />
         <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
@@ -332,7 +337,7 @@ export const DepthTable2D: React.FC<{ book: L2BookSnapshot; rows?: number }> = (
   return (
     <div className="grid grid-cols-2 gap-3 text-[11px]">
       <div>
-        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#5E6A75]">
+        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
           <span>Bid Qty</span>
           <span>Price</span>
         </div>
@@ -343,14 +348,14 @@ export const DepthTable2D: React.FC<{ book: L2BookSnapshot; rows?: number }> = (
                 className="absolute inset-y-0 right-0 bg-[#3D7672]/14"
                 style={{ width: `${(b.cumulativeQty / maxQty) * 100}%` }}
               />
-              <span className="tabular-mono relative text-[#1B2430]">{b.quantity.toLocaleString()}</span>
-              <span className="tabular-mono relative text-[#3D7672]">{b.price.toFixed(5)}</span>
+              <span className="tabular-mono relative" style={{ color: 'var(--text-primary)' }}>{b.quantity.toLocaleString()}</span>
+              <span className="tabular-mono relative" style={{ color: 'var(--ok)' }}>{b.price.toFixed(5)}</span>
             </div>
           ))}
         </div>
       </div>
       <div>
-        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase text-[#5E6A75]">
+        <div className="tabular-mono mb-1 flex justify-between text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
           <span>Price</span>
           <span>Ask Qty</span>
         </div>
@@ -361,8 +366,8 @@ export const DepthTable2D: React.FC<{ book: L2BookSnapshot; rows?: number }> = (
                 className="absolute inset-y-0 left-0 bg-[#B05C74]/14"
                 style={{ width: `${(a.cumulativeQty / maxQty) * 100}%` }}
               />
-              <span className="tabular-mono relative text-[#8B3850]">{a.price.toFixed(5)}</span>
-              <span className="tabular-mono relative text-[#1B2430]">{a.quantity.toLocaleString()}</span>
+              <span className="tabular-mono relative" style={{ color: 'var(--danger)' }}>{a.price.toFixed(5)}</span>
+              <span className="tabular-mono relative" style={{ color: 'var(--text-primary)' }}>{a.quantity.toLocaleString()}</span>
             </div>
           ))}
         </div>

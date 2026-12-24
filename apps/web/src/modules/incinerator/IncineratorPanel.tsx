@@ -67,12 +67,14 @@ export const IncineratorPanel: React.FC = () => {
     !pendingRefundAddress && !connectedAddress,
   );
   const [scanning, setScanning] = React.useState(false);
+  const [scanProgress, setScanProgress] = React.useState<{ scanned: number; page: number } | null>(null);
   const [scanError, setScanError] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<WalletRebateReport | null>(null);
   const scanSeqRef = React.useRef(0);
 
   const [selectedZeroIds, setSelectedZeroIds] = React.useState<Set<string>>(new Set());
   const [selectedMergeTypes, setSelectedMergeTypes] = React.useState<Set<string>>(new Set());
+  const [selectedEmptyKioskIds, setSelectedEmptyKioskIds] = React.useState<Set<string>>(new Set());
   const [selectedSpamIds, setSelectedSpamIds] = React.useState<Set<string>>(new Set());
   const [selectedOtherIds, setSelectedOtherIds] = React.useState<Set<string>>(new Set());
   const [showSpam, setShowSpam] = React.useState(false);
@@ -96,10 +98,16 @@ export const IncineratorPanel: React.FC = () => {
     const seq = ++scanSeqRef.current;
     setScanError(null);
     setScanning(true);
+    setScanProgress(null);
     setReport(null);
     setDryRunReceipt(null);
     try {
-      const res = await scanWalletRebatesDirect(a, n);
+      const res = await scanWalletRebatesDirect(a, n, {
+        maxPages: 40,
+        onProgress: (scanned, page) => {
+          if (scanSeqRef.current === seq) setScanProgress({ scanned, page });
+        },
+      });
       if (scanSeqRef.current !== seq) return;
       setReport(res.report);
       // Pre-select ONLY safe refund-positive actions
@@ -107,6 +115,7 @@ export const IncineratorPanel: React.FC = () => {
       setSelectedMergeTypes(
         new Set(res.report.fragmentedCoins.filter((g) => !g.suspicious).map((g) => g.coinType)),
       );
+      setSelectedEmptyKioskIds(new Set());
       setSelectedSpamIds(new Set());
       setSelectedOtherIds(new Set());
       if (res.live) acousticDirector.playCrystalChime(0.65);
@@ -152,7 +161,7 @@ export const IncineratorPanel: React.FC = () => {
 
   const selectedPlan = React.useMemo(() => {
     if (!report) {
-      return { zeroCoins: [], mergeGroups: [], quarantineObjectIds: [], waterLegacyPct };
+      return { zeroCoins: [], mergeGroups: [], quarantineObjectIds: [], emptyKiosks: [], waterLegacyPct };
     }
     return {
       zeroCoins: report.zeroBalanceCoins.filter((z) => selectedZeroIds.has(z.objectId)),
@@ -161,19 +170,22 @@ export const IncineratorPanel: React.FC = () => {
         ...report.suspiciousJunk.filter((s) => selectedSpamIds.has(s.objectId)).map((s) => s.objectId),
         ...report.otherObjects.filter((o) => selectedOtherIds.has(o.objectId)).map((o) => o.objectId),
       ],
+      emptyKiosks: (report.emptyKiosks ?? []).filter((ek) => selectedEmptyKioskIds.has(ek.kioskId)),
       waterLegacyPct,
     };
-  }, [report, selectedZeroIds, selectedMergeTypes, selectedSpamIds, selectedOtherIds, waterLegacyPct]);
+  }, [report, selectedZeroIds, selectedMergeTypes, selectedEmptyKioskIds, selectedSpamIds, selectedOtherIds, waterLegacyPct]);
 
   const selectedGrossMist = React.useMemo(() => {
     const zSum = selectedPlan.zeroCoins.reduce((a, z) => a + BigInt(z.estimatedRefundMist), 0n);
     const mSum = selectedPlan.mergeGroups.reduce((a, g) => a + BigInt(g.estimatedRefundMist), 0n);
-    return zSum + mSum;
+    const kSum = (selectedPlan.emptyKiosks ?? []).reduce((a, k) => a + BigInt(k.storageRebateMist), 0n);
+    return zSum + mSum + kSum;
   }, [selectedPlan]);
 
   const selectedActionCount =
     selectedPlan.zeroCoins.length +
     selectedPlan.mergeGroups.reduce((a, g) => a + g.mergeCount, 0) +
+    (selectedPlan.emptyKiosks?.length ?? 0) * 2 +
     selectedPlan.quarantineObjectIds.length;
 
   const estGasSui = selectedActionCount > 0 ? 0.0012 + selectedActionCount * 0.00015 : 0;
@@ -335,7 +347,9 @@ export const IncineratorPanel: React.FC = () => {
 
       {scanning && !report && (
         <div className="py-10 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Checking wallet objects and locked storage deposits…
+          {scanProgress
+            ? `Streaming wallet page ${scanProgress.page} · ${scanProgress.scanned} objects inspected…`
+            : 'Checking wallet objects and locked storage deposits…'}
         </div>
       )}
 
@@ -509,6 +523,40 @@ export const IncineratorPanel: React.FC = () => {
               </div>
             )}
           </section>
+
+          {/* 2b. Empty Personal Kiosks (item_count === 0 + KioskOwnerCap) */}
+          {(report.emptyKiosks?.length ?? 0) > 0 && (
+            <section className="space-y-2 pt-2" style={{ borderTop: '1px solid var(--glass-border)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="inline-flex items-center gap-2 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                  Empty Personal Kiosks ({report.emptyKiosks.length})
+                </h4>
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>0 items · 0x2::kiosk::close_and_withdraw</span>
+              </div>
+              <div className="divide-y" style={{ borderColor: 'var(--glass-border)' }}>
+                {report.emptyKiosks.map((ek) => {
+                  const checked = selectedEmptyKioskIds.has(ek.kioskId);
+                  return (
+                    <label key={ek.kioskId} className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleInSet(setSelectedEmptyKioskIds, ek.kioskId)}
+                        />
+                        <span className="tabular-mono truncate text-[11px]" style={{ color: 'var(--text-primary)' }}>
+                          Kiosk {ek.kioskId.slice(0, 10)}… + OwnerCap {ek.kioskCapId.slice(0, 8)}…
+                        </span>
+                      </div>
+                      <span className="tabular-mono shrink-0 text-[12px] font-medium" style={{ color: 'var(--ok)' }}>
+                        +{ek.estimatedRefundSui.toFixed(5)} SUI
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* 3. Protected Objects (compact pill strip) */}
           {report.protectedObjects.length > 0 && (

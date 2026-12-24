@@ -72,7 +72,8 @@ export const NetworkSwitchPill: React.FC = () => {
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
             role="menu"
-            className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 w-52 rounded-lg p-1"
+            className="frost-panel-elevated animate-citadel-in absolute right-0 top-9 z-50 w-52 rounded-[6px] p-1"
+            style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)' }}
           >
             {options.map((opt) => (
               <button
@@ -83,15 +84,17 @@ export const NetworkSwitchPill: React.FC = () => {
                   setNetworkMode(opt.id);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left transition ${
-                  networkMode === opt.id ? 'bg-[#D4CFC2] text-[#1B2430]' : 'text-[#43505C] hover:bg-[#E5DFD2] hover:text-[#1B2430]'
-                }`}
+                className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-left transition hover:opacity-90"
+                style={{
+                  background: networkMode === opt.id ? 'var(--surface-raised)' : 'transparent',
+                  color: networkMode === opt.id ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
               >
                 <div>
-                  <p className="text-xs font-medium text-[#1B2430]">{opt.label}</p>
-                  <p className="text-[10px] text-[#5E6A75]">{opt.meta}</p>
+                  <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>{opt.label}</p>
+                  <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{opt.meta}</p>
                 </div>
-                {networkMode === opt.id && <span className="h-1.5 w-1.5 rounded-full bg-[#4D7EAF]" />}
+                {networkMode === opt.id && <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />}
               </button>
             ))}
           </div>
@@ -119,34 +122,36 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-[#1B2430]/45 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4"
+      style={{ background: 'rgba(5, 8, 12, 0.72)', backdropFilter: 'blur(6px)' }}
       onClick={onClose}
     >
       <div
-        className="frost-panel-elevated animate-citadel-in w-full max-w-sm rounded-[10px] p-5"
+        className="animate-citadel-in w-full max-w-sm rounded-[6px] p-5"
+        style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-[#D4CFC2] pb-2.5">
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#1B2430]">
-            <Wallet className="h-4 w-4 text-[#43505C]" /> Connect or Watch Sui Address
+        <div className="mb-3 flex items-center justify-between pb-2.5" style={{ borderBottom: '1px solid var(--line)' }}>
+          <span className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <Wallet className="h-4 w-4" style={{ color: 'var(--accent)' }} /> Connect or Watch Sui Address
           </span>
-          <button type="button" onClick={onClose} aria-label="Close wallet modal" className="text-[#43505C] hover:text-[#1B2430]">
+          <button type="button" onClick={onClose} aria-label="Close wallet modal" style={{ color: 'var(--text-muted)' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mb-3 text-xs leading-relaxed text-[#43505C]">
+        <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           Read-only safe by default — zero seed phrases, zero blind signing. Watch any 0x address or connect a Sui Wallet Standard extension.
         </p>
 
         {walletAddress && (
-          <div className="mb-3 rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] p-3 text-xs">
-            <p className="font-medium text-[#3D7672]">Active: {connectedName ?? 'Guest Sandbox'}</p>
-            <p className="tabular-mono mt-0.5 truncate text-[11px] text-[#1B2430]">{walletAddress}</p>
+          <div className="mb-3 rounded-[4px] border p-3 text-xs" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="font-medium" style={{ color: 'var(--ok)' }}>Active: {connectedName ?? 'Guest Sandbox'}</p>
+            <p className="tabular-mono mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-primary)' }}>{walletAddress}</p>
             <button
               type="button"
               onClick={() => { setConnectedWallet(null, null); onClose(); }}
-              className="btn-danger mt-2.5 rounded-md px-2.5 py-1 text-[11px] font-medium"
+              className="btn-danger mt-2.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
             >
               Disconnect
             </button>
@@ -158,7 +163,8 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
             value={watchAddr}
             onChange={(e) => setWatchAddr(e.target.value)}
             placeholder="Paste any 0x Sui address (read-only scan)"
-            className="tabular-mono w-full rounded-md border border-[#D4CFC2] bg-[#F7F4EC] px-3 py-2 text-xs text-[#1B2430] placeholder:text-[#5E6A75] outline-none focus:border-[#4D7EAF]"
+            className="tabular-mono w-full rounded-[4px] border px-3 py-2 text-xs outline-none"
+            style={{ borderColor: 'var(--line-strong)', background: 'var(--surface)', color: 'var(--text-primary)' }}
           />
           <button
             type="button"
@@ -166,13 +172,13 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
               const addr = watchAddr.trim();
               if (isValidSuiAddress(addr)) {
                 setConnectedWallet(addr, 'Read-Only Watch');
-                pushToast({ tone: 'success', title: 'Read-Only Watch Active', message: `${addr.slice(0, 12)}… loaded for Quantum X-Ray.` });
+                pushToast({ tone: 'success', title: 'Read-Only Watch Active', message: `${addr.slice(0, 12)}… loaded for inspection.` });
                 onClose();
               } else {
                 pushToast({ tone: 'warning', title: 'Invalid Address', message: 'Enter a valid 0x Sui address.' });
               }
             }}
-            className="btn-primary w-full rounded-md py-2 text-xs font-semibold"
+            className="btn-primary w-full rounded-[4px] py-2 text-xs font-semibold"
           >
             Watch Address (Read-Only)
           </button>
@@ -180,7 +186,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
 
         {wallets.length > 0 && (
           <div className="mb-3 space-y-1.5">
-            <p className="text-[11px] font-medium text-[#5E6A75]">Detected Browser Wallets</p>
+            <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>Detected Browser Wallets</p>
             {wallets.map((w) => (
               <button
                 key={w.name}
@@ -197,7 +203,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
                     pushToast({ tone: 'error', title: 'Connect Cancelled', message: String(err) });
                   }
                 }}
-                className="btn-secondary flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium"
+                className="btn-secondary flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-xs font-medium"
               >
                 {w.icon && <img src={w.icon} alt="" className="h-4 w-4 rounded" />}
                 <span>{w.name}</span>
@@ -209,9 +215,9 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
         <button
           type="button"
           onClick={() => { toggleWalletDemo(); onClose(); }}
-          className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium"
+          className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-xs font-medium"
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-[#4D7EAF]" /> Toggle Guest Sandbox Persona
+          <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Toggle Guest Sandbox Persona
         </button>
       </div>
     </div>
@@ -233,17 +239,17 @@ export const SquadLivePill: React.FC = () => {
       : vetoed
         ? 'Squad · Veto'
         : 'Squad · Ready';
-  const dot = tampered || vetoed ? 'bg-[#B05C74]' : playing ? 'bg-[#4D7EAF]' : 'bg-[#3D7672]';
+  const dot = tampered || vetoed ? 'var(--danger)' : playing ? 'var(--accent)' : 'var(--ok)';
 
   return (
     <button
       type="button"
       onClick={() => setDistrict('squad')}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#D4CFC2] bg-[#FFFDF7] px-2.5 text-[11px] font-medium text-[#1B2430] transition hover:border-[#8D959C]"
+      className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px] font-medium"
       title="Open AI Squad verification workspace"
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      <Radio className="h-3 w-3 text-[#5E6A75]" />
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: dot }} />
+      <Radio className="h-3 w-3" style={{ color: 'var(--text-muted)' }} />
       <span>{label}</span>
     </button>
   );
@@ -259,12 +265,15 @@ export const AudioMixerPopover: React.FC = () => {
 
   if (!open) return null;
   return (
-    <div className="frost-panel-elevated animate-citadel-in pointer-events-auto fixed right-5 top-14 z-50 w-64 rounded-[10px] p-4">
+    <div
+      className="animate-citadel-in pointer-events-auto fixed right-5 top-14 z-50 w-64 rounded-[6px] p-4"
+      style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
+    >
       <div className="mb-3 flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1B2430]">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[#43505C]" /> Audio Mixer
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+          <SlidersHorizontal className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Audio Mixer
         </span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close audio mixer" className="text-[#43505C] hover:text-[#1B2430]">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close audio mixer" style={{ color: 'var(--text-muted)' }}>
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -272,7 +281,7 @@ export const AudioMixerPopover: React.FC = () => {
       <button
         type="button"
         onClick={() => setMuted(!muted)}
-        className={`mb-3 w-full rounded-md py-1.5 text-[11px] font-medium ${
+        className={`mb-3 w-full rounded-[4px] py-1.5 text-[11px] font-medium ${
           muted ? 'btn-primary' : 'btn-secondary'
         }`}
       >
@@ -282,9 +291,9 @@ export const AudioMixerPopover: React.FC = () => {
       <div className="space-y-2.5 text-[11px]">
         {(['ambience', 'foley', 'alerts', 'arena'] as const).map((ch) => (
           <div key={ch}>
-            <div className="mb-1 flex justify-between text-[#43505C]">
+            <div className="mb-1 flex justify-between" style={{ color: 'var(--text-secondary)' }}>
               <span className="capitalize">{ch}</span>
-              <span className="tabular-mono text-[#1B2430]">{Math.round(channels[ch] * 100)}%</span>
+              <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>{Math.round(channels[ch] * 100)}%</span>
             </div>
             <input
               type="range"
@@ -294,7 +303,8 @@ export const AudioMixerPopover: React.FC = () => {
               value={channels[ch]}
               aria-label={`${ch} audio volume`}
               onChange={(e) => setChannel(ch, Number(e.target.value))}
-              className="w-full accent-[#4D7EAF]"
+              className="w-full"
+              style={{ accentColor: 'var(--accent)' }}
             />
           </div>
         ))}
@@ -321,28 +331,33 @@ export const ShortcutsModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-[#1B2430]/45 p-4"
+      className="fixed inset-0 z-[85] flex items-center justify-center p-4"
+      style={{ background: 'rgba(5, 8, 12, 0.72)', backdropFilter: 'blur(6px)' }}
       onClick={() => setOpen(false)}
     >
       <div
-        className="frost-panel-elevated animate-citadel-in w-full max-w-md rounded-[10px] p-5"
+        className="animate-citadel-in w-full max-w-md rounded-[6px] p-5"
+        style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-[#D4CFC2] pb-2.5">
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#1B2430]">
-            <Keyboard className="h-4 w-4 text-[#43505C]" /> Keyboard Shortcuts
+        <div className="mb-3 flex items-center justify-between pb-2.5" style={{ borderBottom: '1px solid var(--line)' }}>
+          <span className="inline-flex items-center gap-2 text-sm font-semibold">
+            <Keyboard className="h-4 w-4" style={{ color: 'var(--accent)' }} /> Keyboard Shortcuts
           </span>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close shortcuts modal" className="text-[#43505C] hover:text-[#1B2430]">
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close shortcuts modal" style={{ color: 'var(--text-muted)' }}>
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="divide-y divide-[#D4CFC2] text-xs">
+        <div className="divide-y text-xs" style={{ borderColor: 'var(--line)' }}>
           {rows.map(([key, desc]) => (
             <div key={key} className="flex items-center justify-between gap-3 py-2">
-              <kbd className="tabular-mono shrink-0 rounded border border-[#D4CFC2] bg-[#F7F4EC] px-2 py-0.5 text-[10px] text-[#1B2430]">
+              <kbd
+                className="tabular-mono shrink-0 rounded-[3px] border px-2 py-0.5 text-[10px]"
+                style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}
+              >
                 {key}
               </kbd>
-              <span className="text-right text-[#43505C]">{desc}</span>
+              <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{desc}</span>
             </div>
           ))}
         </div>
@@ -359,9 +374,9 @@ export const CinemaRestorePill: React.FC = () => {
     <button
       type="button"
       onClick={() => setCinema(false)}
-      className="frost-panel pointer-events-auto fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-[#1B2430] hover:border-[#8D959C]"
+      className="btn-secondary pointer-events-auto fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-[4px] px-3.5 py-2 text-xs font-medium"
     >
-      <Eye className="h-3.5 w-3.5 text-[#4D7EAF]" /> Exit Cinema Mode (H)
+      <Eye className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Exit Cinema Mode (H)
     </button>
   );
 };

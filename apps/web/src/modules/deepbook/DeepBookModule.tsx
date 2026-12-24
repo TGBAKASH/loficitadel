@@ -10,15 +10,20 @@ import {
   SUPPORTED_SWAP_TOKENS,
   analyzeSwapExecutionRisk,
   buildCreateBalanceManagerPtb,
+  buildDepositIntoManagerPtb,
   buildOhlcvCandlesFromTrades,
   buildPlaceDeepBookLimitOrderPtb,
   compileAndSimulateSwapPtb,
   discoverUserBalanceManagersLive,
   fetchDeepBookOrderUpdatesLive,
   fetchDeepBookRecentTradesLive,
+  fetchWalletCoinInventory,
   formatUsdCompact,
+  getCoinMetadataLive,
   getOfficialDexUrl,
+  normalizeCoinTypeLookupKey,
   simulateOrderbookFill,
+  type DeepBookTradeFill,
   type DexScreenerPoolInfo,
   type DexScreenerTokenSummary,
   type DexTokenSpec,
@@ -26,6 +31,7 @@ import {
   type OhlcvCandle,
 } from '@lofi-citadel/sui-engine';
 import { FrostPanel } from '../../design-system';
+import { TickFlashValue } from '../../design-system/MotionPrimitives';
 import {
   OrderbookDepthCanvas,
   RouteComparisonBars,
@@ -97,11 +103,12 @@ const TokenPickerModal: React.FC<{
     !q.trim() || t.symbol.toLowerCase().includes(q.trim().toLowerCase()),
   );
 
-  const handlePasteCustom = () => {
+  const handlePasteCustom = async () => {
     const raw = q.trim();
     if (/^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
       const sym = (raw.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
-      onSelect({ symbol: sym, coinType: raw, decimals: 9 });
+      const meta = await getCoinMetadataLive(raw, 'mainnet').catch(() => null);
+      onSelect({ symbol: meta?.symbol ?? sym, coinType: raw, decimals: meta?.decimals ?? 9 });
       onClose();
     }
   };
@@ -138,7 +145,7 @@ const TokenPickerModal: React.FC<{
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handlePasteCustom();
+                if (e.key === 'Enter') void handlePasteCustom();
               }}
               placeholder="Search any Sui coin, memecoin (BLUB, FUD…) or paste 0x…"
               className="w-full bg-transparent text-xs outline-none"
@@ -182,8 +189,20 @@ const TokenPickerModal: React.FC<{
                   key={`${r.baseAddress}-${r.pairAddress}`}
                   type="button"
                   onClick={() => {
-                    onSelect({ symbol: r.baseSymbol, coinType: r.baseAddress, decimals: 9 });
-                    onClose();
+                    void (async () => {
+                      const seeded = SUPPORTED_SWAP_TOKENS.find(
+                        (t) => t.coinType.toLowerCase() === r.baseAddress.toLowerCase(),
+                      );
+                      const meta = seeded
+                        ? null
+                        : await getCoinMetadataLive(r.baseAddress, 'mainnet').catch(() => null);
+                      onSelect({
+                        symbol: meta?.symbol ?? r.baseSymbol,
+                        coinType: r.baseAddress,
+                        decimals: seeded?.decimals ?? meta?.decimals ?? 9,
+                      });
+                      onClose();
+                    })();
                   }}
                   className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition hover:opacity-90"
                   style={{ borderBottom: '1px solid var(--glass-border)' }}
@@ -251,6 +270,8 @@ export const DeepBookPanel: React.FC = () => {
   const [simSizeDraft, setSimSizeDraft] = React.useState<string>('5000');
   const [slippageBps, setSlippageBps] = React.useState<number>(100);
   const [ohlcvCandles, setOhlcvCandles] = React.useState<OhlcvCandle[]>([]);
+  const [recentTrades, setRecentTrades] = React.useState<DeepBookTradeFill[]>([]);
+  const [walletFromBal, setWalletFromBal] = React.useState<{ formatted: number; symbol: string } | null>(null);
   const [orderFlowStats, setOrderFlowStats] = React.useState<{ cancelRatioPct: number; sampleSize: number; note: string } | null>(null);
   const [balanceManagers, setBalanceManagers] = React.useState<string[]>([]);
   const [selectedManagerId, setSelectedManagerId] = React.useState<string>('');
@@ -388,6 +409,7 @@ export const DeepBookPanel: React.FC = () => {
         pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
       }
       setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
+      setRecentTrades(tradesRes.slice(0, 18));
       if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
         setOrderFlowStats({
           cancelRatioPct: Math.round(updatesRes.metrics.cancelToPlaceRatio * 100),
@@ -406,6 +428,7 @@ export const DeepBookPanel: React.FC = () => {
     if (!walletAddress) {
       setBalanceManagers([]);
       setSelectedManagerId('');
+      setWalletFromBal(null);
       return;
     }
     void discoverUserBalanceManagersLive(walletAddress, activeNet).then((list) => {
@@ -413,6 +436,30 @@ export const DeepBookPanel: React.FC = () => {
       if (list[0]) setSelectedManagerId(list[0]);
     });
   }, [walletAddress, activeNet]);
+
+  React.useEffect(() => {
+    if (!walletAddress) {
+      setWalletFromBal(null);
+      return;
+    }
+    let alive = true;
+    void fetchWalletCoinInventory(walletAddress, activeNet, {
+      coinTypeFilter: `0x2::coin::Coin<${fromToken.coinType}>`,
+      maxPages: 4,
+    })
+      .then((inv) => {
+        if (!alive) return;
+        const rawBal = inv.totalBalanceByType.get(normalizeCoinTypeLookupKey(fromToken.coinType)) ?? 0n;
+        const uiBal = Number(rawBal) / 10 ** fromToken.decimals;
+        setWalletFromBal({ formatted: Number.isFinite(uiBal) ? uiBal : 0, symbol: fromToken.symbol });
+      })
+      .catch(() => {
+        if (alive) setWalletFromBal(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [walletAddress, fromToken.coinType, fromToken.decimals, fromToken.symbol, activeNet]);
 
   const initRef = React.useRef(false);
   React.useEffect(() => {
@@ -430,17 +477,30 @@ export const DeepBookPanel: React.FC = () => {
       return () => abortRef.current?.abort();
     }
     if (pendingSwapCoinType) {
+      const targetCoin = pendingSwapCoinType;
       const match = SUPPORTED_SWAP_TOKENS.find(
-        (t) => t.coinType.toLowerCase() === pendingSwapCoinType.toLowerCase(),
+        (t) => t.coinType.toLowerCase() === targetCoin.toLowerCase(),
       );
       setPendingSwapCoinType(null);
       if (match) {
         const nextFrom = match.symbol === 'SUI' ? SUPPORTED_SWAP_TOKENS[1]! : SUPPORTED_SWAP_TOKENS[0]!;
-        const nextTo = match;
         setFromToken(nextFrom);
-        setToToken(nextTo);
+        setToToken(match);
         setTab('router');
-        void runLiveMultiDex(nextFrom, nextTo, amountDraft);
+        void runLiveMultiDex(nextFrom, match, amountDraft);
+        return () => abortRef.current?.abort();
+      }
+      if (targetCoin.includes('::')) {
+        setTab('router');
+        void getCoinMetadataLive(targetCoin, 'mainnet')
+          .catch(() => null)
+          .then((meta) => {
+            const sym = meta?.symbol ?? (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
+            const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
+            setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
+            setToToken(customTok);
+            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraft);
+          });
         return () => abortRef.current?.abort();
       }
     }
@@ -457,8 +517,9 @@ export const DeepBookPanel: React.FC = () => {
       setPoolKey(target);
       void handleRefreshLiveBook(target);
     } else if (pendingSwapCoinType) {
+      const targetCoin = pendingSwapCoinType;
       const match = SUPPORTED_SWAP_TOKENS.find(
-        (t) => t.coinType.toLowerCase() === pendingSwapCoinType.toLowerCase(),
+        (t) => t.coinType.toLowerCase() === targetCoin.toLowerCase(),
       );
       setPendingSwapCoinType(null);
       if (match) {
@@ -467,6 +528,17 @@ export const DeepBookPanel: React.FC = () => {
         setToToken(match);
         setTab('router');
         void runLiveMultiDex(nextFrom, match, amountDraft);
+      } else if (targetCoin.includes('::')) {
+        setTab('router');
+        void getCoinMetadataLive(targetCoin, 'mainnet')
+          .catch(() => null)
+          .then((meta) => {
+            const sym = meta?.symbol ?? (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
+            const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
+            setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
+            setToToken(customTok);
+            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraft);
+          });
       }
     }
   }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex, amountDraft]);
@@ -596,6 +668,30 @@ export const DeepBookPanel: React.FC = () => {
               </button>
             </div>
 
+            {walletAddress && walletFromBal && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="tabular-mono">
+                  Wallet balance: <strong style={{ color: 'var(--text-primary)' }}>{walletFromBal.formatted.toLocaleString(undefined, { maximumFractionDigits: 4 })} {walletFromBal.symbol}</strong>
+                </span>
+                <div className="flex items-center gap-1">
+                  {([0.25, 0.5, 1] as const).map((frac) => (
+                    <button
+                      key={frac}
+                      type="button"
+                      onClick={() => {
+                        const reserve = fromToken.symbol === 'SUI' && frac === 1 ? 0.05 : 0;
+                        const amt = Math.max(0, Number((walletFromBal.formatted * frac - reserve).toFixed(4)));
+                        if (amt > 0) setAmountDraft(String(amt));
+                      }}
+                      className="btn-secondary tabular-mono h-6 rounded-[3px] px-2 text-[10px]"
+                    >
+                      {frac === 1 ? 'MAX' : `${Math.round(frac * 100)}%`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Live DexScreener Market Metrics Row (zero scores/grades!) */}
             {marketInfo?.found && (
               <div
@@ -604,7 +700,9 @@ export const DeepBookPanel: React.FC = () => {
               >
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>Price </span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{formatUsdCompact(marketInfo.priceUsd)}</strong>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    <TickFlashValue value={marketInfo.priceUsd} formatted={formatUsdCompact(marketInfo.priceUsd)} />
+                  </strong>
                   {marketInfo.priceChange24h !== 0 && (
                     <span className="ml-1.5 text-[11px]" style={{ color: marketInfo.priceChange24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                       {marketInfo.priceChange24h >= 0 ? '+' : ''}{marketInfo.priceChange24h.toFixed(1)}%
@@ -928,7 +1026,9 @@ export const DeepBookPanel: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>Mid </span>
-                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>{book.midPrice.toFixed(5)}</strong>{' '}
+                  <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    <TickFlashValue value={book.midPrice} formatted={book.midPrice.toFixed(5)} />
+                  </strong>{' '}
                   <span style={{ color: 'var(--text-muted)' }}>{book.quoteSymbol}</span>
                 </span>
                 <span className="tabular-mono">
@@ -1068,31 +1168,62 @@ export const DeepBookPanel: React.FC = () => {
                         : 'Preview limit order PTB or connect wallet to use your BalanceManager'}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openTxProposal({
-                      id: `db_mgr_${Date.now()}`,
-                      title: 'Create DeepBook v3 BalanceManager',
-                      subtitle: `Mints & shares your non-custodial DeepBook Margin/CLOB account on ${activeNet}`,
-                      kind: 'deepbook_deposit',
-                      network: activeNet,
-                      buildTx: async (senderAddress) => {
-                        const built = await buildCreateBalanceManagerPtb(senderAddress, activeNet);
-                        if (!built.ok || !built.tx) throw new Error(built.error ?? 'Failed to build BalanceManager PTB');
-                        return built.tx;
-                      },
-                      onConfirmed: () => {
-                        if (walletAddress) {
-                          void discoverUserBalanceManagersLive(walletAddress, activeNet).then(setBalanceManagers);
-                        }
-                      },
-                    })
-                  }
-                  className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
-                >
-                  + Create BalanceManager
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {(selectedManagerId.trim() || balanceManagers[0]) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const mgr = selectedManagerId.trim() || balanceManagers[0]!;
+                        openTxProposal({
+                          id: `db_dep_${Date.now()}`,
+                          title: 'Deposit 0.5 SUI to DeepBook BalanceManager',
+                          subtitle: `Funds ${mgr.slice(0, 10)}… on ${activeNet} for CLOB limit orders`,
+                          kind: 'deepbook_deposit',
+                          network: activeNet,
+                          buildTx: async (senderAddress) => {
+                            const built = await buildDepositIntoManagerPtb({
+                              sender: senderAddress,
+                              network: activeNet,
+                              managerId: mgr,
+                              coinKey: 'SUI',
+                              amount: 0.5,
+                            });
+                            if (!built.ok || !built.tx) throw new Error(built.error ?? 'Deposit PTB failed');
+                            return built.tx;
+                          },
+                        });
+                      }}
+                      className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
+                    >
+                      + Deposit 0.5 SUI
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openTxProposal({
+                        id: `db_mgr_${Date.now()}`,
+                        title: 'Create DeepBook v3 BalanceManager',
+                        subtitle: `Mints & shares your non-custodial DeepBook Margin/CLOB account on ${activeNet}`,
+                        kind: 'deepbook_deposit',
+                        network: activeNet,
+                        buildTx: async (senderAddress) => {
+                          const built = await buildCreateBalanceManagerPtb(senderAddress, activeNet);
+                          if (!built.ok || !built.tx) throw new Error(built.error ?? 'Failed to build BalanceManager PTB');
+                          return built.tx;
+                        },
+                        onConfirmed: () => {
+                          if (walletAddress) {
+                            void discoverUserBalanceManagersLive(walletAddress, activeNet).then(setBalanceManagers);
+                          }
+                        },
+                      })
+                    }
+                    className="btn-secondary h-7 rounded-[4px] px-3 text-[11px] font-medium"
+                  >
+                    + Create BalanceManager
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
@@ -1227,6 +1358,34 @@ export const DeepBookPanel: React.FC = () => {
                 })}
               </div>
             </div>
+
+            {recentTrades.length > 0 && (
+              <div
+                className="rounded-[4px] p-3 text-[11px]"
+                style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    Live Executed Trade Tape ({recentTrades.length})
+                  </span>
+                  <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    DeepBook v3 /trades/{poolKey}
+                  </span>
+                </div>
+                <div className="max-h-36 overflow-y-auto divide-y" style={{ borderColor: 'var(--line)' }}>
+                  {recentTrades.slice(0, 12).map((tr, i) => (
+                    <div key={`${tr.tradeId ?? tr.timestampMs}-${i}`} className="tabular-mono grid grid-cols-4 gap-2 py-1 text-[10px]">
+                      <span style={{ color: tr.side === 'buy' ? 'var(--ok)' : 'var(--danger)' }}>
+                        {tr.side.toUpperCase()}
+                      </span>
+                      <span className="text-right" style={{ color: 'var(--text-primary)' }}>{tr.price.toFixed(5)}</span>
+                      <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{tr.baseVolume.toLocaleString(undefined, { maximumFractionDigits: 3 })} {book.baseSymbol}</span>
+                      <span className="text-right" style={{ color: 'var(--text-muted)' }}>{new Date(tr.timestampMs).toLocaleTimeString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </FrostPanel>

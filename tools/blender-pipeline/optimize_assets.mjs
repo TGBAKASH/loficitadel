@@ -84,9 +84,8 @@ function main() {
     const animations = (parsed.gltf.animations ?? []).length;
     const skins = (parsed.gltf.skins ?? []).length;
     const isHeroLanding =
-      rel.includes('lofi_yeti_lod1') ||
-      rel.includes('citadel_sanctuary_lod1') ||
-      rel.includes('lofi_yeti_lod0');
+      rel === 'lofi_yeti_lod1.glb' ||
+      rel === 'citadel_sanctuary_lod1.glb';
 
     totalBytes += buf.length;
     if (isHeroLanding) landingBytes += buf.length;

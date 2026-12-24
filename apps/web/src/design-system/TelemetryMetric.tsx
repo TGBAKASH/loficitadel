@@ -11,11 +11,11 @@ export interface TelemetryMetricProps {
 }
 
 const ACCENT_MAP = {
-  ice: 'text-[#1B2430]',
-  aqua: 'text-[#3D7672]',
-  gold: 'text-[#4D7EAF]',
-  rose: 'text-[#8B3850]',
-  neutral: 'text-[#1B2430]',
+  ice: 'var(--text-primary)',
+  aqua: 'var(--ok)',
+  gold: 'var(--accent)',
+  rose: 'var(--danger)',
+  neutral: 'var(--text-primary)',
 };
 
 export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
@@ -29,25 +29,43 @@ export const TelemetryMetric: React.FC<TelemetryMetricProps> = ({
 }) => {
   const deltaColor =
     trend === 'up'
-      ? 'text-[#3D7672]'
+      ? 'var(--ok)'
       : trend === 'down'
-        ? 'text-[#8B3850]'
-        : 'text-[#43505C]';
+        ? 'var(--danger)'
+        : 'var(--text-secondary)';
   return (
-    <div className="rounded-lg border border-[#D4CFC2] bg-[#F7F4EC] px-3.5 py-3">
+    <div
+      className="rounded-[4px] border px-3.5 py-3"
+      style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
+    >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] font-medium text-[#43505C]">
+        <span className="truncate text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
           {label}
         </span>
-        {delta && <span className={`tabular-mono text-[10px] font-medium ${deltaColor}`}>{delta}</span>}
+        {delta && (
+          <span className="tabular-mono text-[10px] font-medium" style={{ color: deltaColor }}>
+            {delta}
+          </span>
+        )}
       </div>
       <div className="mt-1.5 flex items-baseline gap-1.5">
-        <span className={`tabular-mono text-xl font-semibold leading-none tracking-tight ${ACCENT_MAP[accent]}`}>
+        <span
+          className="tabular-mono text-xl font-semibold leading-none tracking-tight"
+          style={{ color: ACCENT_MAP[accent] }}
+        >
           {value}
         </span>
-        {unit && <span className="text-[11px] text-[#5E6A75]">{unit}</span>}
+        {unit && (
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {unit}
+          </span>
+        )}
       </div>
-      {caption && <p className="mt-1 text-[11px] text-[#5E6A75]">{caption}</p>}
+      {caption && (
+        <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          {caption}
+        </p>
+      )}
     </div>
   );
 };
