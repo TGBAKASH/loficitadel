@@ -517,27 +517,73 @@ export async function fetchDexScreenerBatchLive(
   }
   if (missing.length === 0) return result;
 
-  const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 7000);
+  const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 8000);
   try {
-    const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${missing.map(encodeURIComponent).join(',')}`, {
-      signal,
-    });
-    if (!res.ok) throw new Error(`DexScreener batch HTTP ${res.status}`);
-    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    // DexScreener caps `/latest/dex/tokens/{list}` at 30 pairs TOTAL across the whole batch,
+    // which causes high-pair tokens (e.g. DEEP with 30 pools) to crowd out BLUE/SEND/etc.
+    // Chunking into parallel batches of 4 tokens guarantees every coin gets indexed pools.
+    const chunks: string[][] = [];
+    for (let i = 0; i < missing.length; i += 4) {
+      chunks.push(missing.slice(i, i + 4));
+    }
+
     const grouped = new Map<string, DexScreenerPoolInfo[]>();
     const seenPair = new Set<string>();
+    const wantedNorms = new Set(missing.map(normalizeSuiCoinType));
 
-    for (const rp of rawPairs) {
-      const info = toPoolInfo(rp);
-      if (!info) continue;
-      const key = `${info.dexId}:${info.pairAddress}`;
-      if (seenPair.has(key)) continue;
-      seenPair.add(key);
-      const norm = normalizeSuiCoinType(info.baseAddress);
-      const bucket = grouped.get(norm) ?? [];
-      bucket.push(info);
-      grouped.set(norm, bucket);
+    const chunkResults = await Promise.allSettled(
+      chunks.map(async (chunk) => {
+        const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${chunk.map(encodeURIComponent).join(',')}`, {
+          signal,
+        });
+        if (!res.ok) throw new Error(`DexScreener batch HTTP ${res.status}`);
+        const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+        return Array.isArray(json.pairs) ? json.pairs : [];
+      }),
+    );
+
+    for (const settled of chunkResults) {
+      if (settled.status !== 'fulfilled') continue;
+      for (const rp of settled.value) {
+        const info = toPoolInfo(rp);
+        if (!info) continue;
+        const key = `${info.dexId}:${info.pairAddress}`;
+        if (seenPair.has(key)) continue;
+        const norm = normalizeSuiCoinType(info.baseAddress);
+        if (!wantedNorms.has(norm)) continue;
+        seenPair.add(key);
+        const bucket = grouped.get(norm) ?? [];
+        bucket.push(info);
+        grouped.set(norm, bucket);
+      }
+    }
+
+    // Fallback single-token lookup for any requested coin still absent (e.g. crowded chunk or quote-side only)
+    const stillMissing = missing.filter((ct) => !grouped.has(normalizeSuiCoinType(ct))).slice(0, 6);
+    if (stillMissing.length > 0) {
+      const singles = await Promise.allSettled(
+        stillMissing.map(async (ct) => {
+          const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${encodeURIComponent(ct)}`, { signal });
+          if (!res.ok) return { ct, pairs: [] as RawDexScreenerPair[] };
+          const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+          return { ct, pairs: Array.isArray(json.pairs) ? json.pairs : [] };
+        }),
+      );
+      for (const s of singles) {
+        if (s.status !== 'fulfilled') continue;
+        const targetNorm = normalizeSuiCoinType(s.value.ct);
+        for (const rp of s.value.pairs) {
+          const info = toPoolInfo(rp);
+          if (!info) continue;
+          if (normalizeSuiCoinType(info.baseAddress) !== targetNorm) continue;
+          const key = `${info.dexId}:${info.pairAddress}`;
+          if (seenPair.has(key)) continue;
+          seenPair.add(key);
+          const bucket = grouped.get(targetNorm) ?? [];
+          bucket.push(info);
+          grouped.set(targetNorm, bucket);
+        }
+      }
     }
 
     const now = Date.now();

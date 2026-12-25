@@ -147,6 +147,7 @@ export interface NormalizedPerpMarket {
   readonly symbol: string;
   readonly indexPriceUsd: number;
   readonly openInterest: number;
+  readonly openInterestUsd: number;
   readonly estimatedFundingRate: number;
   readonly marginRatioInitial: number;
   readonly marginRatioMaintenance: number;
@@ -177,12 +178,15 @@ export function parseAftermathPerpMarkets(raw: unknown): NormalizedPerpMarket[] 
     );
     const idx = Number(m.indexPrice ?? m.markPrice ?? 0);
     if (!marketId || !Number.isFinite(idx)) continue;
+    const openInterest = Number(state.openInterest ?? m.openInterest ?? 0) || 0;
+    const openInterestUsd = idx > 0 ? openInterest * idx : 0;
     out.push({
       venue: 'aftermath_perps',
       marketId,
       symbol,
       indexPriceUsd: idx,
-      openInterest: Number(state.openInterest ?? m.openInterest ?? 0) || 0,
+      openInterest,
+      openInterestUsd,
       estimatedFundingRate: Number(m.estimatedFundingRate ?? 0) || 0,
       marginRatioInitial: Number(params.marginRatioInitial ?? m.marginRatioInitial ?? 0) || 0,
       marginRatioMaintenance: Number(params.marginRatioMaintenance ?? m.marginRatioMaintenance ?? 0) || 0,
@@ -195,11 +199,14 @@ export function parseAftermathPerpMarkets(raw: unknown): NormalizedPerpMarket[] 
 export interface NormalizedNaviPoolRisk {
   readonly coinType: string;
   readonly symbol: string;
+  readonly priceUsd: number;
   readonly ltv: number;
   readonly liquidationThreshold: number;
   readonly liquidationBonus: number;
   readonly totalSupply: number;
   readonly totalBorrow: number;
+  readonly totalSupplyUsd: number;
+  readonly totalBorrowUsd: number;
   readonly provenance: 'reconstructed_open_position';
 }
 
@@ -217,20 +224,38 @@ export function parseNaviPoolsRisk(raw: unknown): NormalizedNaviPoolRisk[] {
         r.token && typeof r.token === 'object' ? (r.token as Record<string, unknown>) : {};
       const ltvInfo = (r.ltv && typeof r.ltv === 'object' ? r.ltv : {}) as Record<string, unknown>;
       const liqInfo = (r.liquidationFactor ?? r.liquidation ?? {}) as Record<string, unknown>;
-      const rawLtv =
+      let rawLtv =
         typeof r.ltvValue === 'number'
           ? r.ltvValue
           : typeof r.ltv === 'number'
             ? r.ltv
-            : Number(ltvInfo.value ?? 0);
+            : typeof r.ltv === 'string' && /^\d+$/.test(r.ltv)
+              ? Number(r.ltv)
+              : Number(ltvInfo.value ?? 0);
+      // NAVI stores raw `ltv` as 1e27 ray integer when not pre-scaled (`ltvValue`).
+      if (Number.isFinite(rawLtv) && rawLtv >= 1e18) {
+        rawLtv = rawLtv / 1e27;
+      }
+      const priceUsd = Number(tokenObj.price ?? r.price ?? 0) || 0;
+      const rawSupply = Number(r.total_supply ?? r.totalSupply ?? 0) || 0;
+      const rawBorrow = Number(r.total_borrow ?? r.totalBorrow ?? 0) || 0;
+      // NAVI Open API normalizes ALL reserve `totalSupply`/`totalBorrow` integers to 1e9 scale
+      // unconditionally (even fractional BTC pools like stBTC: 50,000,000 -> 0.05 stBTC, NOT 50M BTC!).
+      const totalSupply = rawSupply / 1e9;
+      const totalBorrow = rawBorrow / 1e9;
+      const totalSupplyUsd = priceUsd > 0 ? totalSupply * priceUsd : 0;
+      const totalBorrowUsd = priceUsd > 0 ? totalBorrow * priceUsd : 0;
       return {
         coinType,
         symbol: String(tokenObj.symbol ?? r.symbol ?? coinType.split('::').pop() ?? 'COIN'),
+        priceUsd,
         ltv: Number.isFinite(rawLtv) ? rawLtv : 0,
         liquidationThreshold: Number(r.lt ?? liqInfo.threshold ?? 0) || 0,
         liquidationBonus: Number(r.bonus ?? liqInfo.bonus ?? 0) || 0,
-        totalSupply: Number(r.total_supply ?? r.totalSupply ?? 0) || 0,
-        totalBorrow: Number(r.total_borrow ?? r.totalBorrow ?? 0) || 0,
+        totalSupply,
+        totalBorrow,
+        totalSupplyUsd,
+        totalBorrowUsd,
         provenance: 'reconstructed_open_position' as const,
       };
     })

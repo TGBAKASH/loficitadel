@@ -44,11 +44,23 @@ describe('Mainnet Execution & Forensics Suite', () => {
     expect(tvTx.getData().commands.length).toBeGreaterThanOrEqual(1);
 
     const don = await buildDirectWaterDonationPtb(
+      {
+        senderAddress: LOFI_FOUNDATION_TREASURY,
+        amountUi: 1.5,
+        coinSymbol: 'SUI',
+        siteId: 'pk-thar',
+        livePrices: { suiUsd: 0.584 },
+      },
+      'mainnet',
+    );
+    expect(don.estimatedLiters).toBe(Math.round(1.5 * 0.584 * 425));
+    expect(don.tx.getData().commands.length).toBeGreaterThanOrEqual(2);
+
+    const donNoPrice = await buildDirectWaterDonationPtb(
       { senderAddress: LOFI_FOUNDATION_TREASURY, amountUi: 1.5, coinSymbol: 'SUI', siteId: 'pk-thar' },
       'mainnet',
     );
-    expect(don.estimatedLiters).toBe(1275);
-    expect(don.tx.getData().commands.length).toBeGreaterThanOrEqual(2);
+    expect(donNoPrice.estimatedLiters).toBe(0);
   });
 
   it.skipIf(!RUN_LIVE)('verifies live Mainnet heartbeat, SuiNS, UpgradeCap, Move ABI, Walrus Mainnet & Foundation ledger', async () => {

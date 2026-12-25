@@ -347,6 +347,40 @@ export default {
       }
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/edge/intel/coin-holders') {
+      const coinType = (url.searchParams.get('type') ?? '').trim();
+      const limitRaw = Number(url.searchParams.get('limit') ?? '25');
+      const limit = Number.isFinite(limitRaw) ? Math.max(5, Math.min(50, Math.round(limitRaw))) : 25;
+      if (!COIN_TYPE_RE.test(coinType)) {
+        return Response.json({ error: 'invalid_coin_type' }, { status: 400 });
+      }
+      const inodraKey = env.INODRA_API_KEY?.trim();
+      if (inodraKey) {
+        try {
+          const r = await cachedUpstreamJson(
+            `${url.origin}/api/edge/intel/coin-holders?src=inodra&type=${encodeURIComponent(coinType)}&limit=${limit}`,
+            `https://mainnet-api.inodra.com/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
+            300,
+            { headers: { Authorization: `Bearer ${inodraKey}` } },
+          );
+          if (r.ok) return r;
+        } catch {
+          // Fall through cleanly to Tide holders endpoint
+        }
+      }
+      try {
+        const tideRes = await cachedUpstreamJson(
+          `${url.origin}/api/edge/intel/coin-holders?src=tide&type=${encodeURIComponent(coinType)}&limit=${limit}`,
+          `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
+          300,
+          { headers: tideHeaders(env) },
+        );
+        return tideRes;
+      } catch (err) {
+        return Response.json({ error: err instanceof Error ? err.message : 'holders_upstream_error' }, { status: 502 });
+      }
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/edge/dex-cache') {
       const q = (url.searchParams.get('q') ?? '').trim();
       if (!q || q.length > 160) {
@@ -354,7 +388,7 @@ export default {
       }
       try {
         const upstream = q.includes('::')
-          ? `https://api.dexscreener.com/tokens/v1/sui/${encodeURIComponent(q)}`
+          ? `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(q)}`
           : `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`;
         return await cachedUpstreamJson(url.toString(), upstream, 10);
       } catch (err) {

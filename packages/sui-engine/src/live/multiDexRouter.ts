@@ -6,6 +6,7 @@ import {
 } from '@lofi-citadel/shared-types';
 import { OFFICIAL_DEX_URLS } from './protocolRegistry.js';
 import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
+import { fetchDeepBookOrderbookLive, simulateOrderbookFill } from './deepbookLiveClient.js';
 
 /**
  * Live Multi-DEX Meta-Router Engine (`multiDexRouter.ts`).
@@ -46,11 +47,11 @@ export const SCA_MAINNET_TYPE =
 export const SEND_MAINNET_TYPE =
   '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::SEND';
 export const BUCK_MAINNET_TYPE =
-  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0de376aa07bc::buck::BUCK';
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BUCK';
 export const AFSUI_MAINNET_TYPE =
   '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::AFSUI';
 export const HASUI_MAINNET_TYPE =
-  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c25f47d::hasui::HASUI';
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::HASUI';
 
 export interface DexTokenSpec {
   readonly symbol: string;
@@ -143,6 +144,8 @@ export interface LiveDexQuote {
   readonly hops: LiveRouteHop[];
   readonly latencyMs: number;
   readonly isBest: boolean;
+  readonly isOutlier?: boolean;
+  readonly outlierReason?: string;
   readonly savingsVsWorstPct: number;
   readonly savingsVsWorstOut: number;
   readonly routeKey?: string;
@@ -433,8 +436,15 @@ export function rankMultiDexQuotes(params: {
   okQuotes.sort((a, b) => b.amountOut - a.amountOut);
 
   const best = okQuotes[0];
-  const worst = okQuotes[okQuotes.length - 1];
   const bestOut = best?.amountOut ?? 0;
+
+  // Flag severely stale/broken venue quotes (>20% below best quote, e.g. FlowX -71.66% on LOFI)
+  // so they never distort "vs worst quote" savings math.
+  const isQuoteOutlier = (q: LiveDexQuote): boolean =>
+    bestOut > 0 && q.amountOut < bestOut * 0.8;
+
+  const saneQuotes = okQuotes.filter((q) => !isQuoteOutlier(q));
+  const worst = saneQuotes.length > 0 ? saneQuotes[saneQuotes.length - 1] : okQuotes[okQuotes.length - 1];
   const worstOut = worst?.amountOut ?? 0;
   const spreadSavingsOut = bestOut > worstOut ? Number((bestOut - worstOut).toFixed(6)) : 0;
   const spreadSavingsPct = worstOut > 0 ? Number((((bestOut - worstOut) / worstOut) * 100).toFixed(3)) : 0;
@@ -460,12 +470,18 @@ export function rankMultiDexQuotes(params: {
     anomalyWarning = `Price deviation alert (${best.deviationPct}%): large trade impact detected on ${best.venueLabel}. Consider splitting trade.`;
   }
 
-  const ranked = okQuotes.map((q, idx) => ({
-    ...q,
-    isBest: idx === 0,
-    savingsVsWorstOut: worstOut > 0 ? Number((q.amountOut - worstOut).toFixed(6)) : 0,
-    savingsVsWorstPct: worstOut > 0 ? Number((((q.amountOut - worstOut) / worstOut) * 100).toFixed(3)) : 0,
-  }));
+  const ranked = okQuotes.map((q, idx) => {
+    const outlier = isQuoteOutlier(q);
+    const pctBelowBest = bestOut > 0 ? (((bestOut - q.amountOut) / bestOut) * 100).toFixed(1) : '0';
+    return {
+      ...q,
+      isBest: idx === 0,
+      isOutlier: outlier,
+      ...(outlier ? { outlierReason: `${pctBelowBest}% below best quote — likely thin/stale pool route` } : {}),
+      savingsVsWorstOut: !outlier && worstOut > 0 ? Number((q.amountOut - worstOut).toFixed(6)) : 0,
+      savingsVsWorstPct: !outlier && worstOut > 0 ? Number((((q.amountOut - worstOut) / worstOut) * 100).toFixed(3)) : 0,
+    };
+  });
 
   return {
     ok: okQuotes.length > 0,
@@ -486,6 +502,25 @@ export function rankMultiDexQuotes(params: {
     queriedAtMs: params.queriedAtMs ?? Date.now(),
   };
 }
+
+const KNOWN_DEEPBOOK_V3_PAIRS: Readonly<Record<string, { poolKey: string; side: 'buy' | 'sell' }>> = {
+  'SUI|USDC': { poolKey: 'SUI_USDC', side: 'sell' },
+  'USDC|SUI': { poolKey: 'SUI_USDC', side: 'buy' },
+  'DEEP|SUI': { poolKey: 'DEEP_SUI', side: 'sell' },
+  'SUI|DEEP': { poolKey: 'DEEP_SUI', side: 'buy' },
+  'DEEP|USDC': { poolKey: 'DEEP_USDC', side: 'sell' },
+  'USDC|DEEP': { poolKey: 'DEEP_USDC', side: 'buy' },
+  'WAL|SUI': { poolKey: 'WAL_SUI', side: 'sell' },
+  'SUI|WAL': { poolKey: 'WAL_SUI', side: 'buy' },
+  'WAL|USDC': { poolKey: 'WAL_USDC', side: 'sell' },
+  'USDC|WAL': { poolKey: 'WAL_USDC', side: 'buy' },
+  'NS|USDC': { poolKey: 'NS_USDC', side: 'sell' },
+  'USDC|NS': { poolKey: 'NS_USDC', side: 'buy' },
+  'NS|SUI': { poolKey: 'NS_SUI', side: 'sell' },
+  'SUI|NS': { poolKey: 'NS_SUI', side: 'buy' },
+  'SEND|USDC': { poolKey: 'SEND_USDC', side: 'sell' },
+  'USDC|SEND': { poolKey: 'SEND_USDC', side: 'buy' },
+};
 
 const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; providers?: string }> = [
   { venueId: 'cetus_meta', venueLabel: 'Meta-Split (Cetus v3)' },
@@ -631,6 +666,81 @@ export async function fetchMultiDexRoutesLive(params: {
           savingsVsWorstPct: 0,
           savingsVsWorstOut: 0,
         };
+      }
+      // Fallback: Cetus router_v3 returns code 4000 for DEEPBOOKV3 even on SUI_USDC.
+      // Quote DeepBook v3 directly from Mysten's live CLOB orderbook when the pair exists.
+      if (!quote.ok && v.venueId === 'deepbook') {
+        const dbMatch = KNOWN_DEEPBOOK_V3_PAIRS[`${resolvedFrom.symbol.toUpperCase()}|${resolvedTo.symbol.toUpperCase()}`];
+        if (dbMatch) {
+          try {
+            const dbStarted = Date.now();
+            const book = await fetchDeepBookOrderbookLive(dbMatch.poolKey, 'mainnet', 4500);
+            let outAmount = 0;
+            let slippagePct = 0;
+            let filledComplete = false;
+            if (dbMatch.side === 'sell') {
+              const sim = simulateOrderbookFill(book, 'sell', params.amountIn);
+              outAmount = sim.quoteTotal;
+              slippagePct = sim.slippagePct;
+              filledComplete = sim.isComplete;
+            } else {
+              // Buying base with `amountIn` quote units: walk asks using quote budget.
+              let quoteRem = params.amountIn;
+              let baseBought = 0;
+              for (const lvl of book.asks) {
+                if (quoteRem <= 0) break;
+                if (lvl.price <= 0 || lvl.quantity <= 0) continue;
+                const levelQuote = lvl.price * lvl.quantity;
+                const spent = Math.min(quoteRem, levelQuote);
+                baseBought += spent / lvl.price;
+                quoteRem -= spent;
+              }
+              outAmount = baseBought;
+              filledComplete = quoteRem <= 1e-9;
+              const avgPx = baseBought > 0 ? params.amountIn / baseBought : 0;
+              slippagePct = book.midPrice > 0 && avgPx > 0 ? Math.max(0, ((avgPx - book.midPrice) / book.midPrice) * 100) : 0;
+            }
+            if (filledComplete && outAmount > 0) {
+              const feeFactor = 0.9995; // DeepBook v3 ~5 bps taker reference
+              const netOut = Number((outAmount * feeFactor).toFixed(6));
+              const netOutRaw = toRawUnits(netOut, resolvedTo.decimals);
+              quote = {
+                venueId: 'deepbook',
+                venueLabel: 'DeepBook v3 (CLOB)',
+                source: 'cetus_v3',
+                ok: true,
+                amountInRaw: amountInRaw.toString(),
+                amountOutRaw: netOutRaw.toString(),
+                amountOut: netOut,
+                effectivePrice: Number((netOut / Math.max(params.amountIn, 1e-12)).toFixed(6)),
+                deviationPct: Number(slippagePct.toFixed(4)),
+                avgFeeBps: 5,
+                gasEstimateSui: 0.0022,
+                hopCount: 1,
+                protocolsUsed: ['DEEPBOOKV3'],
+                hops: [
+                  {
+                    protocol: 'DEEPBOOKV3',
+                    poolId: dbMatch.poolKey,
+                    fromCoin: resolvedFrom.symbol,
+                    toCoin: resolvedTo.symbol,
+                    amountInRaw: amountInRaw.toString(),
+                    amountOutRaw: netOutRaw.toString(),
+                    feeBps: 5,
+                    splitPct: 100,
+                  },
+                ],
+                latencyMs: Math.max(1, Date.now() - dbStarted),
+                isBest: false,
+                savingsVsWorstPct: 0,
+                savingsVsWorstOut: 0,
+                executableKind: 'deepbook_v3_direct',
+              };
+            }
+          } catch {
+            // Keep honest Cetus failure if DeepBook indexer is unreachable too.
+          }
+        }
       }
       emitPartial(quote);
       return quote;

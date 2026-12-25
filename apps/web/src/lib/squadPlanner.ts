@@ -204,16 +204,18 @@ export function runLocalSquadMission(params: {
       to: 'glacier',
       kind: 'finding',
       status: 'verified',
-      headline: isLofi ? `Best liquidity on ${best.venue} (${best.feeBps} bps)` : 'Thin exit book detected — high slippage risk',
+      headline: isLofi
+        ? `Offline Fallback — simulated ${best.venue} snapshot (${best.feeBps} bps)`
+        : 'Thin exit book detected — high slippage risk',
       summarySimple: isLofi
-        ? `${best.venue} beats Cetus/Turbos on a 10,000-unit quote with tight ${book.spreadBps.toFixed(1)} bps spread.`
+        ? `Offline estimate only (sandbox book, not live Mainnet): ${best.venue} snapshot shows ${book.spreadBps.toFixed(1)} bps spread. Run live scan for real DEX quotes.`
         : 'Exit depth collapses quickly past $1K; expect heavy slippage if whales dump.',
-      summaryPro: `best=${best.venue} fee=${best.feeBps}bps impact=${best.priceImpactBps}bps spread=${book.spreadBps}bps`,
+      summaryPro: `offline_fallback=true best=${best.venue} fee=${best.feeBps}bps impact=${best.priceImpactBps}bps spread=${book.spreadBps}bps`,
       toolName: 'compareDexRoutes',
       durationMs: 11,
       xmlWrapped: true,
       evidence: [
-        { label: 'Best Venue', value: best.venue, tone: 'aqua' },
+        { label: 'Mode', value: 'Offline Fallback', tone: 'gold' },
         { label: 'Spread', value: `${book.spreadBps.toFixed(1)} bps`, tone: 'ice' },
         { label: 'Impact', value: `${best.priceImpactBps.toFixed(1)} bps`, tone: isLofi ? 'aqua' : 'rose' },
       ],

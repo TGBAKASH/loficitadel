@@ -13,8 +13,10 @@ import {
   OFFICIAL_SUI_PROTOCOLS,
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
+  fetchDeepBookMarketSummariesLive,
   formatTokenPriceUsd,
   formatUsdCompact,
+  type DeepBookPoolSummary,
   type DeduplicatedDexTokenMatch,
   type DexScreenerTokenSummary,
   type GeckoScreenerTokenRow,
@@ -168,6 +170,7 @@ export const SanctuaryOverview: React.FC<{
   const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
   const [searchingLive, setSearchingLive] = React.useState(false);
   const [pools, setPools] = React.useState<Array<{ poolName: string; baseSymbol: string; quoteSymbol: string }>>([]);
+  const [poolSummaries, setPoolSummaries] = React.useState<Map<string, DeepBookPoolSummary>>(new Map());
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -206,6 +209,14 @@ export const SanctuaryOverview: React.FC<{
         );
       }
     });
+    void fetchDeepBookMarketSummariesLive('mainnet')
+      .then((rows) => {
+        if (!alive || rows.length === 0) return;
+        const map = new Map<string, DeepBookPoolSummary>();
+        for (const r of rows) map.set(r.tradingPairs, r);
+        setPoolSummaries(map);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
       ac.abort();
@@ -539,9 +550,15 @@ export const SanctuaryOverview: React.FC<{
                   >
                     <TokenAvatar symbol={t.symbol} coinType={t.coinType} size={17} />
                     <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{t.symbol}</span>
-                    <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                      {t.price > 0 ? formatTokenPriceUsd(t.price) : '—'}
-                    </span>
+                    {t.price > 0 ? (
+                      <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                        {formatTokenPriceUsd(t.price)}
+                      </span>
+                    ) : loading ? (
+                      <span className="inline-block h-3 w-12 animate-pulse rounded" style={{ background: 'var(--surface-inset)' }} />
+                    ) : (
+                      <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>—</span>
+                    )}
                     {t.change24h !== null && t.price > 0 && (
                       <span
                         className="text-[10.5px] font-medium tabular-nums"
@@ -784,32 +801,85 @@ export const SanctuaryOverview: React.FC<{
         </div>
 
         {tableTab === 'pools' ? (
-          <div className="grid grid-cols-1 gap-x-6 divide-y @min-[520px]:grid-cols-2 @min-[820px]:grid-cols-3" style={{ borderColor: 'var(--line)' }}>
-            {filteredPools.length === 0 ? (
-              <div className="col-span-full py-10 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-                {loading ? 'Loading live DeepBook v3 pools…' : 'No matching DeepBook pools.'}
-              </div>
-            ) : (
-              filteredPools.map((p) => (
-                <button
-                  key={p.poolName}
-                  type="button"
-                  onClick={() => openPool(p.poolName)}
-                  className="row-accent flex items-center justify-between px-2 py-3 text-left"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex shrink-0 -space-x-1.5">
-                      <TokenAvatar symbol={p.baseSymbol} size={20} />
-                      <TokenAvatar symbol={p.quoteSymbol} size={20} />
-                    </span>
-                    <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {p.baseSymbol} / {p.quoteSymbol}
-                    </span>
-                  </div>
-                  <ArrowRight className="row-chevron h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                </button>
-              ))
-            )}
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--line-strong)', color: 'var(--text-muted)' }}>
+                  <th className="py-3 pl-2 pr-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.1em]">Pair</th>
+                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">Last Price</th>
+                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">24h</th>
+                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[640px]:table-cell">24h Vol (Quote)</th>
+                  <th className="py-3 pl-2 pr-2 text-right"><span className="sr-only">Open</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPools.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                      {loading ? 'Loading live DeepBook v3 pools…' : 'No matching DeepBook pools.'}
+                    </td>
+                  </tr>
+                ) : (
+                  [...filteredPools]
+                    .sort((a, b) => (poolSummaries.get(b.poolName)?.quoteVolume ?? 0) - (poolSummaries.get(a.poolName)?.quoteVolume ?? 0))
+                    .map((p) => {
+                      const sum = poolSummaries.get(p.poolName);
+                      const chg = sum?.priceChangePercent24h ?? 0;
+                      const isPos = chg >= 0;
+                      return (
+                        <tr
+                          key={p.poolName}
+                          tabIndex={0}
+                          role="button"
+                          onClick={() => openPool(p.poolName)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openPool(p.poolName);
+                            }
+                          }}
+                          className="row-accent cursor-pointer outline-none"
+                          style={{ borderBottom: '1px solid var(--line)' }}
+                        >
+                          <td className="py-3 pl-2 pr-2">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="inline-flex shrink-0 -space-x-1.5">
+                                <TokenAvatar symbol={p.baseSymbol} size={20} />
+                                <TokenAvatar symbol={p.quoteSymbol} size={20} />
+                              </span>
+                              <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                {p.baseSymbol} / {p.quoteSymbol}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="tabular-mono py-3 px-2 text-right" style={{ color: 'var(--text-primary)' }}>
+                            {sum && sum.lastPrice > 0
+                              ? `${formatTokenPriceUsd(sum.lastPrice).replace(/^\$/, '')} ${p.quoteSymbol}`
+                              : '—'}
+                          </td>
+                          <td className="tabular-mono py-3 px-2 text-right font-medium">
+                            {sum ? (
+                              <span style={{ color: isPos ? 'var(--ok)' : 'var(--danger)' }}>
+                                {isPos ? '+' : ''}{chg.toFixed(2)}%
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>—</span>
+                            )}
+                          </td>
+                          <td className="hidden tabular-mono py-3 px-2 text-right @min-[640px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                            {sum && sum.quoteVolume > 0
+                              ? `${sum.quoteVolume >= 1000 ? sum.quoteVolume.toLocaleString(undefined, { maximumFractionDigits: 0 }) : sum.quoteVolume.toFixed(2)} ${p.quoteSymbol}`
+                              : '—'}
+                          </td>
+                          <td className="py-3 pl-2 pr-2 text-right">
+                            <ArrowRight className="row-chevron ml-auto h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                          </td>
+                        </tr>
+                      );
+                    })
+                )}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1178,8 +1248,14 @@ export const SanctuaryOverview: React.FC<{
               href={DEPLOYED_EXPLORER}
               target="_blank"
               rel="noopener noreferrer"
-              className="tabular-mono inline-flex items-center gap-1 hover:text-white hover:underline"
+              className="tabular-mono inline-flex items-center gap-1.5 hover:text-white hover:underline"
             >
+              <span
+                className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide"
+                style={{ background: 'rgba(229,154,60,0.16)', color: 'var(--hearth-amber)', border: '1px solid rgba(229,154,60,0.35)' }}
+              >
+                Testnet Contract
+              </span>
               yeti_tribunal 0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
             </a>
           </footer>

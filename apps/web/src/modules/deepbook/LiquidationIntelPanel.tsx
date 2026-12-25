@@ -129,14 +129,18 @@ export const LiquidationIntelPanel: React.FC = () => {
       }
 
       if (perpsRes.status === 'fulfilled') {
-        setPerps(parseAftermathPerpMarkets(perpsRes.value).sort((a, b) => b.openInterest - a.openInterest));
+        setPerps(
+          parseAftermathPerpMarkets(perpsRes.value).sort(
+            (a, b) => b.openInterestUsd - a.openInterestUsd || b.openInterest - a.openInterest,
+          ),
+        );
       }
 
       if (naviRes.status === 'fulfilled') {
         setNaviPools(
           parseNaviPoolsRisk(naviRes.value)
-            .filter((p) => p.totalSupply > 0 || p.ltv > 0)
-            .sort((a, b) => b.totalSupply - a.totalSupply),
+            .filter((p) => p.totalSupplyUsd > 0 || p.totalSupply > 0 || p.ltv > 0)
+            .sort((a, b) => b.totalSupplyUsd - a.totalSupplyUsd || b.totalSupply - a.totalSupply),
         );
       }
 
@@ -353,14 +357,14 @@ export const LiquidationIntelPanel: React.FC = () => {
             </p>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-              {perps.slice(0, 6).map((m) => (
-                <div key={m.marketId} className="tabular-mono grid grid-cols-[1.2fr_1fr_1fr_auto] items-center gap-2 py-1.5 text-[11px]">
+              {perps.slice(0, 8).map((m) => (
+                <div key={m.marketId} className="tabular-mono grid grid-cols-[1.1fr_1fr_1fr_auto] items-center gap-2 py-1.5 text-[11px]">
                   <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{m.symbol}</span>
                   <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
                     {m.indexPriceUsd > 0 ? formatTokenPriceUsd(m.indexPriceUsd) : '—'}
                   </span>
                   <span className="text-right" style={{ color: 'var(--text-muted)' }}>
-                    OI {m.openInterest >= 1 ? m.openInterest.toLocaleString(undefined, { maximumFractionDigits: 0 }) : m.openInterest.toFixed(2)}
+                    OI {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : m.openInterest.toFixed(2)}
                   </span>
                   <span
                     className="text-right text-[10px]"
@@ -387,9 +391,12 @@ export const LiquidationIntelPanel: React.FC = () => {
             </p>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-              {naviPools.slice(0, 6).map((p) => (
-                <div key={p.coinType} className="tabular-mono grid grid-cols-[1.1fr_0.8fr_0.8fr_0.8fr] items-center gap-2 py-1.5 text-[11px]">
+              {naviPools.slice(0, 8).map((p) => (
+                <div key={p.coinType} className="tabular-mono grid grid-cols-[1fr_0.8fr_0.65fr_0.65fr_0.75fr] items-center gap-1.5 py-1.5 text-[11px]">
                   <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{p.symbol}</span>
+                  <span className="text-right" style={{ color: 'var(--text-primary)' }}>
+                    {p.totalSupplyUsd > 0 ? formatUsdCompact(p.totalSupplyUsd) : '—'}
+                  </span>
                   <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
                     LTV {(p.ltv > 1 ? p.ltv : p.ltv * 100).toFixed(0)}%
                   </span>
@@ -397,7 +404,7 @@ export const LiquidationIntelPanel: React.FC = () => {
                     LT {(p.liquidationThreshold > 1 ? p.liquidationThreshold : p.liquidationThreshold * 100).toFixed(0)}%
                   </span>
                   <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    +{(p.liquidationBonus > 1 ? p.liquidationBonus : p.liquidationBonus * 100).toFixed(0)}% bonus
+                    +{(p.liquidationBonus > 1 ? p.liquidationBonus : p.liquidationBonus * 100).toFixed(0)}%
                   </span>
                 </div>
               ))}

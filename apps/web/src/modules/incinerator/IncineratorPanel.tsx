@@ -46,7 +46,7 @@ const REBATE_PRESETS: ReadonlyArray<{
   address: string;
   network: 'mainnet' | 'testnet';
 }> = [
-  { label: 'Sample Mainnet Wallet (Read-Only Demo)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
+  { label: 'Lofi Foundation Treasury (Live Mainnet)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
   { label: 'Citadel Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
 ];
 
@@ -322,7 +322,7 @@ export const IncineratorPanel: React.FC = () => {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-            0% fee · Read-only first · Preview exact refund minus gas before signing.
+            0% Glacier fee · Read-only first · Preview exact refund minus gas before signing.
           </p>
           <button
             type="button"
@@ -456,13 +456,16 @@ export const IncineratorPanel: React.FC = () => {
                   className="w-full rounded-lg px-3 py-2 text-[11px]"
                   style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', color: 'var(--text-primary)' }}
                 >
-                  <strong>Read-Only Demo:</strong> Viewing public sample wallet <span className="tabular-mono">0xb1a9…69c</span> (Lofi Foundation) so you can preview how storage rent refunds work before connecting your own wallet. Nothing is claimed or charged.
+                  <strong>Public Treasury Preview:</strong> Viewing Lofi Foundation Treasury (<span className="tabular-mono">0xb1a9…69c</span>, Live Mainnet) read-only so you can preview exact storage rent refunds before pasting your own wallet.
                 </div>
               )}
               <div>
-                <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Reclaimable</p>
+                <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Gross Refund</p>
                 <p className="tabular-mono mt-0.5 text-lg font-semibold" style={{ color: 'var(--ok)' }}>
                   +{report.reclaimableRebateSui.toFixed(5)} SUI
+                </p>
+                <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Est. Net: +{report.netEstimatedRebateSui.toFixed(5)} SUI
                 </p>
               </div>
               <div>
@@ -791,7 +794,7 @@ export const IncineratorPanel: React.FC = () => {
                   </span>
                 </p>
                 <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Estimated gas ~{estGasSui.toFixed(5)} SUI · 0% Citadel fee
+                  Estimated gas ~{estGasSui.toFixed(5)} SUI · 0% Glacier fee
                 </p>
               </div>
               <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
@@ -903,7 +906,7 @@ export const IncineratorPanel: React.FC = () => {
                       ? [
                           { label: 'Gross Refund', value: `+${(batchSummary?.totalStorageRebateSui ?? dryRunReceipt.storageRebateSui).toFixed(5)} SUI`, tone: 'ok' },
                           { label: 'Network Gas', value: `-${(batchSummary?.totalGasGrossSui ?? dryRunReceipt.gasFeeGrossSui).toFixed(5)} SUI`, tone: 'neutral' },
-                          { label: 'Citadel Fee', value: '0%', tone: 'ok' },
+                          { label: 'Glacier Fee', value: '0%', tone: 'ok' },
                         ]
                       : undefined
                   }

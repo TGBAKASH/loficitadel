@@ -36,6 +36,8 @@ export interface FoundationLiveSnapshot {
   readonly suiBalance: string;
   readonly lofiBalance: string;
   readonly usdcBalance: string;
+  readonly suiPriceUsd: number;
+  readonly lofiPriceUsd: number;
   readonly recentDonations: readonly VerifiedFoundationDonation[];
   readonly totalObservedSui: number;
   readonly fetchedAtIso: string;
@@ -43,8 +45,22 @@ export interface FoundationLiveSnapshot {
   readonly error?: string;
 }
 
-const LITERS_PER_SUI_EST = 850;
-const LITERS_PER_USD_EST = 425;
+export const LITERS_PER_USD_EST = 425;
+
+export function estimateWaterLitersFromLivePrices(
+  symbol: 'SUI' | 'LOFI' | 'USDC',
+  uiAmount: number,
+  prices: { suiUsd?: number; lofiUsd?: number },
+): number {
+  if (!Number.isFinite(uiAmount) || uiAmount <= 0) return 0;
+  if (symbol === 'USDC') return Math.round(uiAmount * LITERS_PER_USD_EST);
+  if (symbol === 'SUI') {
+    const px = prices.suiUsd ?? 0;
+    return px > 0 ? Math.round(uiAmount * px * LITERS_PER_USD_EST) : 0;
+  }
+  const lofiPx = prices.lofiUsd ?? 0;
+  return lofiPx > 0 ? Math.round(uiAmount * lofiPx * LITERS_PER_USD_EST) : 0;
+}
 
 interface GraphqlTxListResponse {
   address?: {
@@ -70,17 +86,21 @@ interface GraphqlTxListResponse {
   } | null;
 }
 
-function estimateLiters(symbol: 'SUI' | 'LOFI' | 'USDC', uiAmount: number): number {
-  if (!Number.isFinite(uiAmount) || uiAmount <= 0) return 0;
-  if (symbol === 'SUI') return Math.round(uiAmount * LITERS_PER_SUI_EST);
-  if (symbol === 'USDC') return Math.round(uiAmount * LITERS_PER_USD_EST);
-  return Math.round(uiAmount * 2.1); // Conservative ~0.005 USD/LOFI reference benchmark
+function estimateLiters(
+  symbol: 'SUI' | 'LOFI' | 'USDC',
+  uiAmount: number,
+  prices: { suiUsd?: number; lofiUsd?: number },
+): number {
+  return estimateWaterLitersFromLivePrices(symbol, uiAmount, prices);
 }
 
 export async function fetchLiveFoundationLedger(
   network: 'mainnet' | 'testnet' = 'mainnet',
   limit = 16,
+  livePrices?: { suiUsd?: number; lofiUsd?: number },
 ): Promise<FoundationLiveSnapshot> {
+  const suiPriceUsd = livePrices?.suiUsd && livePrices.suiUsd > 0 ? livePrices.suiUsd : 0;
+  const lofiPriceUsd = livePrices?.lofiUsd && livePrices.lofiUsd > 0 ? livePrices.lofiUsd : 0;
   const query = `query FoundationLedger(
     $treasury: SuiAddress!,
     $suiType: String!,
@@ -168,7 +188,7 @@ export async function fetchLiveFoundationLedger(
           coinSymbol: symbol,
           rawAmount: rawAmt.toString(),
           formattedAmount: `${uiAmt.toFixed(uiAmt >= 1 ? 2 : 4)} ${symbol}`,
-          estimatedLiters: estimateLiters(symbol, uiAmt),
+          estimatedLiters: estimateLiters(symbol, uiAmt, { suiUsd: suiPriceUsd, lofiUsd: lofiPriceUsd }),
           explorerUrl: `https://suiscan.xyz/${network}/tx/${digest}`,
           network,
           dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
@@ -182,6 +202,8 @@ export async function fetchLiveFoundationLedger(
       suiBalance: (Number(suiMist) / 1e9).toFixed(4),
       lofiBalance: (Number(lofiRaw) / 1e9).toLocaleString(undefined, { maximumFractionDigits: 2 }),
       usdcBalance: (Number(usdcRaw) / 1e6).toFixed(2),
+      suiPriceUsd,
+      lofiPriceUsd,
       recentDonations,
       totalObservedSui,
       fetchedAtIso: new Date().toISOString(),
@@ -194,6 +216,8 @@ export async function fetchLiveFoundationLedger(
       suiBalance: '0.0000',
       lofiBalance: '0',
       usdcBalance: '0.00',
+      suiPriceUsd,
+      lofiPriceUsd,
       recentDonations: [],
       totalObservedSui: 0,
       fetchedAtIso: new Date().toISOString(),
@@ -208,6 +232,7 @@ export interface DirectWaterDonationBuildArgs {
   amountUi: number;
   coinSymbol: 'SUI' | 'LOFI' | 'USDC';
   siteId?: string;
+  livePrices?: { suiUsd?: number; lofiUsd?: number };
 }
 
 /**
@@ -282,7 +307,7 @@ export async function buildDirectWaterDonationPtb(
     tx,
     rawAmount: rawAmount.toString(),
     coinType,
-    estimatedLiters: estimateLiters(args.coinSymbol, args.amountUi),
+    estimatedLiters: estimateLiters(args.coinSymbol, args.amountUi, args.livePrices ?? {}),
     siteLabel: site ? `${site.region} (${site.country})` : 'Global Clean Water',
   };
 }

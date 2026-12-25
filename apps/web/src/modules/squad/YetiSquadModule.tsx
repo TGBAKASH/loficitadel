@@ -129,6 +129,7 @@ export const YetiSquadPanel: React.FC<{
   }, [is3DOverlay, drawerOpen]);
 
   const signedSeedRef = React.useRef(false);
+  const autoLiveRanRef = React.useRef(false);
   React.useEffect(() => {
     if (signedSeedRef.current || !mission || mission.chainAlgorithm) return;
     signedSeedRef.current = true;
@@ -137,6 +138,15 @@ export const YetiSquadPanel: React.FC<{
       setChainNote(`${signed.posts.length}/${signed.posts.length} links signed`);
     });
   }, [mission, setMissionDirect]);
+
+  // Auto-run a real live Mainnet check on entry when not in sandbox mode so the drawer never displays stale offline claims.
+  React.useEffect(() => {
+    if (autoLiveRanRef.current) return;
+    const netMode = useCitadelStore.getState().networkMode;
+    if (netMode === 'sandbox' || mission?.source !== 'deterministic_local') return;
+    autoLiveRanRef.current = true;
+    void handleLaunch('check_before_ape', LOFI_COIN_TYPE, 'Verify $LOFI live on Sui Mainnet');
+  }, []);
 
   React.useEffect(() => {
     if (!playing || !mission) return;
@@ -1017,16 +1027,18 @@ export const YetiSquadPanel: React.FC<{
           </div>
         </div>
 
-        {/* Collapsible Right Matte Inspector Drawer */}
+        {/* Collapsible Right Drawer — theme-aware light/dark tokens + comfortable bottom padding */}
         {drawerOpen && (
           <aside
             data-drawer="open"
             aria-label="Yeti Squad Inspector"
-            className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-5 py-5"
+            className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-5 pb-24 pt-5"
             style={{
               width: 'clamp(320px, 32vw, 420px)',
-              background: '#0d0e10',
-              borderLeft: '1px solid #2b3036',
+              background: 'var(--surface)',
+              borderLeft: '1px solid var(--line-strong)',
+              color: 'var(--text-primary)',
+              boxShadow: '-12px 0 32px rgba(15, 23, 42, 0.14)',
             }}
           >
             <div className="mb-3 flex items-center justify-end">

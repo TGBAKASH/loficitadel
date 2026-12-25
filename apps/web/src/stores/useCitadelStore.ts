@@ -363,10 +363,10 @@ export interface CitadelStoreState {
   clearSwarmInvestigation: () => void;
 }
 
-const initialFrames = generate24hDepthReplay('LOFI_SUI', 24);
+const initialFrames = generate24hDepthReplay('SUI_USDC', 24);
 const SEED_MISSION = runLocalSquadMission({
   preset: 'check_before_ape',
-  query: 'Check $LOFI package before buying',
+  query: 'Offline fallback preview — click Run Swarm for live Sui Mainnet verification',
 });
 
 export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
@@ -451,11 +451,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
     { blobId: 'demo_blob_pk_solar_well_0002', title: 'Tharparkar Solar Hub Cert', kind: 'certificate', parentBlobId: 'demo_blob_lofi_citadel_v1_0001', entropyScore: 0.58, createdAtMs: Date.now() - 43_200_000 },
     { blobId: SEED_MISSION.walrusBlobId, title: SEED_MISSION.title, kind: 'mission', parentBlobId: 'demo_blob_lofi_citadel_v1_0001', entropyScore: 0.72, createdAtMs: Date.now() - 3_600_000 },
   ],
-  donations: [
-    { id: 'don_1', siteId: 'pk-thar', amountSui: 48, litersFunded: 40_800, source: 'direct', donorLabel: 'glacier-sage.sui', timestampMs: Date.now() - 7_200_000 },
-    { id: 'don_2', siteId: 'ng-kano', amountSui: 18, litersFunded: 15_300, source: 'dust_forge_split', donorLabel: 'deep-frost.sui', timestampMs: Date.now() - 3_600_000 },
-  ],
-  cumulativeWaterLiters: 56_100,
+  donations: [],
+  cumulativeWaterLiters: 0,
   waterArcPulse: 0,
   xpBonus: 0,
   streakDays: 3,
@@ -476,7 +473,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   offlineSliverNodes: [2, 11],
   crystalExplode: 0.18,
   walrusRepairPulse: 0,
-  selectedPoolKey: 'LOFI_SUI',
+  selectedPoolKey: 'SUI_USDC',
   replayHourIndex: 23,
   replayPlaying: false,
   waterSplitBps: 0,
@@ -505,7 +502,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   activeTrialStance: 'Cryo',
   activeAiStance: 'Aurora',
   trialPulse: 0,
-  bookSnapshot: initialFrames[23]?.snapshot ?? generateDeepBookSnapshot('LOFI_SUI'),
+  bookSnapshot: initialFrames[23]?.snapshot ?? generateDeepBookSnapshot('SUI_USDC'),
   bookReplayFrames: initialFrames,
   completedQuests: {},
   claimedQuests: {},

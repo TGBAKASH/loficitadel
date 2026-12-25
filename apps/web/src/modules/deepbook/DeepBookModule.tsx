@@ -407,12 +407,18 @@ export const DeepBookPanel: React.FC = () => {
   const [poolSearch, setPoolSearch] = React.useState('');
   const [bookBusy, setBookBusy] = React.useState(false);
   const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
-  const [simSizeDraft, setSimSizeDraft] = React.useState<string>('5000');
+  const [simSizeDraft, setSimSizeDraft] = React.useState<string>('1000');
   const [ohlcvCandles, setOhlcvCandles] = React.useState<Array<OhlcvCandle | NativeOhlcvCandle>>([]);
   const [candleInterval, setCandleInterval] = React.useState<CandleInterval>('1h');
-  const [candleSourceLabel, setCandleSourceLabel] = React.useState<string>('DeepBook /ohclv');
+  const [candleSourceLabel, setCandleSourceLabel] = React.useState<string>('DeepBook v3 Candles');
   const [recentTrades, setRecentTrades] = React.useState<DeepBookTradeFill[]>([]);
-  const [orderFlowStats, setOrderFlowStats] = React.useState<{ cancelRatioPct: number; sampleSize: number; note: string } | null>(null);
+  const [orderFlowStats, setOrderFlowStats] = React.useState<{
+    canceledSharePct: number;
+    cancelToPlaceRatio: number;
+    sampleSize: number;
+    note: string;
+  } | null>(null);
+  const lastAutoSizedPoolRef = React.useRef<string>('');
 
   const fillSim = React.useMemo(
     () => simulateOrderbookFill(book, simSide, Number(simSizeDraft) || 0),
@@ -535,20 +541,36 @@ export const DeepBookPanel: React.FC = () => {
       if (bookSeqRef.current !== seq) return;
       if (res.live && res.book) {
         setBookSnapshotDirect(res.book, res.dataOrigin);
+        // Auto-size simulator to ~$1,000 notional whenever switching pools so XBTC_USDC never starts at 5000 XBTC ($247M)!
+        if (lastAutoSizedPoolRef.current !== targetPool && res.book.midPrice > 0) {
+          lastAutoSizedPoolRef.current = targetPool;
+          const isUsdQuote = ['USDC', 'USDT', 'BUCK', 'USDSUI'].includes(res.book.quoteSymbol.toUpperCase());
+          const targetNotional = isUsdQuote ? 1000 : 500;
+          const rawUnits = targetNotional / res.book.midPrice;
+          const formatted =
+            rawUnits >= 100
+              ? String(Math.round(rawUnits))
+              : rawUnits >= 1
+                ? rawUnits.toFixed(2)
+                : Number(rawUnits.toPrecision(2)).toString();
+          setSimSizeDraft(formatted);
+        }
       } else {
         pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
       }
       if (ohlcvRes && ohlcvRes.candles.length > 0) {
         setOhlcvCandles(ohlcvRes.candles);
-        setCandleSourceLabel(`DeepBook /${ohlcvRes.endpointUsed}`);
+        setCandleSourceLabel('DeepBook v3 Candles');
       } else {
         setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
         setCandleSourceLabel('Trade tape fallback');
       }
       setRecentTrades(tradesRes.slice(0, 18));
       if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
+        const canceledSharePct = Math.round((updatesRes.metrics.canceledCount / updatesRes.metrics.totalUpdates) * 100);
         setOrderFlowStats({
-          cancelRatioPct: Math.round(updatesRes.metrics.cancelToPlaceRatio * 100),
+          canceledSharePct,
+          cancelToPlaceRatio: updatesRes.metrics.cancelToPlaceRatio,
           sampleSize: updatesRes.metrics.totalUpdates,
           note: updatesRes.metrics.anomalyAlert ?? 'Normal maker flow',
         });
@@ -759,12 +781,16 @@ export const DeepBookPanel: React.FC = () => {
               </button>
             </div>
 
-            {/* Live DexScreener Market Metrics Row (zero scores/grades!) */}
+            {/* Live DexScreener Market Metrics Row (labeled with exact token symbol!) */}
             {marketInfo?.found && (
               <div
                 className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5 text-xs"
                 style={{ borderTop: '1px solid var(--glass-border)', borderBottom: '1px solid var(--glass-border)' }}
               >
+                <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <TokenAvatar symbol={marketInfo.symbol} coinType={marketInfo.coinType} iconUrl={marketInfo.iconUrl} size={18} />
+                  {marketInfo.symbol}
+                </span>
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>Price </span>
                   <strong style={{ color: 'var(--text-primary)' }}>
@@ -853,8 +879,9 @@ export const DeepBookPanel: React.FC = () => {
             {/* Best Route Summary Banner + Pre-Filled Official DEX Deep-Links */}
             {liveRoute?.live && liveRoute.bestAmountOut > 0 && (() => {
               const quotedVenues = liveRoute.quotes.filter((q) => q.ok && q.amountOut > 0);
+              const saneVenues = quotedVenues.filter((q) => !q.isOutlier);
               const bestQuote = quotedVenues.find((q) => q.isBest) ?? quotedVenues[0];
-              const worstOut = quotedVenues.length >= 2 ? Math.min(...quotedVenues.map((q) => q.amountOut)) : liveRoute.bestAmountOut;
+              const worstOut = saneVenues.length >= 2 ? Math.min(...saneVenues.map((q) => q.amountOut)) : liveRoute.bestAmountOut;
               const savingsOut = Math.max(0, liveRoute.bestAmountOut - worstOut);
               const advisor = analyzeSwapExecutionRisk({
                 route: liveRoute,
@@ -979,6 +1006,15 @@ export const DeepBookPanel: React.FC = () => {
                               <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{q.venueLabel}</span>
                               {q.isBest && (
                                 <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
+                              )}
+                              {q.isOutlier && (
+                                <span
+                                  className="tabular-mono shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                                  style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
+                                  title={q.outlierReason}
+                                >
+                                  OUTLIER
+                                </span>
                               )}
                             </button>
                             <span className="tabular-mono text-right font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -1238,8 +1274,8 @@ export const DeepBookPanel: React.FC = () => {
                 <span style={{ color: 'var(--text-secondary)' }}>
                   DeepBook Maker Flow ({orderFlowStats.sampleSize} recent events): {orderFlowStats.note}
                 </span>
-                <span className="tabular-mono" style={{ color: orderFlowStats.cancelRatioPct > 65 ? 'var(--warn)' : 'var(--ok)' }}>
-                  Cancel ratio: {orderFlowStats.cancelRatioPct}%
+                <span className="tabular-mono" style={{ color: orderFlowStats.canceledSharePct > 65 ? 'var(--warn)' : 'var(--ok)' }}>
+                  Canceled {orderFlowStats.canceledSharePct}% of events · {orderFlowStats.cancelToPlaceRatio.toFixed(2)}× cancel/place
                 </span>
               </div>
             )}
@@ -1323,7 +1359,12 @@ export const DeepBookPanel: React.FC = () => {
                         {tr.side.toUpperCase()}
                       </span>
                       <span className="text-right" style={{ color: 'var(--text-primary)' }}>{formatTokenPriceUsd(tr.price).replace(/^\$/, '')}</span>
-                      <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{tr.baseVolume.toLocaleString(undefined, { maximumFractionDigits: 3 })} {book.baseSymbol}</span>
+                      <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
+                        {tr.baseVolume < 1
+                          ? tr.baseVolume.toLocaleString(undefined, { maximumFractionDigits: 6 })
+                          : tr.baseVolume.toLocaleString(undefined, { maximumFractionDigits: 3 })}{' '}
+                        {book.baseSymbol}
+                      </span>
                       <span className="text-right" style={{ color: 'var(--text-muted)' }}>{new Date(tr.timestampMs).toLocaleTimeString()}</span>
                     </div>
                   ))}

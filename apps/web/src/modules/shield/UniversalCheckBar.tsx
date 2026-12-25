@@ -14,6 +14,7 @@ import {
   TrendingDown,
   Wallet,
 } from 'lucide-react';
+import { computeGiniCoefficient, computeHHI } from '@lofi-citadel/math-physics';
 import {
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
@@ -80,6 +81,7 @@ interface ExitCliffRow {
   outputUsd: number;
   retentionPct: number;
   venue: string;
+  anomaly?: boolean;
 }
 
 interface WalletHoldingRow {
@@ -129,6 +131,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [upgradeCapInfo, setUpgradeCapInfo] = React.useState<UpgradeCapInspection | null>(null);
   const [abiReport, setAbiReport] = React.useState<MoveBytecodeAuditReport | null>(null);
   const [holderReport, setHolderReport] = React.useState<LiveHolderAndLpReport | null>(null);
+  const [holdersBusy, setHoldersBusy] = React.useState(false);
+  const [holdersError, setHoldersError] = React.useState<string | null>(null);
   const [poolTape, setPoolTape] = React.useState<PoolTapeForensicsReport | null>(null);
   const [tapeBusy, setTapeBusy] = React.useState(false);
   const [exitCliff, setExitCliff] = React.useState<ExitCliffRow[]>([]);
@@ -143,7 +147,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const checkSeqRef = React.useRef(0);
 
   const runExitCliffTest = React.useCallback(
-    async (seq: number, coinType: string, symbol: string, decimals: number, priceUsd: number) => {
+    async (seq: number, coinType: string, symbol: string, _initialDecimals: number, priceUsd: number) => {
       if (!priceUsd || priceUsd <= 0) {
         setExitCliff([]);
         return;
@@ -156,18 +160,35 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setCliffBusy(true);
       setExitCliff([]);
       try {
+        // Resolve authoritative decimals directly (prevents 1,000x overflow on 6-dec tokens like $DEEP).
+        const curated = SUPPORTED_SWAP_TOKENS.find(
+          (t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(coinType),
+        );
+        const liveMeta = curated
+          ? null
+          : await getCoinMetadataLive(coinType, 'mainnet').catch(() => null);
+        const decimals = curated?.decimals ?? liveMeta?.decimals ?? _initialDecimals;
+
         const suiPriceRes = await fetchLiveSuiUsdPrice();
         if (checkSeqRef.current !== seq) return;
         const quotePriceUsd = isSui ? 1 : suiPriceRes.price > 0 ? suiPriceRes.price : 0;
         if (quotePriceUsd <= 0) return;
 
+        // Baseline 1-unit spot quote to sanity-check DEX quotes against DexScreener USD price.
+        const spotQuote = await fetchMultiDexDirect({
+          from: { symbol, coinType, decimals },
+          to: quoteTok,
+          amountIn: 1,
+        }).catch(() => null);
+        const spotUnitUsd = spotQuote?.live && spotQuote.bestAmountOut > 0 ? spotQuote.bestAmountOut * quotePriceUsd : 0;
+        const effectiveUnitPriceUsd = spotUnitUsd > 0 ? spotUnitUsd : priceUsd;
+
         const outRows: ExitCliffRow[] = [];
-        // Batch 2 at a time to stay friendly to free DEX router rate limits
         for (let i = 0; i < EXIT_CLIFF_USD_SIZES.length; i += 2) {
           const chunk = EXIT_CLIFF_USD_SIZES.slice(i, i + 2);
           const batchRes = await Promise.all(
             chunk.map(async (usdSize) => {
-              const tokenAmount = usdSize / priceUsd;
+              const tokenAmount = usdSize / effectiveUnitPriceUsd;
               const route = await fetchMultiDexDirect({
                 from: { symbol, coinType, decimals },
                 to: quoteTok,
@@ -177,13 +198,24 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 return { usdSize, tokenAmount, ok: false, outputUsd: 0, retentionPct: 0, venue: 'Unquoted' };
               }
               const outputUsd = route.bestAmountOut * quotePriceUsd;
-              const retentionPct = Number(Math.min(105, (outputUsd / usdSize) * 100).toFixed(1));
+              const rawRetention = (outputUsd / usdSize) * 100;
+              if (!Number.isFinite(rawRetention) || rawRetention > 105) {
+                return {
+                  usdSize,
+                  tokenAmount,
+                  ok: false,
+                  outputUsd,
+                  retentionPct: Number(rawRetention.toFixed(1)),
+                  venue: 'Quote anomaly (decimal/price mismatch)',
+                  anomaly: true,
+                };
+              }
               return {
                 usdSize,
                 tokenAmount,
                 ok: true,
                 outputUsd,
-                retentionPct,
+                retentionPct: Number(rawRetention.toFixed(1)),
                 venue: route.bestVenue.replace(/\s*\([^)]*\)/g, ''),
               };
             }),
@@ -205,14 +237,16 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     try {
       const inv = await fetchWalletCoinInventory(address, network, { maxPages: 6 });
       if (checkSeqRef.current !== seq) return;
+      // Preserve exact on-chain struct casing (`::suipump::SUIPUMP`) so Sui GraphQL coinMetadata & DexScreener match!
       const entries = Array.from(inv.totalBalanceByType.entries())
         .filter(([, bal]) => bal > 0n)
-        .slice(0, 20);
+        .map(([lookupKey, rawBal]) => [inv.coinTypeByKey.get(lookupKey) ?? lookupKey, rawBal] as const)
+        .slice(0, 50);
       if (entries.length === 0) return;
 
       const coinTypes = entries.map(([ct]) => ct);
       const dexMap = network === 'mainnet' ? await fetchDexScreenerBatchDirect(coinTypes) : new Map();
-      const rows = await Promise.all(
+      const rawRows = await Promise.all(
         entries.map(async ([coinType, rawBal]) => {
           const curated = SUPPORTED_SWAP_TOKENS.find(
             (t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(coinType),
@@ -222,12 +256,12 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             ? null
             : await getCoinMetadataLive(coinType, network).catch(() => null);
           const decimals = curated?.decimals ?? meta?.decimals ?? 9;
-          const symbol = curated?.symbol ?? market?.symbol ?? meta?.symbol ?? (coinType.split('::')[2] ?? 'COIN').slice(0, 10);
+          const baseSymbol = curated?.symbol ?? market?.symbol ?? meta?.symbol ?? (coinType.split('::')[2] ?? 'COIN').slice(0, 12);
           const bal = Number(rawBal) / 10 ** decimals;
           const priceUsd = market?.priceUsd ?? 0;
           return {
             coinType,
-            symbol,
+            symbol: baseSymbol,
             balanceFormatted: Number.isFinite(bal) ? bal : 0,
             priceUsd,
             valueUsd: Number.isFinite(bal * priceUsd) ? bal * priceUsd : 0,
@@ -236,6 +270,19 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         }),
       );
       if (checkSeqRef.current !== seq) return;
+      // Disambiguate duplicate symbols (e.g. multiple `SUIPUMP` launches) using short package ID suffix.
+      const symCounts = new Map<string, number>();
+      for (const r of rawRows) {
+        const k = r.symbol.toUpperCase();
+        symCounts.set(k, (symCounts.get(k) ?? 0) + 1);
+      }
+      const rows = rawRows
+        .filter((r) => r.balanceFormatted > 0)
+        .map((r) =>
+          (symCounts.get(r.symbol.toUpperCase()) ?? 0) > 1
+            ? { ...r, symbol: `${r.symbol} · ${r.coinType.slice(0, 6)}…` }
+            : r,
+        );
       rows.sort((a, b) => b.valueUsd - a.valueUsd || b.balanceFormatted - a.balanceFormatted);
       setWalletHoldings(rows);
     } catch {
@@ -258,6 +305,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setUpgradeCapInfo(null);
       setAbiReport(null);
       setHolderReport(null);
+      setHoldersBusy(false);
+      setHoldersError(null);
       setPoolTape(null);
       setTapeBusy(false);
       setExitCliff([]);
@@ -280,24 +329,150 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const sym = res.report.metadata?.symbol ?? res.market?.symbol ?? 'COIN';
             const decimals = res.report.metadata?.decimals ?? 9;
 
-            void Promise.all([
-              inspectUpgradeCapAndVersionsLive(pkg, coinNet).catch(() => null),
-              inspectMoveBytecodeLive(pkg, coinNet, runMoveBytecodeAnalysisOffThread).catch(() => null),
-              coinType
-                ? inspectHoldersAndLpDirect({
+            void inspectUpgradeCapAndVersionsLive(pkg, coinNet)
+              .catch(() => null)
+              .then((up) => {
+                if (checkSeqRef.current === seq && up) setUpgradeCapInfo(up);
+              });
+            void inspectMoveBytecodeLive(pkg, coinNet, runMoveBytecodeAnalysisOffThread)
+              .catch(() => null)
+              .then((abi) => {
+                if (checkSeqRef.current === seq && abi) setAbiReport(abi);
+              });
+
+            if (coinType) {
+              setHoldersBusy(true);
+              setHoldersError(null);
+              void (async () => {
+                try {
+                  // Try indexed real top-holder distribution first (Inodra -> Tide edge proxy).
+                  if (coinNet === 'mainnet') {
+                    const edgeRes = await fetch(
+                      `/api/edge/intel/coin-holders?type=${encodeURIComponent(coinType)}&limit=25`,
+                    ).catch(() => null);
+                    if (edgeRes?.ok) {
+                      const json = (await edgeRes.json()) as {
+                        data?: { holders?: Array<{ address?: string; balance?: string; share?: number; percentage?: number }> } | Array<{ address?: string; balance?: string; share?: number; percentage?: number }>;
+                        holders?: Array<{ address?: string; balance?: string; share?: number; percentage?: number }>;
+                        totalSupply?: string;
+                      };
+                      const list = Array.isArray(json.holders)
+                        ? json.holders
+                        : Array.isArray(json.data)
+                          ? json.data
+                          : json.data && Array.isArray(json.data.holders)
+                            ? json.data.holders
+                            : [];
+                      if (list.length >= 3) {
+                        const meta = await getCoinMetadataLive(coinType, coinNet).catch(() => null);
+                        const dec = meta?.decimals ?? decimals;
+                        const totalSupplyRaw = json.totalSupply ?? meta?.supplyRaw ?? '0';
+                        const totalSupplyBig = /^\d+$/.test(totalSupplyRaw) ? BigInt(totalSupplyRaw) : 0n;
+                        const deployerNorm = res.report.packageInfo.deployerAddress?.toLowerCase() ?? null;
+                        const mapped = list
+                          .map((h) => {
+                            const addr = String(h.address ?? '').toLowerCase();
+                            const balRaw = /^\d+$/.test(String(h.balance ?? '')) ? BigInt(String(h.balance)) : 0n;
+                            const balFmt = Number(balRaw) / 10 ** dec;
+                            const explicitPct = Number(h.percentage ?? h.share ?? 0);
+                            const realPct =
+                              explicitPct > 0
+                                ? explicitPct <= 1
+                                  ? explicitPct * 100
+                                  : explicitPct
+                                : totalSupplyBig > 0n
+                                  ? (Number(balRaw) / Number(totalSupplyBig)) * 100
+                                  : 0;
+                            return {
+                              address: addr,
+                              suins: null,
+                              balanceRaw: balRaw.toString(),
+                              balanceFormatted: Number.isFinite(balFmt) ? balFmt : 0,
+                              shareOfTotalSupplyPct: Number(realPct.toFixed(4)),
+                              shareOfSamplePct: Number(realPct.toFixed(2)),
+                              isDeployer: Boolean(deployerNorm && addr === deployerNorm),
+                              isPool: Boolean(res.market?.pools.some((p) => p.pairAddress.toLowerCase() === addr)),
+                              deployerCoFunded: false,
+                              proofTxDigest: null,
+                            };
+                          })
+                          .filter((h) => Boolean(h.address) && h.balanceFormatted > 0);
+                        if (mapped.length > 0 && checkSeqRef.current === seq) {
+                          const covered = mapped.reduce((a, b) => a + b.shareOfTotalSupplyPct, 0);
+                          const balancesArr = mapped.map((m) => m.balanceFormatted);
+                          const computedGini = balancesArr.length > 0 ? Number(computeGiniCoefficient(balancesArr).toFixed(3)) : 0;
+                          const computedHhi = balancesArr.length > 0 ? Math.round(computeHHI(balancesArr)) : 0;
+                          setHolderReport({
+                            live: true,
+                            network: coinNet,
+                            coinType,
+                            decimals: dec,
+                            supplyBasis: totalSupplyBig > 0n ? 'total_supply' : 'sample_only',
+                            totalSupplyRaw: totalSupplyBig.toString(),
+                            totalSupplyFormatted: totalSupplyBig > 0n ? Number(totalSupplyBig) / 10 ** dec : 0,
+                            coverageOfTotalSupplyPct: Number(Math.min(100, covered).toFixed(2)),
+                            sampledNonZeroHolders: mapped.length,
+                            sampledTotalCoinsVisited: mapped.length,
+                            sampledGini: computedGini,
+                            sampledHhi: computedHhi,
+                            largestSampleSharePct: mapped[0]?.shareOfTotalSupplyPct ?? 0,
+                            deployerAddress: deployerNorm,
+                            deployerBalanceFormatted: mapped.find((m) => m.isDeployer)?.balanceFormatted ?? 0,
+                            deployerSharedFunderCount: 0,
+                            holders: mapped,
+                            liquiditySummary: {
+                              poolCount: res.market?.pools.length ?? 0,
+                              totalLiquidityUsd: res.market?.totalLiquidityUsd ?? 0,
+                              totalVolume24hUsd: res.market?.totalVolume24hUsd ?? 0,
+                              topDex: res.market?.topDex ?? '—',
+                              fdvUsd: res.market?.fdvUsd ?? 0,
+                            },
+                            concentrationReport: {
+                              coinType,
+                              totalHoldersSampled: mapped.length,
+                              giniCoefficient: computedGini,
+                              hhiIndex: computedHhi,
+                              top10SharePct: Number(Math.min(100, mapped.slice(0, 10).reduce((a, b) => a + b.shareOfTotalSupplyPct, 0)).toFixed(2)),
+                              clusters: mapped.slice(0, 12).map((h, i) => {
+                                const angle = (i / Math.max(1, Math.min(12, mapped.length))) * Math.PI * 2;
+                                const radius = h.isDeployer ? 2.1 : 3.2 + (i % 3) * 1.1;
+                                return {
+                                  clusterId: `holder-${i}`,
+                                  label: h.isDeployer ? 'Deployer' : h.isPool ? 'DEX Pool Vault' : `Holder ${h.address.slice(0, 8)}`,
+                                  addresses: [h.address],
+                                  combinedSharePct: h.shareOfTotalSupplyPct,
+                                  suspicious: h.isDeployer || h.shareOfTotalSupplyPct > 15,
+                                  position: [
+                                    Number((Math.cos(angle) * radius).toFixed(2)),
+                                    Number((Math.sin(i * 1.3) * 1.1).toFixed(2)),
+                                    Number((Math.sin(angle) * radius).toFixed(2)),
+                                  ] as [number, number, number],
+                                };
+                              }),
+                            },
+                          });
+                          return;
+                        }
+                      }
+                    }
+                  }
+                  const fallback = await inspectHoldersAndLpDirect({
                     coinType,
                     decimals,
                     deployerAddress: res.report.packageInfo.deployerAddress,
                     network: coinNet,
                     dexMarket: res.market,
-                  }).catch(() => null)
-                : Promise.resolve(null),
-            ]).then(([up, abi, holders]) => {
-              if (checkSeqRef.current !== seq) return;
-              if (up) setUpgradeCapInfo(up);
-              if (abi) setAbiReport(abi);
-              if (holders) setHolderReport(holders);
-            });
+                  });
+                  if (checkSeqRef.current === seq) setHolderReport(fallback);
+                } catch (err) {
+                  if (checkSeqRef.current === seq) {
+                    setHoldersError(err instanceof Error ? err.message : 'Unable to fetch holder distribution.');
+                  }
+                } finally {
+                  if (checkSeqRef.current === seq) setHoldersBusy(false);
+                }
+              })();
+            }
 
             if (res.market?.topPoolAddress || coinType) {
               setTapeBusy(true);
@@ -483,7 +658,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             explanation =
               rep.honeypot.verdict === 'HONEYPOT_RISK'
                 ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
-                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}`;
+                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}${upgradeCapInfo?.status === 'HOT_EOA_UPGRADEABLE' ? ' Verified official token; deployer wallet holds UpgradeCap.' : ''}`;
 
             pills = [
               {
@@ -855,18 +1030,26 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     background:
                       poolTape.flowVerdict === 'WASH_RISK'
                         ? 'var(--danger-bg)'
-                        : poolTape.flowVerdict === 'BOT_HEAVY'
+                        : poolTape.flowVerdict === 'BOT_HEAVY' || poolTape.flowVerdict === 'RATE_LIMITED'
                           ? 'var(--warn-bg)'
-                          : 'var(--ok-bg)',
+                          : poolTape.flowVerdict === 'NO_TRADES'
+                            ? 'var(--surface-inset)'
+                            : 'var(--ok-bg)',
                     color:
                       poolTape.flowVerdict === 'WASH_RISK'
                         ? 'var(--danger)'
-                        : poolTape.flowVerdict === 'BOT_HEAVY'
+                        : poolTape.flowVerdict === 'BOT_HEAVY' || poolTape.flowVerdict === 'RATE_LIMITED'
                           ? 'var(--warn)'
-                          : 'var(--ok)',
+                          : poolTape.flowVerdict === 'NO_TRADES'
+                            ? 'var(--text-muted)'
+                            : 'var(--ok)',
                   }}
                 >
-                  {poolTape.flowVerdict.replace('_', ' ')}
+                  {poolTape.flowVerdict === 'RATE_LIMITED'
+                    ? 'TRADE TAPE RATE-LIMITED'
+                    : poolTape.flowVerdict === 'NO_TRADES'
+                      ? 'NO RECENT TRADES'
+                      : poolTape.flowVerdict.replace('_', ' ')}
                 </span>
               )}
             </div>
@@ -891,32 +1074,44 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   height={175}
                 />
 
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Unique Traders</p>
-                    <p className="tabular-mono text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {poolTape.uniqueWallets} <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>/ {poolTape.totalTrades} tx</span>
-                    </p>
+                {poolTape.tradesLive ? (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Unique Traders</p>
+                      <p className="tabular-mono text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {poolTape.uniqueWallets} <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>/ {poolTape.totalTrades} tx</span>
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Ping-Pong Wash</p>
+                      <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.pingPongVolumeSharePct >= 55 ? 'var(--danger)' : poolTape.pingPongVolumeSharePct >= 30 ? 'var(--warn)' : 'var(--ok)' }}>
+                        {poolTape.pingPongVolumeSharePct}%
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Sniper Bursts</p>
+                      <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.sameBlockBurstCount >= 2 ? 'var(--warn)' : 'var(--text-primary)' }}>
+                        {poolTape.sameBlockBurstCount} blk
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Net Whale (≥$500)</p>
+                      <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.netWhaleFlowUsd >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                        {poolTape.netWhaleFlowUsd >= 0 ? '+' : '-'}{formatUsdCompact(Math.abs(poolTape.netWhaleFlowUsd))}
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Ping-Pong Wash</p>
-                    <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.pingPongVolumeSharePct >= 55 ? 'var(--danger)' : poolTape.pingPongVolumeSharePct >= 30 ? 'var(--warn)' : 'var(--ok)' }}>
-                      {poolTape.pingPongVolumeSharePct}%
-                    </p>
+                ) : (
+                  <div
+                    className="rounded-lg px-3 py-2 text-[11px]"
+                    style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn)', color: 'var(--text-primary)' }}
+                  >
+                    {poolTape.flowSummary}
+                    {directPools?.live && directPools.poolsFound > 0
+                      ? ` Direct validator pool X-ray remains live below (${directPools.poolsFound} pool(s) verified).`
+                      : ''}
                   </div>
-                  <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Sniper Bursts</p>
-                    <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.sameBlockBurstCount >= 2 ? 'var(--warn)' : 'var(--text-primary)' }}>
-                      {poolTape.sameBlockBurstCount} blk
-                    </p>
-                  </div>
-                  <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Net Whale (≥$500)</p>
-                    <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.netWhaleFlowUsd >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                      {poolTape.netWhaleFlowUsd >= 0 ? '+' : '-'}{formatUsdCompact(Math.abs(poolTape.netWhaleFlowUsd))}
-                    </p>
-                  </div>
-                </div>
+                )}
 
                 <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{poolTape.flowSummary}</p>
 
@@ -993,9 +1188,13 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               )}
             </div>
 
-            {!holderReport?.live ? (
+            {holdersBusy && !holderReport?.live ? (
               <p className="py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                Sampling live coin holders &amp; checking shared deployer funding lineage…
+                Loading indexed top holders &amp; checking deployer funding lineage…
+              </p>
+            ) : !holderReport?.live ? (
+              <p className="py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                {holdersError ?? 'Holder distribution unavailable right now — try re-checking shortly.'}
               </p>
             ) : (
               <>
@@ -1106,7 +1305,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                           Sell ${row.usdSize.toLocaleString()} bag
                         </span>
                         <span className="tabular-mono font-semibold" style={{ color: toneColor }}>
-                          {row.ok ? `${formatUsdCompact(row.outputUsd)} out (${row.retentionPct}%)` : 'Unquoted / Illiquid'}
+                          {row.ok
+                            ? `${formatUsdCompact(row.outputUsd)} out (${row.retentionPct}%)`
+                            : row.anomaly
+                              ? 'Quote anomaly — decimal mismatch'
+                              : 'Unquoted / Illiquid'}
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--line)' }}>

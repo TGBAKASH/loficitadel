@@ -124,7 +124,7 @@ export const ChainHeartbeatStrip: React.FC = () => {
 
       <div className="tabular-mono flex items-center gap-3 truncate">
         {walletSuins && <span style={{ color: 'var(--accent)' }}>{walletSuins}</span>}
-        <span>0% swap &amp; rebate fee</span>
+        <span>0% Glacier fee</span>
       </div>
     </div>
   );

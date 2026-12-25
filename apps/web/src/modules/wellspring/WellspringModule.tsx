@@ -11,10 +11,12 @@ import {
 } from '../../lib/suiTxBuilder';
 import {
   buildDirectWaterDonationPtb,
+  estimateWaterLitersFromLivePrices,
   fetchLiveFoundationLedger,
   type FoundationLiveSnapshot,
 } from '../../lib/waterDonationLive';
-import { fetchFoundationDirect, fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
+import { fetchDexScreenerTokenDirect, fetchFoundationDirect, fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
+import { LOFI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import { fetchLiveFoundation } from '../../lib/apiClient';
 import { SOLAR_STAGES } from '../../scenes/wellspring-globe/WellspringWorld';
 import { useCitadelStore } from '../../stores/useCitadelStore';
@@ -38,6 +40,8 @@ export const WellspringPanel: React.FC = () => {
 
   const [donateSui, setDonateSui] = React.useState(25);
   const [donateCoin, setDonateCoin] = React.useState<'SUI' | 'LOFI' | 'USDC'>('SUI');
+  const [liveSuiUsd, setLiveSuiUsd] = React.useState<number>(0);
+  const [liveLofiUsd, setLiveLofiUsd] = React.useState<number>(0);
   const [liveTreasurySui, setLiveTreasurySui] = React.useState<string | null>(null);
   const [liveLedger, setLiveLedger] = React.useState<FoundationLiveSnapshot | null>(null);
   const [dryRunNote, setDryRunNote] = React.useState<string | null>(null);
@@ -46,13 +50,27 @@ export const WellspringPanel: React.FC = () => {
   const walletAddress = useCitadelStore((s) => s.walletAddress);
   const openTxProposal = useCitadelStore((s) => s.openTxProposal);
   const site = FOUNDATION_SITES.find((s) => s.id === selectedSiteId) ?? FOUNDATION_SITES[0]!;
-  const liters = Math.round(donateSui * 850);
+  const liters = estimateWaterLitersFromLivePrices(donateCoin, donateSui, {
+    suiUsd: liveSuiUsd,
+    lofiUsd: liveLofiUsd,
+  });
   const activeStage = SOLAR_STAGES[solarStageIndex] ?? SOLAR_STAGES[0]!;
 
   React.useEffect(() => {
     let alive = true;
-    void fetchLiveFoundationLedger(networkMode === 'testnet' ? 'testnet' : 'mainnet', 8).then((snap) => {
-      if (alive) setLiveLedger(snap);
+    const net = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+    void Promise.all([
+      fetchLiveSuiUsdPrice(),
+      fetchDexScreenerTokenDirect(LOFI_COIN_TYPE),
+    ]).then(([suiPx, lofiInfo]) => {
+      if (!alive) return;
+      const suiUsd = suiPx.live && suiPx.price > 0 ? suiPx.price : 0;
+      const lofiUsd = lofiInfo?.found && lofiInfo.priceUsd > 0 ? lofiInfo.priceUsd : 0;
+      if (suiUsd > 0) setLiveSuiUsd(suiUsd);
+      if (lofiUsd > 0) setLiveLofiUsd(lofiUsd);
+      void fetchLiveFoundationLedger(net, 10, { suiUsd, lofiUsd }).then((snap) => {
+        if (alive) setLiveLedger(snap);
+      });
     });
     return () => {
       alive = false;
@@ -198,7 +216,11 @@ export const WellspringPanel: React.FC = () => {
         <div className="grid grid-cols-3 gap-2">
           <TelemetryMetric label="Raised" value={`$${(FOUNDATION_BENCHMARKS.totalRaisedUsd / 1000).toFixed(0)}K+`} accent="aqua" />
           <TelemetryMetric label="Lives" value={`${(FOUNDATION_BENCHMARKS.livesImpacted / 1000).toFixed(0)}K+`} accent="ice" />
-          <TelemetryMetric label="Session L (Demo)" value={cumulativeLiters.toLocaleString()} accent="gold" />
+          <TelemetryMetric
+            label="Treasury (Live SUI)"
+            value={liveLedger ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI` : '—'}
+            accent="gold"
+          />
         </div>
 
         {/* UTC Solar Terminator Control */}
@@ -270,9 +292,10 @@ export const WellspringPanel: React.FC = () => {
 
       <FrostPanel eyebrow="IMPACT CALCULATOR & DEMO DONOR WALL" title={translate(locale, 'wellspring.impactCalc')}>
         <div className="mb-1 flex justify-between text-xs">
-          <span style={{ color: 'var(--text-secondary)' }}>Contribution (SUI)</span>
+          <span style={{ color: 'var(--text-secondary)' }}>Contribution ({donateCoin})</span>
           <span className="tabular-mono font-medium" style={{ color: 'var(--ok)' }}>
-            {donateSui} SUI ≈ {liters.toLocaleString()} L
+            {donateSui} {donateCoin} ≈ {liters > 0 ? `${liters.toLocaleString()} L` : 'awaiting live price'}
+            {donateCoin === 'SUI' && liveSuiUsd > 0 ? ` ($${(donateSui * liveSuiUsd).toFixed(2)})` : ''}
           </span>
         </div>
         <input
@@ -316,13 +339,19 @@ export const WellspringPanel: React.FC = () => {
                 },
                 buildTx: async (senderAddress) => {
                   const built = await buildDirectWaterDonationPtb(
-                    { senderAddress, amountUi: donateSui, coinSymbol: donateCoin, siteId: site.id },
+                    {
+                      senderAddress,
+                      amountUi: donateSui,
+                      coinSymbol: donateCoin,
+                      siteId: site.id,
+                      livePrices: { suiUsd: liveSuiUsd, lofiUsd: liveLofiUsd },
+                    },
                     targetNet,
                   );
                   return built.tx;
                 },
                 onConfirmed: () => {
-                  void fetchLiveFoundationLedger(targetNet, 8).then(setLiveLedger);
+                  void fetchLiveFoundationLedger(targetNet, 10, { suiUsd: liveSuiUsd, lofiUsd: liveLofiUsd }).then(setLiveLedger);
                 },
               });
             }}
@@ -376,12 +405,18 @@ export const WellspringPanel: React.FC = () => {
         )}
 
         <div className="mt-3 max-h-24 space-y-1 overflow-y-auto border-t pt-2" style={{ borderColor: 'var(--line)' }}>
-          {donations.slice(0, 4).map((d) => (
-            <div key={d.id} className="tabular-mono flex items-center justify-between text-[10px]">
-              <span style={{ color: 'var(--text-primary)' }}>{d.donorLabel}</span>
-              <span style={{ color: 'var(--ok)' }}>+{d.litersFunded.toLocaleString()} L ({d.source === 'dust_forge_split' ? 'Dust' : 'Direct'})</span>
-            </div>
-          ))}
+          {donations.length === 0 ? (
+            <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              No local session donations yet — live on-chain receipts appear above directly from Sui GraphQL (cumulative session: {cumulativeLiters.toLocaleString()} L).
+            </p>
+          ) : (
+            donations.slice(0, 4).map((d) => (
+              <div key={d.id} className="tabular-mono flex items-center justify-between text-[10px]">
+                <span style={{ color: 'var(--text-primary)' }}>{d.donorLabel}</span>
+                <span style={{ color: 'var(--ok)' }}>+{d.litersFunded.toLocaleString()} L ({d.source === 'dust_forge_split' ? 'Dust' : 'Direct'})</span>
+              </div>
+            ))
+          )}
         </div>
       </FrostPanel>
     </div>

@@ -715,7 +715,7 @@ export async function runDeepCoinSecurityAuditLive(
     }
 
     const metadata: DeepCoinSecurityReport['metadata'] =
-      metaRecord && metaRecord.resolvedFrom === 'graphql_live'
+      metaRecord && (metaRecord.resolvedFrom === 'graphql_live' || metaRecord.resolvedFrom === 'seed')
         ? {
             name: metaRecord.name,
             symbol: metaRecord.symbol,
@@ -723,7 +723,7 @@ export async function runDeepCoinSecurityAuditLive(
             description: metaRecord.description,
             iconUrl: metaRecord.iconUrl,
             supplyRaw: metaRecord.supplyRaw,
-            supplyFormatted: fromRawUnits(metaRecord.supplyRaw, metaRecord.decimals),
+            supplyFormatted: metaRecord.supplyRaw !== '0' ? fromRawUnits(metaRecord.supplyRaw, metaRecord.decimals) : 0,
           }
         : null;
 
@@ -747,9 +747,9 @@ export async function runDeepCoinSecurityAuditLive(
     if (network === 'mainnet' && coinType && coinType !== SUI_COIN_TYPE) {
       const suiSpec = { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 };
       const tokSpec = {
-        symbol: metadata?.symbol ?? coinStructName ?? 'TOKEN',
+        symbol: metaRecord?.symbol ?? metadata?.symbol ?? coinStructName ?? 'TOKEN',
         coinType,
-        decimals: metadata?.decimals ?? 9,
+        decimals: metaRecord?.decimals ?? metadata?.decimals ?? 9,
       };
       const buyRes = await fetchMultiDexRoutesLive({ from: suiSpec, to: tokSpec, amountIn: 10, timeoutMs: 6500 });
       if (buyRes.live && buyRes.bestAmountOut > 0) {

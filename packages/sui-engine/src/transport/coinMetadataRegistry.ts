@@ -71,6 +71,31 @@ const WELL_KNOWN_DECIMALS: Record<string, { symbol: string; name: string; decima
     name: 'Suilend',
     decimals: 6,
   },
+  [normalizeCoinTypeKey('0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::HASUI')]: {
+    symbol: 'haSUI',
+    name: 'Haedal Staked SUI',
+    decimals: 9,
+  },
+  [normalizeCoinTypeKey('0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BUCK')]: {
+    symbol: 'BUCK',
+    name: 'Bucket USD',
+    decimals: 9,
+  },
+  [normalizeCoinTypeKey('0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE')]: {
+    symbol: 'BLUE',
+    name: 'Bluefin',
+    decimals: 9,
+  },
+  [normalizeCoinTypeKey('0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS')]: {
+    symbol: 'CETUS',
+    name: 'Cetus Protocol',
+    decimals: 9,
+  },
+  [normalizeCoinTypeKey('0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::AFSUI')]: {
+    symbol: 'afSUI',
+    name: 'Aftermath Staked SUI',
+    decimals: 9,
+  },
 };
 
 export function normalizeCoinTypeKey(coinType: string): string {
@@ -92,9 +117,15 @@ for (const [k, v] of Object.entries(WELL_KNOWN_DECIMALS)) {
 }
 
 const META_TTL_MS = 12 * 60 * 60_000;
+const FALLBACK_TTL_MS = 10_000;
 const metaCache = new Map<string, ResolvedCoinMetadata>();
 const inFlight = new Map<string, Promise<ResolvedCoinMetadata>>();
 let persistenceAdapter: MetadataPersistenceAdapter | null = null;
+
+function isCacheFresh(entry: ResolvedCoinMetadata, now = Date.now()): boolean {
+  const ttl = entry.resolvedFrom === 'graphql_live' ? META_TTL_MS : FALLBACK_TTL_MS;
+  return now - entry.cachedAtMs < ttl;
+}
 
 export function setCoinMetadataPersistence(adapter: MetadataPersistenceAdapter | null): void {
   persistenceAdapter = adapter;
@@ -125,7 +156,7 @@ export async function getCoinMetadataLive(
   const clean = coinType.trim();
   const key = `${network}:${normalizeCoinTypeLookupKey(clean)}`;
   const hit = metaCache.get(key);
-  if (hit && Date.now() - hit.cachedAtMs < META_TTL_MS) {
+  if (hit && isCacheFresh(hit)) {
     return hit;
   }
 

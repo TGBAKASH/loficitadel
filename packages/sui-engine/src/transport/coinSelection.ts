@@ -24,6 +24,8 @@ export interface WalletCoinInventory {
   readonly address: string;
   readonly network: SuiNetwork;
   readonly totalBalanceByType: Map<string, bigint>;
+  /** Maps lowercased lookup key -> exact on-chain Move struct casing (`::suipump::SUIPUMP`). */
+  readonly coinTypeByKey: Map<string, string>;
   readonly coinsByType: Map<string, OwnedCoinObject[]>;
   readonly totalObjectsRead: number;
   readonly truncated: boolean;
@@ -47,6 +49,7 @@ export async function fetchWalletCoinInventory(
   const cleanAddr = address.trim();
   const maxPages = Math.max(1, Math.min(20, options?.maxPages ?? 8));
   const totalBalanceByType = new Map<string, bigint>();
+  const coinTypeByKey = new Map<string, string>();
   const coinsByType = new Map<string, OwnedCoinObject[]>();
   let totalObjectsRead = 0;
   let truncated = false;
@@ -71,7 +74,9 @@ export async function fetchWalletCoinInventory(
     for (const node of balRes.data?.address?.balances?.nodes ?? []) {
       const repr = node.coinType?.repr;
       if (!repr) continue;
-      totalBalanceByType.set(normalizeCoinTypeLookupKey(repr), BigInt(node.totalBalance ?? '0'));
+      const lookup = normalizeCoinTypeLookupKey(repr);
+      totalBalanceByType.set(lookup, BigInt(node.totalBalance ?? '0'));
+      coinTypeByKey.set(lookup, repr.trim());
     }
   } catch {
     // non-fatal, fallback below to summing Coin objects
@@ -130,6 +135,7 @@ export async function fetchWalletCoinInventory(
       if (!innerMatch) continue;
       const coinType = innerMatch[1]!.trim();
       const key = normalizeCoinTypeLookupKey(coinType);
+      if (!coinTypeByKey.has(key)) coinTypeByKey.set(key, coinType);
       const bal = BigInt(n.contents?.json?.balance ?? '0');
       const coin: OwnedCoinObject = {
         objectId: n.address,
@@ -162,6 +168,7 @@ export async function fetchWalletCoinInventory(
     address: cleanAddr,
     network,
     totalBalanceByType,
+    coinTypeByKey,
     coinsByType,
     totalObjectsRead,
     truncated,

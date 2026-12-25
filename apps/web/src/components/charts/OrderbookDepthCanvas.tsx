@@ -25,12 +25,16 @@ export const OrderbookDepthCanvas: React.FC<{
   } | null>(null);
 
   const points = React.useMemo(() => {
+    // Clip far outlier resting orders (e.g. $9,999,999 asks on XBTC_USDC) beyond ±25% of midPrice
+    // so the readable orderbook depth stays centered around real liquidity.
+    const lowBound = midPrice > 0 ? midPrice * 0.75 : 0;
+    const highBound = midPrice > 0 ? midPrice * 1.25 : Infinity;
     const cleanBids = [...bids]
-      .filter((b) => b.price > 0 && b.quantity > 0)
+      .filter((b) => b.price > 0 && b.quantity > 0 && b.price >= lowBound)
       .sort((a, b) => b.price - a.price)
       .slice(0, 32);
     const cleanAsks = [...asks]
-      .filter((a) => a.price > 0 && a.quantity > 0)
+      .filter((a) => a.price > 0 && a.quantity > 0 && a.price <= highBound)
       .sort((a, b) => a.price - b.price)
       .slice(0, 32);
 

@@ -434,7 +434,7 @@ export const App: React.FC = () => {
                   alt="Glacier"
                   className="h-6 w-6 shrink-0 object-contain"
                 />
-                <span className="font-editorial hidden truncate text-[22px] leading-none tracking-[0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                <span className="font-editorial hidden shrink-0 whitespace-nowrap text-[22px] leading-none tracking-[0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
                   Glacier
                 </span>
               </button>

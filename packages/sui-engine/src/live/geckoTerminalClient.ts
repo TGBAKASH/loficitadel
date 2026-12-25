@@ -85,10 +85,11 @@ export interface GeckoOhlcvCandle {
   readonly volumeBase: number;
 }
 
-export type PoolFlowVerdict = 'ORGANIC_FLOW' | 'BOT_HEAVY' | 'WASH_RISK';
+export type PoolFlowVerdict = 'ORGANIC_FLOW' | 'BOT_HEAVY' | 'WASH_RISK' | 'RATE_LIMITED' | 'NO_TRADES';
 
 export interface PoolTapeForensicsReport {
   readonly live: boolean;
+  readonly tradesLive: boolean;
   readonly poolAddress: string;
   readonly totalTrades: number;
   readonly uniqueWallets: number;
@@ -199,7 +200,7 @@ function mergeAbort(userSignal: AbortSignal | undefined, timeoutMs: number) {
  */
 export function analyzeExecutedPoolTrades(rawTrades: readonly RawGeckoTradeItem[]): Omit<
   PoolTapeForensicsReport,
-  'live' | 'poolAddress' | 'candles' | 'fetchedAtMs' | 'error'
+  'live' | 'tradesLive' | 'poolAddress' | 'candles' | 'fetchedAtMs' | 'error'
 > {
   const trades: GeckoExecutedTrade[] = [];
   const walletStats = new Map<string, { buys: number; sells: number; volUsd: number }>();
@@ -425,8 +426,12 @@ export async function fetchPoolTapeAndWashAnalysisLive(
   const cached = tapeCache.get(cacheKey);
   if (cached && Date.now() - cached.at < (cached.data.live ? GECKO_CACHE_TTL_MS : 60_000)) return cached.data;
 
-  const empty = (error: string): PoolTapeForensicsReport => ({
+  const empty = (
+    error: string,
+    verdict: PoolFlowVerdict = 'NO_TRADES',
+  ): PoolTapeForensicsReport => ({
     live: false,
+    tradesLive: false,
     poolAddress: cleanPool,
     totalTrades: 0,
     uniqueWallets: 0,
@@ -444,7 +449,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
     whaleSellUsd: 0,
     netWhaleFlowUsd: 0,
     largestTradeUsd: 0,
-    flowVerdict: 'ORGANIC_FLOW',
+    flowVerdict: verdict,
     flowSummary: error,
     recentTrades: [],
     candles: [],
@@ -454,7 +459,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
 
   if (!options?.coinType && !/^0x[0-9a-f]{16,64}$/.test(cleanPool)) return empty('No valid pool address.');
   if (Date.now() < geckoCooldownUntil) {
-    return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.');
+    return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
   }
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 9000);
@@ -469,7 +474,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       ).catch(() => null);
       if (!poolsRes || poolsRes.status === 429) {
         geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-        return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.');
+        return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
       }
       if (poolsRes.ok) {
         const poolsJson = (await poolsRes.json()) as {
@@ -529,18 +534,39 @@ export async function fetchPoolTapeAndWashAnalysisLive(
     }
 
     if (rawList.length === 0 && candles.length === 0) {
+      const rateLimited = tradesRes?.status === 429 || ohlcvRes?.status === 429;
       const miss = empty(
-        tradesRes?.status === 429 || ohlcvRes?.status === 429
+        rateLimited
           ? 'Rate-limited by GeckoTerminal — try again in a few seconds.'
           : 'No recent executed trades indexed for this pool.',
+        rateLimited ? 'RATE_LIMITED' : 'NO_TRADES',
       );
       tapeCache.set(cacheKey, { at: Date.now(), data: miss });
       return miss;
     }
 
+    const tradesRateLimited = tradesRes?.status === 429 || (!tradesRes?.ok && rawList.length === 0);
+    if (rawList.length === 0) {
+      const report: PoolTapeForensicsReport = {
+        ...empty(
+          tradesRateLimited
+            ? 'Trade tape rate-limited by GeckoTerminal (HTTP 429) — showing 24h candles only; wash-trade stats unavailable.'
+            : 'No recent executed trades returned for this pool — wash-trade stats unavailable.',
+          tradesRateLimited ? 'RATE_LIMITED' : 'NO_TRADES',
+        ),
+        live: candles.length > 0,
+        tradesLive: false,
+        poolAddress: targetPool,
+        candles,
+      };
+      tapeCache.set(cacheKey, { at: Date.now(), data: report });
+      return report;
+    }
+
     const analysis = analyzeExecutedPoolTrades(rawList);
     const report: PoolTapeForensicsReport = {
       live: true,
+      tradesLive: true,
       poolAddress: targetPool,
       ...analysis,
       candles,

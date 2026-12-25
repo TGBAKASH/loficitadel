@@ -565,6 +565,11 @@ export const WalrusArchivePanel: React.FC = () => {
               </div>
             )}
             <div className="max-h-32 space-y-1 overflow-y-auto border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+              {artifacts.every((a) => a.blobId.startsWith('demo_') || a.blobId.startsWith('msn_')) && (
+                <p className="mb-1 text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--warn)' }}>
+                  Sample Blobs (demo starters — upload live above)
+                </p>
+              )}
               {artifacts.slice(0, 5).map((art) => (
                 <button
                   key={art.blobId}
