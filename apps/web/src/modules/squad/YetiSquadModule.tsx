@@ -2,8 +2,6 @@ import React from 'react';
 import {
   AlertOctagon,
   ArrowRight,
-  Box,
-  ChevronRight,
   Database,
   Lock,
   Pause,
@@ -62,9 +60,17 @@ const AGENT_PLAIN_PURPOSE: Record<string, string> = {
  *   - Borderless Linear/Vercel editorial roster (no 5 identical boxed cards, no solid cyan blocks).
  *   - Single monospace proof-chain line joined by ` / ` with hover full hash.
  */
-export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boolean }> = ({
-  onOpen3D,
+export const YetiSquadPanel: React.FC<{
+  onOpen3D?: () => void;
+  onOpenTribunal?: () => void;
+  onOpenChamber3D?: () => void;
+  is3DOverlay?: boolean;
+  initialTribunal?: boolean;
+}> = ({
+  onOpenTribunal,
+  onOpenChamber3D,
   is3DOverlay = false,
+  initialTribunal = false,
 }) => {
   const mode = useCitadelStore((s) => s.mode);
   const mission = useCitadelStore((s) => s.squadMission);
@@ -394,14 +400,14 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
               Simulate Tamper
             </button>
           )}
-          {onOpen3D && (
+          {onOpenTribunal && (
             <button
               type="button"
-              onClick={onOpen3D}
-              className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
+              onClick={onOpenTribunal}
+              className="btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[11px] font-medium"
             >
-              <Box className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              {is3DOverlay ? '2D View' : '3D War Table'}
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--hearth-amber)' }} />
+              Open Tribunal
             </button>
           )}
         </div>
@@ -859,18 +865,29 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
           </button>
         )}
 
-        {/* Quick 2D toggle button bottom-left */}
-        {onOpen3D && (
-          <button
-            type="button"
-            onClick={onOpen3D}
-            className="pointer-events-auto absolute bottom-5 left-4 z-20 inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12px] font-medium shadow-lg transition hover:brightness-110 sm:left-6"
-            style={{ background: 'rgba(11, 17, 30, 0.88)', borderColor: 'rgba(148,163,184,0.28)', color: '#f8fafc', backdropFilter: 'blur(10px)' }}
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-            Editorial View
-          </button>
-        )}
+        {/* Promote Yeti Tribunal directly (zero AI-slop Editorial View!) */}
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenTribunal) {
+              onOpenTribunal();
+            } else {
+              setTab('tribunal');
+              setDrawerOpen(true);
+            }
+          }}
+          className="pointer-events-auto absolute bottom-5 left-4 z-20 inline-flex h-9 items-center gap-1.5 border px-3.5 text-[12px] font-medium transition hover:brightness-110 sm:left-6"
+          style={{
+            background: 'rgba(7, 16, 29, 0.86)',
+            borderColor: 'rgba(229, 154, 60, 0.42)',
+            color: '#f2b461',
+            borderRadius: '3px',
+            backdropFilter: 'blur(12px)',
+          }}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Open Tribunal
+        </button>
 
         {/* Unified Sleek 3D Squad Bottom Command Dock */}
         <div
@@ -1029,9 +1046,40 @@ export const YetiSquadPanel: React.FC<{ onOpen3D?: () => void; is3DOverlay?: boo
     );
   }
 
-  /* Mode B: Clean 2D Editorial Workspace */
+  /* Mode B: Dedicated Dark-Fjord Yeti Tribunal Courtroom (`/tribunal`) */
+  if (initialTribunal) {
+    return (
+      <div className="fjord-band mx-auto flex w-full max-w-[1220px] flex-col gap-6 px-5 py-7 sm:px-8 sm:py-9">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--fjord-line)' }}>
+          <div className="space-y-1.5">
+            <p className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
+              Adversarial Verification Courtroom · /tribunal
+            </p>
+            <h1 className="font-editorial text-[clamp(2.1rem,3.6vw,3.1rem)] leading-[1.02] text-[#f4f7fb]">
+              Yeti Tribunal
+            </h1>
+            <p className="max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Five AI agents propose transactions; a deterministic firewall tries to break every proposal
+              before anything can ever reach a signer.
+            </p>
+          </div>
+          {onOpenChamber3D && (
+            <button
+              type="button"
+              onClick={onOpenChamber3D}
+              className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12px] text-[#f1f5fa]"
+            >
+              <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Enter 3D Chamber
+            </button>
+          )}
+        </header>
+        <TribunalArenaPanel />
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 pb-12">
+    <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-5 pb-12">
       {renderEditorialContent(false)}
     </div>
   );

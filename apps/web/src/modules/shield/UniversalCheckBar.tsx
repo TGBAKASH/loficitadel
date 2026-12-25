@@ -44,6 +44,7 @@ import {
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
+import { HairlineLedger, ThermalCoreBar } from '../../design-system';
 import { acousticDirector } from '../../engine';
 import {
   HolderBubbleClusterCanvas,
@@ -591,30 +592,32 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         const totalTxns = (mkt?.buys24h ?? 0) + (mkt?.sells24h ?? 0);
         const buyRatioPct = totalTxns > 0 ? Math.round(((mkt?.buys24h ?? 0) / totalTxns) * 100) : 50;
 
+        const totalDirectCash = directPools?.totalRealQuoteUsd ?? 0;
+        const totalDirectPaper = directPools?.totalPaperTokenUsd ?? 0;
+        const cashDenom = totalDirectCash + totalDirectPaper;
+        const realCashPct = cashDenom > 0 ? (totalDirectCash / cashDenom) * 100 : (mkt?.totalLiquidityUsd ? 50 : 0);
+
         return (
           <div
-            className="space-y-4 rounded-xl p-4 sm:p-5"
-            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+            className="space-y-6 border-y py-6"
+            style={{ borderColor: 'var(--line)' }}
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <TokenAvatar symbol={sym} coinType={rep.coinType ?? undefined} iconUrl={mkt?.iconUrl} size={42} />
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div className="flex min-w-0 items-center gap-4">
+                <TokenAvatar symbol={sym} coinType={rep.coinType ?? undefined} iconUrl={mkt?.iconUrl} size={50} />
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <h3 className="font-editorial text-[clamp(1.85rem,3vw,2.6rem)] leading-none" style={{ color: 'var(--text-primary)' }}>
                       {dedupeCoinName(rep)}
                     </h3>
-                    <span
-                      className="tabular-mono rounded px-1.5 py-0.5 text-[10px] font-medium uppercase"
-                      style={{ background: 'var(--surface-inset)', color: 'var(--text-secondary)', border: '1px solid var(--line)' }}
-                    >
+                    <span className="eyebrow-label">
                       Sui {rep.network} · v{rep.packageInfo.version}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyCa(coinType)}
-                    className="tabular-mono mt-1 inline-flex max-w-full items-center gap-1.5 text-[11px] hover:underline"
+                    className="tabular-mono mt-1.5 inline-flex max-w-full items-center gap-1.5 text-[11px] hover:underline"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <span className="truncate">{coinType}</span>
@@ -623,16 +626,16 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {dexLinks.map((lnk) => (
                   <a
                     key={lnk.label}
                     href={lnk.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-secondary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium"
+                    className="btn-secondary inline-flex h-8 items-center gap-1 px-3 text-[11.5px] font-medium"
                   >
-                    {lnk.label} <ExternalLink className="h-2.5 w-2.5" />
+                    {lnk.label} <ExternalLink className="h-3 w-3" />
                   </a>
                 ))}
                 {mkt?.topPairUrl && (
@@ -640,71 +643,69 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     href={mkt.topPairUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-secondary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium"
+                    className="btn-secondary inline-flex h-8 items-center gap-1 px-3 text-[11.5px] font-medium"
                   >
-                    DexScreener <ExternalLink className="h-2.5 w-2.5" />
+                    DexScreener <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
                 <a
                   href={`https://suiscan.xyz/${rep.network}/object/${rep.packageId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-secondary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium"
+                  className="btn-secondary inline-flex h-8 items-center gap-1 px-3 text-[11.5px] font-medium"
                 >
-                  SuiScan <ExternalLink className="h-2.5 w-2.5" />
+                  SuiScan <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
             </div>
 
+            {/* Thermal Core Liquidity Bar — Amber real cash vs. frosted paper side */}
+            <ThermalCoreBar
+              realCashPct={realCashPct}
+              realLabel={
+                directPools?.live && directPools.poolsFound > 0
+                  ? `${formatUsdCompact(totalDirectCash)} real cash (SUI/USDC)`
+                  : 'Real pool cash backing (direct validator scan)'
+              }
+              paperLabel={
+                directPools?.live && directPools.poolsFound > 0
+                  ? `${formatUsdCompact(totalDirectPaper)} paper token side`
+                  : mkt?.found
+                    ? `${formatUsdCompact(mkt.totalLiquidityUsd)} indexed liquidity`
+                    : 'No active pools yet'
+              }
+            />
+
             {mkt?.found && (
-              <div
-                className="grid grid-cols-2 gap-3 pt-3 sm:grid-cols-5"
-                style={{ borderTop: '1px solid var(--line)' }}
-              >
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Live Price</p>
-                  <p className="tabular-mono mt-0.5 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {formatTokenPriceUsd(mkt.priceUsd)}
-                  </p>
-                  <p className="tabular-mono text-[10px]">
-                    <span style={{ color: mkt.priceChange1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                      1h {mkt.priceChange1h >= 0 ? '+' : ''}{mkt.priceChange1h.toFixed(1)}%
-                    </span>{' '}
-                    <span style={{ color: 'var(--text-muted)' }}>·</span>{' '}
-                    <span style={{ color: mkt.priceChange24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                      24h {mkt.priceChange24h >= 0 ? '+' : ''}{mkt.priceChange24h.toFixed(1)}%
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Aggregated Liq</p>
-                  <p className="tabular-mono mt-0.5 text-sm font-semibold" style={{ color: 'var(--ok)' }}>
-                    {formatUsdCompact(mkt.totalLiquidityUsd)}
-                  </p>
-                  <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{mkt.pools.length} live pool(s)</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>24h Volume</p>
-                  <p className="tabular-mono mt-0.5 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {formatUsdCompact(mkt.totalVolume24hUsd)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>FDV</p>
-                  <p className="tabular-mono mt-0.5 text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    {formatUsdCompact(mkt.fdvUsd)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>24h Buy / Sell</p>
-                  <p className="tabular-mono mt-0.5 text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                    <span style={{ color: 'var(--ok)' }}>{mkt.buys24h}</span> / <span style={{ color: 'var(--danger)' }}>{mkt.sells24h}</span>
-                  </p>
-                  <div className="mt-1 flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--danger-bg)' }}>
-                    <div className="h-full" style={{ width: `${buyRatioPct}%`, background: 'var(--ok)' }} />
-                  </div>
-                </div>
-              </div>
+              <HairlineLedger
+                items={[
+                  {
+                    label: 'Live Price',
+                    value: formatTokenPriceUsd(mkt.priceUsd),
+                    hint: `1h ${mkt.priceChange1h >= 0 ? '+' : ''}${mkt.priceChange1h.toFixed(1)}% · 24h ${mkt.priceChange24h >= 0 ? '+' : ''}${mkt.priceChange24h.toFixed(1)}%`,
+                  },
+                  {
+                    label: 'Aggregated Liq',
+                    value: formatUsdCompact(mkt.totalLiquidityUsd),
+                    tone: 'amber',
+                    hint: `${mkt.pools.length} live pool(s)`,
+                  },
+                  {
+                    label: '24h Volume',
+                    value: formatUsdCompact(mkt.totalVolume24hUsd),
+                  },
+                  {
+                    label: 'FDV',
+                    value: formatUsdCompact(mkt.fdvUsd),
+                  },
+                  {
+                    label: '24h Buy Pressure',
+                    value: `${buyRatioPct}%`,
+                    tone: buyRatioPct >= 50 ? 'ok' : 'danger',
+                    hint: `${mkt.buys24h} buys / ${mkt.sells24h} sells`,
+                  },
+                ]}
+              />
             )}
           </div>
         );

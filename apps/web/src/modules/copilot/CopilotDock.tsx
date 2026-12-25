@@ -464,11 +464,12 @@ export const CopilotDock: React.FC = () => {
     <aside
       role="dialog"
       aria-label="Glacier AI Assistant"
-      className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[4px] border sm:bottom-4 sm:right-4"
+      className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[3px] border sm:bottom-4 sm:right-4"
       style={{
         width: expanded ? 'min(560px, calc(100vw - 32px))' : '390px',
         height: expanded ? 'min(680px, calc(100dvh - 96px - env(safe-area-inset-bottom)))' : 'min(540px, calc(100dvh - 96px - env(safe-area-inset-bottom)))',
-        background: 'var(--surface)',
+        background: 'var(--rail-bg)',
+        backdropFilter: 'blur(20px) saturate(140%)',
         borderColor: 'var(--line-strong)',
       }}
     >

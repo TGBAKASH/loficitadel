@@ -15,6 +15,11 @@ describe('Glacier SPA history router', () => {
     );
     expect(buildRouteUrl({ district: 'deepbook', pool: 'SUI_USDC' })).toBe('/markets?pair=SUI_USDC');
     expect(buildRouteUrl({ district: 'squad' })).toBe('/squad');
+    expect(buildRouteUrl({ district: 'squad', squadSubTab: 'tribunal' })).toBe('/tribunal');
+    expect(parseRouteFromLocation('/tribunal', '')).toMatchObject({
+      district: 'squad',
+      squadSubTab: 'tribunal',
+    });
 
     expect(parseRouteFromLocation('/check', '?q=DEEP&net=mainnet')).toMatchObject({
       district: 'shield',

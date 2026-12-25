@@ -22,30 +22,29 @@ export const FrostPanel: React.FC<FrostPanelProps> = ({
   const borderColor = variant === 'danger' ? 'var(--danger)' : 'var(--line)';
   return (
     <section
-      className={`${padded ? 'p-5 sm:p-6' : ''} ${className}`}
+      className={`${padded ? 'py-2 sm:py-3' : ''} ${className}`}
       style={{
-        background: 'var(--surface)',
-        border: `1px solid ${borderColor}`,
-        borderRadius: '6px',
+        background: 'transparent',
+        borderTop: variant === 'danger' ? `2px solid ${borderColor}` : 'none',
       }}
       {...rest}
     >
       {(title || action) && (
         <header
-          className="mb-5 flex flex-wrap items-baseline justify-between gap-3 pb-4"
+          className="mb-6 flex flex-wrap items-end justify-between gap-4 pb-5"
           style={{ borderBottom: '1px solid var(--line)' }}
         >
           <div className="min-w-0">
             {title && (
               <h2
-                className="display-heading text-[20px] font-medium leading-tight tracking-[-0.02em]"
+                className="font-editorial text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.05]"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-1 max-w-2xl text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {subtitle}
               </p>
             )}

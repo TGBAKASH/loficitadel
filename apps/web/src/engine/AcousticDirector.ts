@@ -38,11 +38,13 @@ const SQUAD_AGENT_NOTES: Record<SquadAgentId, number> = {
 };
 
 function readSavedMute(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return true;
   try {
-    return window.localStorage.getItem('glacier-audio-muted') === '1';
+    const raw = window.localStorage.getItem('glacier-audio-muted');
+    if (raw === '0') return false;
+    return true; // Strictly muted by default until user opts in!
   } catch {
-    return false;
+    return true;
   }
 }
 

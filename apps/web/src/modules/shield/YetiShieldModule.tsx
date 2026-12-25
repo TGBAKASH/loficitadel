@@ -35,15 +35,15 @@ export const YetiShieldPanel: React.FC<{ onOpenSwarm3D?: () => void }> = ({ onOp
           activeTab === 'cleaner'
             ? 'Rent refund'
             : activeTab === 'firewall'
-              ? 'Pre-sign transaction firewall'
-              : 'Check a token, pool, or wallet'
+              ? 'Pre-sign firewall'
+              : 'Ice-core inspector'
         }
         subtitle={
           activeTab === 'cleaner'
-            ? 'Close empty coins and merge split balances to get locked SUI back. 0% fee.'
+            ? 'Close empty coins and merge split balances to reclaim locked SUI storage deposits. 0% fee.'
             : activeTab === 'firewall'
-              ? 'Simulate any unsigned transaction on Sui validators before clicking Approve.'
-              : 'Direct-chain pool cash X-ray, real-supply bubble map, wash-trade detection & exit cliff test.'
+              ? 'Dry-run any unsigned transaction directly on Sui validators before clicking Approve.'
+              : 'Thermal cash X-ray, real-supply bubble clusters, wash-trade tape & exit liquidity slope.'
         }
       >
         <div className="mb-5">

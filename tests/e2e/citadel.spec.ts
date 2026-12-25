@@ -144,7 +144,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       // Test Check Split 3D with live contract graph toggle on desktop!
     if (!isMobile) {
       await page.getByRole('table').locator('tbody tr').first().click();
-      await expect(page.getByText('Check a token, pool, or wallet')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('Ice-core inspector')).toBeVisible({ timeout: 10000 });
       await page.waitForTimeout(2500);
       await page.getByRole('button', { name: 'Split 3D' }).click();
       await page.waitForTimeout(1800);
@@ -163,10 +163,43 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     }
     await expect(page.getByRole('heading', { name: 'Top Net Inflow' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'DeepBook Pairs' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Mute sound effects|Unmute sound effects/i })).toBeVisible();
+    // Verify default theme is Bright Sunlit Arctic Snow & audio is strictly MUTED by default!
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.getByRole('button', { name: 'Unmute sound effects' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ask Glacier AI' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Missions/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Editorial View/i })).toHaveCount(0);
     await expect(page.getByText(/\d+B\s*\d+S/)).toHaveCount(0);
+
+    // Capture scrolled Sunlit -> Twilight Dusk transition & interactive Igloo interior on desktop!
+    if (!isMobile) {
+      const enterIgloo = page.getByRole('button', { name: 'Enter', exact: true });
+      if (await enterIgloo.isVisible().catch(() => false)) {
+        await enterIgloo.click();
+        await page.waitForTimeout(550);
+        await expect(page.getByText('Inside the Hearth', { exact: true })).toBeVisible();
+        await page.screenshot({ path: 'test-results/01f-igloo-interior.png', fullPage: false });
+        await page.getByRole('button', { name: 'Step Outside' }).click();
+        await page.waitForTimeout(300);
+      }
+
+      // Scroll down to -240m Twilight Fjord Hearth and confirm --dusk-t ramps up!
+      await page.evaluate(() => {
+        const scroller = document.querySelector('.workspace-pane');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      });
+      await page.waitForTimeout(700);
+      const duskVal = await page.evaluate(() =>
+        Number(getComputedStyle(document.documentElement).getPropertyValue('--dusk-t') || '0'),
+      );
+      expect(duskVal).toBeGreaterThan(0.5);
+      await page.screenshot({ path: 'test-results/01e-home-dusk-scrolled.png', fullPage: false });
+      await page.evaluate(() => {
+        const scroller = document.querySelector('.workspace-pane');
+        if (scroller) scroller.scrollTop = 0;
+      });
+      await page.waitForTimeout(350);
+    }
 
     // Capture live 3D Sanctuary Overview alignment & HUD on desktop
     if (!isMobile) {
@@ -187,7 +220,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.waitForTimeout(200);
     } else {
       await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(650);
       await page.screenshot({ path: 'test-results/01-overview-dark.png', fullPage: false });
       await page.getByRole('button', { name: 'Switch to light mode' }).click();
       await page.waitForTimeout(260);
@@ -207,7 +240,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.screenshot({ path: 'test-results/03-squad-3d-live.png' });
     }
 
-    // Open collapsible right drawer
+    // Open collapsible right drawer (confirm zero Editorial View!)
+    await expect(page.getByRole('button', { name: /Editorial View/i })).toHaveCount(0);
     await page.getByRole('button', { name: 'Open Agents drawer' }).click();
     await page.waitForTimeout(450);
     await expect(page.getByRole('heading', { name: 'Yeti Squad' })).toBeVisible();
@@ -232,18 +266,10 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByRole('dialog', { name: 'Saved Yeti Loadout Bag' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Back to AI Squad -> open Editorial 2D View for tamper + Tribunal checks
-    await page.getByRole('button', { name: 'AI Squad', exact: true }).click();
-    await page.waitForTimeout(350);
-    await page.getByRole('button', { name: 'Editorial View' }).click();
-    await expect(page.getByRole('heading', { name: 'Yeti Squad' })).toBeVisible();
-    await page.getByRole('button', { name: /Test Rug Veto/i }).click();
-    await page.waitForTimeout(800);
-    await page.getByRole('button', { name: /Simulate Tamper/i }).click();
-    await expect(page.getByText(/TAMPER @ step/i)).toBeVisible();
-    await page.screenshot({ path: `test-results/${prefix}03-squad-editorial.png` });
-
-    await page.getByRole('button', { name: 'Red-Team', exact: true }).click();
+    // Open dedicated `/tribunal` dark-fjord courtroom in 1 click!
+    await page.getByRole('button', { name: 'Tribunal', exact: true }).click();
+    await expect(page).toHaveURL(/\/tribunal$/);
+    await expect(page.getByRole('heading', { name: 'Yeti Tribunal' })).toBeVisible();
     await expect(page.getByText(/ENCLAVE-READY SOURCE/i)).toBeVisible();
     await page.getByRole('button', { name: /Run All 15 Attacks/i }).click();
     await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();

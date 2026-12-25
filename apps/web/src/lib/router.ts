@@ -10,7 +10,8 @@ import type { CitadelDistrictId } from '@lofi-citadel/shared-types';
 
 export interface RouteTarget {
   readonly district: CitadelDistrictId;
-  readonly shieldTab?: 'deep' | 'cleaner';
+  readonly shieldTab?: 'deep' | 'cleaner' | 'firewall';
+  readonly squadSubTab?: 'chamber' | 'tribunal';
   readonly query?: string;
   readonly network?: 'mainnet' | 'testnet';
   readonly address?: string;
@@ -60,7 +61,9 @@ export function parseRouteFromLocation(
 
   switch (cleanPath) {
     case '/squad':
-      return { pathname: cleanPath, district: 'squad' };
+      return { pathname: cleanPath, district: 'squad', squadSubTab: 'chamber' };
+    case '/tribunal':
+      return { pathname: '/tribunal', district: 'squad', squadSubTab: 'tribunal' };
     case '/runway':
     case '/vault':
       return { pathname: '/runway', district: 'vault' };
@@ -109,7 +112,9 @@ export function buildRouteUrl(target: RouteTarget): string {
   const params = new URLSearchParams();
   let path = PATH_BY_DISTRICT[target.district] ?? '/';
 
-  if (target.district === 'shield' && target.shieldTab === 'cleaner') {
+  if (target.district === 'squad' && target.squadSubTab === 'tribunal') {
+    path = '/tribunal';
+  } else if (target.district === 'shield' && target.shieldTab === 'cleaner') {
     path = '/rent';
     if (target.address) params.set('addr', target.address);
     if (target.network) params.set('net', target.network);

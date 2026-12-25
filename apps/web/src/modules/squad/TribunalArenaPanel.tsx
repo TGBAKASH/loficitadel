@@ -28,6 +28,7 @@ import {
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
+import { IceVeinFirewallCanvas } from './IceVeinFirewallCanvas';
 
 const VAULT = CITADEL_TESTNET_DEPLOYMENTS.packages.aegis_vault;
 const TRIBUNAL = CITADEL_TESTNET_DEPLOYMENTS.packages.yeti_tribunal;
@@ -216,9 +217,16 @@ export const TribunalArenaPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-6 text-xs">
+      {/* Live Ice-Vein Firewall Visualizer */}
+      <IceVeinFirewallCanvas
+        activeAttack={singleResult}
+        blockedCount={suiteSummary?.blockedCount ?? 0}
+        totalCount={suiteSummary?.total ?? RED_TEAM_SCENARIOS.length}
+      />
+
       {/* Honest Enclave & On-Chain Verifier Status */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 border-b pb-6 md:grid-cols-2" style={{ borderColor: 'var(--line)' }}>
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>

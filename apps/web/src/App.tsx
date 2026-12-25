@@ -38,6 +38,7 @@ import { probeBackendHealth } from './lib/apiClient';
 import { useCitadelStore } from './stores/useCitadelStore';
 import { BootSplashController } from './components/BootSplash';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { ElevationRuler } from './components/ElevationRuler';
 import { Overview3DHud } from './components/Overview3DHud';
 import { SanctuaryOverview } from './modules/sanctuary/SanctuaryModule';
 import {
@@ -122,7 +123,7 @@ const NAV_ITEMS: NavEntry[] = [
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
-const THEME_STORAGE_KEY = 'lofi-theme-v3';
+const THEME_STORAGE_KEY = 'glacier-theme-v1';
 
 export const App: React.FC = () => {
   const district = useCitadelStore((s) => s.activeDistrict);
@@ -171,6 +172,10 @@ export const App: React.FC = () => {
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   const [surfaceMode, setSurfaceMode] = React.useState<ViewSurfaceMode>('terminal');
   const [splitRatio, setSplitRatio] = React.useState<number>(0.48);
+  const [duskProgress, setDuskProgress] = React.useState<number>(0);
+  const [squadSubTab, setSquadSubTab] = React.useState<'chamber' | 'tribunal'>('chamber');
+  const mainScrollRef = React.useRef<HTMLDivElement>(null);
+  const rafScrollRef = React.useRef<number | null>(null);
   const view3D = surfaceMode !== 'terminal';
   const setView3D = React.useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setSurfaceMode((cur) => {
@@ -180,14 +185,46 @@ export const App: React.FC = () => {
   }, []);
 
   const handleMainScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const norm = Math.min(1, e.currentTarget.scrollTop / 180);
-    document.documentElement.style.setProperty('--sy', norm.toFixed(3));
+    const el = e.currentTarget;
+    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+    const top = el.scrollTop;
+    const progress = Math.min(1, Math.max(0, top / maxScroll));
+    // Daylight -> Dusk transition ramps smoothly across the scroll journey
+    const duskT = district === 'sanctuary' ? Math.min(1, Math.max(0, (progress - 0.34) / 0.44)) : Math.min(1, top / 680) * 0.12;
+    if (rafScrollRef.current !== null) return;
+    rafScrollRef.current = window.requestAnimationFrame(() => {
+      rafScrollRef.current = null;
+      document.documentElement.style.setProperty('--sy', progress.toFixed(3));
+      document.documentElement.style.setProperty('--dusk-t', duskT.toFixed(3));
+      document.documentElement.setAttribute('data-scrolled-dusk', duskT >= 0.5 ? '1' : '0');
+      setDuskProgress(progress);
+    });
+  }, [district]);
+
+  React.useEffect(() => {
+    // Reset scroll dusk depth on route changes so top of every page opens crisply
+    document.documentElement.style.setProperty('--sy', '0');
+    document.documentElement.style.setProperty('--dusk-t', theme === 'dark' ? '1' : '0');
+    document.documentElement.setAttribute('data-scrolled-dusk', theme === 'dark' ? '1' : '0');
+    setDuskProgress(0);
+    if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+  }, [district, theme]);
+
+  React.useEffect(() => {
+    return () => {
+      if (rafScrollRef.current !== null) window.cancelAnimationFrame(rafScrollRef.current);
+    };
+  }, []);
+
+  const handleJumpElevation = React.useCallback((stopId: string) => {
+    const el = document.getElementById(`elevation-${stopId}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B111E' : '#F4F7FB');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#07101D' : '#F6F8FB');
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -217,10 +254,19 @@ export const App: React.FC = () => {
   // Hydrate initial route from real URL + wire Chrome Back / Forward (`popstate`)
   const applyParsedRoute = React.useCallback((parsed: ReturnType<typeof parseRouteFromLocation>) => {
     const st = useCitadelStore.getState();
+    if (parsed.district === 'squad') {
+      const sub = parsed.squadSubTab ?? 'chamber';
+      setSquadSubTab(sub);
+      st.setDistrict('squad');
+      setSurfaceMode(sub === 'tribunal' ? 'terminal' : 'stage');
+      return;
+    }
     if (parsed.district === 'shield') {
       if (parsed.shieldTab === 'cleaner') {
         if (parsed.address) st.setPendingRefundAddress(parsed.address);
         st.setShieldTab('cleaner');
+      } else if (parsed.shieldTab === 'firewall') {
+        st.setShieldTab('firewall');
       } else {
         st.setShieldTab('deep');
         if (parsed.query) {
@@ -235,7 +281,7 @@ export const App: React.FC = () => {
       if (parsed.swapCoinType) st.setPendingSwapCoinType(parsed.swapCoinType);
     }
     st.setDistrict(parsed.district);
-    setSurfaceMode(parsed.district === 'squad' ? 'stage' : 'terminal');
+    setSurfaceMode('terminal');
   }, []);
 
   React.useEffect(() => {
@@ -327,6 +373,7 @@ export const App: React.FC = () => {
         district: item.id,
         action: () => selectDistrict(item.id),
       })),
+      { id: 'nav-tribunal', label: 'Yeti Tribunal (15-Attack Courtroom)', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
       { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
@@ -337,9 +384,21 @@ export const App: React.FC = () => {
     [view3D, copilotOpen, theme, setDistrict, setShieldTab, setCopilotOpen],
   );
 
-  const selectDistrict = (id: CitadelDistrictId, shieldTabOverride?: 'deep' | 'cleaner') => {
+  const selectDistrict = (
+    id: CitadelDistrictId,
+    shieldTabOverride?: 'deep' | 'cleaner' | 'firewall',
+    squadSubOverride?: 'chamber' | 'tribunal',
+  ) => {
     setDistrict(id);
-    setSurfaceMode(id === 'squad' ? 'stage' : 'terminal');
+    if (id === 'squad') {
+      const sub = squadSubOverride ?? 'chamber';
+      setSquadSubTab(sub);
+      setSurfaceMode(sub === 'tribunal' ? 'terminal' : 'stage');
+      setMobileMenuOpen(false);
+      pushAppRoute({ district: 'squad', squadSubTab: sub });
+      return;
+    }
+    setSurfaceMode('terminal');
     setMobileMenuOpen(false);
     pushAppRoute({ district: id, shieldTab: shieldTabOverride });
   };
@@ -347,11 +406,12 @@ export const App: React.FC = () => {
   return (
     <div className="citadel-atmosphere relative flex h-screen w-screen flex-col overflow-hidden" style={{ color: 'var(--text-primary)' }}>
       <AmbientBackdrop />
+      <div className="dusk-sky-layer" aria-hidden="true" />
       <BootSplashController />
 
-      {/* Flat 56px Architectural Header — hairline rule, sliding underline nav */}
+      {/* Architectural Arctic Header — hairlines, serif brand wordmark, Sunlit/Dusk switch */}
       {!cinemaMode && (
-        <header className="glass-rail relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <header className="glacier-header relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
           {/* Left: Brand + Desktop Sliding Underline Navigation */}
           <div className="flex h-full min-w-0 items-center gap-7">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -372,9 +432,9 @@ export const App: React.FC = () => {
                 <img
                   src="/glacier-mark.svg"
                   alt="Glacier"
-                  className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-sm"
+                  className="h-6 w-6 shrink-0 object-contain"
                 />
-                <span className="hidden truncate text-[15px] font-bold tracking-[-0.02em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                <span className="font-editorial hidden truncate text-[22px] leading-none tracking-[0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
                   Glacier
                 </span>
               </button>
@@ -614,27 +674,38 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Contextual Sub-Nav when inside Agents / Yeti Runway */}
+      {/* Contextual Sub-Nav when inside Squad / Tribunal / Yeti Runway */}
       {!cinemaMode && (district === 'squad' || district === 'vault') && (
-        <div className="glass-rail flex h-10 shrink-0 items-center justify-start gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="glacier-header flex h-10 shrink-0 items-center justify-start gap-7 px-4 sm:px-6 lg:px-10">
           <button
             type="button"
-            onClick={() => { setDistrict('squad'); setView3D(true); }}
-            className="flex h-full items-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors"
+            onClick={() => selectDistrict('squad', undefined, 'chamber')}
+            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
             style={{
-              color: district === 'squad' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: district === 'squad' ? 'var(--text-primary)' : 'transparent',
+              color: district === 'squad' && squadSubTab === 'chamber' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: district === 'squad' && squadSubTab === 'chamber' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
-            <Radio className="h-3.5 w-3.5" /> AI Squad
+            <Radio className="h-3.5 w-3.5" /> 5-Yeti Chamber
+          </button>
+          <button
+            type="button"
+            onClick={() => selectDistrict('squad', undefined, 'tribunal')}
+            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
+            style={{
+              color: district === 'squad' && squadSubTab === 'tribunal' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: district === 'squad' && squadSubTab === 'tribunal' ? 'var(--hearth-amber)' : 'transparent',
+            }}
+          >
+            <Shield className="h-3.5 w-3.5" /> Tribunal
           </button>
           <button
             type="button"
             onClick={() => selectDistrict('vault')}
-            className="flex h-full items-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors"
+            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
             style={{
               color: district === 'vault' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: district === 'vault' ? 'var(--text-primary)' : 'transparent',
+              borderBottomColor: district === 'vault' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
             <Crown className="h-3.5 w-3.5" /> Yeti Runway
@@ -719,11 +790,14 @@ export const App: React.FC = () => {
                   <YetiRunwayModule />
                 </React.Suspense>
               </div>
-            ) : district === 'squad' && view3D && supports3D ? (
+            ) : district === 'squad' && squadSubTab === 'chamber' && view3D && supports3D ? (
               !cinemaMode && (
                 <div className="glass-scope pointer-events-none absolute inset-0 z-20 overflow-hidden">
                   <React.Suspense fallback={<PanelFallback />}>
-                    <YetiSquadPanel is3DOverlay onOpen3D={() => setSurfaceMode('terminal')} />
+                    <YetiSquadPanel
+                      is3DOverlay
+                      onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
+                    />
                   </React.Suspense>
                 </div>
               )
@@ -744,7 +818,7 @@ export const App: React.FC = () => {
                       {district === 'deepbook' && <DeepBookPanel />}
                       {district === 'shield' && (
                         <YetiShieldPanel
-                          onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('stage'); }}
+                          onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
                         />
                       )}
                       {district === 'wellspring' && <WellspringPanel />}
@@ -753,25 +827,44 @@ export const App: React.FC = () => {
                 </div>
               )
             ) : (
-              <div key={district} onScroll={handleMainScroll} className="workspace-pane page-enter h-full w-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+              <div
+                ref={mainScrollRef}
+                key={`${district}-${squadSubTab}`}
+                onScroll={handleMainScroll}
+                className="workspace-pane frost-route-enter relative z-10 h-full w-full overflow-y-auto"
+              >
+                {district === 'sanctuary' && !cinemaMode && (
+                  <ElevationRuler progress={duskProgress} onJump={handleJumpElevation} />
+                )}
                 <React.Suspense fallback={<PanelFallback />}>
                   {district === 'sanctuary' ? (
-                    <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} />
+                    <SanctuaryOverview
+                      duskProgress={theme === 'dark' ? 1 : duskProgress}
+                      isDark={theme === 'dark'}
+                      onOpen3D={() => setSurfaceMode('stage')}
+                      onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
+                    />
                   ) : (
-                    <div className="glass-scope">
-                      {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('split')} />}
-                      {district === 'walrus' && <div className="mx-auto max-w-[1060px]"><WalrusArchivePanel /></div>}
-                      {district === 'deepbook' && <div className="mx-auto max-w-[1060px]"><DeepBookPanel /></div>}
+                    <div className="glass-scope px-4 py-7 sm:px-8 sm:py-9 lg:px-12">
+                      {district === 'squad' && (
+                        <YetiSquadPanel
+                          initialTribunal={squadSubTab === 'tribunal'}
+                          onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
+                          onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')}
+                        />
+                      )}
+                      {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
+                      {district === 'deepbook' && <div className="mx-auto max-w-[1160px]"><DeepBookPanel /></div>}
                       {district === 'shield' && (
-                        <div className="mx-auto max-w-[1080px]">
+                        <div className="mx-auto max-w-[1180px]">
                           <YetiShieldPanel
-                            onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('stage'); }}
+                            onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
                           />
                         </div>
                       )}
-                      {district === 'wellspring' && <div className="mx-auto max-w-[1060px]"><WellspringPanel /></div>}
-                      {district === 'sdk' && <div className="mx-auto max-w-[1060px]"><SdkHubPanel /></div>}
-                      {district === 'ops' && <div className="mx-auto max-w-[1060px]"><OpsConsolePanel /></div>}
+                      {district === 'wellspring' && <div className="mx-auto max-w-[1160px]"><WellspringPanel /></div>}
+                      {district === 'sdk' && <div className="mx-auto max-w-[1120px]"><SdkHubPanel /></div>}
+                      {district === 'ops' && <div className="mx-auto max-w-[1120px]"><OpsConsolePanel /></div>}
                     </div>
                   )}
                 </React.Suspense>

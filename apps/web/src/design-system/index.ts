@@ -1,4 +1,5 @@
 export * from './FrostPanel';
+export * from './EditorialPrimitives';
 export * from './TelemetryMetric';
 export * from './RadialGauge';
 export * from './AddressPill';

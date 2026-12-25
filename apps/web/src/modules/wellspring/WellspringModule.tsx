@@ -2,6 +2,7 @@ import React from 'react';
 import { Droplets, Sun } from 'lucide-react';
 import { FOUNDATION_BENCHMARKS, FOUNDATION_SITES, LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 import { FrostPanel, TelemetryMetric, AddressPill } from '../../design-system';
+import { ArcticImagePlate } from '../../components/ArcticImagePlate';
 import { translate } from '../../i18n';
 import { acousticDirector } from '../../engine';
 import {
@@ -158,6 +159,15 @@ export const WellspringPanel: React.FC = () => {
         subtitle={translate(locale, 'wellspring.subtitle')}
         variant="aqua"
       >
+        <div className="mb-6">
+          <ArcticImagePlate
+            src="/arctic/glacier_ridge_dusk.webp"
+            alt="Arctic glacier freshwater basin in twilight"
+            caption="From glacier watersheds to solar boreholes — transparent on-chain impact accounting."
+            meta="5 ACTIVE REGIONS"
+            aspectClass="aspect-[21/7]"
+          />
+        </div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <AddressPill
             address={LOFI_FOUNDATION_TREASURY}

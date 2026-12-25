@@ -27,9 +27,12 @@ import {
   searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
+import { ArcticImagePlate } from '../../components/ArcticImagePlate';
+import { IglooPortalStage } from '../../components/IglooPortalStage';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
+import { ParallaxGlacierDivider } from './ParallaxGlacierDivider';
 import { pushAppRoute } from '../../lib/router';
-import { SlidingTabs, TickFlashValue } from '../../design-system';
+import { IceDivider, SlidingTabs, TickFlashValue } from '../../design-system';
 import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
@@ -124,13 +127,24 @@ interface ScreenerRow {
 }
 
 /**
- * Editorial Sui Market & Security Screener (`SanctuaryModule.tsx`).
- * Clean light-mode screener table + quiet right rail — zero AI promo hero,
- * zero identical Bento cards, zero nested grey boxes.
+ * GLACIER Home (`SanctuaryModule.tsx`) — 4-Elevation Sunlit -> Dusk Arctic Journey.
+ *   0m   Sunlit Glacier Ridge : Editorial Serif Masthead + Frameless Sui Omnibar + Interactive 3D Glowing Igloo
+ *  -60m  Ice Shelf Spread     : Asymmetric hairline index (Trending & Net Inflow | New Launches & DeepBook Pairs)
+ * -130m  Glacial Ledger       : Borderless full-width Sui screener with real coin logos & hover actions
+ * -240m  Twilight Fjord Hearth: Smooth daylight -> dusk crossing + aurora + Warm Amber Rent Refund & Verified Contracts
  */
-export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: boolean }> = ({
+export const SanctuaryOverview: React.FC<{
+  onOpen3D?: () => void;
+  onOpenTribunal?: () => void;
+  isSplitPane?: boolean;
+  duskProgress?: number;
+  isDark?: boolean;
+}> = ({
   onOpen3D,
+  onOpenTribunal,
   isSplitPane = false,
+  duskProgress = 0,
+  isDark = false,
 }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
@@ -428,589 +442,690 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
   );
 
   return (
-    <div className={isSplitPane ? 'w-full space-y-5' : 'mx-auto w-full max-w-[1300px] space-y-5'}>
-      {/* 1. Compact Command Bar + Live Ticker Strip (Zero Promo Hero!) */}
-      <section className="flex flex-col gap-3 border-b pb-4" style={{ borderColor: 'var(--line)' }}>
-        <div className="flex flex-col gap-3 @min-[920px]:flex-row @min-[920px]:items-center @min-[920px]:justify-between">
-          <form onSubmit={submitQuery} className="flex min-w-0 flex-1 items-center gap-2 @min-[920px]:max-w-[600px]">
-            <div
-              className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 transition-colors focus-within:border-[var(--accent)]"
-              style={{
-                background: 'var(--surface)',
-                border: '1px solid var(--line-strong)',
-              }}
-            >
-              <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Check any Sui token, wallet, URL, or transaction"
-                placeholder="Paste Sui coin CA, ticker, 0x wallet, tx hash, or URL"
-                className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+    <div className="w-full">
+      {/* ================================================================
+       * ELEVATION 0m — SUNLIT GLACIER RIDGE (Editorial Hero + 3D Igloo)
+       * ================================================================ */}
+      <section
+        id="elevation-ridge"
+        className={
+          isSplitPane
+            ? 'px-4 py-6 sm:px-6'
+            : 'mx-auto w-full max-w-[1380px] px-4 pb-12 pt-8 sm:px-8 sm:pb-16 sm:pt-12 lg:px-12'
+        }
+      >
+        <div
+          className={
+            isSplitPane
+              ? 'space-y-6'
+              : 'grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1.08fr)] lg:gap-14'
+          }
+        >
+          {/* Left Column: Editorial Serif Voice + Frameless Sui Omnibar */}
+          <div className="min-w-0 space-y-6">
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <span className="eyebrow-label">Arctic Sui Sanctuary</span>
+                <span className="h-px w-8" style={{ background: 'var(--line-strong)' }} />
+                <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--hearth-amber)' }}>
+                  0m
+                </span>
+              </div>
+              <h1
+                className="font-editorial text-[clamp(2.65rem,5vw,4.35rem)] leading-[0.98]"
                 style={{ color: 'var(--text-primary)' }}
+              >
+                Read the ice
+                <br />
+                before you cross it.
+              </h1>
+              <p className="max-w-[500px] text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Verify real withdrawable cash inside Sui pools, trace deployer-funded wallets on-chain,
+                dry-run unsigned transactions, and reclaim locked SUI rent at zero fee.
+              </p>
+            </div>
+
+            {/* Frameless Architectural Omnibar */}
+            <form onSubmit={submitQuery} className="space-y-2.5">
+              <div
+                className="flex items-center gap-2 border-b pb-2 transition-colors focus-within:border-[var(--hearth-amber)]"
+                style={{ borderColor: 'var(--line-strong)' }}
+              >
+                <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Check any Sui token, wallet, URL, or transaction"
+                  placeholder="Paste Sui coin CA, ticker, 0x wallet, tx hash, or URL"
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="submit"
+                  className="btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-[12px]"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Audit
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                <span>Try:</span>
+                <button type="button" onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
+                  <TokenAvatar symbol="LOFI" size={15} /> $LOFI
+                </button>
+                <button type="button" onClick={() => inspectTarget('BLUB', 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
+                  <TokenAvatar symbol="BLUB" size={15} /> BLUB
+                </button>
+                <button type="button" onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+                  Phish URL
+                </button>
+                <span className="hidden text-[11px] sm:ml-auto sm:inline" style={{ color: 'var(--text-muted)' }}>
+                  Direct Sui GraphQL · 0% rent fee
+                </span>
+              </div>
+            </form>
+
+            {/* Hairline Live Price Tape */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
+              {tickerStrip.map((t) => {
+                const isPos = t.change24h !== null && t.change24h >= 0;
+                return (
+                  <button
+                    key={t.symbol}
+                    type="button"
+                    onClick={() => (t.symbol === 'SUI' ? navigateDistrict('deepbook') : inspectTarget(t.coinType ?? t.symbol, 'mainnet'))}
+                    className="inline-flex items-center gap-1.5 text-[11.5px] transition hover:opacity-75"
+                  >
+                    <TokenAvatar symbol={t.symbol} coinType={t.coinType} size={17} />
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{t.symbol}</span>
+                    <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                      {t.price > 0 ? formatTokenPriceUsd(t.price) : '—'}
+                    </span>
+                    {t.change24h !== null && t.price > 0 && (
+                      <span
+                        className="text-[10.5px] font-medium tabular-nums"
+                        style={{ color: isPos ? 'var(--ok)' : 'var(--danger)' }}
+                      >
+                        {isPos ? '+' : ''}{t.change24h.toFixed(1)}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right Column: Interactive Blender 4.2 Glowing Ice-Block Igloo */}
+          {!isSplitPane && (
+            <div className="min-w-0">
+              <IglooPortalStage
+                duskProgress={duskProgress}
+                isDark={isDark}
+                onOpenRentRefund={() => openRefund(walletAddress ?? undefined)}
+                onOpenFirewall={() => {
+                  pushAppRoute({ district: 'shield', shieldTab: 'firewall' });
+                  setShieldTab('firewall');
+                  setDistrict('shield');
+                }}
+                onOpenTribunal={() => {
+                  if (onOpenTribunal) {
+                    onOpenTribunal();
+                  } else {
+                    pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' });
+                    setDistrict('squad');
+                  }
+                }}
               />
             </div>
-            <button
-              type="submit"
-              className="btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-4 text-[12px]"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Audit
-            </button>
-          </form>
-
-          {/* Compact Live Ticker Strip */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            {tickerStrip.map((t) => {
-              const isPos = t.change24h !== null && t.change24h >= 0;
-              return (
-                <button
-                  key={t.symbol}
-                  type="button"
-                  onClick={() => (t.symbol === 'SUI' ? navigateDistrict('deepbook') : inspectTarget(t.coinType ?? t.symbol, 'mainnet'))}
-                  className="inline-flex items-center gap-1.5 text-[11px] transition hover:opacity-75"
-                >
-                  <TokenAvatar symbol={t.symbol} coinType={t.coinType} size={18} />
-                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{t.symbol}</span>
-                  <span className="tabular-mono" style={{ color: 'var(--text-secondary)' }}>
-                    {t.price > 0 ? formatTokenPriceUsd(t.price) : '—'}
-                  </span>
-                  {t.change24h !== null && t.price > 0 && (
-                    <span
-                      className="tabular-mono text-[10px] font-medium"
-                      style={{ color: isPos ? 'var(--ok)' : 'var(--danger)' }}
-                    >
-                      {isPos ? '+' : ''}{t.change24h.toFixed(1)}%
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Quiet Quick-Audit Links */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          <span>Quick audit:</span>
-          <button type="button" onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            <TokenAvatar symbol="LOFI" size={14} /> $LOFI
-          </button>
-          <button type="button" onClick={() => inspectTarget('BLUB', 'mainnet')} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            <TokenAvatar symbol="BLUB" size={14} /> BLUB
-          </button>
-          <button type="button" onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            Phish URL
-          </button>
-          <span className="ml-auto hidden text-[11px] @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
-            Live GeckoTerminal · DexScreener · Sui GraphQL · 0% rent fee
-          </span>
+          )}
         </div>
       </section>
 
-      {/* 1.5 Suiscan-Style Domain-Tinted Top-5 Discovery Columns */}
+      {/* ================================================================
+       * ELEVATION -60m — ICE SHELF (Asymmetric Discovery Spread)
+       * ================================================================ */}
       {!isSplitPane && (
-        <ScrollReveal>
-          <section className="grid grid-cols-1 gap-3 @min-[640px]:grid-cols-2 @min-[1100px]:grid-cols-4">
-            {/* Trending 24h (cool sky wash) */}
-            <SpotlightCard
-              className="rounded-xl p-3.5"
-              style={{ background: 'color-mix(in srgb, var(--accent) 5%, var(--surface))', border: '1px solid var(--line)' }}
-            >
-              <div className="mb-2.5 flex items-center justify-between text-[12px]">
-                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>Trending</h2>
-                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>24H</span>
-              </div>
-              <div className="space-y-1">
-                {discoveryTrending.length === 0 ? (
-                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Loading live pools…</p>
-                ) : (
-                  discoveryTrending.map((r, i) => (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
-                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                      </span>
-                      <span className="text-right text-[11.5px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                        {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </SpotlightCard>
+        <section
+          id="elevation-shelf"
+          className="mx-auto w-full max-w-[1380px] space-y-6 px-4 py-10 sm:px-8 lg:px-12"
+        >
+          <IceDivider label="Live Market Pulse" elevation="-60m · Ice Shelf" />
 
-            {/* Top Net Inflow (soft mint wash) */}
-            <SpotlightCard
-              className="rounded-xl p-3.5"
-              style={{ background: 'color-mix(in srgb, var(--ok) 5%, var(--surface))', border: '1px solid var(--line)' }}
-            >
-              <div className="mb-2.5 flex items-center justify-between text-[12px]">
-                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>Top Net Inflow</h2>
-                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Est. 24H</span>
-              </div>
-              <div className="space-y-1">
-                {discoveryInflow.length === 0 ? (
-                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Computing flow…</p>
-                ) : (
-                  discoveryInflow.map(({ row: r, inflow }, i) => (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
-                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                      </span>
-                      <span className="text-right text-[11.5px] font-semibold tabular-nums" style={{ color: inflow >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                        {formatSignedUsd(inflow)}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </SpotlightCard>
+          <ScrollReveal>
+            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
+              {/* Left: Featured Dual Hairline Columns (Trending + Top Net Inflow) */}
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-10">
+                <SpotlightCard className="space-y-3 py-1">
+                  <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                    <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                      Trending
+                    </h2>
+                    <span className="eyebrow-label">24H</span>
+                  </div>
+                  <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                    {discoveryTrending.length === 0 ? (
+                      <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>Loading live pools…</p>
+                    ) : (
+                      discoveryTrending.map((r, i) => (
+                        <button
+                          key={r.key}
+                          type="button"
+                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                          onMouseEnter={() => acousticDirector.playHoverTick()}
+                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
+                            <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                          </span>
+                          <span className="text-[12px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                            {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </SpotlightCard>
 
-            {/* New Launches (soft warm peach wash) */}
-            <SpotlightCard
-              className="rounded-xl p-3.5"
-              style={{ background: 'color-mix(in srgb, var(--warn) 5%, var(--surface))', border: '1px solid var(--line)' }}
-            >
-              <div className="mb-2.5 flex items-center justify-between text-[12px]">
-                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>New Launches</h2>
-                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Live</span>
+                <SpotlightCard className="space-y-3 py-1">
+                  <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                    <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                      Top Net Inflow
+                    </h2>
+                    <span className="eyebrow-label">Est. 24H</span>
+                  </div>
+                  <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                    {discoveryInflow.length === 0 ? (
+                      <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>Computing flow…</p>
+                    ) : (
+                      discoveryInflow.map(({ row: r, inflow }, i) => (
+                        <button
+                          key={r.key}
+                          type="button"
+                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                          onMouseEnter={() => acousticDirector.playHoverTick()}
+                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
+                            <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                          </span>
+                          <span className="text-[12px] font-semibold tabular-nums" style={{ color: inflow >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
+                            {formatSignedUsd(inflow)}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </SpotlightCard>
               </div>
-              <div className="space-y-1">
-                {discoveryNew.length === 0 ? (
-                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Checking newest pools…</p>
-                ) : (
-                  discoveryNew.map((r, i) => (
-                    <button
-                      key={r.normalizedCoinType}
-                      type="button"
-                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
-                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                      </span>
-                      <span className="shrink-0 text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                        {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </SpotlightCard>
 
-            {/* DeepBook Pairs (cool slate-blue wash, paired dual icons!) */}
-            <SpotlightCard
-              className="rounded-xl p-3.5"
-              style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, var(--surface))', border: '1px solid var(--line)' }}
-            >
-              <div className="mb-2.5 flex items-center justify-between text-[12px]">
-                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>DeepBook Pairs</h2>
-                <span className="text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+              {/* Right: Editorial Glacier Ridge Plate + Compact New Launches & DeepBook Pairs */}
+              <div className="space-y-7">
+                <ArcticImagePlate
+                  src="/arctic/glacier_ridge_dusk.webp"
+                  alt="Layered polar glacier mountain ridges in quiet dusk mist"
+                  caption="Svalbard-inspired horizon — daylight clarity down to deep fjord settlement."
+                  meta="68°N · LIVE MAINNET"
+                  aspectClass="aspect-[21/9]"
+                />
+
+                <div className="grid grid-cols-1 gap-7 sm:grid-cols-2">
+                  <div className="space-y-2.5">
+                    <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
+                      <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                        New Launches
+                      </h2>
+                      <span className="eyebrow-label">Live</span>
+                    </div>
+                    <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                      {discoveryNew.slice(0, 4).map((r) => (
+                        <button
+                          key={r.normalizedCoinType}
+                          type="button"
+                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={18} />
+                            <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                          </span>
+                          <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
+                      <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                        DeepBook Pairs
+                      </h2>
+                      <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+                    </div>
+                    <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                      {discoveryPools.slice(0, 4).map((p) => (
+                        <button
+                          key={p.poolName}
+                          type="button"
+                          onClick={() => openPool(p.poolName)}
+                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className="mr-0.5 inline-flex shrink-0 -space-x-1.5">
+                              <TokenAvatar symbol={p.baseSymbol} size={18} />
+                              <TokenAvatar symbol={p.quoteSymbol} size={18} />
+                            </span>
+                            <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                              {p.baseSymbol} / {p.quoteSymbol}
+                            </span>
+                          </span>
+                          <ArrowRight className="h-3 w-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1">
-                {discoveryPools.length === 0 ? (
-                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Loading orderbooks…</p>
-                ) : (
-                  discoveryPools.map((p, i) => (
-                    <button
-                      key={p.poolName}
-                      type="button"
-                      onClick={() => openPool(p.poolName)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                        <span className="mr-0.5 inline-flex shrink-0 -space-x-1.5">
-                          <TokenAvatar symbol={p.baseSymbol} size={18} />
-                          <TokenAvatar symbol={p.quoteSymbol} size={18} />
-                        </span>
-                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {p.baseSymbol} / {p.quoteSymbol}
-                        </span>
-                      </span>
-                      <ArrowRight className="h-3 w-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                    </button>
-                  ))
-                )}
-              </div>
-            </SpotlightCard>
-          </section>
-        </ScrollReveal>
+            </div>
+          </ScrollReveal>
+        </section>
       )}
 
-      {/* 2. Main 2-Column Editorial Screener Layout */}
-      <div className="grid grid-cols-1 gap-6 @min-[960px]:grid-cols-[1fr_296px]">
-        {/* Left Main Column: High-Density Live Sui Screener Table */}
-        <section className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="max-w-full overflow-x-auto">
-              <SlidingTabs
-                variant="underline"
-                value={tableTab}
-                onChange={setTableTab}
-                ariaLabel="Sui market screener feeds"
-                tabs={[
-                  { id: 'trending', label: 'Trending' },
-                  { id: 'new', label: 'New Launches', count: geckoNew.length || undefined },
-                  { id: 'memes', label: 'Memecoins' },
-                  { id: 'bluechips', label: 'Bluechips' },
-                  { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
-                ]}
-              />
-            </div>
-            <div
-              className="flex h-8 items-center gap-1.5 rounded-lg px-2.5"
-              style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)' }}
-            >
-              <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                placeholder={tableTab === 'pools' ? 'Filter pools…' : 'Search any Sui coin…'}
-                aria-label="Filter market explorer"
-                className="w-36 bg-transparent text-[12px] outline-none @min-[640px]:w-44"
-                style={{ color: 'var(--text-primary)' }}
-              />
-            </div>
-          </div>
+      {/* ================================================================
+       * ELEVATION -130m — GLACIAL LEDGER (Borderless Full-Width Screener)
+       * ================================================================ */}
+      <section
+        id="elevation-table"
+        className={
+          isSplitPane
+            ? 'space-y-4 px-4 pb-8 sm:px-6'
+            : 'mx-auto w-full max-w-[1380px] space-y-5 px-4 pb-16 pt-8 sm:px-8 lg:px-12'
+        }
+      >
+        <IceDivider label="Market & Liquidity Screener" elevation="-130m · Glacial Ledger" />
 
-          {tableTab === 'pools' ? (
-            <div
-              className="grid grid-cols-1 gap-2 @min-[520px]:grid-cols-2 @min-[760px]:grid-cols-3"
-            >
-              {filteredPools.length === 0 ? (
-                <div className="col-span-full py-8 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  {loading ? 'Loading live DeepBook v3 pools…' : 'No matching DeepBook pools.'}
-                </div>
-              ) : (
-                filteredPools.map((p) => (
-                  <button
-                    key={p.poolName}
-                    type="button"
-                    onClick={() => openPool(p.poolName)}
-                    className="interactive-row flex items-center justify-between rounded-lg px-3 py-2.5 text-left"
-                    style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <TokenAvatar symbol={p.baseSymbol} size={22} />
-                      <span className="tabular-mono truncate text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {p.baseSymbol}/{p.quoteSymbol}
-                      </span>
-                    </div>
-                    <ArrowRight className="row-chevron h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                  </button>
-                ))
-              )}
-            </div>
-          ) : (
-            <div
-              className="overflow-x-auto rounded-lg"
-              style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
-            >
-              <table className="w-full border-collapse text-[12.5px]">
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--line)', color: 'var(--text-muted)' }}>
-                    <th className="py-2.5 pl-3 pr-2 text-left text-[11px] font-medium">Token</th>
-                    <th className="py-2.5 px-2 text-right text-[11px] font-medium">Price</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[640px]:table-cell">1h</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[520px]:table-cell">24h</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[760px]:table-cell">24h Vol</th>
-                    <th className="hidden py-2.5 px-2 text-center text-[11px] font-medium @min-[840px]:table-cell">Net Inflow</th>
-                    <th className="py-2.5 px-2 text-right text-[11px] font-medium">Liquidity</th>
-                    <th className="py-2.5 pl-2 pr-3 text-right text-[11px] font-medium"><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(loading && activeRows.length === 0) || searchingLive ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <tr key={i} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td colSpan={8} className="px-3 py-2.5">
-                          <div className="h-6 w-full animate-pulse rounded" style={{ background: 'var(--surface-inset)' }} />
-                        </td>
-                      </tr>
-                    ))
-                  ) : activeRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-10 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        No Sui pools found for “{filterText || tableTab}”. Try pasting a contract address above.
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3" style={{ borderColor: 'var(--line)' }}>
+          <div className="max-w-full overflow-x-auto">
+            <SlidingTabs
+              variant="underline"
+              value={tableTab}
+              onChange={setTableTab}
+              ariaLabel="Sui market screener feeds"
+              tabs={[
+                { id: 'trending', label: 'Trending' },
+                { id: 'new', label: 'New Launches', count: geckoNew.length || undefined },
+                { id: 'memes', label: 'Memecoins' },
+                { id: 'bluechips', label: 'Bluechips' },
+                { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
+              ]}
+            />
+          </div>
+          <div
+            className="flex h-8 items-center gap-2 border-b px-1"
+            style={{ borderColor: 'var(--line-strong)' }}
+          >
+            <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder={tableTab === 'pools' ? 'Filter pools…' : 'Search any Sui coin…'}
+              aria-label="Filter market explorer"
+              className="w-36 bg-transparent text-[12px] outline-none @min-[640px]:w-44"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
+        </div>
+
+        {tableTab === 'pools' ? (
+          <div className="grid grid-cols-1 gap-x-6 divide-y @min-[520px]:grid-cols-2 @min-[820px]:grid-cols-3" style={{ borderColor: 'var(--line)' }}>
+            {filteredPools.length === 0 ? (
+              <div className="col-span-full py-10 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                {loading ? 'Loading live DeepBook v3 pools…' : 'No matching DeepBook pools.'}
+              </div>
+            ) : (
+              filteredPools.map((p) => (
+                <button
+                  key={p.poolName}
+                  type="button"
+                  onClick={() => openPool(p.poolName)}
+                  className="row-accent flex items-center justify-between px-2 py-3 text-left"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex shrink-0 -space-x-1.5">
+                      <TokenAvatar symbol={p.baseSymbol} size={20} />
+                      <TokenAvatar symbol={p.quoteSymbol} size={20} />
+                    </span>
+                    <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                      {p.baseSymbol} / {p.quoteSymbol}
+                    </span>
+                  </div>
+                  <ArrowRight className="row-chevron h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                </button>
+              ))
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--line-strong)', color: 'var(--text-muted)' }}>
+                  <th className="py-3 pl-2 pr-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.1em]">Token</th>
+                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">Price</th>
+                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[640px]:table-cell">1h</th>
+                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[520px]:table-cell">24h</th>
+                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[760px]:table-cell">24h Vol</th>
+                  <th className="hidden py-3 px-2 text-center text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[840px]:table-cell">Net Inflow</th>
+                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">Liquidity</th>
+                  <th className="py-3 pl-2 pr-2 text-right"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {(loading && activeRows.length === 0) || searchingLive ? (
+                  Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={i} style={{ borderBottom: '1px solid var(--line)' }}>
+                      <td colSpan={8} className="px-2 py-3.5">
+                        <div className="h-5 w-full animate-pulse" style={{ background: 'var(--surface-inset)' }} />
                       </td>
                     </tr>
-                  ) : (
-                    activeRows.map((row) => {
-                      const liqPct =
-                        row.liquidityUsd > 0
-                          ? Math.max(8, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
-                          : 0;
-                      const totalTxns = row.buys24h + row.sells24h;
-                      const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
-                      const netInflowUsd = computeNetInflowUsd(row);
-                      const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
-                      return (
-                        <tr
-                          key={row.key}
-                          tabIndex={0}
-                          role="button"
-                          onClick={() => inspectTarget(row.coinType, 'mainnet')}
-                          onMouseEnter={() => acousticDirector.playHoverTick()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              inspectTarget(row.coinType, 'mainnet');
-                            }
-                          }}
-                          className="row-accent cursor-pointer outline-none"
-                          style={{ borderBottom: '1px solid var(--line)' }}
-                        >
-                          <td className="py-2.5 pl-3 pr-2">
-                            <div className="flex items-center gap-2.5">
-                              <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={28} />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                    {row.symbol}
-                                  </span>
-                                  {row.ageLabel && (
-                                    <span
-                                      className="rounded px-1 py-0.5 text-[9.5px] font-medium leading-none tabular-nums"
-                                      style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}
-                                    >
-                                      {row.ageLabel}
-                                    </span>
-                                  )}
-                                  {row.dexId && (
-                                    <span className="hidden text-[10px] capitalize @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
-                                      {row.dexId.replace(/-sui$/i, '')}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="hidden max-w-[160px] truncate text-[10.5px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
-                                  {row.name !== row.symbol ? row.name : `${row.coinType.slice(0, 8)}…${row.coinType.slice(-4)}`}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-2 text-right">
-                            <TickFlashValue
-                              value={row.priceUsd}
-                              formatted={row.priceUsd > 0 ? formatTokenPriceUsd(row.priceUsd) : '—'}
-                              className="text-[12.5px] font-medium !font-sans tabular-nums"
-                            />
-                          </td>
-                          <td className="hidden py-2.5 px-2 text-right text-[12px] tabular-nums @min-[640px]:table-cell">
-                            <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                              {row.change1h >= 0 ? '+' : ''}{row.change1h.toFixed(1)}%
-                            </span>
-                          </td>
-                          <td className="hidden py-2.5 px-2 text-right text-[12px] font-medium tabular-nums @min-[520px]:table-cell">
-                            <span style={{ color: row.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                              {row.change24h >= 0 ? '+' : ''}{row.change24h.toFixed(1)}%
-                            </span>
-                          </td>
-                          <td className="hidden py-2.5 px-2 text-right text-[12px] tabular-nums @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
-                            {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
-                          </td>
-                          <td className="hidden py-2.5 px-2 @min-[840px]:table-cell">
-                            {totalTxns > 0 ? (
-                              <div className="mx-auto w-[86px] space-y-1">
-                                <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                                  {formatSignedUsd(netInflowUsd)}
-                                </div>
-                                <div className="bar-grow flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--danger-bg)' }}>
-                                  <div style={{ width: `${buyPct}%`, background: 'var(--ok)' }} />
-                                  <div style={{ width: `${100 - buyPct}%`, background: 'var(--danger)' }} />
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="block text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-2 text-right">
-                            {row.liquidityUsd > 0 ? (
-                              <div className="ml-auto flex max-w-[92px] flex-col items-end gap-1">
-                                <span className="text-[12px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
-                                  {formatUsdCompact(row.liquidityUsd)}
+                  ))
+                ) : activeRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                      No Sui pools found for “{filterText || tableTab}”. Try pasting a contract address above.
+                    </td>
+                  </tr>
+                ) : (
+                  activeRows.map((row) => {
+                    const liqPct =
+                      row.liquidityUsd > 0
+                        ? Math.max(6, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
+                        : 0;
+                    const totalTxns = row.buys24h + row.sells24h;
+                    const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
+                    const netInflowUsd = computeNetInflowUsd(row);
+                    const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
+                    return (
+                      <tr
+                        key={row.key}
+                        tabIndex={0}
+                        role="button"
+                        onClick={() => inspectTarget(row.coinType, 'mainnet')}
+                        onMouseEnter={() => acousticDirector.playHoverTick()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            inspectTarget(row.coinType, 'mainnet');
+                          }
+                        }}
+                        className="row-accent cursor-pointer outline-none"
+                        style={{ borderBottom: '1px solid var(--line)' }}
+                      >
+                        <td className="py-3 pl-2 pr-2">
+                          <div className="flex items-center gap-3">
+                            <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={28} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                  {row.symbol}
                                 </span>
-                                <div className="h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
-                                  <div className="bar-grow h-full rounded-full" style={{ width: `${liqPct}%`, background: 'var(--accent)' }} />
-                                </div>
+                                {row.ageLabel && (
+                                  <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                    {row.ageLabel}
+                                  </span>
+                                )}
+                                {row.dexId && (
+                                  <span className="hidden text-[10.5px] capitalize @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
+                                    · {row.dexId.replace(/-sui$/i, '')}
+                                  </span>
+                                )}
                               </div>
-                            ) : (
-                              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="row-hover-actions inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  inspectTarget(row.coinType, 'mainnet');
-                                }}
-                                className="btn-secondary h-7 rounded-md px-2 text-[11px] font-medium"
-                              >
-                                Check
-                              </button>
-                              <a
-                                href={dexLink.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                title={`Open ${row.symbol} on ${dexLink.label}`}
-                                className="btn-secondary inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium"
-                                style={{ color: 'var(--accent)', borderColor: 'var(--accent-line)' }}
-                              >
-                                DEX <ArrowUpRight className="h-3 w-3" />
-                              </a>
+                              <div className="hidden max-w-[180px] truncate text-[11px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
+                                {row.name !== row.symbol ? row.name : `${row.coinType.slice(0, 8)}…${row.coinType.slice(-4)}`}
+                              </div>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-right">
+                          <TickFlashValue
+                            value={row.priceUsd}
+                            formatted={row.priceUsd > 0 ? formatTokenPriceUsd(row.priceUsd) : '—'}
+                            className="text-[13px] font-medium !font-sans tabular-nums"
+                          />
+                        </td>
+                        <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[640px]:table-cell">
+                          <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                            {row.change1h >= 0 ? '+' : ''}{row.change1h.toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="hidden py-3 px-2 text-right text-[12.5px] font-medium tabular-nums @min-[520px]:table-cell">
+                          <span style={{ color: row.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                            {row.change24h >= 0 ? '+' : ''}{row.change24h.toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                          {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
+                        </td>
+                        <td className="hidden py-3 px-2 @min-[840px]:table-cell">
+                          {totalTxns > 0 ? (
+                            <div className="mx-auto w-[90px] space-y-1">
+                              <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
+                                {formatSignedUsd(netInflowUsd)}
+                              </div>
+                              <div className="bar-grow flex h-1 w-full overflow-hidden" style={{ background: 'var(--surface-inset)' }}>
+                                <div style={{ width: `${buyPct}%`, background: 'var(--hearth-amber)' }} />
+                                <div style={{ width: `${100 - buyPct}%`, background: 'var(--danger)' }} />
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="block text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-right">
+                          {row.liquidityUsd > 0 ? (
+                            <div className="ml-auto flex max-w-[96px] flex-col items-end gap-1">
+                              <span className="text-[12.5px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                                {formatUsdCompact(row.liquidityUsd)}
+                              </span>
+                              <div className="h-1 w-full overflow-hidden" style={{ background: 'var(--surface-inset)' }}>
+                                <div className="bar-grow h-full" style={{ width: `${liqPct}%`, background: 'var(--accent)' }} />
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td className="py-3 pl-2 pr-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="row-hover-actions inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                inspectTarget(row.coinType, 'mainnet');
+                              }}
+                              className="btn-secondary h-7 px-2.5 text-[11px] font-medium"
+                            >
+                              Check
+                            </button>
+                            <a
+                              href={dexLink.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Open ${row.symbol} on ${dexLink.label}`}
+                              className="btn-secondary inline-flex h-7 items-center gap-1 px-2.5 text-[11px] font-medium"
+                              style={{ color: 'var(--accent)', borderColor: 'var(--accent-line)' }}
+                            >
+                              DEX <ArrowUpRight className="h-3 w-3" />
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
-        {/* Right Rail: Quiet Hairline Sections (Zero Nested Boxes) */}
-        <aside className="min-w-0 space-y-6">
-          {/* Storage Rent Finder */}
-          <div className="space-y-2.5 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+      {/* ================================================================
+       * PARALLAX GLACIER CROSSING (Sunlit -> Deep Twilight Dusk)
+       * ================================================================ */}
+      {!isSplitPane && <ParallaxGlacierDivider duskProgress={duskProgress} />}
+
+      {/* ================================================================
+       * ELEVATION -240m — TWILIGHT FJORD HEARTH (Always Crisp Midnight!)
+       * ================================================================ */}
+      <section
+        id="elevation-fjord"
+        className="fjord-band relative w-full overflow-hidden px-4 pb-14 pt-14 sm:px-8 lg:px-12"
+      >
+        <div className="aurora-ribbon absolute -top-24 right-[8%] h-72 w-[60%]" aria-hidden="true" />
+        <div className="relative z-10 mx-auto max-w-[1380px] space-y-14">
+          {/* Row A: Warm Amber Rent Refund Hearth + Twilight Plates */}
+          <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[0.95fr_1.05fr]">
+            <div className="space-y-5">
+              <div className="flex items-center gap-3">
+                <span className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
+                  0% Fee Storage Hearth
+                </span>
+                <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>-240m</span>
+              </div>
+              <h2 className="font-editorial text-[clamp(2rem,3.6vw,3rem)] leading-[1.04] text-[#f4f7fb]">
                 SUI rent refund
               </h2>
-              <span className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>0% fee</span>
+              <p className="max-w-md text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Empty coins and duplicate splits lock your own SUI storage deposits on-chain.
+                Scan any address read-only inside the hearth and reclaim every mist at 0% fee.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  openRefund(walletAddress && !refundAddr.trim() ? walletAddress : undefined);
+                }}
+                className="flex flex-col gap-3 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  value={refundAddr}
+                  onChange={(e) => {
+                    setRefundAddr(e.target.value);
+                    if (refundErr) setRefundErr(null);
+                  }}
+                  aria-label="Wallet address for SUI rent refund"
+                  placeholder={walletAddress ? `${walletAddress.slice(0, 8)}…${walletAddress.slice(-4)}` : '0x wallet address'}
+                  className="tabular-mono h-10 min-w-0 flex-1 border-b bg-transparent px-1 text-[13px] text-[#f4f7fb] outline-none placeholder:text-[#6f86a1] focus:border-[#e59a3c]"
+                  style={{ borderColor: 'var(--fjord-line-strong)' }}
+                />
+                <button type="submit" className="btn-hearth h-10 shrink-0 px-5 text-[12.5px]">
+                  Scan
+                </button>
+              </form>
+              {refundErr && <p className="text-[11.5px]" style={{ color: 'var(--danger)' }}>{refundErr}</p>}
+              <button
+                type="button"
+                onClick={() => openRefund(LOFI_FOUNDATION_TREASURY)}
+                className="text-[11.5px] font-medium hover:underline"
+                style={{ color: 'var(--hearth-amber)' }}
+                title="Read-only demo using public wallet 0xb1a9…69c (Lofi Foundation)"
+              >
+                Preview sample wallet (0xb1a9…69c)
+              </button>
             </div>
-            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Empty coins and duplicate splits lock your own SUI storage deposits. Scan any address read-only.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                openRefund(walletAddress && !refundAddr.trim() ? walletAddress : undefined);
-              }}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                value={refundAddr}
-                onChange={(e) => {
-                  setRefundAddr(e.target.value);
-                  if (refundErr) setRefundErr(null);
-                }}
-                aria-label="Wallet address for SUI rent refund"
-                placeholder={walletAddress ? `${walletAddress.slice(0, 8)}…${walletAddress.slice(-4)}` : '0x wallet address'}
-                className="tabular-mono h-8 min-w-0 flex-1 rounded-md px-2.5 text-[11.5px] outline-none transition focus:border-[var(--accent)]"
-                style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--line-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button type="submit" className="btn-primary h-8 shrink-0 rounded-md px-3 text-[11.5px]">
-                Scan
-              </button>
-            </form>
-            {refundErr && <p className="text-[11px]" style={{ color: 'var(--danger)' }}>{refundErr}</p>}
-            <button
-              type="button"
-              onClick={() => openRefund(LOFI_FOUNDATION_TREASURY)}
-              className="text-[11px] font-medium hover:underline"
-              style={{ color: 'var(--accent)' }}
-              title="Read-only demo using public wallet 0xb1a9…69c (Lofi Foundation)"
-            >
-              Preview sample wallet (0xb1a9…69c)
-            </button>
-          </div>
 
-          {/* 3D Interactive Views */}
-          <div className="space-y-2 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
-            <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              3D experiences
-            </h2>
-            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  navigateDistrict('squad');
-                  onOpen3D?.();
-                }}
-                className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
-              >
-                <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                  <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> 5-Yeti Squad War Table
-                </span>
-                <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateDistrict('vault')}
-                className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
-              >
-                <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                  <Crown className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Yeti Runway (6 Looks)
-                </span>
-                <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-              </button>
-              {onOpen3D && (
+            {/* Right: 3D Experiences & Sanctuary Plates */}
+            <div className="space-y-5">
+              <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--fjord-line)' }}>
+                <h2 className="font-editorial text-[24px] text-[#f4f7fb]">3D experiences</h2>
+                <span className="eyebrow-label">Spatial</span>
+              </div>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <button
                   type="button"
-                  onClick={onOpen3D}
-                  className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
+                  onClick={() => {
+                    if (onOpenTribunal) {
+                      onOpenTribunal();
+                    } else {
+                      pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' });
+                      setDistrict('squad');
+                    }
+                  }}
+                  className="group space-y-2.5 text-left"
                 >
-                  <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
-                    <Box className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Sanctuary 3D
-                  </span>
-                  <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                  <ArcticImagePlate
+                    src="/arctic/citadel_exterior_dusk.webp"
+                    alt="Arctic twilight fortress exterior rendered in Blender Cycles"
+                    aspectClass="aspect-[16/10]"
+                    mask
+                  />
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-medium text-[#f4f7fb] group-hover:underline">Yeti Tribunal (15 Attacks)</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#e59a3c]" />
+                  </div>
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => navigateDistrict('squad')}
+                  className="group space-y-2.5 text-left"
+                >
+                  <ArcticImagePlate
+                    src="/arctic/macro_ice_crystal.webp"
+                    alt="Refracting hexagonal glacier ice crystals with amber bounce"
+                    aspectClass="aspect-[16/10]"
+                    mask
+                  />
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-medium text-[#f4f7fb] group-hover:underline">5-Yeti Squad Chamber</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#7cc4df]" />
+                  </div>
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-3 text-[12px]" style={{ borderColor: 'var(--fjord-line)' }}>
+                <button type="button" onClick={() => navigateDistrict('squad')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
+                  <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> War Table 3D
+                </button>
+                <button type="button" onClick={() => navigateDistrict('vault')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
+                  <Crown className="h-3.5 w-3.5 text-[#e59a3c]" /> Yeti Runway (6 Looks)
+                </button>
+                {onOpen3D && (
+                  <button type="button" onClick={onOpen3D} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
+                    <Box className="h-3.5 w-3.5 text-[#5ec29f]" /> Sanctuary 3D
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Official Contracts Directory */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Official contracts
-              </h2>
-              <span className="text-[10.5px] font-medium" style={{ color: 'var(--ok)' }}>Verified</span>
+          {/* Row B: Verified Official Contracts Hairline Directory */}
+          <div className="space-y-4">
+            <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--fjord-line)' }}>
+              <h2 className="font-editorial text-[26px] text-[#f4f7fb]">Official contracts</h2>
+              <span className="eyebrow-label" style={{ color: 'var(--ok)' }}>Verified</span>
             </div>
-            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            <div className="grid grid-cols-1 gap-x-10 divide-y sm:grid-cols-2 lg:grid-cols-3" style={{ borderColor: 'var(--fjord-line)' }}>
               {officialList.map((proto) => {
                 const pkg = proto.packageIds[0]!;
                 return (
-                  <div key={proto.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <TokenAvatar symbol={PROTOCOL_ICONS[proto.id] ?? 'SUI'} size={24} />
+                  <div key={proto.id} className="flex items-center justify-between gap-3 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <TokenAvatar symbol={PROTOCOL_ICONS[proto.id] ?? 'SUI'} size={26} />
                       <div className="min-w-0">
                         <button
                           type="button"
                           onClick={() => inspectTarget(pkg, 'mainnet')}
-                          className="block truncate text-left text-[12px] font-semibold hover:underline"
-                          style={{ color: 'var(--text-primary)' }}
+                          className="block truncate text-left text-[13px] font-semibold text-[#f4f7fb] hover:underline"
                         >
                           {proto.name}
                         </button>
-                        <p className="truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                        <p className="truncate text-[11px]" style={{ color: 'var(--fjord-muted)' }}>
                           {PROTOCOL_SUMMARIES[proto.id] ?? `${pkg.slice(0, 8)}…${pkg.slice(-4)}`}
                         </p>
                       </div>
@@ -1019,7 +1134,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                       <button
                         type="button"
                         onClick={() => inspectTarget(pkg, 'mainnet')}
-                        className="btn-ghost h-7 rounded px-2 text-[10.5px] font-medium"
+                        className="btn-ghost h-7 px-2 text-[11px] font-medium text-[#c8d8e8]"
                       >
                         Verify
                       </button>
@@ -1028,7 +1143,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Open official ${proto.name} website`}
-                        className="btn-ghost inline-flex h-7 w-7 items-center justify-center rounded"
+                        className="btn-ghost inline-flex h-7 w-7 items-center justify-center text-[#c8d8e8]"
                       >
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
@@ -1038,39 +1153,38 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               })}
             </div>
           </div>
-        </aside>
-      </div>
 
-      {/* Minimal Footer */}
-      <footer
-        className="flex flex-wrap items-center justify-between gap-4 border-t pt-3 text-[12px]"
-        style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
-      >
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <button type="button" onClick={() => navigateDistrict('walrus')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            Archive ({artifacts.length})
-          </button>
-          <button type="button" onClick={() => navigateDistrict('wellspring')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            Clean water
-          </button>
-          <button type="button" onClick={() => navigateDistrict('sdk')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            SDK
-          </button>
-          <button type="button" onClick={() => navigateDistrict('ops')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
-            Ops
-          </button>
+          {/* Minimal Arctic Footer */}
+          <footer
+            className="flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-[12px]"
+            style={{ borderColor: 'var(--fjord-line)', color: 'var(--fjord-muted)' }}
+          >
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <button type="button" onClick={() => navigateDistrict('walrus')} className="hover:text-white hover:underline">
+                Archive ({artifacts.length})
+              </button>
+              <button type="button" onClick={() => navigateDistrict('wellspring')} className="hover:text-white hover:underline">
+                Clean water
+              </button>
+              <button type="button" onClick={() => navigateDistrict('sdk')} className="hover:text-white hover:underline">
+                SDK
+              </button>
+              <button type="button" onClick={() => navigateDistrict('ops')} className="hover:text-white hover:underline">
+                Ops
+              </button>
+            </div>
+
+            <a
+              href={DEPLOYED_EXPLORER}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tabular-mono inline-flex items-center gap-1 hover:text-white hover:underline"
+            >
+              yeti_tribunal 0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </footer>
         </div>
-
-        <a
-          href={DEPLOYED_EXPLORER}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="tabular-mono inline-flex items-center gap-1 hover:underline"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          yeti_tribunal 0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
-        </a>
-      </footer>
+      </section>
     </div>
   );
 };
