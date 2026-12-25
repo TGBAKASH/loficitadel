@@ -15,7 +15,8 @@ async function attachErrorCollectors(page: Page) {
       if (
         !text.includes('fonts.googleapis') &&
         !text.includes('fonts.gstatic') &&
-        !text.includes('Failed to load resource')
+        !text.includes('Failed to load resource') &&
+        !(text.includes('api.geckoterminal.com') && text.includes('blocked by CORS'))
       ) {
         errors.push(`console.error: ${text}`);
       }
@@ -114,12 +115,16 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.waitForTimeout(300);
     }
 
-    // Cross-module flow 1: Home -> Rent refund scanner forwards exact address!
+    // Cross-module flow 1: Home -> Rent refund scanner pushes real /rent URL & Chrome Back returns to /!
     await page.getByLabel('Wallet address for SUI rent refund').fill('0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c');
     await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await expect(page).toHaveURL(/\/rent\?addr=/);
     await expect(page.getByRole('heading', { name: 'Rent refund' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible({ timeout: 12000 });
     await expect(page.getByLabel('Sui wallet address to scan for storage rebates')).toHaveValue('0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('tab', { name: 'Trending' })).toBeVisible({ timeout: 10000 });
 
     // Cross-module flow 2: Home -> DeepBook (27) pool row opens that EXACT pool!
     await openNav(page, isMobile, 'Home');
@@ -136,24 +141,39 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.getByRole('tab', { name: 'Bluechips' }).click();
     await page.waitForTimeout(800);
 
-    // Test Check Split 3D with live contract graph toggle on desktop!
+      // Test Check Split 3D with live contract graph toggle on desktop!
     if (!isMobile) {
-      await page.getByRole('table').getByRole('button', { name: 'Check' }).first().click();
-      await expect(page.getByText('Check a token or link')).toBeVisible({ timeout: 10000 });
+      await page.getByRole('table').locator('tbody tr').first().click();
+      await expect(page.getByText('Check a token, pool, or wallet')).toBeVisible({ timeout: 10000 });
       await page.waitForTimeout(2500);
       await page.getByRole('button', { name: 'Split 3D' }).click();
       await page.waitForTimeout(1800);
       await page.screenshot({ path: 'test-results/05c-check-split-3d.png', fullPage: false });
       await page.getByRole('button', { name: 'Terminal' }).click();
       await page.waitForTimeout(300);
+      await page.goBack();
+      await expect(page.getByRole('tab', { name: 'Trending' })).toBeVisible({ timeout: 10000 });
     }
+
+    // Home displays Glacier brand, Top-5 Discovery columns & Net Inflow (zero Missions!)
+    if (!isMobile) {
+      await expect(page.getByRole('button', { name: 'Glacier', exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
+    }
+    await expect(page.getByRole('heading', { name: 'Top Net Inflow' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'DeepBook Pairs' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Mute sound effects|Unmute sound effects/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ask Glacier AI' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Missions/i })).toHaveCount(0);
+    await expect(page.getByText(/\d+B\s*\d+S/)).toHaveCount(0);
 
     // Capture live 3D Sanctuary Overview alignment & HUD on desktop
     if (!isMobile) {
       await openNav(page, isMobile, 'Home');
       await page.getByRole('button', { name: /Sanctuary 3D/i }).click();
       await page.waitForTimeout(1800);
-      await expect(page.getByText(/Live Sanctuary/i)).toBeVisible();
+      await expect(page.getByText(/Glacier 3D/i)).toBeVisible();
       await page.screenshot({ path: 'test-results/01b-overview-3d.png', fullPage: false });
       await page.getByRole('button', { name: 'Back to Overview' }).click();
       await page.waitForTimeout(300);
@@ -254,8 +274,9 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
     await openNav(page, isMobile, 'Check');
-    await expect(page.getByRole('tab', { name: 'Universal Inspector' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Sui Rent Reclaimer' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Inspector' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Pre-Sign' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Rent Refund' })).toBeVisible();
 
     // Test Command Palette portal (no overlap!)
     await page.getByRole('button', { name: 'Search commands' }).click();
@@ -264,8 +285,12 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}01c-command-palette.png` });
     await page.keyboard.press('Escape');
 
-    // Test Universal Inspector (Phish URL + BLUB + LOFI — 4 deep forensic sections, zero grades!)
-    await page.getByRole('tab', { name: 'Universal Inspector' }).click();
+    // Test Pre-Sign Firewall tab
+    await page.getByRole('tab', { name: 'Pre-Sign' }).click();
+    await expect(page.getByText(/Test any transaction BEFORE you sign it/i)).toBeVisible({ timeout: 10000 });
+
+    // Test Universal Inspector (Phish URL + BLUB — 5 deep forensic sections incl. Direct-Chain Pool X-Ray!)
+    await page.getByRole('tab', { name: 'Inspector' }).click();
     await page.getByRole('button', { name: 'Fake Phish URL' }).click();
     await expect(page.getByText(/Phishing Warning/i)).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'BLUB', exact: true }).click();
@@ -273,11 +298,12 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByText(/24h Candles, Wash-Trade & Whale Flow/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Insider Bubble Cluster Map/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Multi-Size Exit Liquidity Cliff Test/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Glacier Direct-Chain Pool Cash/i)).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(3200);
     await page.screenshot({ path: `test-results/${prefix}05a-inspector.png`, fullPage: false });
 
-    // Confirm Sui Rent Reclaimer tab works cleanly
-    await page.getByRole('tab', { name: 'Sui Rent Reclaimer' }).click();
+    // Confirm Rent Refund tab works cleanly
+    await page.getByRole('tab', { name: 'Rent Refund' }).click();
     await page.waitForTimeout(2000);
     await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
@@ -335,9 +361,9 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/08-ops.png' });
 
-      // Command Bot v2: open via top-bar button, verify live /help + /check LOFI + PromptGuard block
-      await page.getByRole('button', { name: 'Toggle Command Bot' }).click();
-      await expect(page.getByRole('dialog', { name: 'Citadel Command Bot' })).toBeVisible();
+      // Glacier AI v3: open via top-bar Ask AI button, verify live commands + PromptGuard block
+      await page.getByRole('button', { name: 'Ask Glacier AI' }).click();
+      await expect(page.getByRole('dialog', { name: 'Glacier AI Assistant' })).toBeVisible();
       await page.screenshot({ path: 'test-results/09-command-bot.png' });
       const botInput = page.getByLabel('Command Bot input');
       await botInput.fill('/price SUI');

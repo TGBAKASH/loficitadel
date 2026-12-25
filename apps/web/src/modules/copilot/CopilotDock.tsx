@@ -77,13 +77,16 @@ function saveTranscript(entries: TranscriptEntry[]) {
   }
 }
 
-const QUICK_STARTERS = [
-  '/check LOFI',
-  '/swap 10 SUI to LOFI',
-  '/depth SUI/USDC',
-  '/compare LOFI vs WAL',
-  '/rent',
-  '/foundation',
+const QUICK_STARTERS: ReadonlyArray<{ readonly label: string; readonly prompt: string }> = [
+  { label: 'Is BLUB safe to buy?', prompt: 'Is BLUB safe to buy?' },
+  { label: '/check LOFI', prompt: '/check LOFI' },
+  { label: 'Best price 10 SUI → LOFI', prompt: 'Best price for 10 SUI to LOFI' },
+  { label: '/depth SUI/USDC', prompt: '/depth SUI/USDC' },
+  {
+    label: 'Rent refund (0xb1a9…69c)',
+    prompt: 'Check rent refund for 0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c',
+  },
+  { label: '/gas', prompt: '/gas' },
 ];
 
 function formatTime(ms: number): string {
@@ -460,7 +463,7 @@ export const CopilotDock: React.FC = () => {
   return (
     <aside
       role="dialog"
-      aria-label="Citadel Command Bot"
+      aria-label="Glacier AI Assistant"
       className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[4px] border sm:bottom-4 sm:right-4"
       style={{
         width: expanded ? 'min(560px, calc(100vw - 32px))' : '390px',
@@ -477,10 +480,11 @@ export const CopilotDock: React.FC = () => {
         <div className="flex min-w-0 items-center gap-2">
           <Bot className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-primary)' }} />
           <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
-            Command Bot
+            Glacier AI
           </span>
-          <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            v3.1 · {networkMode === 'mainnet' ? 'Mainnet' : 'Testnet'}
+          <span className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} />
+            Live
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -561,12 +565,12 @@ export const CopilotDock: React.FC = () => {
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_STARTERS.map((s) => (
                   <button
-                    key={s}
+                    key={s.prompt}
                     type="button"
-                    onClick={() => void runPrompt(s)}
-                    className="btn-secondary tabular-mono rounded-[4px] px-2.5 py-1 text-[11px]"
+                    onClick={() => void runPrompt(s.prompt)}
+                    className="btn-secondary max-w-full truncate rounded-[4px] px-2.5 py-1 text-[11px]"
                   >
-                    {s}
+                    {s.label}
                   </button>
                 ))}
               </div>

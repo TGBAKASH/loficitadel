@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="Glacier">
+  <rect width="64" height="64" rx="16" fill="#0F172A"/>
+  <!-- Geometric faceted ice prism mark -->
+  <polygon points="32,10 50,26 32,33 14,26" fill="#7DD3FC"/>
+  <polygon points="14,26 32,33 32,54 18,41" fill="#0284C7"/>
+  <polygon points="50,26 32,33 32,54 46,41" fill="#0369A1"/>
+  <polygon points="32,10 41,22 32,26 23,22" fill="#E0F2FE" fill-opacity="0.72"/>
+  <path d="M32 10L50 26L46 41L32 54L18 41L14 26L32 10Z" stroke="#BAE6FD" stroke-width="1.2" stroke-opacity="0.55" stroke-linejoin="round"/>
+  <line x1="32" y1="33" x2="32" y2="54" stroke="#E0F2FE" stroke-width="1" stroke-opacity="0.45"/>
+</svg>

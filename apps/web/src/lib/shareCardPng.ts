@@ -86,7 +86,7 @@ export function renderShareCardBlob(spec: ShareCardSpec): Promise<Blob | null> {
   ctx.fillStyle = '#8FB2B4';
   ctx.font = '600 16px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`LOFI CITADEL · ${spec.provenanceLabel}`, width - 84, 108);
+  ctx.fillText(`GLACIER · ${spec.provenanceLabel}`, width - 84, 108);
   ctx.textAlign = 'left';
 
   // Grade / Verdict Badge Box

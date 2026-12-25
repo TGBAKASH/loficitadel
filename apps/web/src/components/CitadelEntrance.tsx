@@ -9,7 +9,7 @@ const ACTS = [
     id: 'approach',
     start: 0,
     eyebrow: 'ACT I · THE ARCTIC APPROACH',
-    title: 'Welcome to LOFI CITADEL',
+    title: 'Welcome to Glacier',
     body: 'An AI-powered Sui command fortress uniting cryptographic truth, real-time DeFi intelligence, decentralized Walrus storage, and global clean water.',
   },
   {
@@ -23,8 +23,8 @@ const ACTS = [
     id: 'swarm',
     start: 0.58,
     eyebrow: 'ACT III · FIVE SPECIALISTS, ONE SWARM',
-    title: 'YETI SQUAD & Verifiable Missions',
-    body: 'Command GLACIER, SENTINEL, ROUTER, ARCHIVIST, and RIPPLE across 7 cross-district missions with persistent XP, unlocks, and hash-chained proofs.',
+    title: '5-Agent Security Squad',
+    body: 'Watch GLACIER, SENTINEL, ROUTER, ARCHIVIST, and RIPPLE inspect contracts, pools, and transaction risk live in 3D.',
   },
   {
     id: 'enter',
@@ -174,7 +174,7 @@ export const CitadelEntrance: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       role="dialog"
       aria-modal="true"
-      aria-label="LOFI CITADEL Cinematic Entrance"
+      aria-label="Glacier Cinematic Entrance"
     >
       {/* Optional Blender Cycles hero poster softly blended only before scroll begins */}
       {posterOk && entranceProgress < 0.08 && (
@@ -194,12 +194,12 @@ export const CitadelEntrance: React.FC = () => {
       <div className="flex items-center justify-between gap-3">
         <div className="frost-panel inline-flex items-center gap-2.5 rounded-full px-3.5 py-2">
           <img
-            src="/logo-1024.png"
-            alt="LOFI CITADEL"
-            className="h-6 w-6 rounded-full object-cover ring-1 ring-[#38BDF8]/40"
+            src="/glacier-mark.svg"
+            alt="Glacier"
+            className="h-6 w-6 rounded-lg object-cover"
           />
           <span className="display-heading text-xs font-bold tracking-tight text-[#EDF4FC] sm:text-sm">
-            LOFI CITADEL
+            Glacier
           </span>
           <span className="tabular-mono hidden rounded-full border border-[#2DD4BF]/35 bg-[#2DD4BF]/12 px-2 py-0.5 text-[9px] font-bold text-[#2DD4BF] sm:inline">
             SUI COMMAND WORLD

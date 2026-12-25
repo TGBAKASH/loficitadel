@@ -7,6 +7,7 @@ import {
   fetchDexScreenerTokenDirect,
   fetchLiveSuiUsdPrice,
 } from '../lib/liveDataClient';
+import { pushAppRoute } from '../lib/router';
 import { useCitadelStore } from '../stores/useCitadelStore';
 
 /**
@@ -60,7 +61,7 @@ export const Overview3DHud: React.FC<{
           <p className="tabular-mono text-[10px] uppercase tracking-[0.06em]" style={{ color: '#8b929a' }}>
             Live Sanctuary · {networkMode === 'testnet' ? 'Testnet' : 'Mainnet'}
           </p>
-          <h3 className="mt-0.5 text-[15px] font-medium">Lofi Citadel</h3>
+          <h3 className="mt-0.5 text-[15px] font-medium">Glacier 3D</h3>
         </div>
         <button
           type="button"
@@ -116,10 +117,10 @@ export const Overview3DHud: React.FC<{
       </form>
 
       <div className="flex items-center gap-4 text-[11px]" style={{ color: '#a0a6ad' }}>
-        <button type="button" onClick={() => { setShieldTab('cleaner'); setDistrict('shield'); }} className="hover:underline">
+        <button type="button" onClick={() => { pushAppRoute({ district: 'shield', shieldTab: 'cleaner' }); setShieldTab('cleaner'); setDistrict('shield'); }} className="hover:underline">
           Rent Reclaimer
         </button>
-        <button type="button" onClick={() => setDistrict('walrus')} className="hover:underline">
+        <button type="button" onClick={() => { pushAppRoute({ district: 'walrus' }); setDistrict('walrus'); }} className="hover:underline">
           Archive ({artifacts.length})
         </button>
       </div>

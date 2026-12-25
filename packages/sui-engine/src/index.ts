@@ -8,6 +8,8 @@ export * from './transport/liveChainStream.js';
 export * from './live/protocolRegistry.js';
 export * from './live/dexScreenerClient.js';
 export * from './live/geckoTerminalClient.js';
+export * from './live/directPoolInspector.js';
+export * from './live/presignFirewall.js';
 export * from './live/suiMainnetClient.js';
 export * from './live/deepbookLiveClient.js';
 export * from './live/multiDexRouter.js';

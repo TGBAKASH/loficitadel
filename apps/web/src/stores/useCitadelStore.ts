@@ -26,6 +26,7 @@ import type { DeepCoinSecurityReport } from '@lofi-citadel/sui-engine';
 import { generateDeepBookSnapshot, generate24hDepthReplay } from '@lofi-citadel/sui-engine';
 import type { QualityPreset } from '../engine';
 import { acousticDirector } from '../engine';
+import { pushAppRoute } from '../lib/router';
 import type { ToastItem } from '../design-system';
 import { citadelBus } from './citadelBus';
 import { runLocalSquadMission } from '../lib/squadPlanner';
@@ -379,8 +380,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   resolvedQuality: 'balanced',
   fps: 60,
   p95Ms: 16.4,
-  muted: true,
-  audioChannels: { ambience: 0.35, foley: 0.65, alerts: 0.72, arena: 0.78 },
+  muted: acousticDirector.getMixer().masterMuted,
+  audioChannels: { ambience: 0.14, foley: 0.52, alerts: 0.62, arena: 0.68 },
   tourActive: false,
   entranceActive: false,
   entranceProgress: 1,
@@ -945,12 +946,15 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   requestCheckTarget: (target, network) => {
     const clean = target.trim();
     if (!clean) return;
-    set((s) => ({
+    const net = network ?? (get().networkMode === 'testnet' ? 'testnet' : 'mainnet');
+    acousticDirector.playScanPulse();
+    pushAppRoute({ district: 'shield', shieldTab: 'deep', query: clean, network: net });
+    set({
       activeScanTarget: clean,
-      activeScanNetwork: network ?? (s.networkMode === 'testnet' ? 'testnet' : 'mainnet'),
+      activeScanNetwork: net,
       shieldTab: 'deep',
       activeDistrict: 'shield',
-    }));
+    });
   },
   beginScanRun: (target, network, kind) => {
     const nextId = get().scanRunId + 1;

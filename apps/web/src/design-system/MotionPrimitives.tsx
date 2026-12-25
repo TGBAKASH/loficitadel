@@ -1,4 +1,5 @@
 import React from 'react';
+import { acousticDirector } from '../engine/AcousticDirector';
 import { prefersReducedMotion } from './motion';
 
 /**
@@ -105,7 +106,10 @@ export function SlidingTabs<T extends string>({
             role="tab"
             type="button"
             aria-selected={active}
-            onClick={() => onChange(tab.id)}
+            onClick={() => {
+              acousticDirector.playTabSlide();
+              onChange(tab.id);
+            }}
             className={`relative z-10 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors duration-150 ${
               isUnderline ? 'h-9 px-3 text-[13px]' : 'h-7 rounded-[7px] px-3 text-[12px]'
             }`}

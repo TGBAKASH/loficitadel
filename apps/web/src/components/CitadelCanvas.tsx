@@ -1,6 +1,6 @@
 import React from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, useProgress } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CitadelDistrictId, MoveCapabilityAudit } from '@lofi-citadel/shared-types';
 import { buildHolderClusterReport, buildPresetLofiAudit, type DeepCoinSecurityReport } from '@lofi-citadel/sui-engine';
@@ -318,6 +318,30 @@ const CameraAndTelemetryBridge: React.FC<{
   return null;
 };
 
+const SceneLoadProgressBadge: React.FC = () => {
+  const { active, progress } = useProgress();
+  if (!active || progress >= 99) return null;
+  return (
+    <div
+      className="pointer-events-none absolute left-1/2 top-4 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-[11px] font-medium"
+      style={{
+        background: 'rgba(15, 23, 42, 0.85)',
+        border: '1px solid rgba(125, 211, 252, 0.35)',
+        color: '#f8fafc',
+        backdropFilter: 'blur(8px)',
+      }}
+    >
+      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/15">
+        <span
+          className="block h-full rounded-full bg-[#38bdf8] transition-all duration-150"
+          style={{ width: `${Math.max(8, Math.round(progress))}%` }}
+        />
+      </span>
+      <span className="tabular-nums">Loading 3D · {Math.round(progress)}%</span>
+    </div>
+  );
+};
+
 export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
   splitLeftOcclusion = 0,
 }) => {
@@ -381,11 +405,14 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
     });
   }, [updateGpuMetrics]);
 
+  const qCfg = sharedQualityGovernor.getConfig();
+  const isSmooth = qCfg.resolvedTier === 'smooth';
+
   if (qualityPreset === '2d') {
     return (
       <ReducedMotionFallback
-        title="2D Swiss-Editorial Fallback Active"
-        subtitle="All 13 LOFI CITADEL modules including YETI SQUAD, Red Stuff recovery math, and Move audits remain 100% interactive with zero WebGL load."
+        title="2D Glacier Fallback Active"
+        subtitle="All Glacier analytics, direct-chain pool checks, Bubble Map proofs, and 0%-fee Sui Rent Refunds remain 100% interactive with zero GPU load."
         onEnable3D={() => setQualityPreset('auto')}
       />
     );
@@ -393,19 +420,21 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
 
   return (
     <ErrorBoundary onFallback2D={() => setQualityPreset('2d')}>
-      <Canvas
-        shadows
-        dpr={[1, 2]}
-        camera={{ position: [0, 6.2, 16.5], fov: 44, near: 0.1, far: 120 }}
-        gl={{
-          antialias: true,
-          powerPreference: 'high-performance',
-          preserveDrawingBuffer: true,
-          toneMapping: THREE.AgXToneMapping,
-          toneMappingExposure: 1.04,
-        }}
-        className="h-full w-full"
-      >
+      <div className="relative h-full w-full">
+        <SceneLoadProgressBadge />
+        <Canvas
+          shadows={qCfg.shadowMapSize > 0}
+          dpr={isSmooth ? 1 : [1, qCfg.dpr]}
+          camera={{ position: [0, 6.2, 16.5], fov: 44, near: 0.1, far: 120 }}
+          gl={{
+            antialias: !isSmooth,
+            powerPreference: isSmooth ? 'low-power' : 'high-performance',
+            preserveDrawingBuffer: false,
+            toneMapping: THREE.AgXToneMapping,
+            toneMappingExposure: 1.04,
+          }}
+          className="h-full w-full"
+        >
         <StudioPipelineBridge
           district={district}
           qualityPreset={qualityPreset}
@@ -469,7 +498,8 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
           minDistance={3.0}
           maxDistance={40}
         />
-      </Canvas>
+        </Canvas>
+      </div>
     </ErrorBoundary>
   );
 };

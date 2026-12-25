@@ -64,6 +64,31 @@ const TIER_PROFILES: Record<ResolvedQualityTier, Omit<QualityConfig, 'preset' | 
   },
 };
 
+export function detectInitialQualityTier(prefersReducedMotion = false): ResolvedQualityTier {
+  if (prefersReducedMotion) return '2d';
+  if (typeof navigator === 'undefined') return 'balanced';
+  const cores = navigator.hardwareConcurrency ?? 8;
+  const memGb = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8;
+  if (cores <= 4 || memGb <= 4) return 'smooth';
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+      if (/intel.*(uhd|hd\s|iris)|vega\s?[3-8]|swiftshader|llvmpipe|mesa|mali-/i.test(rendererName)) {
+        return 'smooth';
+      }
+      if (/rtx\s?(30|40|50)|radeon\s?rx\s?(6|7|8)|apple\s?m[2-4]/i.test(rendererName)) {
+        return 'ultra';
+      }
+    }
+  } catch {
+    // ignore WebGL probe errors
+  }
+  return 'balanced';
+}
+
 export class QualityGovernor {
   private preset: QualityPreset;
   private resolvedTier: ResolvedQualityTier;
@@ -77,7 +102,8 @@ export class QualityGovernor {
 
   constructor(initialPreset: QualityPreset = 'auto', prefersReducedMotion = false) {
     this.preset = prefersReducedMotion ? '2d' : initialPreset;
-    this.resolvedTier = this.preset === 'auto' ? 'balanced' : this.preset;
+    this.resolvedTier =
+      this.preset === 'auto' ? detectInitialQualityTier(prefersReducedMotion) : this.preset;
   }
 
   setPreset(preset: QualityPreset): void {

@@ -26,6 +26,7 @@ import {
   type OhlcvCandle,
 } from '@lofi-citadel/sui-engine';
 import { FrostPanel, SlidingTabs } from '../../design-system';
+import { BackNavButton } from '../../components/ScrollMotion';
 import { TickFlashValue } from '../../design-system/MotionPrimitives';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import {
@@ -366,6 +367,7 @@ const TokenPickerModal: React.FC<{
 export const DeepBookPanel: React.FC = () => {
   const poolKey = useCitadelStore((s) => s.selectedPoolKey);
   const setPoolKey = useCitadelStore((s) => s.setPoolKey);
+  const setDistrict = useCitadelStore((s) => s.setDistrict);
   const pendingSwapCoinType = useCitadelStore((s) => s.pendingSwapCoinType);
   const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
   const pendingDeepBookPool = useCitadelStore((s) => s.pendingDeepBookPool);
@@ -636,7 +638,8 @@ export const DeepBookPanel: React.FC = () => {
   const maxAskQty = Math.max(1, ...book.asks.slice(0, 10).map((a) => a.cumulativeQty));
 
   return (
-    <div className="pointer-events-auto flex w-full flex-col gap-3">
+    <div className="pointer-events-auto flex w-full flex-col gap-2">
+      <BackNavButton label="Back" onFallbackHome={() => setDistrict('sanctuary')} />
       <TokenPickerModal
         open={pickerSlot !== null}
         title={pickerSlot === 'from' ? 'Select From Token' : 'Select To Token'}

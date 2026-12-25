@@ -25,6 +25,7 @@ import {
   inspectUpgradeCapAndVersionsLive,
   normalizeCoinTypeLookupKey,
   type DeepCoinSecurityReport,
+  type DirectPoolXrayReport,
   type LiveHolderAndLpReport,
   type MoveBytecodeAuditReport,
   type OhlcvCandle,
@@ -38,9 +39,12 @@ import {
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
   fetchPoolTapeDirect,
+  inspectDirectPoolsDirect,
   inspectHoldersAndLpDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
+import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
+import { acousticDirector } from '../../engine';
 import {
   HolderBubbleClusterCanvas,
   HolderDistributionBar,
@@ -127,6 +131,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [tapeBusy, setTapeBusy] = React.useState(false);
   const [exitCliff, setExitCliff] = React.useState<ExitCliffRow[]>([]);
   const [cliffBusy, setCliffBusy] = React.useState(false);
+  const [directPools, setDirectPools] = React.useState<DirectPoolXrayReport | null>(null);
+  const [directPoolsBusy, setDirectPoolsBusy] = React.useState(false);
 
   // Wallet holdings with real coin icons & USD values
   const [walletHoldings, setWalletHoldings] = React.useState<WalletHoldingRow[]>([]);
@@ -254,8 +260,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setTapeBusy(false);
       setExitCliff([]);
       setCliffBusy(false);
+      setDirectPools(null);
+      setDirectPoolsBusy(false);
       setWalletHoldings([]);
       setHoldingsBusy(false);
+      acousticDirector.playScanPulse();
       try {
         const res = await runSwarmInvestigation(clean, useNet);
         if (checkSeqRef.current !== seq) return;
@@ -302,6 +311,24 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             if (coinType && res.market?.found && res.market.priceUsd > 0 && coinNet === 'mainnet') {
               void runExitCliffTest(seq, coinType, sym, decimals, res.market.priceUsd);
             }
+            if (coinType) {
+              setDirectPoolsBusy(true);
+              void fetchLiveSuiUsdPrice()
+                .then((suiPx) =>
+                  inspectDirectPoolsDirect({
+                    coinType,
+                    decimals,
+                    suiUsd: suiPx.price > 0 ? suiPx.price : 0.59,
+                    network: coinNet,
+                  }),
+                )
+                .then((dp) => {
+                  if (checkSeqRef.current === seq) setDirectPools(dp);
+                })
+                .finally(() => {
+                  if (checkSeqRef.current === seq) setDirectPoolsBusy(false);
+                });
+            }
           } else if (res.kind === 'wallet') {
             void loadWalletHoldings(seq, res.rebate.address, res.rebate.network);
           }
@@ -326,11 +353,13 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const handleCopyLink = () => {
     const clean = input.trim();
     if (!clean) return;
+    acousticDirector.playCopyChime();
     void navigator.clipboard?.writeText(buildShareableScanUrl(clean));
     pushToast({ tone: 'success', title: 'Scan link copied', message: 'Shareable direct link with zero login required.' });
   };
 
   const handleCopyCa = (coinType: string) => {
+    acousticDirector.playCopyChime();
     void navigator.clipboard?.writeText(coinType);
     setCopiedCa(true);
     window.setTimeout(() => setCopiedCa(false), 1600);
@@ -965,22 +994,40 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 />
                 <HolderDistributionBar report={holderReport} />
                 <div className="divide-y pt-1 text-[11px]" style={{ borderColor: 'var(--line)' }}>
-                  {holderReport.holders.slice(0, 8).map((h) => (
-                    <div key={h.address} className="flex items-center justify-between gap-2 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void runCheck(h.address, result.report.network)}
-                        className="tabular-mono truncate text-left hover:underline"
-                        style={{ color: h.isDeployer ? 'var(--danger)' : h.deployerCoFunded ? 'var(--warn)' : 'var(--accent)' }}
-                      >
-                        {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
-                        {h.isDeployer ? ' (deployer)' : h.deployerCoFunded ? ' (co-funded)' : ''}
-                      </button>
-                      <span className="tabular-mono shrink-0" style={{ color: 'var(--text-primary)' }}>
-                        {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({h.shareOfSamplePct.toFixed(1)}%)
-                      </span>
-                    </div>
-                  ))}
+                  {holderReport.holders.slice(0, 8).map((h) => {
+                    const pct = holderReport.supplyBasis === 'total_supply' ? h.shareOfTotalSupplyPct : h.shareOfSamplePct;
+                    return (
+                      <div key={h.address} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void runCheck(h.address, result.report.network)}
+                            className="tabular-mono truncate text-left hover:underline"
+                            style={{ color: h.isDeployer ? 'var(--danger)' : h.isPool ? 'var(--accent)' : h.deployerCoFunded ? 'var(--warn)' : 'var(--text-primary)' }}
+                          >
+                            {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
+                          </button>
+                          {h.isDeployer && <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>Deployer</span>}
+                          {h.isPool && <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pool</span>}
+                          {h.deployerCoFunded && h.proofTxDigest && (
+                            <a
+                              href={`https://suiscan.xyz/${result.report.network}/tx/${h.proofTxDigest}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-semibold hover:underline"
+                              style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
+                              title="Open exact proof transaction on SuiScan"
+                            >
+                              Proof Tx <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                          {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({pct < 0.01 && pct > 0 ? '<0.01%' : `${pct.toFixed(2)}%`})
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -1051,7 +1098,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--line)' }}>
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="bar-grow h-full rounded-full transition-all duration-500"
                           style={{ width: `${row.ok ? Math.min(100, Math.max(4, row.retentionPct)) : 0}%`, background: toneColor }}
                         />
                       </div>
@@ -1070,6 +1117,128 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               </div>
             )}
           </section>
+
+          {/* SECTION E: Glacier First-Party Direct-Chain Pool & Fake-Liquidity X-Ray (Zero External APIs!) */}
+          <ScrollReveal className="xl:col-span-2">
+            <SpotlightCard
+              className="space-y-3 rounded-xl p-4"
+              style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    <Search className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                    E. Glacier Direct-Chain Pool Cash vs. Fake Depth X-Ray
+                  </h4>
+                  <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    Read straight from official Sui validators — zero DexScreener or GeckoTerminal required.
+                  </p>
+                </div>
+                {directPools?.live && (
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                    style={{
+                      background:
+                        directPools.overallVerdict === 'FAKE_DEPTH_RISK'
+                          ? 'var(--danger-bg)'
+                          : directPools.overallVerdict === 'REAL_DEPTH'
+                            ? 'var(--ok-bg)'
+                            : 'var(--warn-bg)',
+                      color:
+                        directPools.overallVerdict === 'FAKE_DEPTH_RISK'
+                          ? 'var(--danger)'
+                          : directPools.overallVerdict === 'REAL_DEPTH'
+                            ? 'var(--ok)'
+                            : 'var(--warn)',
+                    }}
+                  >
+                    {directPools.overallVerdict.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
+
+              {directPoolsBusy && (
+                <p className="py-5 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Reading raw Cetus, Bluefin &amp; Turbos Move pool objects directly from Sui validators…
+                </p>
+              )}
+
+              {!directPoolsBusy && (!directPools?.live || directPools.pools.length === 0) && (
+                <p className="py-4 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  No active direct Cetus / Bluefin / Turbos SUI or USDC CLMM pools returned on {result.report.network}.
+                </p>
+              )}
+
+              {!directPoolsBusy && directPools?.live && directPools.pools.length > 0 && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="rounded-lg p-3" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Real Withdrawable Cash (SUI/USDC)</p>
+                      <p className="mt-0.5 text-base font-semibold tabular-nums" style={{ color: 'var(--ok)' }}>
+                        {formatUsdCompact(directPools.totalRealQuoteUsd)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-3" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Paper Token Side Value</p>
+                      <p className="mt-0.5 text-base font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                        {formatUsdCompact(directPools.totalPaperTokenUsd)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg p-3" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Pools Verified On-Chain</p>
+                      <p className="mt-0.5 text-base font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
+                        {directPools.poolsFound}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                    {directPools.pools.slice(0, 5).map((p) => {
+                      const vColor =
+                        p.riskVerdict === 'SINGLE_LP_RUG_RISK' || p.riskVerdict === 'PAUSED'
+                          ? 'var(--danger)'
+                          : p.riskVerdict === 'THIN_CASH'
+                            ? 'var(--warn)'
+                            : 'var(--ok)';
+                      return (
+                        <div key={p.poolId} className="space-y-1.5 py-2.5 text-[11.5px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                {p.dex} · {p.pairLabel}
+                              </span>
+                              <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                                {p.feeRateBps} bps · {p.lpPositionCount !== null ? `${p.lpPositionCount} LP pos` : 'LP n/a'}
+                              </span>
+                              <a
+                                href={`https://suiscan.xyz/${result.report.network}/object/${p.poolId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 text-[10.5px] hover:underline"
+                                style={{ color: 'var(--accent)' }}
+                              >
+                                Pool <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            </div>
+                            <span className="font-semibold tabular-nums" style={{ color: vColor }}>
+                              {p.realCashSharePct}% real {p.quoteSymbol} cash ({formatUsdCompact(p.quoteReserveUsd)})
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
+                            <div
+                              className="bar-grow h-full rounded-full"
+                              style={{ width: `${Math.min(100, Math.max(4, p.realCashSharePct))}%`, background: vColor }}
+                            />
+                          </div>
+                          <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{p.riskNote}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </SpotlightCard>
+          </ScrollReveal>
         </div>
       )}
 

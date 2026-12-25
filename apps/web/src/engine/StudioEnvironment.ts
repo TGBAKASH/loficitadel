@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { sharedQualityGovernor } from './QualityGovernor';
 import { ARCTIC_VOID_HEX, disposeObject3D, disposeRenderTarget } from './WebGLBootstrap';
 
 export type DistrictId =
@@ -711,6 +712,10 @@ export class StudioEnvironmentController {
 
   private ensureCyclesStudioHdriLoaded(): void {
     if (this.cyclesHdriRequested || this.disposed || typeof window === 'undefined') {
+      return;
+    }
+    // Skip downloading 2.44 MB HDRI on small/integrated PCs — procedural PMREM renders instantaneously (0 KB)
+    if (sharedQualityGovernor.getConfig().resolvedTier !== 'ultra') {
       return;
     }
     this.cyclesHdriRequested = true;

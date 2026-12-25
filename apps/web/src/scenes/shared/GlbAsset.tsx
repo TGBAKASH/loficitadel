@@ -21,6 +21,7 @@ import {
   YetiAnimationController,
   type YetiMoodState,
 } from '../../engine/AnimationDirector';
+import { sharedQualityGovernor } from '../../engine/QualityGovernor';
 
 /**
  * Cached GLB asset loader + Canonical `@lofitheyeti` 3D Avatar Engine (`GlbAsset.tsx`).
@@ -342,7 +343,10 @@ export const CanonicalYetiAvatar: React.FC<CanonicalYetiAvatarProps> = ({
 
     const skinColor = new THREE.Color(padHex.hex);
     const lipColor = new THREE.Color(padHex.lipHex);
-    const showOutline = (loadout.renderStyle === 'comic_cel' || arch.id === 'gold_outline') && lod !== 'lod2';
+    const showOutline =
+      (loadout.renderStyle === 'comic_cel' || arch.id === 'gold_outline') &&
+      lod !== 'lod2' &&
+      sharedQualityGovernor.getConfig().resolvedTier !== 'smooth';
 
     const toOutline: THREE.SkinnedMesh[] = [];
 

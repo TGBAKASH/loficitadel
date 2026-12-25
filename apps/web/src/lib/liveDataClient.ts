@@ -11,6 +11,7 @@
  *   - Walrus Testnet Publishers/Aggregators (`nodes.guru` -> `walrus.space` fallback)
  */
 import {
+  analyzeUnsignedTxBlastRadius,
   auditNormalizedMovePackage,
   fetchAddressExposureLive,
   fetchDeepBookOrderbookLive,
@@ -20,8 +21,11 @@ import {
   fetchGeckoTerminalPoolsLive,
   fetchPoolTapeAndWashAnalysisLive,
   fetchFoundationTreasuryLive,
+  inspectDirectOnChainPoolsLive,
+  type DirectPoolXrayReport,
   type GeckoScreenerTokenRow,
   type PoolTapeForensicsReport,
+  type PresignFirewallReport,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
   inspectCoinHoldersAndLpLive,
@@ -297,6 +301,27 @@ export async function fetchPoolTapeDirect(
   } catch {
     return null;
   }
+}
+
+export async function inspectDirectPoolsDirect(params: {
+  coinType: string;
+  decimals: number;
+  suiUsd: number;
+  network?: SuiNetwork;
+}): Promise<DirectPoolXrayReport | null> {
+  try {
+    return await inspectDirectOnChainPoolsLive(params);
+  } catch {
+    return null;
+  }
+}
+
+export async function simulatePresignFirewallDirect(params: {
+  txBytesBase64: string;
+  network?: SuiNetwork;
+  expectedSender?: string | null;
+}): Promise<PresignFirewallReport> {
+  return analyzeUnsignedTxBlastRadius(params);
 }
 
 export async function fetchDeepBookPoolsDirect(

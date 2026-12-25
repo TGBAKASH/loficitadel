@@ -502,7 +502,7 @@ export const IncineratorPanel: React.FC = () => {
                       'Official Sui 99.99% storage refund rule',
                       'Zero custody · 0% fee · Preview before signing',
                     ],
-                    footerNote: 'LOFI CITADEL · loficitadel.tgbakash64.workers.dev',
+                    footerNote: 'Glacier · Sui Security & Market Intelligence',
                   }, `sui-rent-${report.address.slice(0, 10)}.png`)
                 }
                 className="btn-secondary rounded-full px-3 py-1 text-[11px] font-medium"

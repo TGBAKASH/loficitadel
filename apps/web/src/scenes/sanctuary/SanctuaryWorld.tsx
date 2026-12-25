@@ -6,6 +6,7 @@ import { beerLambertIce, auroraRibbons, curlSnowParticles } from '../../shaders'
 import { CanonicalYetiAvatar, GlbModel } from '../shared/GlbAsset';
 import { FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { MountainFortress } from './MountainFortress';
+import { sharedQualityGovernor } from '../../engine/QualityGovernor';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 /**
@@ -136,10 +137,13 @@ export const SanctuaryWorld: React.FC<{
     { id: 'wellspring', label: 'Wellspring', pos: [0, isPortrait ? 4.3 : 3.35, -8.5], color: '#2DD4BF' },
   ];
 
+  const qTier = sharedQualityGovernor.getConfig().resolvedTier;
+  const arcticParticles = qTier === 'smooth' ? 220 : qTier === 'balanced' ? 750 : 1500;
+
   return (
     <group>
       <fog attach="fog" args={['#05090F', 24, 68]} />
-      <ArcticBackdrop particleCount={1700} />
+      <ArcticBackdrop particleCount={arcticParticles} />
 
       <MountainFortress
         entranceProgress={entranceActive ? entranceProgress : 1}
@@ -153,11 +157,12 @@ export const SanctuaryWorld: React.FC<{
 
       <GlbModel url="/models/citadel_sanctuary_lod0.glb" position={[0, 0, 0]} rotation={[0, -Math.PI / 10, 0]} scale={0.9} />
 
-      {/* Hero Canonical Lofi Yeti standing squarely in front of central obelisk on upper dais (surface y=1.56*0.9=1.404) */}
+      {/* Hero & Guardians share ONE cached LOD1 rig (saves 3.3MB duplicate download on load!) */}
       <CanonicalYetiAvatar
         position={[0, 1.404, 2.55]}
         rotation={[0, 0.0, 0]}
         scale={1.2}
+        lod="lod1"
         loadout={yetiLoadout}
         props={equippedProps}
       />
@@ -167,7 +172,7 @@ export const SanctuaryWorld: React.FC<{
         position={[-2.5, 1.404, 2.15]}
         rotation={[0, 0.35, 0]}
         scale={0.86}
-        lod="lod2"
+        lod="lod1"
         showAura={false}
         loadout={{
           archetypeId: 'classic_dp',
@@ -185,7 +190,7 @@ export const SanctuaryWorld: React.FC<{
         position={[2.5, 1.404, 2.15]}
         rotation={[0, -0.35, 0]}
         scale={0.86}
-        lod="lod2"
+        lod="lod1"
         showAura={false}
         loadout={{
           archetypeId: 'glitch_snowboard',

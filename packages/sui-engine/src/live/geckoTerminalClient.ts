@@ -14,7 +14,34 @@ import { padSuiHex64 } from './protocolRegistry.js';
 
 export const GECKOTERMINAL_API_BASE = 'https://api.geckoterminal.com/api/v2';
 const GECKO_ACCEPT = 'application/json;version=20230203';
-const GECKO_CACHE_TTL_MS = 30_000;
+const GECKO_CACHE_TTL_MS = 120_000;
+const GECKO_COOLDOWN_MS = 60_000;
+const GECKO_STORAGE_PREFIX = 'glacier-gt-v1:';
+let geckoCooldownUntil = 0;
+
+function readSessionScreenerCache(feed: string): { at: number; data: GeckoScreenerTokenRow[] } | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${GECKO_STORAGE_PREFIX}${feed}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: number; data?: GeckoScreenerTokenRow[] };
+    if (typeof parsed.at === 'number' && Array.isArray(parsed.data) && Date.now() - parsed.at < GECKO_CACHE_TTL_MS) {
+      return { at: parsed.at, data: parsed.data };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeSessionScreenerCache(feed: string, entry: { at: number; data: GeckoScreenerTokenRow[] }): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(`${GECKO_STORAGE_PREFIX}${feed}`, JSON.stringify(entry));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export interface GeckoScreenerTokenRow {
   readonly poolAddress: string;
@@ -302,6 +329,12 @@ export async function fetchGeckoTerminalPoolsLive(
 ): Promise<GeckoScreenerTokenRow[]> {
   const cached = screenerCache.get(feed);
   if (cached && Date.now() - cached.at < GECKO_CACHE_TTL_MS) return cached.data;
+  const persisted = readSessionScreenerCache(feed);
+  if (persisted) {
+    screenerCache.set(feed, persisted);
+    return persisted.data;
+  }
+  if (Date.now() < geckoCooldownUntil) return cached?.data ?? [];
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
   try {
@@ -312,6 +345,10 @@ export async function fetchGeckoTerminalPoolsLive(
         signal,
       },
     );
+    if (res.status === 429) {
+      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+      return cached?.data ?? [];
+    }
     if (!res.ok) throw new Error(`GeckoTerminal ${feed} HTTP ${res.status}`);
     const json = (await res.json()) as RawGeckoPoolResponse;
     const includedTokens = new Map<string, { address: string; name: string; symbol: string; imageUrl?: string }>();
@@ -367,8 +404,13 @@ export async function fetchGeckoTerminalPoolsLive(
     }
 
     const rows = Array.from(byCoin.values());
-    screenerCache.set(feed, { at: Date.now(), data: rows });
+    const entry = { at: Date.now(), data: rows };
+    screenerCache.set(feed, entry);
+    writeSessionScreenerCache(feed, entry);
     return rows;
+  } catch {
+    geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+    return cached?.data ?? [];
   } finally {
     cleanup();
   }
@@ -411,6 +453,9 @@ export async function fetchPoolTapeAndWashAnalysisLive(
   });
 
   if (!options?.coinType && !/^0x[0-9a-f]{16,64}$/.test(cleanPool)) return empty('No valid pool address.');
+  if (Date.now() < geckoCooldownUntil) {
+    return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.');
+  }
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 9000);
   try {
@@ -422,7 +467,11 @@ export async function fetchPoolTapeAndWashAnalysisLive(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/tokens/${encodeURIComponent(options.coinType.trim())}/pools`,
         { headers: { Accept: GECKO_ACCEPT }, signal },
       ).catch(() => null);
-      if (poolsRes?.ok) {
+      if (!poolsRes || poolsRes.status === 429) {
+        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+        return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.');
+      }
+      if (poolsRes.ok) {
         const poolsJson = (await poolsRes.json()) as {
           data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number } }>;
         };
@@ -474,6 +523,10 @@ export async function fetchPoolTapeAndWashAnalysisLive(
         volumeBase: Number(c[5] ?? 0),
       }))
       .sort((a, b) => a.timeSec - b.timeSec);
+
+    if (tradesRes?.status === 429 || ohlcvRes?.status === 429 || (!tradesRes && !ohlcvRes)) {
+      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+    }
 
     if (rawList.length === 0 && candles.length === 0) {
       const miss = empty(

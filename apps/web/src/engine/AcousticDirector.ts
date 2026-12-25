@@ -37,6 +37,15 @@ const SQUAD_AGENT_NOTES: Record<SquadAgentId, number> = {
   ripple: 587.33, // D5 aqua sonar
 };
 
+function readSavedMute(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem('glacier-audio-muted') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class AcousticDirector {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -49,14 +58,21 @@ export class AcousticDirector {
   private droneOsc: OscillatorNode | null = null;
   private droneGain: GainNode | null = null;
   private startedAmbience = false;
+  private lastHoverAt = 0;
 
   private mixer: AudioMixerState = {
-    masterMuted: true,
-    ambience: 0.35,
-    foley: 0.65,
-    alerts: 0.72,
-    arena: 0.78,
+    masterMuted: readSavedMute(),
+    ambience: 0.14,
+    foley: 0.52,
+    alerts: 0.62,
+    arena: 0.68,
   };
+
+  /** Unlocks Web Audio cleanly on the user's first pointer/key gesture (Chrome autoplay policy). */
+  unlockOnGesture(): void {
+    if (this.mixer.masterMuted) return;
+    this.ensureContext();
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -138,13 +154,97 @@ export class AcousticDirector {
 
   setMuted(muted: boolean): void {
     this.mixer.masterMuted = muted;
+    try {
+      window.localStorage.setItem('glacier-audio-muted', muted ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
     if (!muted) {
       this.ensureContext();
       this.ensureAmbience();
     }
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.36, this.ctx.currentTime, 0.08);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.28, this.ctx.currentTime, 0.08);
     }
+  }
+
+  /** Ultra-soft felt tick on row/card/bubble hover (rate-limited to 60ms so it never spams). */
+  playHoverTick(): void {
+    if (this.mixer.masterMuted || !this.ctx || this.ctx.state !== 'running' || !this.foleyGain) return;
+    const now = performance.now();
+    if (now - this.lastHoverAt < 60) return;
+    this.lastHoverAt = now;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(920, t);
+    osc.frequency.exponentialRampToValueAtTime(520, t + 0.018);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.028, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
+    osc.connect(g);
+    g.connect(this.foleyGain);
+    osc.start(t);
+    osc.stop(t + 0.03);
+  }
+
+  playTabSlide(): void {
+    if (this.mixer.masterMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.foleyGain) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(480, t);
+    osc.frequency.exponentialRampToValueAtTime(760, t + 0.035);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.045, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+    osc.connect(g);
+    g.connect(this.foleyGain);
+    osc.start(t);
+    osc.stop(t + 0.06);
+  }
+
+  playScanPulse(): void {
+    if (this.mixer.masterMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.foleyGain) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, t);
+    osc.frequency.exponentialRampToValueAtTime(990, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.075, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    osc.connect(g);
+    g.connect(this.foleyGain);
+    osc.start(t);
+    osc.stop(t + 0.26);
+  }
+
+  playCopyChime(): void {
+    if (this.mixer.masterMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.foleyGain) return;
+    const t = ctx.currentTime;
+    [880, 1174.66].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t + i * 0.045);
+      g.gain.setValueAtTime(0.0001, t + i * 0.045);
+      g.gain.exponentialRampToValueAtTime(0.055, t + i * 0.045 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.045 + 0.14);
+      osc.connect(g);
+      g.connect(this.foleyGain!);
+      osc.start(t + i * 0.045);
+      osc.stop(t + i * 0.045 + 0.16);
+    });
   }
 
   setChannel(channel: 'ambience' | 'foley' | 'alerts' | 'arena', value: number): void {

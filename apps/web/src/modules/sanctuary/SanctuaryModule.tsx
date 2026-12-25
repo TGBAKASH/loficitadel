@@ -27,7 +27,10 @@ import {
   searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
+import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
+import { pushAppRoute } from '../../lib/router';
 import { SlidingTabs, TickFlashValue } from '../../design-system';
+import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const DEPLOYED_EXPLORER =
@@ -354,9 +357,57 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
   };
 
   const openPool = (poolName: string) => {
+    acousticDirector.playTabSlide();
     setPendingDeepBookPool(poolName);
+    pushAppRoute({ district: 'deepbook', pool: poolName });
     setDistrict('deepbook');
   };
+
+  const navigateDistrict = (id: 'squad' | 'vault' | 'deepbook' | 'walrus' | 'wellspring' | 'sdk' | 'ops') => {
+    acousticDirector.playTabSlide();
+    pushAppRoute({ district: id });
+    setDistrict(id);
+  };
+
+  // Estimate 24h net buy inflow in USD from live volume * net buy-vs-sell imbalance
+  const computeNetInflowUsd = (r: ScreenerRow): number => {
+    const total = r.buys24h + r.sells24h;
+    if (total <= 0 || r.volume24hUsd <= 0) return 0;
+    return ((r.buys24h - r.sells24h) / total) * r.volume24hUsd * 0.5;
+  };
+
+  const formatSignedUsd = (val: number): string => {
+    const abs = Math.abs(val);
+    if (abs < 1) return '$0';
+    return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
+  };
+
+  const discoveryTrending = React.useMemo(() => activeRows.slice(0, 5), [activeRows]);
+  const discoveryInflow = React.useMemo(() => {
+    const pool = geckoTrending.length > 0
+      ? geckoTrending.map((r) => ({
+          key: r.normalizedCoinType,
+          coinType: r.coinType,
+          symbol: r.symbol,
+          name: r.name,
+          iconUrl: r.iconUrl,
+          priceUsd: r.priceUsd,
+          change1h: r.priceChange1h,
+          change24h: r.priceChange24h,
+          volume24hUsd: r.volume24hUsd,
+          liquidityUsd: r.liquidityUsd,
+          buys24h: r.buys24h,
+          sells24h: r.sells24h,
+          dexId: r.dexId,
+        }))
+      : curatedRows;
+    return [...pool]
+      .map((r) => ({ row: r, inflow: computeNetInflowUsd(r) }))
+      .sort((a, b) => b.inflow - a.inflow)
+      .slice(0, 5);
+  }, [geckoTrending, curatedRows]);
+  const discoveryNew = React.useMemo(() => geckoNew.slice(0, 5), [geckoNew]);
+  const discoveryPools = React.useMemo(() => pools.slice(0, 5), [pools]);
 
   const openRefund = (addr?: string) => {
     const target = (addr ?? refundAddr).trim();
@@ -366,6 +417,8 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
     }
     setRefundErr(null);
     if (target) setPendingRefundAddress(target);
+    const net = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+    pushAppRoute({ district: 'shield', shieldTab: 'cleaner', address: target || undefined, network: net });
     setShieldTab('cleaner');
     setDistrict('shield');
   };
@@ -415,7 +468,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                 <button
                   key={t.symbol}
                   type="button"
-                  onClick={() => (t.symbol === 'SUI' ? setDistrict('deepbook') : inspectTarget(t.coinType ?? t.symbol, 'mainnet'))}
+                  onClick={() => (t.symbol === 'SUI' ? navigateDistrict('deepbook') : inspectTarget(t.coinType ?? t.symbol, 'mainnet'))}
                   className="inline-flex items-center gap-1.5 text-[11px] transition hover:opacity-75"
                 >
                   <TokenAvatar symbol={t.symbol} coinType={t.coinType} size={18} />
@@ -454,6 +507,152 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
           </span>
         </div>
       </section>
+
+      {/* 1.5 Suiscan-Style Domain-Tinted Top-5 Discovery Columns */}
+      {!isSplitPane && (
+        <ScrollReveal>
+          <section className="grid grid-cols-1 gap-3 @min-[640px]:grid-cols-2 @min-[1100px]:grid-cols-4">
+            {/* Trending 24h (cool sky wash) */}
+            <SpotlightCard
+              className="rounded-xl p-3.5"
+              style={{ background: 'color-mix(in srgb, var(--accent) 5%, var(--surface))', border: '1px solid var(--line)' }}
+            >
+              <div className="mb-2.5 flex items-center justify-between text-[12px]">
+                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>Trending</h2>
+                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>24H</span>
+              </div>
+              <div className="space-y-1">
+                {discoveryTrending.length === 0 ? (
+                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Loading live pools…</p>
+                ) : (
+                  discoveryTrending.map((r, i) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
+                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                      </span>
+                      <span className="text-right text-[11.5px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                        {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </SpotlightCard>
+
+            {/* Top Net Inflow (soft mint wash) */}
+            <SpotlightCard
+              className="rounded-xl p-3.5"
+              style={{ background: 'color-mix(in srgb, var(--ok) 5%, var(--surface))', border: '1px solid var(--line)' }}
+            >
+              <div className="mb-2.5 flex items-center justify-between text-[12px]">
+                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>Top Net Inflow</h2>
+                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Est. 24H</span>
+              </div>
+              <div className="space-y-1">
+                {discoveryInflow.length === 0 ? (
+                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Computing flow…</p>
+                ) : (
+                  discoveryInflow.map(({ row: r, inflow }, i) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
+                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                      </span>
+                      <span className="text-right text-[11.5px] font-semibold tabular-nums" style={{ color: inflow >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                        {formatSignedUsd(inflow)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </SpotlightCard>
+
+            {/* New Launches (soft warm peach wash) */}
+            <SpotlightCard
+              className="rounded-xl p-3.5"
+              style={{ background: 'color-mix(in srgb, var(--warn) 5%, var(--surface))', border: '1px solid var(--line)' }}
+            >
+              <div className="mb-2.5 flex items-center justify-between text-[12px]">
+                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>New Launches</h2>
+                <span className="text-[10.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Live</span>
+              </div>
+              <div className="space-y-1">
+                {discoveryNew.length === 0 ? (
+                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Checking newest pools…</p>
+                ) : (
+                  discoveryNew.map((r, i) => (
+                    <button
+                      key={r.normalizedCoinType}
+                      type="button"
+                      onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                        <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={20} />
+                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                        {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </SpotlightCard>
+
+            {/* DeepBook Pairs (cool slate-blue wash, paired dual icons!) */}
+            <SpotlightCard
+              className="rounded-xl p-3.5"
+              style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, var(--surface))', border: '1px solid var(--line)' }}
+            >
+              <div className="mb-2.5 flex items-center justify-between text-[12px]">
+                <h2 className="font-semibold" style={{ color: 'var(--text-primary)' }}>DeepBook Pairs</h2>
+                <span className="text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+              </div>
+              <div className="space-y-1">
+                {discoveryPools.length === 0 ? (
+                  <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>Loading orderbooks…</p>
+                ) : (
+                  discoveryPools.map((p, i) => (
+                    <button
+                      key={p.poolName}
+                      type="button"
+                      onClick={() => openPool(p.poolName)}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--surface)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="w-3 text-[10.5px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                        <span className="mr-0.5 inline-flex shrink-0 -space-x-1.5">
+                          <TokenAvatar symbol={p.baseSymbol} size={18} />
+                          <TokenAvatar symbol={p.quoteSymbol} size={18} />
+                        </span>
+                        <span className="truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {p.baseSymbol} / {p.quoteSymbol}
+                        </span>
+                      </span>
+                      <ArrowRight className="h-3 w-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                    </button>
+                  ))
+                )}
+              </div>
+            </SpotlightCard>
+          </section>
+        </ScrollReveal>
+      )}
 
       {/* 2. Main 2-Column Editorial Screener Layout */}
       <div className="grid grid-cols-1 gap-6 @min-[960px]:grid-cols-[1fr_296px]">
@@ -528,14 +727,14 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               <table className="w-full border-collapse text-[12.5px]">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--line)', color: 'var(--text-muted)' }}>
-                    <th className="py-2.5 pl-3 pr-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em]">Token</th>
-                    <th className="py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Price</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[640px]:table-cell">1h</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[520px]:table-cell">24h</th>
-                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[760px]:table-cell">24h Vol</th>
-                    <th className="hidden py-2.5 px-2 text-center text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[840px]:table-cell">Buy / Sell</th>
-                    <th className="py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Liquidity</th>
-                    <th className="py-2.5 pl-2 pr-3 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Actions</th>
+                    <th className="py-2.5 pl-3 pr-2 text-left text-[11px] font-medium">Token</th>
+                    <th className="py-2.5 px-2 text-right text-[11px] font-medium">Price</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[640px]:table-cell">1h</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[520px]:table-cell">24h</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[11px] font-medium @min-[760px]:table-cell">24h Vol</th>
+                    <th className="hidden py-2.5 px-2 text-center text-[11px] font-medium @min-[840px]:table-cell">Net Inflow</th>
+                    <th className="py-2.5 px-2 text-right text-[11px] font-medium">Liquidity</th>
+                    <th className="py-2.5 pl-2 pr-3 text-right text-[11px] font-medium"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -561,11 +760,22 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                           : 0;
                       const totalTxns = row.buys24h + row.sells24h;
                       const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
+                      const netInflowUsd = computeNetInflowUsd(row);
                       const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
                       return (
                         <tr
                           key={row.key}
-                          className="interactive-row"
+                          tabIndex={0}
+                          role="button"
+                          onClick={() => inspectTarget(row.coinType, 'mainnet')}
+                          onMouseEnter={() => acousticDirector.playHoverTick()}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              inspectTarget(row.coinType, 'mainnet');
+                            }
+                          }}
+                          className="row-accent cursor-pointer outline-none"
                           style={{ borderBottom: '1px solid var(--line)' }}
                         >
                           <td className="py-2.5 pl-3 pr-2">
@@ -578,19 +788,19 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                                   </span>
                                   {row.ageLabel && (
                                     <span
-                                      className="tabular-mono rounded px-1 py-0.5 text-[9.5px] font-medium leading-none"
+                                      className="rounded px-1 py-0.5 text-[9.5px] font-medium leading-none tabular-nums"
                                       style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}
                                     >
                                       {row.ageLabel}
                                     </span>
                                   )}
                                   {row.dexId && (
-                                    <span className="hidden text-[10px] uppercase @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
+                                    <span className="hidden text-[10px] capitalize @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
                                       {row.dexId.replace(/-sui$/i, '')}
                                     </span>
                                   )}
                                 </div>
-                                <div className="tabular-mono hidden max-w-[160px] truncate text-[10.5px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
+                                <div className="hidden max-w-[160px] truncate text-[10.5px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
                                   {row.name !== row.symbol ? row.name : `${row.coinType.slice(0, 8)}…${row.coinType.slice(-4)}`}
                                 </div>
                               </div>
@@ -600,32 +810,31 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                             <TickFlashValue
                               value={row.priceUsd}
                               formatted={row.priceUsd > 0 ? formatTokenPriceUsd(row.priceUsd) : '—'}
-                              className="text-[12px] font-medium"
+                              className="text-[12.5px] font-medium !font-sans tabular-nums"
                             />
                           </td>
-                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] @min-[640px]:table-cell">
+                          <td className="hidden py-2.5 px-2 text-right text-[12px] tabular-nums @min-[640px]:table-cell">
                             <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                               {row.change1h >= 0 ? '+' : ''}{row.change1h.toFixed(1)}%
                             </span>
                           </td>
-                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] font-medium @min-[520px]:table-cell">
+                          <td className="hidden py-2.5 px-2 text-right text-[12px] font-medium tabular-nums @min-[520px]:table-cell">
                             <span style={{ color: row.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                               {row.change24h >= 0 ? '+' : ''}{row.change24h.toFixed(1)}%
                             </span>
                           </td>
-                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                          <td className="hidden py-2.5 px-2 text-right text-[12px] tabular-nums @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
                             {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
                           </td>
                           <td className="hidden py-2.5 px-2 @min-[840px]:table-cell">
                             {totalTxns > 0 ? (
-                              <div className="mx-auto w-[76px] space-y-1">
-                                <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--danger-bg)' }}>
+                              <div className="mx-auto w-[86px] space-y-1">
+                                <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                                  {formatSignedUsd(netInflowUsd)}
+                                </div>
+                                <div className="bar-grow flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--danger-bg)' }}>
                                   <div style={{ width: `${buyPct}%`, background: 'var(--ok)' }} />
                                   <div style={{ width: `${100 - buyPct}%`, background: 'var(--danger)' }} />
-                                </div>
-                                <div className="tabular-mono flex justify-between text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                                  <span style={{ color: 'var(--ok)' }}>{row.buys24h}B</span>
-                                  <span style={{ color: 'var(--danger)' }}>{row.sells24h}S</span>
                                 </div>
                               </div>
                             ) : (
@@ -634,24 +843,27 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                           </td>
                           <td className="py-2.5 px-2 text-right">
                             {row.liquidityUsd > 0 ? (
-                              <div className="ml-auto flex max-w-[96px] flex-col items-end gap-1">
-                                <span className="tabular-mono text-[11.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                              <div className="ml-auto flex max-w-[92px] flex-col items-end gap-1">
+                                <span className="text-[12px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
                                   {formatUsdCompact(row.liquidityUsd)}
                                 </span>
                                 <div className="h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
-                                  <div className="h-full rounded-full" style={{ width: `${liqPct}%`, background: 'var(--accent)' }} />
+                                  <div className="bar-grow h-full rounded-full" style={{ width: `${liqPct}%`, background: 'var(--accent)' }} />
                                 </div>
                               </div>
                             ) : (
                               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
                             )}
                           </td>
-                          <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
+                          <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <div className="row-hover-actions inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => inspectTarget(row.coinType, 'mainnet')}
-                                className="btn-secondary h-7 rounded-md px-2 text-[11px] font-medium @min-[520px]:px-2.5"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  inspectTarget(row.coinType, 'mainnet');
+                                }}
+                                className="btn-secondary h-7 rounded-md px-2 text-[11px] font-medium"
                               >
                                 Check
                               </button>
@@ -659,8 +871,10 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                                 href={dexLink.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
                                 title={`Open ${row.symbol} on ${dexLink.label}`}
-                                className="btn-accent hidden h-7 items-center gap-1 rounded-md px-2.5 text-[11px] @min-[520px]:inline-flex"
+                                className="btn-secondary inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium"
+                                style={{ color: 'var(--accent)', borderColor: 'var(--accent-line)' }}
                               >
                                 DEX <ArrowUpRight className="h-3 w-3" />
                               </a>
@@ -737,7 +951,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               <button
                 type="button"
                 onClick={() => {
-                  setDistrict('squad');
+                  navigateDistrict('squad');
                   onOpen3D?.();
                 }}
                 className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
@@ -749,7 +963,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               </button>
               <button
                 type="button"
-                onClick={() => setDistrict('vault')}
+                onClick={() => navigateDistrict('vault')}
                 className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
               >
                 <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -833,16 +1047,16 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
         style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <button type="button" onClick={() => setDistrict('walrus')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => navigateDistrict('walrus')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Archive ({artifacts.length})
           </button>
-          <button type="button" onClick={() => setDistrict('wellspring')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => navigateDistrict('wellspring')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Clean water
           </button>
-          <button type="button" onClick={() => setDistrict('sdk')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => navigateDistrict('sdk')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             SDK
           </button>
-          <button type="button" onClick={() => setDistrict('ops')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => navigateDistrict('ops')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Ops
           </button>
         </div>

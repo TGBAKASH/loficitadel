@@ -18,7 +18,6 @@ import {
   Shield,
   SlidersHorizontal,
   Sun,
-  Trophy,
   Volume2,
   VolumeX,
   Wallet,
@@ -37,12 +36,10 @@ import { acousticDirector } from './engine';
 import { LOCALE_META, translate } from './i18n';
 import { probeBackendHealth } from './lib/apiClient';
 import { useCitadelStore } from './stores/useCitadelStore';
-import { useMissionStore } from './stores/useMissionStore';
 import { BootSplashController } from './components/BootSplash';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { Overview3DHud } from './components/Overview3DHud';
 import { SanctuaryOverview } from './modules/sanctuary/SanctuaryModule';
-import { MissionHubDrawer } from './modules/missions/MissionHubDrawer';
 import {
   AudioMixerPopover,
   CinemaRestorePill,
@@ -57,7 +54,11 @@ import {
   ViewModeToggle,
   type ViewSurfaceMode,
 } from './components/WorkspaceShell';
-import { readInitialScanParam } from './lib/universalInput';
+import {
+  parseRouteFromLocation,
+  pushAppRoute,
+  syncDepthFromPopState,
+} from './lib/router';
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
@@ -152,8 +153,6 @@ export const App: React.FC = () => {
   const dryRunReceipt = useCitadelStore((s) => s.dryRunReceipt);
   const setDryRunReceipt = useCitadelStore((s) => s.setDryRunReceipt);
   const circuitBreakerPaused = useCitadelStore((s) => s.circuitBreakerPaused);
-  const missionProfile = useMissionStore((s) => s.profile);
-  const setMissionHubOpen = useMissionStore((s) => s.setHubOpen);
   const toasts = useCitadelStore((s) => s.toasts);
   const dismissToast = useCitadelStore((s) => s.dismissToast);
   const pushToast = useCitadelStore((s) => s.pushToast);
@@ -200,9 +199,57 @@ export const App: React.FC = () => {
 
   const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
 
+  // Unlock Web Audio smoothly on the user's very first interaction (Chrome autoplay rule)
   React.useEffect(() => {
-    if (readInitialScanParam()) setDistrict('shield');
-  }, [setDistrict]);
+    const unlock = () => {
+      acousticDirector.unlockOnGesture();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Hydrate initial route from real URL + wire Chrome Back / Forward (`popstate`)
+  const applyParsedRoute = React.useCallback((parsed: ReturnType<typeof parseRouteFromLocation>) => {
+    const st = useCitadelStore.getState();
+    if (parsed.district === 'shield') {
+      if (parsed.shieldTab === 'cleaner') {
+        if (parsed.address) st.setPendingRefundAddress(parsed.address);
+        st.setShieldTab('cleaner');
+      } else {
+        st.setShieldTab('deep');
+        if (parsed.query) {
+          useCitadelStore.setState({
+            activeScanTarget: parsed.query,
+            activeScanNetwork: parsed.network ?? (st.networkMode === 'testnet' ? 'testnet' : 'mainnet'),
+          });
+        }
+      }
+    } else if (parsed.district === 'deepbook') {
+      if (parsed.pool) st.setPendingDeepBookPool(parsed.pool);
+      if (parsed.swapCoinType) st.setPendingSwapCoinType(parsed.swapCoinType);
+    }
+    st.setDistrict(parsed.district);
+    setSurfaceMode(parsed.district === 'squad' ? 'stage' : 'terminal');
+  }, []);
+
+  React.useEffect(() => {
+    const initial = parseRouteFromLocation();
+    if (initial.district !== 'sanctuary' || initial.query || initial.address || initial.pool) {
+      applyParsedRoute(initial);
+    }
+    const onPop = (e: PopStateEvent) => {
+      syncDepthFromPopState(e.state);
+      applyParsedRoute(parseRouteFromLocation());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [applyParsedRoute]);
 
   React.useEffect(() => {
     if (!supports3D && view3D) setView3D(false);
@@ -255,9 +302,9 @@ export const App: React.FC = () => {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
-      if (e.key === '4') { setDistrict('vault'); return; }
+      if (e.key === '4') { pushAppRoute({ district: 'vault' }); setDistrict('vault'); return; }
       const navMatch = NAV_ITEMS.find((n) => n.shortcut === e.key);
-      if (navMatch) { setDistrict(navMatch.id); return; }
+      if (navMatch) { pushAppRoute({ district: navMatch.id }); setDistrict(navMatch.id); return; }
       if (lower === 'h') setCinemaMode(!cinemaMode);
       else if (lower === 'p') setMode(mode === 'simple' ? 'pro' : 'simple');
       else if (lower === 'm') {
@@ -278,29 +325,23 @@ export const App: React.FC = () => {
         category: item.group,
         hint: `[${item.shortcut}]`,
         district: item.id,
-        action: () => setDistrict(item.id),
+        action: () => selectDistrict(item.id),
       })),
-      { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => setDistrict('vault') },
-      { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); setDistrict('shield'); } },
+      { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
+      { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
+      { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
       { id: 'cmd-theme', label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
       { id: 'cmd-toggle-3d', label: view3D ? 'Close 3D World View' : 'Launch Interactive 3D World', category: 'View', action: () => setView3D((v) => !v) },
-      { id: 'cmd-copilot', label: 'Toggle AI Copilot Dock', category: 'Assistant', action: () => setCopilotOpen(!copilotOpen) },
-      { id: 'cmd-missions', label: 'Open Mission Command Center', category: 'Progress', action: () => setMissionHubOpen(true) },
+      { id: 'cmd-copilot', label: 'Toggle Glacier AI', category: 'Assistant', action: () => setCopilotOpen(!copilotOpen) },
     ],
-    [view3D, copilotOpen, theme, setDistrict, setShieldTab, setCopilotOpen, setMissionHubOpen],
+    [view3D, copilotOpen, theme, setDistrict, setShieldTab, setCopilotOpen],
   );
 
-  const selectDistrict = (id: CitadelDistrictId) => {
+  const selectDistrict = (id: CitadelDistrictId, shieldTabOverride?: 'deep' | 'cleaner') => {
     setDistrict(id);
     setSurfaceMode(id === 'squad' ? 'stage' : 'terminal');
     setMobileMenuOpen(false);
-    // Clean stale ?scan=... from URL when returning to Home / other pages
-    if (id !== 'shield' && typeof window !== 'undefined' && window.location.search.includes('scan=')) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('scan');
-      url.searchParams.delete('net');
-      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-    }
+    pushAppRoute({ district: id, shieldTab: shieldTabOverride });
   };
 
   return (
@@ -326,15 +367,15 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => selectDistrict('sanctuary')}
                 className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-80"
-                aria-label="LOFI CITADEL"
+                aria-label="Glacier"
               >
                 <img
-                  src="/logo-1024.png"
-                  alt="LOFI CITADEL"
+                  src="/glacier-mark.svg"
+                  alt="Glacier"
                   className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-sm"
                 />
                 <span className="hidden truncate text-[15px] font-bold tracking-[-0.02em] sm:inline" style={{ color: 'var(--text-primary)' }}>
-                  lofi
+                  Glacier
                 </span>
               </button>
               {circuitBreakerPaused && (
@@ -397,13 +438,31 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setCopilotOpen(!copilotOpen)}
-              aria-label="Toggle Command Bot"
+              aria-label="Ask Glacier AI"
               aria-pressed={copilotOpen}
-              title="Command Bot (Ctrl+/)"
-              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
-              style={copilotOpen ? { borderColor: 'var(--text-primary)', color: 'var(--text-primary)' } : undefined}
+              title="Glacier AI · Live (Ctrl+/)"
+              className="btn-secondary relative inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium"
+              style={copilotOpen ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
             >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--ok)' }} />
               <Bot className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Ask AI</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !muted;
+                setMuted(next);
+                acousticDirector.setMuted(next);
+                if (!next) acousticDirector.playCopyChime();
+              }}
+              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+              title={muted ? 'Sound Off — click to enable' : 'Sound On — click to mute (M)'}
+              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg"
+              style={!muted ? { color: 'var(--accent)' } : undefined}
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
 
             <button
@@ -411,7 +470,7 @@ export const App: React.FC = () => {
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
+              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg"
             >
               {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -467,20 +526,19 @@ export const App: React.FC = () => {
                           <span style={{ color: 'var(--text-muted)' }}>{view3D ? 'On' : 'Off'}</span>
                         </button>
                       )}
-                      <button type="button" onClick={() => { setMissionHubOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
-                        <span className="inline-flex items-center gap-2"><Trophy className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Missions</span>
-                        <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>{missionProfile.completedMissionIds.length}/7</span>
-                      </button>
                       <button type="button" onClick={() => { const next = !muted; setMuted(next); acousticDirector.setMuted(next); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2">{muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />} Audio</span>
-                        <span style={{ color: 'var(--text-muted)' }}>{muted ? 'Muted' : 'Live'}</span>
+                        <span style={{ color: muted ? 'var(--text-muted)' : 'var(--ok)' }}>{muted ? 'Muted' : 'On'}</span>
                       </button>
                       <button type="button" onClick={() => { setMixerOpen(!mixerOpen); setPrefsOpen(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <SlidersHorizontal className="h-3.5 w-3.5" /> Audio Mixer
                       </button>
                       <button type="button" onClick={() => { setCopilotOpen(!copilotOpen); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
-                        <span className="inline-flex items-center gap-2"><Bot className="h-3.5 w-3.5" /> AI Copilot</span>
-                        <span style={{ color: 'var(--text-muted)' }}>{copilotOpen ? 'Open' : 'Closed'}</span>
+                        <span className="inline-flex items-center gap-2"><Bot className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Glacier AI</span>
+                        <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--ok)' }}>
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} />
+                          {copilotOpen ? 'Live · Open' : 'Live · Ready'}
+                        </span>
                       </button>
                       <button type="button" onClick={() => { setShortcutsOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
                         <span className="inline-flex items-center gap-2"><Keyboard className="h-3.5 w-3.5" /> Shortcuts</span>
@@ -513,7 +571,10 @@ export const App: React.FC = () => {
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
           <aside className="frost-panel-elevated animate-citadel-in relative z-10 flex h-full w-[280px] flex-col rounded-none rounded-r-3xl p-4">
             <div className="mb-4 flex items-center justify-between px-1">
-              <span className="display-heading text-sm font-semibold tracking-[0.06em]">LOFI CITADEL</span>
+              <div className="flex items-center gap-2">
+                <img src="/glacier-mark.svg" alt="Glacier" className="h-6 w-6 rounded-md" />
+                <span className="display-heading text-sm font-bold tracking-[-0.01em]">Glacier</span>
+              </div>
               <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Close navigation menu" className="btn-ghost rounded-full p-1.5">
                 <X className="h-4 w-4" />
               </button>
@@ -542,8 +603,8 @@ export const App: React.FC = () => {
               })}
             </nav>
             <div className="mt-3 flex items-center justify-between border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
-              <button type="button" onClick={() => { setMobileMenuOpen(false); setMissionHubOpen(true); }} className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                <Trophy className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Missions {missionProfile.completedMissionIds.length}/7
+              <button type="button" onClick={() => { setMobileMenuOpen(false); setCopilotOpen(true); }} className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--ok)' }}>
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> Ask Glacier AI
               </button>
               <button type="button" onClick={toggleTheme} className="btn-secondary rounded-full px-3 py-1 text-xs font-medium">
                 {theme === 'dark' ? 'Light' : 'Dark'}
@@ -569,7 +630,7 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setDistrict('vault')}
+            onClick={() => selectDistrict('vault')}
             className="flex h-full items-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors"
             style={{
               color: district === 'vault' ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -578,14 +639,13 @@ export const App: React.FC = () => {
           >
             <Crown className="h-3.5 w-3.5" /> Yeti Runway
           </button>
-          <button
-            type="button"
-            onClick={() => setMissionHubOpen(true)}
-            className="flex h-full items-center gap-1.5 border-b-2 border-transparent text-[12px] font-medium transition-colors"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <Trophy className="h-3.5 w-3.5" /> Missions ({missionProfile.completedMissionIds.length}/7)
-          </button>
+        </div>
+      )}
+
+      {/* Scroll-progress hairline bar driven by --sy */}
+      {!cinemaMode && (
+        <div className="relative h-[2px] w-full shrink-0 overflow-hidden" style={{ background: 'transparent' }} aria-hidden="true">
+          <div className="scroll-progress-line h-full w-full" />
         </div>
       )}
 
@@ -723,7 +783,6 @@ export const App: React.FC = () => {
       {!cinemaMode && <ChainHeartbeatStrip />}
 
       <div className="glass-scope">
-        <MissionHubDrawer />
         {!cinemaMode && copilotOpen && <React.Suspense fallback={null}><CopilotDock /></React.Suspense>}
         {!cinemaMode && <AudioMixerPopover />}
         <ShortcutsModal />

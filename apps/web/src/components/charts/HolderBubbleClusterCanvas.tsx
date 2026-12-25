@@ -6,32 +6,39 @@ interface BubbleNode {
   label: string;
   suins?: string | null;
   balanceFormatted: number;
-  shareOfSamplePct: number;
+  displayPct: number;
+  samplePct: number;
   isDeployer: boolean;
+  isPool: boolean;
   deployerCoFunded: boolean;
+  proofTxDigest: string | null;
   x: number;
   y: number;
   r: number;
 }
 
 /**
- * Interactive Insider Bubble Cluster Canvas (`HolderBubbleClusterCanvas.tsx`).
+ * 100% Honest Insider Bubble Cluster Canvas (`HolderBubbleClusterCanvas.tsx`).
  *
- * Visualizes top sampled Sui token holders and co-funding links between the
- * contract deployer and insider wallets (Bubblemaps-style). Supports hover
- * tooltips and click-to-inspect directly into the Citadel Check bar.
+ * - Uses **REAL % of Total Supply** (`shareOfTotalSupplyPct`) whenever exact validator
+ *   `coinMetadata.supply` is available — NEVER inflates a random 40-wallet sample to 100%!
+ * - Shows transparent `Supply coverage: X% mapped` pill.
+ * - Tags known DEX vaults (`POOL`) distinctly in sky blue.
+ * - Every dashed insider line carries a clickable SuiScan **`Proof Tx ↗`** hash.
  */
 export const HolderBubbleClusterCanvas: React.FC<{
   report: LiveHolderAndLpReport;
   network?: 'mainnet' | 'testnet';
   onSelectAddress?: (address: string) => void;
   height?: number;
-}> = ({ report, network = 'mainnet', onSelectAddress, height = 270 }) => {
+}> = ({ report, network = 'mainnet', onSelectAddress, height = 260 }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [size, setSize] = React.useState<{ w: number; h: number }>({ w: 620, h: height });
   const [hovered, setHovered] = React.useState<BubbleNode | null>(null);
   const [cursor, setCursor] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const isRealSupply = report.supplyBasis === 'total_supply';
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -47,29 +54,38 @@ export const HolderBubbleClusterCanvas: React.FC<{
   }, [height]);
 
   const layout = React.useMemo(() => {
-    const holders = report.holders.slice(0, 22);
+    const holders = report.holders.slice(0, 20);
     const cx = size.w / 2;
     const cy = size.h / 2;
+    const maxPct = Math.max(
+      ...holders.map((h) => (isRealSupply ? h.shareOfTotalSupplyPct : h.shareOfSamplePct)),
+      0.01,
+    );
     const nodes: BubbleNode[] = holders.map((h, i) => {
-      const r = Math.max(11, Math.min(42, Math.sqrt(Math.max(0.4, h.shareOfSamplePct)) * 5.6));
-      const goldenAngle = i * 2.399963229728653; // ~137.5 deg
-      const ringRadius = i === 0 ? 0 : Math.min(size.w * 0.38, size.h * 0.36) * Math.sqrt((i + 0.5) / Math.max(1, holders.length));
+      const displayPct = isRealSupply ? h.shareOfTotalSupplyPct : h.shareOfSamplePct;
+      // Scale smoothly relative to largest visible holder so tiny real supply %s remain readable
+      const rel = Math.sqrt(Math.max(0.02, displayPct / maxPct));
+      const r = Math.max(12, Math.min(38, 12 + rel * 26));
+      const goldenAngle = i * 2.399963229728653;
+      const ringRadius = i === 0 ? 0 : Math.min(size.w * 0.36, size.h * 0.35) * Math.sqrt((i + 0.5) / Math.max(1, holders.length));
       const short = `${h.address.slice(0, 6)}…${h.address.slice(-4)}`;
       return {
         address: h.address,
         label: h.suins ?? short,
         suins: h.suins,
         balanceFormatted: h.balanceFormatted,
-        shareOfSamplePct: h.shareOfSamplePct,
+        displayPct,
+        samplePct: h.shareOfSamplePct,
         isDeployer: h.isDeployer,
+        isPool: h.isPool,
         deployerCoFunded: h.deployerCoFunded,
-        x: cx + Math.cos(goldenAngle) * ringRadius * 1.18,
-        y: cy + Math.sin(goldenAngle) * ringRadius * 0.92,
+        proofTxDigest: h.proofTxDigest,
+        x: cx + Math.cos(goldenAngle) * ringRadius * 1.15,
+        y: cy + Math.sin(goldenAngle) * ringRadius * 0.9,
         r,
       };
     });
 
-    // Deterministic collision relaxation so bubbles sit cleanly without stacking
     for (let iter = 0; iter < 42; iter += 1) {
       for (let i = 0; i < nodes.length; i += 1) {
         const a = nodes[i]!;
@@ -89,7 +105,6 @@ export const HolderBubbleClusterCanvas: React.FC<{
             b.y += ny * push;
           }
         }
-        // Keep softly inside canvas bounds
         const pad = a.r + 10;
         a.x = Math.max(pad, Math.min(size.w - pad, a.x));
         a.y = Math.max(pad, Math.min(size.h - pad, a.y));
@@ -97,22 +112,16 @@ export const HolderBubbleClusterCanvas: React.FC<{
     }
 
     const deployerNode = nodes.find((n) => n.isDeployer) ?? null;
-    const links: Array<{ from: BubbleNode; to: BubbleNode }> = [];
+    const links: Array<{ from: BubbleNode; to: BubbleNode; digest: string | null }> = [];
     if (deployerNode) {
       for (const n of nodes) {
         if (!n.isDeployer && n.deployerCoFunded) {
-          links.push({ from: deployerNode, to: n });
+          links.push({ from: deployerNode, to: n, digest: n.proofTxDigest });
         }
-      }
-    } else {
-      // Connect co-funded peers in a chain when deployer isn't among top 22
-      const coFunded = nodes.filter((n) => n.deployerCoFunded);
-      for (let i = 1; i < coFunded.length; i += 1) {
-        links.push({ from: coFunded[0]!, to: coFunded[i]! });
       }
     }
     return { nodes, links };
-  }, [report.holders, size.w, size.h]);
+  }, [report.holders, isRealSupply, size.w, size.h]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -126,11 +135,11 @@ export const HolderBubbleClusterCanvas: React.FC<{
 
     const cs = getComputedStyle(document.documentElement);
     const isLight = document.documentElement.dataset.theme === 'light';
-    const bg = cs.getPropertyValue('--surface-inset').trim() || (isLight ? '#f4f6f9' : '#11151b');
-    const line = cs.getPropertyValue('--line').trim() || (isLight ? '#dfe5ee' : '#262d38');
-    const textPrimary = cs.getPropertyValue('--text-primary').trim() || (isLight ? '#111827' : '#edf2f7');
+    const bg = cs.getPropertyValue('--surface-inset').trim() || (isLight ? '#f4f7fb' : '#0d1422');
+    const line = cs.getPropertyValue('--line').trim() || (isLight ? '#e2e8f0' : '#1e2b42');
+    const textPrimary = cs.getPropertyValue('--text-primary').trim() || (isLight ? '#0f172a' : '#f8fafc');
     const muted = cs.getPropertyValue('--text-muted').trim() || '#64748b';
-    const danger = cs.getPropertyValue('--danger').trim() || '#dc2626';
+    const danger = cs.getPropertyValue('--danger').trim() || '#e11d48';
     const warn = cs.getPropertyValue('--warn').trim() || '#d97706';
     const accent = cs.getPropertyValue('--accent').trim() || '#0284c7';
     const ok = cs.getPropertyValue('--ok').trim() || '#059669';
@@ -138,7 +147,6 @@ export const HolderBubbleClusterCanvas: React.FC<{
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, size.w, size.h);
 
-    // Faint concentric radial reference rings
     ctx.strokeStyle = line;
     ctx.lineWidth = 1;
     for (const frac of [0.22, 0.4]) {
@@ -155,14 +163,14 @@ export const HolderBubbleClusterCanvas: React.FC<{
       return;
     }
 
-    // Co-funded insider links (dashed vermilion/amber)
+    // Verified tx-proof dashed links
     ctx.save();
     ctx.setLineDash([5, 4]);
     for (const link of layout.links) {
       const active =
         hovered && (hovered.address === link.from.address || hovered.address === link.to.address);
-      ctx.strokeStyle = active ? danger : isLight ? 'rgba(217, 119, 6, 0.65)' : 'rgba(245, 158, 11, 0.6)';
-      ctx.lineWidth = active ? 2.2 : 1.4;
+      ctx.strokeStyle = active ? danger : isLight ? 'rgba(217, 119, 6, 0.72)' : 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = active ? 2.2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(link.from.x, link.from.y);
       ctx.lineTo(link.to.x, link.to.y);
@@ -170,44 +178,54 @@ export const HolderBubbleClusterCanvas: React.FC<{
     }
     ctx.restore();
 
-    // Draw holder bubbles
     for (const node of layout.nodes) {
       const isHovered = hovered?.address === node.address;
       const strokeCol = node.isDeployer
         ? danger
-        : node.deployerCoFunded
-          ? warn
-          : node.shareOfSamplePct >= 10
-            ? accent
+        : node.isPool
+          ? accent
+          : node.deployerCoFunded
+            ? warn
             : ok;
 
       const fillAlpha = node.isDeployer
-        ? isLight ? 'rgba(220, 38, 38, 0.16)' : 'rgba(220, 38, 38, 0.28)'
-        : node.deployerCoFunded
-          ? isLight ? 'rgba(217, 119, 6, 0.18)' : 'rgba(245, 158, 11, 0.25)'
-          : node.shareOfSamplePct >= 10
-            ? isLight ? 'rgba(2, 132, 199, 0.14)' : 'rgba(56, 189, 248, 0.20)'
-            : isLight ? 'rgba(5, 150, 105, 0.11)' : 'rgba(61, 214, 140, 0.16)';
+        ? isLight ? 'rgba(225, 29, 72, 0.14)' : 'rgba(251, 113, 133, 0.24)'
+        : node.isPool
+          ? isLight ? 'rgba(2, 132, 199, 0.14)' : 'rgba(56, 189, 248, 0.22)'
+          : node.deployerCoFunded
+            ? isLight ? 'rgba(217, 119, 6, 0.16)' : 'rgba(251, 191, 36, 0.22)'
+            : isLight ? 'rgba(5, 150, 105, 0.10)' : 'rgba(52, 211, 153, 0.15)';
 
       ctx.beginPath();
       ctx.arc(node.x, node.y, isHovered ? node.r + 2.5 : node.r, 0, Math.PI * 2);
       ctx.fillStyle = fillAlpha;
       ctx.fill();
-      ctx.lineWidth = isHovered ? 2.6 : node.isDeployer || node.deployerCoFunded ? 2 : 1.25;
+      ctx.lineWidth = isHovered ? 2.5 : node.isDeployer || node.deployerCoFunded || node.isPool ? 2 : 1.25;
       ctx.strokeStyle = strokeCol;
       ctx.stroke();
 
-      // Label inside larger bubbles
       if (node.r >= 17) {
+        const pctLabel =
+          node.displayPct > 0 && node.displayPct < 0.01
+            ? '<0.01%'
+            : `${node.displayPct.toFixed(node.displayPct >= 10 ? 1 : 2)}%`;
         ctx.fillStyle = textPrimary;
-        ctx.font = `600 ${node.r >= 26 ? 10 : 9}px "JetBrains Mono", ui-monospace, monospace`;
+        ctx.font = `600 ${node.r >= 26 ? 10 : 8.5}px Inter, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${node.shareOfSamplePct.toFixed(node.shareOfSamplePct >= 10 ? 0 : 1)}%`, node.x, node.y - (node.r >= 26 ? 4 : 0));
+        ctx.fillText(pctLabel, node.x, node.y - (node.r >= 26 ? 4.5 : 0));
         if (node.r >= 26) {
           ctx.fillStyle = muted;
-          ctx.font = '500 8.5px Inter, sans-serif';
-          const shortTag = node.isDeployer ? 'DEPLOYER' : node.deployerCoFunded ? 'LINKED' : node.suins ? node.suins.slice(0, 8) : `#${layout.nodes.indexOf(node) + 1}`;
+          ctx.font = '600 8px Inter, sans-serif';
+          const shortTag = node.isDeployer
+            ? 'DEPLOYER'
+            : node.isPool
+              ? 'POOL'
+              : node.deployerCoFunded
+                ? 'TX LINKED'
+                : node.suins
+                  ? node.suins.slice(0, 8)
+                  : 'WALLET';
           ctx.fillText(shortTag, node.x, node.y + 8);
         }
       }
@@ -228,18 +246,32 @@ export const HolderBubbleClusterCanvas: React.FC<{
   return (
     <div ref={containerRef} className="relative select-none space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-          Interactive Insider Bubble Map ({layout.nodes.length} top sampled holders)
-        </span>
-        <div className="flex flex-wrap items-center gap-3 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            {isRealSupply ? 'Real % of Total Supply' : 'Sampled Holders'} ({layout.nodes.length})
+          </span>
+          {isRealSupply && (
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
+              style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
+              title="Public Sui GraphQL samples up to 200 coin objects plus the deployer. Bubbles always divide by exact on-chain total supply so small holders never look falsely huge."
+            >
+              {report.coverageOfTotalSupplyPct < 0.01 && report.coverageOfTotalSupplyPct > 0
+                ? '<0.01%'
+                : `${report.coverageOfTotalSupplyPct.toFixed(2)}%`}{' '}
+              of total supply mapped
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full" style={{ background: 'var(--danger)' }} /> Deployer
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ background: 'var(--warn)' }} /> Co-funded
+            <span className="h-2 w-2 rounded-full" style={{ background: 'var(--warn)' }} /> Tx-Linked
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} /> Whale (≥10%)
+            <span className="h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} /> Pool
           </span>
         </div>
       </div>
@@ -269,10 +301,10 @@ export const HolderBubbleClusterCanvas: React.FC<{
         />
         {hovered && (
           <div
-            className="pointer-events-none absolute z-20 w-56 rounded-lg p-2.5 text-[10.5px]"
+            className="pointer-events-none absolute z-20 w-60 rounded-lg p-2.5 text-[10.5px]"
             style={{
-              left: Math.min(Math.max(8, cursor.x + 12), Math.max(8, size.w - 232)),
-              top: Math.min(Math.max(8, cursor.y - 12), Math.max(8, height - 96)),
+              left: Math.min(Math.max(8, cursor.x + 12), Math.max(8, size.w - 248)),
+              top: Math.min(Math.max(8, cursor.y - 12), Math.max(8, height - 104)),
               background: 'var(--surface)',
               border: '1px solid var(--line-strong)',
               boxShadow: 'var(--shadow-elevated)',
@@ -284,18 +316,27 @@ export const HolderBubbleClusterCanvas: React.FC<{
               <span
                 className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold"
                 style={{
-                  background: hovered.isDeployer ? 'var(--danger-bg)' : hovered.deployerCoFunded ? 'var(--warn-bg)' : 'var(--accent-soft)',
-                  color: hovered.isDeployer ? 'var(--danger)' : hovered.deployerCoFunded ? 'var(--warn)' : 'var(--accent)',
+                  background: hovered.isDeployer ? 'var(--danger-bg)' : hovered.isPool ? 'var(--accent-soft)' : hovered.deployerCoFunded ? 'var(--warn-bg)' : 'var(--ok-bg)',
+                  color: hovered.isDeployer ? 'var(--danger)' : hovered.isPool ? 'var(--accent)' : hovered.deployerCoFunded ? 'var(--warn)' : 'var(--ok)',
                 }}
               >
-                {hovered.isDeployer ? 'Deployer' : hovered.deployerCoFunded ? 'Co-funded' : 'Holder'}
+                {hovered.isDeployer ? 'Deployer' : hovered.isPool ? 'DEX Pool' : hovered.deployerCoFunded ? 'Tx-Linked' : 'Wallet'}
               </span>
             </div>
-            <p className="tabular-mono mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {hovered.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {hovered.shareOfSamplePct.toFixed(2)}% of sample
+            <p className="mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              {hovered.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{' '}
+              <strong>
+                {hovered.displayPct < 0.01 && hovered.displayPct > 0 ? '<0.01%' : `${hovered.displayPct.toFixed(3)}%`}
+              </strong>{' '}
+              {isRealSupply ? 'of total supply' : 'of sample'}
             </p>
+            {hovered.proofTxDigest && (
+              <p className="tabular-mono mt-0.5 text-[9.5px]" style={{ color: 'var(--warn)' }}>
+                Proof tx: {hovered.proofTxDigest.slice(0, 12)}… (in table below)
+              </p>
+            )}
             <p className="mt-1 text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-              {onSelectAddress ? 'Click bubble to inspect wallet' : 'Click bubble to open on SuiScan'}
+              Click bubble to inspect wallet
             </p>
           </div>
         )}
