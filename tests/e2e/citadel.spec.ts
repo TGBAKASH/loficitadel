@@ -74,9 +74,11 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(450);
 
-    // Home terminal loads directly into the live Sui tokens table (no landing page brochure!)
-    await expect(page.getByRole('tab', { name: 'Sui tokens' })).toBeVisible();
+    // Home screener loads directly into live Sui market feeds (bright light mode default!)
+    await expect(page.getByRole('tab', { name: 'Trending' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /New Launches/i })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Memecoins' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Bluechips' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Official contracts' })).toBeVisible();
 
     // Explore dropdown must be completely removed from top nav
@@ -88,12 +90,18 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(noHorizontalOverflow).toBe(true);
-    await page.waitForTimeout(1600);
-    // Default theme is now Bright Arctic Daylight (light)!
+    await page.waitForTimeout(2200);
+    // Default theme is Bright Arctic Daylight (light)!
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect(page.getByRole('heading', { name: 'Live Ecosystem Pulse' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Reclaim Locked SUI Rent' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '5-Yeti Verification Squad' })).toBeVisible();
+    // Confirm real coin avatar images render cleanly without broken links!
+    const avatarStats = await page.evaluate(() => {
+      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => img.offsetParent !== null);
+      const loaded = imgs.filter((img) => img.complete && img.naturalWidth > 0);
+      return { total: imgs.length, loaded: loaded.length };
+    });
+    expect(avatarStats.loaded).toBeGreaterThanOrEqual(4);
+    await expect(page.getByRole('heading', { name: 'SUI rent refund' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '3D experiences' })).toBeVisible();
     await expect(page.getByText(/Try Lofi Treasury/i)).toHaveCount(0);
     await page.screenshot({ path: `test-results/${prefix}01-overview-light.png`, fullPage: false });
 
@@ -119,13 +127,13 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     const walPoolBtn = page.getByRole('button', { name: /WAL\/USDC/i }).first();
     if (await walPoolBtn.isVisible().catch(() => false)) {
       await walPoolBtn.click();
-      await expect(page.getByText('Swap & orderbook')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('Markets & quote comparator')).toBeVisible({ timeout: 10000 });
       await expect(page.getByText(/Bids /i)).toBeVisible({ timeout: 10000 });
     }
 
     // Back to Home for rest of flow
     await openNav(page, isMobile, 'Home');
-    await page.getByRole('tab', { name: 'Sui tokens' }).click();
+    await page.getByRole('tab', { name: 'Bluechips' }).click();
     await page.waitForTimeout(800);
 
     // Test Check Split 3D with live contract graph toggle on desktop!
@@ -256,13 +264,17 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.screenshot({ path: `test-results/${prefix}01c-command-palette.png` });
     await page.keyboard.press('Escape');
 
-    // Test Universal Inspector (Phish URL + LOFI CA — zero grades!)
+    // Test Universal Inspector (Phish URL + BLUB + LOFI — 4 deep forensic sections, zero grades!)
     await page.getByRole('tab', { name: 'Universal Inspector' }).click();
     await page.getByRole('button', { name: 'Fake Phish URL' }).click();
     await expect(page.getByText(/Phishing Warning/i)).toBeVisible({ timeout: 10000 });
-    await page.getByRole('button', { name: 'LOFI', exact: true }).click();
-    await expect(page.getByText(/round-trip|Fixed supply|Liquidity|Official Lofi/i).first()).toBeVisible({ timeout: 15000 });
-    await page.screenshot({ path: `test-results/${prefix}05a-inspector.png` });
+    await page.getByRole('button', { name: 'BLUB', exact: true }).click();
+    await expect(page.getByText(/Move Authority & UpgradeCap X-Ray/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/24h Candles, Wash-Trade & Whale Flow/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Insider Bubble Cluster Map/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Multi-Size Exit Liquidity Cliff Test/i)).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(3200);
+    await page.screenshot({ path: `test-results/${prefix}05a-inspector.png`, fullPage: false });
 
     // Confirm Sui Rent Reclaimer tab works cleanly
     await page.getByRole('tab', { name: 'Sui Rent Reclaimer' }).click();
@@ -270,12 +282,13 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
-    // Markets: searchable deduplicated memecoin picker, official DEX links & 27 live DeepBook pools
-    await openNav(page, isMobile, 'Swap');
-    await expect(page.getByText('Swap & orderbook')).toBeVisible();
+    // Markets: read-only quote comparator, official DEX deep-links & zero inbuilt swap signing!
+    await openNav(page, isMobile, 'Markets');
+    await expect(page.getByText('Markets & quote comparator')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Simulate & Sign Swap' })).toHaveCount(0);
     await page.waitForTimeout(2800);
 
-    // Capture deduplicated Swap Token Picker searching BLUB on desktop!
+    // Verify official DEX deep-links appear and capture deduplicated picker searching BLUB on desktop!
     if (!isMobile) {
       await page.getByRole('button', { name: /LOFI|USDC|BLUB/i }).last().click();
       const picker = page.getByRole('dialog', { name: 'Select To Token' });
@@ -285,18 +298,6 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
         await page.screenshot({ path: 'test-results/06f-swap-token-picker.png' });
         await page.getByRole('button', { name: 'Close token picker' }).click();
         await page.waitForTimeout(250);
-      }
-    }
-
-    // Open Clear-Signing Modal from Swap button on desktop
-    if (!isMobile) {
-      const signSwapBtn = page.getByRole('button', { name: 'Simulate & Sign Swap' });
-      if (await signSwapBtn.isVisible().catch(() => false)) {
-        await signSwapBtn.click();
-        await expect(page.getByRole('dialog', { name: /Swap 10 SUI/i })).toBeVisible({ timeout: 12000 });
-        await page.waitForTimeout(1200);
-        await page.screenshot({ path: 'test-results/06c-clear-sign-modal.png' });
-        await page.getByRole('button', { name: 'Close transaction clear-signing dialog' }).click();
       }
     }
 
@@ -316,7 +317,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.screenshot({ path: 'test-results/06d-split-3d.png' });
       await page.setViewportSize({ width: 1024, height: 768 });
       await page.waitForTimeout(350);
-      await expect(page.getByText('Swap & orderbook')).toBeVisible();
+      await expect(page.getByText('Markets & quote comparator')).toBeVisible();
       await page.screenshot({ path: 'test-results/06e-tablet-split.png' });
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.getByRole('button', { name: 'Terminal' }).click();

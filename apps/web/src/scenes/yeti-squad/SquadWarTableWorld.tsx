@@ -34,9 +34,10 @@ const AGENT_RIM_HEX: Record<SquadAgentId, string> = {
   ripple: '#4B8E8A',
 };
 
-function agentPos(angleDeg: number, radius = 5.15, y = 0.08): [number, number, number] {
+function agentPos(angleDeg: number, radius = 6.2, y = 0.36): [number, number, number] {
   const rad = (angleDeg * Math.PI) / 180;
-  return [Math.cos(rad) * radius, y, Math.sin(rad) * radius];
+  // Mirror Blender +Y -> glTF -Z so every specialist lands squarely on its alcove pedestal
+  return [Math.cos(rad) * radius, y, -Math.sin(rad) * radius];
 }
 
 const sharedGltfLoader = new GLTFLoader();
@@ -87,6 +88,7 @@ const CanonicalYetiActor: React.FC<{
   const activeClipRef = React.useRef<THREE.AnimationAction | null>(null);
   const rootRef = React.useRef<THREE.Group>(null);
   const headBoneRef = React.useRef<THREE.Bone | null>(null);
+  const headRestRotRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const eyeMatsRef = React.useRef<THREE.ShaderMaterial[]>([]);
   const blinkTimerRef = React.useRef({ nextAt: 2.4 + Math.random() * 2.5, closeUntil: 0 });
   const springRef = React.useRef({ y: 0, vy: 0, pitch: 0, yaw: 0 });
@@ -158,12 +160,24 @@ const CanonicalYetiActor: React.FC<{
       item.parent.add(item.hull);
     }
 
-    return { obj, outlineMat, toonMats, eyeMats, headBone };
+    // Ground the rig strictly flush at local y = 0 so feet rest directly on top of the alcove pedestal
+    obj.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(obj);
+    if (Number.isFinite(bounds.min.y) && Math.abs(bounds.min.y) < 5) {
+      obj.position.y = -bounds.min.y;
+    }
+
+    const headRestRot = headBone
+      ? { x: (headBone as THREE.Bone).rotation.x, y: (headBone as THREE.Bone).rotation.y }
+      : { x: 0, y: 0 };
+
+    return { obj, outlineMat, toonMats, eyeMats, headBone, headRestRot };
   }, [gltf, agentId]);
 
   React.useEffect(() => {
     if (!built) return;
     headBoneRef.current = built.headBone;
+    headRestRotRef.current = built.headRestRot;
     eyeMatsRef.current = built.eyeMats;
     return () => {
       built.outlineMat.dispose();
@@ -204,17 +218,12 @@ const CanonicalYetiActor: React.FC<{
     const dt = nowMs < hitStopUntilRef.current ? 0.0 : Math.min(rawDelta, 0.05);
     mixerRef.current?.update(dt);
 
-    // Secondary spring (stiffness=180, damping=22)
+    // Keep feet glued flush to the pedestal (no vertical hover bob); only horizontal veto recoil
     const sp = springRef.current;
-    const targetY = isActive ? 0.09 + Math.sin(t * 2.1) * 0.025 : Math.sin(t * 1.4) * 0.015;
-    const acc = 180 * (targetY - sp.y) - 22 * sp.vy;
-    sp.vy += acc * dt;
-    sp.y += sp.vy * dt;
-
     if (rootRef.current) {
       const recoilZ = recoilRef.current > 0 ? -Math.sin((recoilRef.current / 0.25) * Math.PI) * 0.18 : 0;
       if (recoilRef.current > 0) recoilRef.current = Math.max(0, recoilRef.current - rawDelta);
-      rootRef.current.position.set(0, sp.y, recoilZ);
+      rootRef.current.position.set(0, 0, recoilZ);
       rootRef.current.scale.setScalar(scaleBase * (isActive ? 1.04 : 0.96));
     }
 
@@ -243,8 +252,8 @@ const CanonicalYetiActor: React.FC<{
       const k = 1 - Math.exp(-rawDelta / 0.12);
       sp.yaw += (desiredYaw - sp.yaw) * k;
       sp.pitch += (desiredPitch - sp.pitch) * k;
-      headBoneRef.current.rotation.y += sp.yaw * 0.35;
-      headBoneRef.current.rotation.x += sp.pitch * 0.35;
+      headBoneRef.current.rotation.y = headRestRotRef.current.y + sp.yaw * 0.35;
+      headBoneRef.current.rotation.x = headRestRotRef.current.x + sp.pitch * 0.35;
     }
   });
 
@@ -311,7 +320,7 @@ const PoolLiquidityPillar: React.FC<{
   const emissive = selected ? '#F5B955' : isTop ? '#22D3EE' : '#3B82F6';
 
   return (
-    <group position={[x, 0.08, z]} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
+    <group position={[x, 0.16, z]} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
       <mesh ref={meshRef} position={[0, targetHeight / 2, 0]} castShadow>
         <boxGeometry args={[selected ? 0.46 : 0.38, targetHeight, selected ? 0.46 : 0.38]} />
         <meshStandardMaterial
@@ -578,8 +587,12 @@ const HandoffSpeechPopUp: React.FC<{
     const inFront = projVec.z >= -1 && projVec.z <= 1;
     const rawX = (projVec.x * 0.5 + 0.5) * size.width;
     const rawY = (-projVec.y * 0.5 + 0.5) * size.height;
-    const x = THREE.MathUtils.clamp(rawX, 140, Math.max(140, size.width - 140));
-    const y = THREE.MathUtils.clamp(rawY, 76, Math.max(76, size.height - 135));
+    let x = THREE.MathUtils.clamp(rawX, 140, Math.max(140, size.width - 140));
+    const y = THREE.MathUtils.clamp(rawY, 76, Math.max(76, size.height - 150));
+    // Keep speech popup cleanly clear of the top-left Swarm Verdict Card + pillar caption on desktop
+    if (size.width >= 900 && x - 116 < 400 && y - 92 < 310) {
+      x = Math.min(size.width - 140, Math.max(x, 520));
+    }
     if (inFront) {
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       el.style.opacity = '1';
@@ -681,7 +694,7 @@ export const SquadWarTableWorld: React.FC = () => {
   const agentCoords = React.useMemo(() => {
     const map = {} as Record<SquadAgentId, [number, number, number]>;
     SQUAD_AGENTS.forEach((a) => {
-      map[a.id] = agentPos(TRIBUNAL_STATION_DEGREES[a.id], 5.15, 0.08);
+      map[a.id] = agentPos(TRIBUNAL_STATION_DEGREES[a.id], 6.2, 0.36);
     });
     return map;
   }, []);
@@ -754,7 +767,8 @@ export const SquadWarTableWorld: React.FC = () => {
       if (!grp) return;
       const base = agentCoords[a.id];
       grp.position.set(base[0], base[1], base[2]);
-      grp.lookAt(0, 1.5, 0);
+      // Pure Y-axis yaw toward center crystal so bodies stay strictly upright (0° tilt)
+      grp.lookAt(0, base[1], 0);
     });
 
     // Camera shake decay (0.18s duration, decay=8)
@@ -842,7 +856,7 @@ export const SquadWarTableWorld: React.FC = () => {
     const maxLog = Math.max(...list.map((p) => Math.log10(Math.max(10, p.liquidityUsd))), 1);
     return list.map((p, idx) => {
       const angle = (idx / list.length) * Math.PI * 2 + Math.PI / 6;
-      const radius = 2.65;
+      const radius = 3.15;
       const h = Math.max(0.45, (Math.log10(Math.max(10, p.liquidityUsd)) / maxLog) * 2.25);
       return {
         ...p,

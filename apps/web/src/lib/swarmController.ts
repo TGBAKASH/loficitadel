@@ -1,4 +1,6 @@
 import {
+  SUPPORTED_SWAP_TOKENS,
+  formatTokenPriceUsd,
   formatUsdCompact,
   verifyContractAuthenticity,
   type DeepCoinSecurityReport,
@@ -15,7 +17,7 @@ import {
   scanWalletHotCapsDirect,
   scanWalletRebatesDirect,
   scanWebsiteUrlDirect,
-  searchDexScreenerDirect,
+  searchUniqueSuiTokensDirect,
 } from './liveDataClient';
 import { classifyUniversalInput } from './universalInput';
 import { acousticDirector } from '../engine';
@@ -206,42 +208,65 @@ export async function runSwarmInvestigation(
       return { kind: 'tx', report: r };
     }
 
-    // 3. Ticker / Memecoin Name → Resolve exact CA via DexScreener Sui (ALWAYS Mainnet!)
+    // 3. Ticker / Memecoin Name → Match exact verified token first, else highest-liquidity aggregated pool
     let resolvedTarget = clean;
     let preMarket: DexScreenerTokenSummary | null = null;
     if (kind === 'ticker') {
       network = 'mainnet';
-      store.pushSwarmEvent(runId, {
-        agent: 'router',
-        status: 'working',
-        line: `Searching live Sui pools on DexScreener for "${clean}"…`,
-      });
-      const hits = await searchDexScreenerDirect(clean, { signal: controller.signal });
-      if (isStale()) return null;
-      if (hits.length === 0) {
-        store.patchSwarmInvestigation(runId, {
-          status: 'done',
-          activeAgent: null,
-          verdict: 'neutral',
-          title: `No Sui pool found for "${clean}"`,
-          summaryLines: ['Try pasting the full 0x...::module::SYMBOL contract address or wallet address.'],
+      const tickerUpper = clean.replace(/^\$/, '').toUpperCase();
+      const curated = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol.toUpperCase() === tickerUpper);
+      if (curated) {
+        resolvedTarget = curated.coinType;
+        store.pushSwarmHandoff(runId, {
+          from: 'router',
+          to: 'sentinel',
+          topic: `Matched ${curated.symbol} CA`,
+          detail: `${curated.coinType.slice(0, 10)}…${curated.coinType.slice(-6)}`,
+          badge: 'MAINNET',
+          status: 'ok',
         });
-        return null;
+        store.pushSwarmEvent(runId, {
+          agent: 'router',
+          status: 'ok',
+          line: `Resolved verified ticker ${curated.symbol} to exact contract on Sui Mainnet`,
+        });
+      } else {
+        store.pushSwarmEvent(runId, {
+          agent: 'router',
+          status: 'working',
+          line: `Searching live Sui pools on DexScreener for "${clean}"…`,
+        });
+        const hits = await searchUniqueSuiTokensDirect(clean.replace(/^\$/, ''), { signal: controller.signal });
+        if (isStale()) return null;
+        if (hits.length === 0) {
+          store.patchSwarmInvestigation(runId, {
+            status: 'done',
+            activeAgent: null,
+            verdict: 'neutral',
+            title: `No Sui pool found for "${clean}"`,
+            summaryLines: ['Try pasting the full 0x...::module::SYMBOL contract address or wallet address.'],
+          });
+          return null;
+        }
+        const exactHits = hits
+          .filter((h) => h.symbol.toUpperCase() === tickerUpper)
+          .sort((a, b) => b.totalLiquidityUsd - a.totalLiquidityUsd);
+        const bestHit = exactHits[0] ?? [...hits].sort((a, b) => b.totalLiquidityUsd - a.totalLiquidityUsd)[0]!;
+        resolvedTarget = bestHit.coinType;
+        store.pushSwarmHandoff(runId, {
+          from: 'router',
+          to: 'sentinel',
+          topic: `Found ${bestHit.symbol} (${bestHit.poolCount} pools)`,
+          detail: `${formatUsdCompact(bestHit.totalLiquidityUsd)} aggregated liq across Sui DEXes`,
+          badge: 'MAINNET',
+          status: 'ok',
+        });
+        store.pushSwarmEvent(runId, {
+          agent: 'router',
+          status: 'ok',
+          line: `Matched highest-liquidity contract: ${bestHit.symbol} (${formatUsdCompact(bestHit.totalLiquidityUsd)} liq)`,
+        });
       }
-      resolvedTarget = hits[0]!.baseAddress;
-      store.pushSwarmHandoff(runId, {
-        from: 'router',
-        to: 'sentinel',
-        topic: `Found ${hits[0]!.baseSymbol} pool`,
-        detail: `${formatUsdCompact(hits[0]!.liquidityUsd)} liq on ${hits[0]!.dexId}`,
-        badge: 'MAINNET',
-        status: 'ok',
-      });
-      store.pushSwarmEvent(runId, {
-        agent: 'router',
-        status: 'ok',
-        line: `Matched highest-liquidity pool: ${hits[0]!.baseSymbol} (${formatUsdCompact(hits[0]!.liquidityUsd)} liq)`,
-      });
     }
 
     // 4. Auto-detect Mainnet for Coin CAs using DexScreener in parallel!
@@ -376,7 +401,7 @@ export async function runSwarmInvestigation(
 
     const liqSummary =
       preMarket && preMarket.found
-        ? `${formatUsdCompact(preMarket.totalLiquidityUsd)} liq · ${formatUsdCompact(preMarket.totalVolume24hUsd)} 24h vol · ${preMarket.pools.length} pools`
+        ? `${formatTokenPriceUsd(preMarket.priceUsd)} · ${formatUsdCompact(preMarket.totalLiquidityUsd)} liq · ${formatUsdCompact(preMarket.totalVolume24hUsd)} 24h vol · ${preMarket.pools.length} pools`
         : 'No indexed DexScreener Sui pool';
 
     // Push rich real handoffs between the 5 Yetis!

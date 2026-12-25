@@ -3,10 +3,10 @@ import { padSuiHex64 } from './protocolRegistry.js';
 /**
  * Live Zero-Key DexScreener Sui Market Data Client (`dexScreenerClient.ts`).
  *
- * Provides REAL Mainnet USD liquidity, 24h volume, price, 24h price change, FDV,
- * and DEX pool links for ANY Sui coin or memecoin (BLUB, SUDENG/HIPPO, LOFI, FUD, etc.).
+ * Provides REAL Mainnet USD liquidity, 24h/1h volume, price, buy/sell txn counts,
+ * token iconUrl, FDV, top pool address, and DEX pool links for ANY Sui coin or memecoin.
  *
- * Security & spoofing guardrails (Astra 6.3 review):
+ * Security & spoofing guardrails:
  *   - Token lookups match exact zero-padded 32-byte lowercase `baseToken.address`.
  *   - Filters out pairs with null/zero `liquidity.usd` and sorts descending by liquidity.
  *   - In-memory 20s TTL cache avoids browser rate-limits.
@@ -24,10 +24,16 @@ export interface DexScreenerPoolInfo {
   readonly baseName: string;
   readonly baseAddress: string;
   readonly quoteSymbol: string;
+  readonly iconUrl?: string;
   readonly priceUsd: number;
+  readonly priceChange1h: number;
   readonly priceChange24h: number;
   readonly liquidityUsd: number;
   readonly volume24hUsd: number;
+  readonly buys1h: number;
+  readonly sells1h: number;
+  readonly buys24h: number;
+  readonly sells24h: number;
   readonly fdvUsd: number;
   readonly marketCapUsd: number;
   readonly pairCreatedAtMs: number | null;
@@ -38,10 +44,17 @@ export interface DexScreenerTokenSummary {
   readonly coinType: string;
   readonly symbol: string;
   readonly name: string;
+  readonly iconUrl?: string;
+  readonly topPoolAddress?: string;
   readonly priceUsd: number;
+  readonly priceChange1h: number;
   readonly priceChange24h: number;
   readonly totalLiquidityUsd: number;
   readonly totalVolume24hUsd: number;
+  readonly buys1h: number;
+  readonly sells1h: number;
+  readonly buys24h: number;
+  readonly sells24h: number;
   readonly fdvUsd: number;
   readonly topDex: string;
   readonly topPairUrl: string;
@@ -65,10 +78,14 @@ export interface DeduplicatedDexTokenMatch {
   readonly symbol: string;
   readonly name: string;
   readonly iconUrl?: string;
+  readonly topPoolAddress?: string;
   readonly priceUsd: number;
+  readonly priceChange1h: number;
   readonly priceChange24h: number;
   readonly totalLiquidityUsd: number;
   readonly totalVolume24hUsd: number;
+  readonly buys24h: number;
+  readonly sells24h: number;
   readonly poolCount: number;
   readonly venues: DexScreenerPoolVenue[];
 }
@@ -80,11 +97,21 @@ export interface RawDexScreenerPair {
   url?: string;
   baseToken?: { address?: string; name?: string; symbol?: string };
   quoteToken?: { address?: string; name?: string; symbol?: string };
-  info?: { imageUrl?: string };
+  info?: {
+    imageUrl?: string;
+    websites?: Array<{ url?: string }>;
+    socials?: Array<{ type?: string; url?: string }>;
+  };
+  txns?: {
+    m5?: { buys?: number; sells?: number };
+    h1?: { buys?: number; sells?: number };
+    h6?: { buys?: number; sells?: number };
+    h24?: { buys?: number; sells?: number };
+  };
   priceUsd?: string | number;
-  priceChange?: { h24?: number };
+  priceChange?: { m5?: number; h1?: number; h6?: number; h24?: number };
   liquidity?: { usd?: number };
-  volume?: { h24?: number };
+  volume?: { m5?: number; h1?: number; h6?: number; h24?: number };
   fdv?: number;
   marketCap?: number;
   pairCreatedAt?: number;
@@ -102,6 +129,7 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
   if (!Number.isFinite(liq) || liq <= 0) return null;
   const addr = p.baseToken?.address ?? '';
   if (!addr) return null;
+  const rawImg = p.info?.imageUrl ? String(p.info.imageUrl).trim() : '';
   return {
     chainId: 'sui',
     dexId: String(p.dexId ?? 'dex'),
@@ -111,13 +139,47 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
     baseName: String(p.baseToken?.name ?? p.baseToken?.symbol ?? 'Coin'),
     baseAddress: addr,
     quoteSymbol: String(p.quoteToken?.symbol ?? 'SUI'),
+    iconUrl: rawImg || undefined,
     priceUsd: Number(p.priceUsd ?? 0) || 0,
+    priceChange1h: Number(p.priceChange?.h1 ?? 0) || 0,
     priceChange24h: Number(p.priceChange?.h24 ?? 0) || 0,
     liquidityUsd: liq,
     volume24hUsd: Number(p.volume?.h24 ?? 0) || 0,
+    buys1h: Number(p.txns?.h1?.buys ?? 0) || 0,
+    sells1h: Number(p.txns?.h1?.sells ?? 0) || 0,
+    buys24h: Number(p.txns?.h24?.buys ?? 0) || 0,
+    sells24h: Number(p.txns?.h24?.sells ?? 0) || 0,
     fdvUsd: Number(p.fdv ?? 0) || 0,
     marketCapUsd: Number(p.marketCap ?? p.fdv ?? 0) || 0,
     pairCreatedAtMs: typeof p.pairCreatedAt === 'number' ? p.pairCreatedAt : null,
+  };
+}
+
+function summarizePools(pools: DexScreenerPoolInfo[]): DexScreenerTokenSummary {
+  pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+  const top = pools[0]!;
+  const iconUrl = pools.find((p) => p.iconUrl)?.iconUrl;
+  return {
+    found: true,
+    coinType: top.baseAddress,
+    symbol: top.baseSymbol,
+    name: top.baseName,
+    iconUrl,
+    topPoolAddress: top.pairAddress || undefined,
+    priceUsd: top.priceUsd,
+    priceChange1h: top.priceChange1h,
+    priceChange24h: top.priceChange24h,
+    totalLiquidityUsd: pools.reduce((acc, p) => acc + p.liquidityUsd, 0),
+    totalVolume24hUsd: pools.reduce((acc, p) => acc + p.volume24hUsd, 0),
+    buys1h: pools.reduce((acc, p) => acc + p.buys1h, 0),
+    sells1h: pools.reduce((acc, p) => acc + p.sells1h, 0),
+    buys24h: pools.reduce((acc, p) => acc + p.buys24h, 0),
+    sells24h: pools.reduce((acc, p) => acc + p.sells24h, 0),
+    fdvUsd: top.fdvUsd,
+    topDex: top.dexId,
+    topPairUrl: top.url,
+    pools: pools.slice(0, 8),
+    queriedAtMs: Date.now(),
   };
 }
 
@@ -130,7 +192,7 @@ const CACHE_TTL_MS = 20_000;
  * Pure deduplication & multi-pool aggregation engine for DexScreener Sui pairs.
  * - Matches EITHER `baseToken` OR `quoteToken` against `query` (fixes `SUI/BLUB` returning `SUI`!).
  * - Deduplicates strictly by normalized 64-char hex `coinType`.
- * - Aggregates total liquidity, 24h volume, pool count, and sorted venues[] per unique coin.
+ * - Aggregates total liquidity, 24h volume, buys/sells, pool count, and sorted venues[] per unique coin.
  */
 export function deduplicateDexScreenerPairs(
   rawPairs: readonly RawDexScreenerPair[],
@@ -148,11 +210,15 @@ export function deduplicateDexScreenerPairs(
       symbol: string;
       name: string;
       iconUrl?: string;
+      topPoolAddress?: string;
       priceUsd: number;
+      priceChange1h: number;
       priceChange24h: number;
       topLiq: number;
       totalLiquidityUsd: number;
       totalVolume24hUsd: number;
+      buys24h: number;
+      sells24h: number;
       venues: DexScreenerPoolVenue[];
     }
   >();
@@ -165,7 +231,10 @@ export function deduplicateDexScreenerPairs(
     const pairAddress = String(rp.pairAddress ?? '');
     const url = String(rp.url ?? '');
     const vol = Number(rp.volume?.h24 ?? 0) || 0;
+    const buys24h = Number(rp.txns?.h24?.buys ?? 0) || 0;
+    const sells24h = Number(rp.txns?.h24?.sells ?? 0) || 0;
     const priceUsd = Number(rp.priceUsd ?? 0) || 0;
+    const change1h = Number(rp.priceChange?.h1 ?? 0) || 0;
     const change24h = Number(rp.priceChange?.h24 ?? 0) || 0;
 
     const candidates: Array<{
@@ -229,21 +298,29 @@ export function deduplicateDexScreenerPairs(
           symbol: c.symbol,
           name: c.name,
           iconUrl,
+          topPoolAddress: pairAddress || undefined,
           priceUsd: c.side === 'base' ? priceUsd : 0,
+          priceChange1h: c.side === 'base' ? change1h : 0,
           priceChange24h: c.side === 'base' ? change24h : 0,
           topLiq: liq,
           totalLiquidityUsd: liq,
           totalVolume24hUsd: vol,
+          buys24h,
+          sells24h,
           venues: [venue],
         });
       } else {
         existing.totalLiquidityUsd += liq;
         existing.totalVolume24hUsd += vol;
+        existing.buys24h += buys24h;
+        existing.sells24h += sells24h;
         existing.venues.push(venue);
         if (iconUrl && !existing.iconUrl) existing.iconUrl = iconUrl;
         if (c.side === 'base' && (liq > existing.topLiq || existing.priceUsd === 0)) {
           existing.topLiq = liq;
+          existing.topPoolAddress = pairAddress || existing.topPoolAddress;
           existing.priceUsd = priceUsd;
+          existing.priceChange1h = change1h;
           existing.priceChange24h = change24h;
           existing.symbol = c.symbol;
           existing.name = c.name;
@@ -261,10 +338,14 @@ export function deduplicateDexScreenerPairs(
         symbol: entry.symbol,
         name: entry.name,
         iconUrl: entry.iconUrl,
+        topPoolAddress: sortedVenues[0]?.pairAddress || entry.topPoolAddress,
         priceUsd: entry.priceUsd,
+        priceChange1h: entry.priceChange1h,
         priceChange24h: entry.priceChange24h,
         totalLiquidityUsd: entry.totalLiquidityUsd,
         totalVolume24hUsd: entry.totalVolume24hUsd,
+        buys24h: entry.buys24h,
+        sells24h: entry.sells24h,
         poolCount: sortedVenues.length,
         venues: sortedVenues,
       };
@@ -340,7 +421,6 @@ export async function fetchDexScreenerTokenLive(
     for (const rp of rawPairs) {
       const info = toPoolInfo(rp);
       if (!info) continue;
-      // Strict exact normalized coinType match to block ticker spoofers
       if (normalizeSuiCoinType(info.baseAddress) !== norm) continue;
       const key = `${info.dexId}:${info.pairAddress}`;
       if (seen.has(key)) continue;
@@ -348,33 +428,22 @@ export async function fetchDexScreenerTokenLive(
       pools.push(info);
     }
 
-    pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
-    const top = pools[0];
-    const summary: DexScreenerTokenSummary = top
-      ? {
-          found: true,
-          coinType: top.baseAddress,
-          symbol: top.baseSymbol,
-          name: top.baseName,
-          priceUsd: top.priceUsd,
-          priceChange24h: top.priceChange24h,
-          totalLiquidityUsd: pools.reduce((acc, p) => acc + p.liquidityUsd, 0),
-          totalVolume24hUsd: pools.reduce((acc, p) => acc + p.volume24hUsd, 0),
-          fdvUsd: top.fdvUsd,
-          topDex: top.dexId,
-          topPairUrl: top.url,
-          pools: pools.slice(0, 8),
-          queriedAtMs: Date.now(),
-        }
+    const summary: DexScreenerTokenSummary = pools.length > 0
+      ? summarizePools(pools)
       : {
           found: false,
           coinType: coinType.trim(),
           symbol: coinType.split('::').pop() ?? 'COIN',
           name: coinType.split('::').pop() ?? 'Coin',
           priceUsd: 0,
+          priceChange1h: 0,
           priceChange24h: 0,
           totalLiquidityUsd: 0,
           totalVolume24hUsd: 0,
+          buys1h: 0,
+          sells1h: 0,
+          buys24h: 0,
+          sells24h: 0,
           fdvUsd: 0,
           topDex: '',
           topPairUrl: '',
@@ -473,25 +542,7 @@ export async function fetchDexScreenerBatchLive(
 
     const now = Date.now();
     for (const [norm, pools] of grouped.entries()) {
-      pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
-      const top = pools[0]!;
-      const totalLiquidityUsd = pools.reduce((acc, p) => acc + p.liquidityUsd, 0);
-      const totalVolume24hUsd = pools.reduce((acc, p) => acc + p.volume24hUsd, 0);
-      const summary: DexScreenerTokenSummary = {
-        found: true,
-        coinType: top.baseAddress,
-        symbol: top.baseSymbol,
-        name: top.baseName,
-        priceUsd: top.priceUsd,
-        priceChange24h: top.priceChange24h,
-        totalLiquidityUsd,
-        totalVolume24hUsd,
-        fdvUsd: top.fdvUsd,
-        topDex: top.dexId,
-        topPairUrl: top.url,
-        pools,
-        queriedAtMs: now,
-      };
+      const summary = summarizePools(pools);
       tokenCache.set(norm, { at: now, data: summary });
       result.set(norm, summary);
     }
@@ -501,12 +552,34 @@ export async function fetchDexScreenerBatchLive(
   }
 }
 
+const SUBSCRIPT_DIGITS = '₀₁₂₃₄₅₆₇₈₉';
+
+/**
+ * Human-friendly USD token price formatter — never outputs scientific notation like `$2.84e-9`.
+ * Uses Unicode subscript zero notation for micro-priced memecoins (`$0.0₈2842`).
+ */
+export function formatTokenPriceUsd(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '—';
+  if (value >= 1000) return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  if (value >= 1) return `$${value.toFixed(2)}`;
+  if (value >= 0.1) return `$${value.toFixed(4)}`;
+  if (value >= 0.001) return `$${value.toFixed(5)}`;
+  if (value >= 0.00001) return `$${value.toFixed(6)}`;
+  const fixed = value.toFixed(15).replace(/0+$/, '');
+  const m = /^0\.(0+)(\d+)/.exec(fixed);
+  if (m) {
+    const zeros = m[1]!.length;
+    const sub = String(zeros).split('').map((d) => SUBSCRIPT_DIGITS[Number(d)] ?? d).join('');
+    return `$0.0${sub}${m[2]!.slice(0, 4)}`;
+  }
+  return `$${value.toFixed(6)}`;
+}
+
 export function formatUsdCompact(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '$0';
   if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
   if (value >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
   if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
   if (value >= 1) return `$${value.toFixed(2)}`;
-  if (value >= 0.0001) return `$${value.toFixed(5)}`;
-  return `$${value.toExponential(2)}`;
+  return formatTokenPriceUsd(value);
 }

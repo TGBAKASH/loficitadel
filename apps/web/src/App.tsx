@@ -113,7 +113,7 @@ const NAV_ITEMS: NavEntry[] = [
   { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
   { id: 'squad', label: 'Squad', desc: '3D 5-Yeti trace & Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
   { id: 'shield', label: 'Check', desc: 'Token scanner & rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Swap', desc: 'DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
+  { id: 'deepbook', label: 'Markets', desc: 'Live DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
   { id: 'walrus', label: 'Archive', desc: 'Walrus blobs & SHA-256 proofs', icon: Database, group: 'Ecosystem', shortcut: '3' },
   { id: 'wellspring', label: 'Water', desc: 'Clean water boreholes & ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
   { id: 'sdk', label: 'SDK', desc: 'Developer snippets & API docs', icon: Code2, group: 'Developer', shortcut: '0' },
@@ -121,7 +121,7 @@ const NAV_ITEMS: NavEntry[] = [
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
-const THEME_STORAGE_KEY = 'lofi-citadel-theme';
+const THEME_STORAGE_KEY = 'lofi-theme-v3';
 
 export const App: React.FC = () => {
   const district = useCitadelStore((s) => s.activeDistrict);
@@ -350,14 +350,27 @@ export const App: React.FC = () => {
             </div>
 
             <nav aria-label="Citadel Districts" className="hidden h-full items-center lg:flex">
-              <SlidingTabs
-                variant="underline"
-                ariaLabel="Primary navigation"
-                value={PRIMARY_NAV.find((item) => district === item.id || Boolean(item.matchesDistricts?.includes(district)))?.id ?? 'sanctuary'}
-                onChange={(id) => selectDistrict(id)}
-                tabs={PRIMARY_NAV.map((item) => ({ id: item.id, label: item.label }))}
-                className="h-full border-b-0"
-              />
+              {(() => {
+                const matchedPrimary = PRIMARY_NAV.find(
+                  (item) => district === item.id || Boolean(item.matchesDistricts?.includes(district)),
+                );
+                const activeSecondary = !matchedPrimary
+                  ? NAV_ITEMS.find((item) => item.id === district)
+                  : undefined;
+                const navTabs = activeSecondary
+                  ? [...PRIMARY_NAV, activeSecondary].map((item) => ({ id: item.id, label: item.label }))
+                  : PRIMARY_NAV.map((item) => ({ id: item.id, label: item.label }));
+                return (
+                  <SlidingTabs
+                    variant="underline"
+                    ariaLabel="Primary navigation"
+                    value={matchedPrimary?.id ?? activeSecondary?.id ?? 'sanctuary'}
+                    onChange={(id) => selectDistrict(id)}
+                    tabs={navTabs}
+                    className="h-full border-b-0"
+                  />
+                );
+              })()}
             </nav>
           </div>
 

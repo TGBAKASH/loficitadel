@@ -23,6 +23,7 @@ import {
   type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
 import { TruthBadge } from '../../components/GlobalOverlays';
+import { TokenAvatar } from '../../components/TokenAvatar';
 import { VerdictSummaryCard } from '../../components/VerdictSummaryCard';
 import { scanWalletRebatesDirect } from '../../lib/liveDataClient';
 import {
@@ -537,6 +538,7 @@ export const IncineratorPanel: React.FC = () => {
                           checked={checked}
                           onChange={() => toggleInSet(setSelectedZeroIds, z.objectId)}
                         />
+                        <TokenAvatar symbol={z.symbol} coinType={z.coinType} size={22} />
                         <div className="min-w-0">
                           <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
                             {z.symbol} <span className="font-normal" style={{ color: 'var(--text-muted)' }}>· empty balance</span>
@@ -589,6 +591,7 @@ export const IncineratorPanel: React.FC = () => {
                           checked={checked}
                           onChange={() => toggleInSet(setSelectedMergeTypes, g.coinType)}
                         />
+                        <TokenAvatar symbol={g.symbol} coinType={g.coinType} size={22} />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>

@@ -45,8 +45,8 @@ const SquadWarTableWorld = React.lazy(() =>
 );
 
 const CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
-  sanctuary: { pos: [0.0, 5.2, 17.6], target: [0.0, 2.3, 0.4] },
-  squad: { pos: [0, 6.2, 16.8], target: [0, 1.85, 0] },
+  sanctuary: { pos: [0.0, 3.6, 14.6], target: [0.0, 2.4, 0.5] },
+  squad: { pos: [0, 4.2, 13.5], target: [0, 1.75, -1.0] },
   walrus: { pos: [0.0, 5.6, 16.4], target: [0.0, 2.5, 0] },
   vault: { pos: [0.0, 3.8, 13.0], target: [0.0, 1.95, 0.2] },
   deepbook: { pos: [0.0, 12.8, 20.4], target: [0.0, 1.0, 0] },
@@ -118,7 +118,7 @@ function liveReportToAuditGraph(report: DeepCoinSecurityReport, fallback: MoveCa
 
 const MOBILE_CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, number]; target: [number, number, number] }> = {
   sanctuary: { pos: [0, 8.6, 29.5], target: [0, -0.8, 0] },
-  squad: { pos: [0, 9.6, 30.5], target: [0, -1.0, 0] },
+  squad: { pos: [0, 6.2, 22.0], target: [0, 1.2, -1.0] },
   walrus: { pos: [0, 7.6, 24.0], target: [0, 0.4, 0] },
   vault: { pos: [0, 4.4, 18.5], target: [0, 0.4, 0.2] },
   deepbook: { pos: [0, 16.5, 29.0], target: [0, -1.0, 0] },

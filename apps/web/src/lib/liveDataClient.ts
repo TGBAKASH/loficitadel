@@ -17,7 +17,11 @@ import {
   fetchDeepBookPoolsLive,
   fetchDexScreenerBatchLive,
   fetchDexScreenerTokenLive,
+  fetchGeckoTerminalPoolsLive,
+  fetchPoolTapeAndWashAnalysisLive,
   fetchFoundationTreasuryLive,
+  type GeckoScreenerTokenRow,
+  type PoolTapeForensicsReport,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
   inspectCoinHoldersAndLpLive,
@@ -270,6 +274,28 @@ export async function searchUniqueSuiTokensDirect(
     return await searchUniqueSuiTokensLive(query, options);
   } catch {
     return [];
+  }
+}
+
+export async function fetchGeckoScreenerDirect(
+  feed: 'trending_pools' | 'new_pools',
+  options?: { signal?: AbortSignal },
+): Promise<GeckoScreenerTokenRow[]> {
+  try {
+    return await fetchGeckoTerminalPoolsLive(feed, options);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPoolTapeDirect(
+  poolAddress: string,
+  options?: { coinType?: string; signal?: AbortSignal },
+): Promise<PoolTapeForensicsReport | null> {
+  try {
+    return await fetchPoolTapeAndWashAnalysisLive(poolAddress, options);
+  } catch {
+    return null;
   }
 }
 

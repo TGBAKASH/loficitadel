@@ -1,20 +1,86 @@
 import React from 'react';
-import { getCoinMetadataLive } from '@lofi-citadel/sui-engine';
+import { getCoinMetadataLive, fetchDexScreenerTokenLive, padSuiHex64 } from '@lofi-citadel/sui-engine';
 
 /**
  * Live Sui Token Avatar (`TokenAvatar.tsx`):
- *  1. Displays explicit `iconUrl` (from DexScreener / curated metadata) if passed
- *  2. Resolves live on-chain `CoinMetadata.iconUrl` via `getCoinMetadataLive` and caches it
- *  3. Provides crisp monochrome-safe vector brand emblems for major Sui ecosystem tokens
- *  4. Gracefully falls back to a tinted 2-letter monogram on any 404 or CSP miss
+ *  1. Displays explicit `iconUrl` (from GeckoTerminal / DexScreener) if passed
+ *  2. Uses instant verified CDN icon map for all major Sui ecosystem coins & memecoins
+ *  3. Resolves live on-chain `CoinMetadata.iconUrl` (rewriting `ipfs://` -> `https://ipfs.io/ipfs/`)
+ *  4. Falls back to DexScreener `info.imageUrl` when on-chain metadata lacks an image
+ *  5. Falls back gracefully to a tinted monogram only if all image sources fail
  */
+
+function normCoinKey(raw: string): string {
+  const parts = raw.trim().split('::');
+  if (parts.length !== 3) return raw.trim().toLowerCase();
+  return `${padSuiHex64(parts[0]!)}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+export const VERIFIED_SUI_TOKEN_ICONS: Readonly<Record<string, string>> = {
+  SUI: 'https://coin-images.coingecko.com/coins/images/26375/large/sui-ocean-square.png?1727791290',
+  LOFI: '/logo-1024.png',
+  USDC: 'https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602',
+  USDT: 'https://coin-images.coingecko.com/coins/images/325/large/Tether.png',
+  WAL: 'https://cdn.dexscreener.com/cms/images/ee23ea64dbf653448db0f4c6b028d13ff91d1704aec7a44cf752e8bf002e4480?width=256&height=256&quality=90&format=auto',
+  DEEP: 'https://coin-images.coingecko.com/coins/images/50648/large/DEEP_Logo_256x256_px_%282%29.png?1728612340',
+  CETUS: 'https://cdn.dexscreener.com/cms/images/0f8ea11888b60cd099bb0be84471c80fd58c32bbc13d060d265d2d2a92a394cd?width=256&height=256&quality=90&format=auto',
+  BLUE: 'https://cdn.dexscreener.com/cms/images/5ac34272bdc655a3cad77059ed745b1189463608f90642f47ca79e0c8cd279fd?width=256&height=256&quality=90&format=auto',
+  BLUB: 'https://cdn.dexscreener.com/cms/images/a226b2bd5ac8224293fa3f6d9a64a63e6bf76fe4e87d24e890ac93cf98e238a2?width=256&height=256&quality=90&format=auto',
+  HIPPO: 'https://cdn.dexscreener.com/cms/images/360f0b08356022d96707efb8c59192a41bf0c037d5292e9a923dc86e13a4471f?width=256&height=256&quality=90&format=auto',
+  SUDENG: 'https://cdn.dexscreener.com/cms/images/360f0b08356022d96707efb8c59192a41bf0c037d5292e9a923dc86e13a4471f?width=256&height=256&quality=90&format=auto',
+  FUD: 'https://cdn.dexscreener.com/cms/images/9e05872c94596cff8f7859940f402b257f9bcbedf837f8dea09e648c0f5dc5c0?width=256&height=256&quality=90&format=auto',
+  NS: 'https://cdn.dexscreener.com/cms/images/17ee6d6595e0e36127cd6706e4f7da0ab5dc81b7fae5aec5e3e4a6a9653b02de?width=256&height=256&quality=90&format=auto',
+  SCA: 'https://coin-images.coingecko.com/coins/images/34648/large/sca.png?1705592307',
+  SEND: 'https://cdn.dexscreener.com/cms/images/9954559c1cddf2519f191080088af00457fd1dd29f740ec79f1ad2ed2009a721?width=256&height=256&quality=90&format=auto',
+  AFSUI: 'https://cdn.dexscreener.com/cms/images/4e1cdbef7dc289222d7eaa87a5e98fdc58a8dcaf4a5bbf3c80c9ea6d403ab728?width=256&height=256&quality=90&format=auto',
+  HASUI: 'https://coin-images.coingecko.com/coins/images/33512/large/hasui.png?1740451722',
+  MAGMA: 'https://coin-images.coingecko.com/coins/images/71100/large/magma.png?1765796989',
+  AFTERMATH: 'https://cdn.dexscreener.com/cms/images/4e1cdbef7dc289222d7eaa87a5e98fdc58a8dcaf4a5bbf3c80c9ea6d403ab728?width=256&height=256&quality=90&format=auto',
+};
+
+const VERIFIED_BY_COINTYPE: Readonly<Record<string, string>> = {
+  [normCoinKey('0x2::sui::SUI')]: VERIFIED_SUI_TOKEN_ICONS.SUI!,
+  [normCoinKey('0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI')]: VERIFIED_SUI_TOKEN_ICONS.LOFI!,
+  [normCoinKey('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC')]: VERIFIED_SUI_TOKEN_ICONS.USDC!,
+  [normCoinKey('0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::COIN')]: VERIFIED_SUI_TOKEN_ICONS.USDT!,
+  [normCoinKey('0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL')]: VERIFIED_SUI_TOKEN_ICONS.WAL!,
+  [normCoinKey('0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP')]: VERIFIED_SUI_TOKEN_ICONS.DEEP!,
+  [normCoinKey('0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS')]: VERIFIED_SUI_TOKEN_ICONS.CETUS!,
+  [normCoinKey('0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE')]: VERIFIED_SUI_TOKEN_ICONS.BLUE!,
+  [normCoinKey('0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB')]: VERIFIED_SUI_TOKEN_ICONS.BLUB!,
+  [normCoinKey('0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG')]: VERIFIED_SUI_TOKEN_ICONS.HIPPO!,
+  [normCoinKey('0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::FUD')]: VERIFIED_SUI_TOKEN_ICONS.FUD!,
+  [normCoinKey('0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS')]: VERIFIED_SUI_TOKEN_ICONS.NS!,
+  [normCoinKey('0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::SCA')]: VERIFIED_SUI_TOKEN_ICONS.SCA!,
+  [normCoinKey('0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::SEND')]: VERIFIED_SUI_TOKEN_ICONS.SEND!,
+  [normCoinKey('0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::AFSUI')]: VERIFIED_SUI_TOKEN_ICONS.AFSUI!,
+  [normCoinKey('0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::HASUI')]: VERIFIED_SUI_TOKEN_ICONS.HASUI!,
+  [normCoinKey('0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA')]: VERIFIED_SUI_TOKEN_ICONS.MAGMA!,
+};
+
+const LOFI_CDN_FALLBACK =
+  'https://cdn.dexscreener.com/cms/images/af69e4eebc3ebb04d6440799c415e2640107fe923411c3b39a55563745553460?width=256&height=256&quality=90&format=auto';
+
+function normalizeIconUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('ipfs://')) {
+    const cid = trimmed.slice('ipfs://'.length).replace(/^ipfs\//, '');
+    return cid ? `https://ipfs.io/ipfs/${cid}` : null;
+  }
+  if (trimmed.startsWith('/') || trimmed.startsWith('https://') || trimmed.startsWith('data:image/')) {
+    return trimmed;
+  }
+  return null;
+}
 
 const BRAND_COLORS: Record<string, { bg: string; fg: string }> = {
   SUI: { bg: '#0284C7', fg: '#FFFFFF' },
   LOFI: { bg: '#0EA5E9', fg: '#FFFFFF' },
   USDC: { bg: '#2775CA', fg: '#FFFFFF' },
   USDT: { bg: '#26A17B', fg: '#FFFFFF' },
-  WAL: { bg: '#10B981', fg: '#FFFFFF' },
+  WAL: { bg: '#0F172A', fg: '#99EFE4' },
   DEEP: { bg: '#0F172A', fg: '#38BDF8' },
   CETUS: { bg: '#0D9488', fg: '#FFFFFF' },
   BLUB: { bg: '#2563EB', fg: '#FFFFFF' },
@@ -27,7 +93,7 @@ const BRAND_COLORS: Record<string, { bg: string; fg: string }> = {
   SEND: { bg: '#EA580C', fg: '#FFFFFF' },
 };
 
-const metadataIconCache = new Map<string, string | null>();
+const iconCache = new Map<string, string | null>();
 const pendingIconRequests = new Map<string, Promise<string | null>>();
 
 function hashColor(symbol: string): { bg: string; fg: string } {
@@ -45,25 +111,47 @@ function hashColor(symbol: string): { bg: string; fg: string } {
   return palette[h % palette.length]!;
 }
 
-async function resolveOnChainIcon(coinType: string, network: 'mainnet' | 'testnet'): Promise<string | null> {
-  const key = `${network}:${coinType.toLowerCase()}`;
-  if (metadataIconCache.has(key)) return metadataIconCache.get(key) ?? null;
+function getKnownIcon(symUpper: string, coinType?: string): string | null {
+  if (coinType && coinType.includes('::')) {
+    const exact = VERIFIED_BY_COINTYPE[normCoinKey(coinType)];
+    if (exact) return exact;
+  }
+  return VERIFIED_SUI_TOKEN_ICONS[symUpper] ?? null;
+}
+
+async function resolveRemoteIcon(coinType: string, network: 'mainnet' | 'testnet'): Promise<string | null> {
+  const key = `${network}:${normCoinKey(coinType)}`;
+  if (iconCache.has(key)) return iconCache.get(key) ?? null;
   let pending = pendingIconRequests.get(key);
   if (!pending) {
-    pending = getCoinMetadataLive(coinType, network)
-      .then((meta) => {
-        const raw = meta?.iconUrl?.trim() || null;
-        const safe = raw && (raw.startsWith('https://') || raw.startsWith('data:image/')) ? raw : null;
-        metadataIconCache.set(key, safe);
-        return safe;
-      })
-      .catch(() => {
-        metadataIconCache.set(key, null);
-        return null;
-      })
-      .finally(() => {
-        pendingIconRequests.delete(key);
-      });
+    pending = (async () => {
+      try {
+        const meta = await getCoinMetadataLive(coinType, network);
+        const safe = normalizeIconUrl(meta?.iconUrl);
+        if (safe) {
+          iconCache.set(key, safe);
+          return safe;
+        }
+      } catch {
+        // fallback below to DexScreener
+      }
+      if (network === 'mainnet') {
+        try {
+          const ds = await fetchDexScreenerTokenLive(coinType);
+          const dsIcon = normalizeIconUrl(ds.iconUrl);
+          if (dsIcon) {
+            iconCache.set(key, dsIcon);
+            return dsIcon;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      iconCache.set(key, null);
+      return null;
+    })().finally(() => {
+      pendingIconRequests.delete(key);
+    });
     pendingIconRequests.set(key, pending);
   }
   return pending;
@@ -78,9 +166,7 @@ function renderBrandGlyph(symUpper: string): React.ReactNode | null {
     );
   }
   if (symUpper === 'USDC' || symUpper === 'USDT') {
-    return (
-      <span className="text-[0.68em] font-bold leading-none">$</span>
-    );
+    return <span className="text-[0.68em] font-bold leading-none">$</span>;
   }
   return null;
 }
@@ -94,53 +180,65 @@ export const TokenAvatar: React.FC<{
   className?: string;
 }> = ({ symbol, coinType, iconUrl, network = 'mainnet', size = 28, className = '' }) => {
   const symUpper = symbol.trim().toUpperCase();
-  const [resolvedUrl, setResolvedUrl] = React.useState<string | null>(() => {
-    if (iconUrl && (iconUrl.startsWith('https://') || iconUrl.startsWith('data:image/'))) return iconUrl;
-    if (symUpper === 'LOFI') return '/logo-1024.png';
-    return null;
-  });
-  const [failed, setFailed] = React.useState(false);
+  const candidates = React.useMemo(() => {
+    const list: string[] = [];
+    const explicit = normalizeIconUrl(iconUrl);
+    if (explicit) list.push(explicit);
+    const known = getKnownIcon(symUpper, coinType);
+    if (known && !list.includes(known)) list.push(known);
+    if (symUpper === 'LOFI' && !list.includes(LOFI_CDN_FALLBACK)) list.push(LOFI_CDN_FALLBACK);
+    return list;
+  }, [coinType, iconUrl, symUpper]);
+
+  const [remoteUrl, setRemoteUrl] = React.useState<string | null>(null);
+  const [failedUrls, setFailedUrls] = React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
-    setFailed(false);
-    if (iconUrl && (iconUrl.startsWith('https://') || iconUrl.startsWith('data:image/'))) {
-      setResolvedUrl(iconUrl);
-      return;
-    }
-    if (symUpper === 'LOFI') {
-      setResolvedUrl('/logo-1024.png');
-      return;
-    }
-    if (!coinType || symUpper === 'SUI' || !coinType.includes('::')) {
-      setResolvedUrl(null);
-      return;
-    }
+    setRemoteUrl(null);
+    if (candidates.length > 0) return;
+    if (!coinType || !coinType.includes('::')) return;
     let alive = true;
-    void resolveOnChainIcon(coinType, network).then((url) => {
-      if (alive && url) setResolvedUrl(url);
+    void resolveRemoteIcon(coinType, network).then((url) => {
+      if (alive && url) setRemoteUrl(url);
     });
-    return () => { alive = false; };
-  }, [coinType, iconUrl, network, symUpper]);
+    return () => {
+      alive = false;
+    };
+  }, [candidates.length, coinType, network]);
+
+  const allUrls = React.useMemo(
+    () => (remoteUrl && !candidates.includes(remoteUrl) ? [...candidates, remoteUrl] : candidates),
+    [candidates, remoteUrl],
+  );
+  const activeUrl = allUrls.find((u) => !failedUrls[u]) ?? null;
 
   const colors = BRAND_COLORS[symUpper] ?? hashColor(symUpper);
   const glyph = renderBrandGlyph(symUpper);
   const fontSize = Math.max(9, Math.round(size * 0.36));
 
-  if (resolvedUrl && !failed) {
+  if (activeUrl) {
     return (
       <img
-        src={resolvedUrl}
+        src={activeUrl}
         alt={symUpper}
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setFailed(true)}
+        referrerPolicy="no-referrer"
+        onError={() => {
+          setFailedUrls((prev) => ({ ...prev, [activeUrl]: true }));
+          if (coinType && coinType.includes('::') && !remoteUrl) {
+            void resolveRemoteIcon(coinType, network).then((u) => {
+              if (u && u !== activeUrl) setRemoteUrl(u);
+            });
+          }
+        }}
         className={`shrink-0 rounded-full object-cover ${className}`}
         style={{
           width: size,
           height: size,
           border: '1px solid var(--line)',
-          background: symUpper === 'DEEP' || symUpper === 'SBLUB' ? '#0f172a' : 'var(--surface-inset)',
+          background: symUpper === 'DEEP' || symUpper === 'WAL' || symUpper === 'SBLUB' ? '#0f172a' : 'var(--surface-inset)',
         }}
       />
     );

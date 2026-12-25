@@ -1,5 +1,5 @@
 import React from 'react';
-import type { OhlcvCandle } from '@lofi-citadel/sui-engine';
+import { formatTokenPriceUsd, type OhlcvCandle } from '@lofi-citadel/sui-engine';
 
 /**
  * Real-Time DeepBook OHLCV Candlestick + Volume Canvas (`TradesAndCandlesCanvas.tsx`).
@@ -48,7 +48,7 @@ export const TradesAndCandlesCanvas: React.FC<{
       return;
     }
 
-    const pad = { l: 10, r: 54, t: 12, b: 18 };
+    const pad = { l: 10, r: 68, t: 12, b: 18 };
     const plotW = Math.max(10, w - pad.l - pad.r);
     const plotH = Math.max(10, h - pad.t - pad.b);
     const candleAreaH = plotH * 0.76;
@@ -78,7 +78,7 @@ export const TradesAndCandlesCanvas: React.FC<{
       ctx.lineTo(w - pad.r, gy);
       ctx.stroke();
       const val = maxP - (pSpan * i) / 2;
-      ctx.fillText(val.toFixed(4), w - pad.r + 6, gy + 3);
+      ctx.fillText(formatTokenPriceUsd(val), w - pad.r + 6, gy + 3);
     }
 
     const slotW = plotW / Math.max(1, candles.length);
@@ -114,7 +114,7 @@ export const TradesAndCandlesCanvas: React.FC<{
     if (candles.length === 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left - 10;
-    const plotW = Math.max(1, rect.width - 64);
+    const plotW = Math.max(1, rect.width - 78);
     const idx = Math.floor((x / plotW) * candles.length);
     setHovered(candles[Math.max(0, Math.min(candles.length - 1, idx))] ?? null);
   };
@@ -127,7 +127,7 @@ export const TradesAndCandlesCanvas: React.FC<{
         <span style={{ color: 'var(--text-secondary)' }}>Live Executed OHLCV ({pairLabel})</span>
         {active && (
           <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
-            O {active.open.toFixed(4)} · H {active.high.toFixed(4)} · L {active.low.toFixed(4)} · C {active.close.toFixed(4)} · Vol {active.volumeBase.toFixed(1)}
+            O {formatTokenPriceUsd(active.open)} · H {formatTokenPriceUsd(active.high)} · L {formatTokenPriceUsd(active.low)} · C {formatTokenPriceUsd(active.close)} · Vol {active.volumeBase >= 1000 ? active.volumeBase.toLocaleString(undefined, { maximumFractionDigits: 0 }) : active.volumeBase.toFixed(1)}
           </span>
         )}
       </div>

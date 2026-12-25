@@ -3,27 +3,28 @@ import {
   ArrowRight,
   ArrowUpRight,
   Box,
-  CheckCircle2,
-  Coins,
   Crown,
   Radio,
   Search,
   ShieldCheck,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react';
-import { LOFI_COIN_TYPE, LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
+import { LOFI_COIN_TYPE, LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import {
   OFFICIAL_SUI_PROTOCOLS,
   SUPPORTED_SWAP_TOKENS,
+  buildOfficialDexSwapUrl,
+  formatTokenPriceUsd,
   formatUsdCompact,
+  type DeduplicatedDexTokenMatch,
   type DexScreenerTokenSummary,
+  type GeckoScreenerTokenRow,
 } from '@lofi-citadel/sui-engine';
 import {
   fetchDeepBookPoolsDirect,
   fetchDexScreenerBatchDirect,
+  fetchGeckoScreenerDirect,
   fetchLiveSuiUsdPrice,
+  searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { SlidingTabs, TickFlashValue } from '../../design-system';
@@ -35,24 +36,6 @@ const DEPLOYED_EXPLORER =
 const WATCH_TOKENS = SUPPORTED_SWAP_TOKENS.filter(
   (t) => t.symbol !== 'USDC' && t.symbol !== 'USDT' && t.symbol !== 'SUI',
 );
-
-const SQUAD_ROLES: Array<{ name: string; role: string; color: string }> = [
-  { name: 'GLACIER', role: 'Planner', color: '#0284C7' },
-  { name: 'SENTINEL', role: 'Security', color: '#E11D48' },
-  { name: 'ROUTER', role: 'Liquidity', color: '#D97706' },
-  { name: 'ARCHIVIST', role: 'Proofs', color: '#6366F1' },
-  { name: 'RIPPLE', role: 'Sell Test', color: '#059669' },
-];
-
-const PROTOCOL_SUMMARIES: Record<string, string> = {
-  sui: 'Native Sui Layer-1 coin & core Move framework.',
-  lofi: 'Official Lofi The Yeti token & community ecosystem.',
-  walrus: 'Decentralized blob storage & verifiable data proofs.',
-  deepbook: 'Native Sui central limit orderbook (CLOB) v3.',
-  cetus: 'Concentrated liquidity DEX & swap router on Sui.',
-  bluefin: 'Spot CLMM pools & perpetuals exchange.',
-  turbos: 'Automated market maker & launchpool DEX.',
-};
 
 const TOKEN_DISPLAY_NAMES: Record<string, string> = {
   SUI: 'Sui Network',
@@ -73,6 +56,29 @@ const TOKEN_DISPLAY_NAMES: Record<string, string> = {
   USDT: 'Tether USD',
 };
 
+const PROTOCOL_ICONS: Record<string, string> = {
+  sui: 'SUI',
+  lofi: 'LOFI',
+  walrus: 'WAL',
+  deepbook: 'DEEP',
+  cetus: 'CETUS',
+  bluefin: 'BLUE',
+  turbos: 'CETUS',
+  aftermath: 'AFSUI',
+  usdc: 'USDC',
+  suins: 'NS',
+};
+
+const PROTOCOL_SUMMARIES: Record<string, string> = {
+  sui: 'Layer-1 coin & core framework',
+  lofi: 'Official Lofi The Yeti token',
+  walrus: 'Decentralized blob storage',
+  deepbook: 'Native Sui CLOB v3',
+  cetus: 'Concentrated liquidity DEX',
+  bluefin: 'Spot CLMM & perps DEX',
+  aftermath: 'Smart order router & LST',
+};
+
 function normType(raw: string): string {
   const parts = raw.trim().split('::');
   if (parts.length !== 3) return raw.trim().toLowerCase();
@@ -80,27 +86,44 @@ function normType(raw: string): string {
   return `0x${hex}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
 }
 
-function formatPrice(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '—';
-  if (value >= 1) return `$${value.toFixed(2)}`;
-  if (value >= 0.1) return `$${value.toFixed(4)}`;
-  if (value >= 0.001) return `$${value.toFixed(5)}`;
-  if (value >= 0.00001) return `$${value.toFixed(6)}`;
-  if (value < 1e-12) return '< $0.0₁₁1';
-  const str = value.toFixed(12).replace(/0+$/, '');
-  const m = /^0\.(0+)(\d+)/.exec(str);
-  if (m) {
-    const subs = '₀₁₂₃₄₅₆₇₈₉';
-    const subCount = String(m[1]!.length).split('').map((d) => subs[Number(d)] ?? d).join('');
-    return `$0.0${subCount}${m[2]!.slice(0, 4)}`;
-  }
-  return `$${value.toFixed(6)}`;
+function formatAgeBadge(iso: string | null): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  // Suppress GeckoTerminal epoch-0 sentinel dates prior to Sui Mainnet genesis (2023)
+  if (!Number.isFinite(parsed) || parsed < Date.UTC(2023, 0, 1)) return null;
+  const ms = Date.now() - parsed;
+  if (ms < 0) return null;
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 60) return `${Math.max(1, mins)}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 48) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days > 2000) return null;
+  return `${days}d`;
+}
+
+interface ScreenerRow {
+  key: string;
+  coinType: string;
+  symbol: string;
+  name: string;
+  iconUrl?: string;
+  priceUsd: number;
+  change1h: number;
+  change24h: number;
+  volume24hUsd: number;
+  liquidityUsd: number;
+  buys24h: number;
+  sells24h: number;
+  dexId?: string;
+  ageLabel?: string | null;
+  isMeme?: boolean;
 }
 
 /**
- * Flagship Home Command Deck (`SanctuaryModule.tsx`).
- * Bright Arctic Daylight default + Glacier Midnight dark mode toggle.
- * Full `@container workspace-pane` safe for both full-width and Home Split 3D.
+ * Editorial Sui Market & Security Screener (`SanctuaryModule.tsx`).
+ * Clean light-mode screener table + quiet right rail — zero AI promo hero,
+ * zero identical Bento cards, zero nested grey boxes.
  */
 export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: boolean }> = ({
   onOpen3D,
@@ -109,7 +132,6 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
   const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
-  const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
   const setPendingDeepBookPool = useCitadelStore((s) => s.setPendingDeepBookPool);
   const requestCheckTarget = useCitadelStore((s) => s.requestCheckTarget);
   const networkMode = useCitadelStore((s) => s.networkMode);
@@ -120,9 +142,14 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
   const [filterText, setFilterText] = React.useState('');
   const [refundAddr, setRefundAddr] = React.useState('');
   const [refundErr, setRefundErr] = React.useState<string | null>(null);
-  const [tableTab, setTableTab] = React.useState<'tokens' | 'memes' | 'pools'>('tokens');
+  const [tableTab, setTableTab] = React.useState<'trending' | 'new' | 'memes' | 'bluechips' | 'pools'>('trending');
+
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
   const [marketMap, setMarketMap] = React.useState<Map<string, DexScreenerTokenSummary>>(new Map());
+  const [geckoTrending, setGeckoTrending] = React.useState<GeckoScreenerTokenRow[]>([]);
+  const [geckoNew, setGeckoNew] = React.useState<GeckoScreenerTokenRow[]>([]);
+  const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
+  const [searchingLive, setSearchingLive] = React.useState(false);
   const [pools, setPools] = React.useState<Array<{ poolName: string; baseSymbol: string; quoteSymbol: string }>>([]);
   const [loading, setLoading] = React.useState(true);
 
@@ -142,6 +169,12 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
       .finally(() => {
         if (alive) setLoading(false);
       });
+    void fetchGeckoScreenerDirect('trending_pools', { signal: ac.signal }).then((rows) => {
+      if (alive && rows.length > 0) setGeckoTrending(rows);
+    });
+    void fetchGeckoScreenerDirect('new_pools', { signal: ac.signal }).then((rows) => {
+      if (alive && rows.length > 0) setGeckoNew(rows);
+    });
     void fetchDeepBookPoolsDirect('mainnet').then((list) => {
       if (alive && list.length > 0) {
         setPools(
@@ -162,29 +195,129 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
     };
   }, []);
 
-  const liveRows = React.useMemo(() => {
-    const q = filterText.trim().toLowerCase();
+  React.useEffect(() => {
+    const q = filterText.trim();
+    if (tableTab === 'pools' || q.length < 2) {
+      setLiveSearchHits([]);
+      setSearchingLive(false);
+      return;
+    }
+    const ac = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearchingLive(true);
+      void searchUniqueSuiTokensDirect(q, { signal: ac.signal })
+        .then((hits) => {
+          if (!ac.signal.aborted) setLiveSearchHits(hits);
+        })
+        .finally(() => {
+          if (!ac.signal.aborted) setSearchingLive(false);
+        });
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [filterText, tableTab]);
+
+  const curatedRows = React.useMemo<ScreenerRow[]>(() => {
     return WATCH_TOKENS.map((tok) => {
       const hit = marketMap.get(normType(tok.coinType));
       return {
-        ...tok,
-        displayName: TOKEN_DISPLAY_NAMES[tok.symbol.toUpperCase()] ?? tok.symbol,
+        key: normType(tok.coinType),
+        coinType: tok.coinType,
+        symbol: tok.symbol,
+        name: TOKEN_DISPLAY_NAMES[tok.symbol.toUpperCase()] ?? tok.symbol,
+        iconUrl: hit?.iconUrl,
         priceUsd: hit?.priceUsd ?? 0,
-        liquidityUsd: hit?.totalLiquidityUsd ?? 0,
-        volume24hUsd: hit?.totalVolume24hUsd ?? 0,
+        change1h: hit?.priceChange1h ?? 0,
         change24h: hit?.priceChange24h ?? 0,
-        poolCount: hit?.pools.length ?? 0,
-        found: Boolean(hit?.found),
+        volume24hUsd: hit?.totalVolume24hUsd ?? 0,
+        liquidityUsd: hit?.totalLiquidityUsd ?? 0,
+        buys24h: hit?.buys24h ?? 0,
+        sells24h: hit?.sells24h ?? 0,
+        dexId: hit?.topDex,
+        isMeme: tok.category === 'meme',
       };
-    })
-      .filter((r) => (tableTab === 'memes' ? r.category === 'meme' : true))
-      .filter((r) => (!q ? true : r.symbol.toLowerCase().includes(q) || r.displayName.toLowerCase().includes(q)))
-      .sort((a, b) => b.liquidityUsd - a.liquidityUsd);
-  }, [marketMap, tableTab, filterText]);
+    }).sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+  }, [marketMap]);
+
+  const activeRows = React.useMemo<ScreenerRow[]>(() => {
+    const q = filterText.trim().toLowerCase();
+    if (q.length >= 2 && liveSearchHits.length > 0) {
+      return liveSearchHits.map((h) => ({
+        key: h.normalizedCoinType,
+        coinType: h.coinType,
+        symbol: h.symbol,
+        name: h.name,
+        iconUrl: h.iconUrl,
+        priceUsd: h.priceUsd,
+        change1h: h.priceChange1h,
+        change24h: h.priceChange24h,
+        volume24hUsd: h.totalVolume24hUsd,
+        liquidityUsd: h.totalLiquidityUsd,
+        buys24h: h.buys24h,
+        sells24h: h.sells24h,
+        dexId: h.venues[0]?.dexId,
+      }));
+    }
+
+    let source: ScreenerRow[];
+    if (tableTab === 'trending') {
+      if (geckoTrending.length > 0) {
+        source = geckoTrending.map((r) => ({
+          key: r.normalizedCoinType,
+          coinType: r.coinType,
+          symbol: r.symbol,
+          name: r.name,
+          iconUrl: r.iconUrl,
+          priceUsd: r.priceUsd,
+          change1h: r.priceChange1h,
+          change24h: r.priceChange24h,
+          volume24hUsd: r.volume24hUsd,
+          liquidityUsd: r.liquidityUsd,
+          buys24h: r.buys24h,
+          sells24h: r.sells24h,
+          dexId: r.dexId,
+          ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+        }));
+      } else {
+        source = curatedRows;
+      }
+    } else if (tableTab === 'new') {
+      source = geckoNew.map((r) => ({
+        key: r.normalizedCoinType,
+        coinType: r.coinType,
+        symbol: r.symbol,
+        name: r.name,
+        iconUrl: r.iconUrl,
+        priceUsd: r.priceUsd,
+        change1h: r.priceChange1h,
+        change24h: r.priceChange24h,
+        volume24hUsd: r.volume24hUsd,
+        liquidityUsd: r.liquidityUsd,
+        buys24h: r.buys24h,
+        sells24h: r.sells24h,
+        dexId: r.dexId,
+        ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+      }));
+    } else if (tableTab === 'memes') {
+      source = curatedRows.filter((r) => r.isMeme);
+    } else {
+      source = curatedRows.filter((r) => !r.isMeme);
+    }
+
+    if (!q) return source;
+    return source.filter(
+      (r) =>
+        r.symbol.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        r.coinType.toLowerCase().includes(q),
+    );
+  }, [tableTab, geckoTrending, geckoNew, curatedRows, filterText, liveSearchHits]);
 
   const maxLiquidity = React.useMemo(
-    () => Math.max(...liveRows.map((r) => r.liquidityUsd), 1),
-    [liveRows],
+    () => Math.max(...activeRows.map((r) => r.liquidityUsd), 1),
+    [activeRows],
   );
 
   const filteredPools = React.useMemo(() => {
@@ -194,18 +327,20 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
     );
   }, [pools, filterText]);
 
-  const pulseItems = React.useMemo(() => {
-    const getInfo = (sym: string) => liveRows.find((r) => r.symbol === sym) ?? null;
-    const lofi = getInfo('LOFI');
-    const wal = getInfo('WAL');
-    const deep = getInfo('DEEP');
+  const tickerStrip = React.useMemo(() => {
+    const pick = (sym: string) => curatedRows.find((r) => r.symbol.toUpperCase() === sym);
+    const lofi = pick('LOFI');
+    const wal = pick('WAL');
+    const deep = pick('DEEP');
+    const cetus = pick('CETUS');
     return [
-      { symbol: 'SUI', name: 'Sui Network', coinType: '0x2::sui::SUI', price: suiUsd ?? 0, change24h: null as number | null },
-      { symbol: 'LOFI', name: 'Lofi The Yeti', coinType: LOFI_COIN_TYPE, price: lofi?.priceUsd ?? 0, change24h: lofi?.found ? lofi.change24h : null },
-      { symbol: 'WAL', name: 'Walrus', coinType: wal?.coinType, price: wal?.priceUsd ?? 0, change24h: wal?.found ? wal.change24h : null },
-      { symbol: 'DEEP', name: 'DeepBook', coinType: deep?.coinType, price: deep?.priceUsd ?? 0, change24h: deep?.found ? deep.change24h : null },
+      { symbol: 'SUI', coinType: SUI_COIN_TYPE, price: suiUsd ?? 0, change24h: null as number | null },
+      { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, price: lofi?.priceUsd ?? 0, change24h: lofi ? lofi.change24h : null },
+      { symbol: 'WAL', coinType: wal?.coinType, price: wal?.priceUsd ?? 0, change24h: wal ? wal.change24h : null },
+      { symbol: 'DEEP', coinType: deep?.coinType, price: deep?.priceUsd ?? 0, change24h: deep ? deep.change24h : null },
+      { symbol: 'CETUS', coinType: cetus?.coinType, price: cetus?.priceUsd ?? 0, change24h: cetus ? cetus.change24h : null },
     ];
-  }, [suiUsd, liveRows]);
+  }, [suiUsd, curatedRows]);
 
   const submitQuery = (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,11 +353,6 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
     requestCheckTarget(target, net);
   };
 
-  const openSwap = (coinType: string) => {
-    setPendingSwapCoinType(coinType);
-    setDistrict('deepbook');
-  };
-
   const openPool = (poolName: string) => {
     setPendingDeepBookPool(poolName);
     setDistrict('deepbook');
@@ -231,7 +361,7 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
   const openRefund = (addr?: string) => {
     const target = (addr ?? refundAddr).trim();
     if (target && !/^0x[a-fA-F0-9]{16,64}$/.test(target)) {
-      setRefundErr('Paste a valid 0x Sui wallet address.');
+      setRefundErr('Enter a valid 0x Sui wallet address.');
       return;
     }
     setRefundErr(null);
@@ -240,58 +370,20 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
     setDistrict('shield');
   };
 
-  const officialList = OFFICIAL_SUI_PROTOCOLS.slice(0, 6);
+  const officialList = OFFICIAL_SUI_PROTOCOLS.filter((p) =>
+    ['lofi', 'walrus', 'deepbook', 'cetus', 'bluefin', 'aftermath'].includes(p.id),
+  );
 
   return (
-    <div className={isSplitPane ? 'w-full space-y-5' : 'mx-auto w-full max-w-[1220px] space-y-5'}>
-      {/* 1. Hero Command Omnibar Card */}
-      <section
-        className="glass-deck relative overflow-hidden p-4 @min-[680px]:p-6"
-        style={{
-          backgroundImage:
-            'radial-gradient(680px 220px at 100% 0%, var(--accent-soft), transparent 72%)',
-        }}
-      >
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="tabular-mono inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em]"
-                  style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  Live Sui {networkMode === 'testnet' ? 'Testnet' : 'Mainnet'}
-                </span>
-                <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  0% Citadel swap &amp; rent rebate fee
-                </span>
-              </div>
-              <h1
-                className="display-heading text-[20px] font-semibold leading-tight @min-[680px]:text-[24px]"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Check any Sui token, reclaim wallet rent, or swap across live DEXes
-              </h1>
-            </div>
-
-            {onOpen3D && !isSplitPane && (
-              <button
-                type="button"
-                onClick={onOpen3D}
-                className="btn-secondary hidden h-9 shrink-0 items-center gap-1.5 px-3.5 text-[12px] @min-[760px]:inline-flex"
-              >
-                <Box className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                Sanctuary 3D
-              </button>
-            )}
-          </div>
-
-          <form onSubmit={submitQuery} className="flex flex-col gap-2 @min-[540px]:flex-row">
+    <div className={isSplitPane ? 'w-full space-y-5' : 'mx-auto w-full max-w-[1300px] space-y-5'}>
+      {/* 1. Compact Command Bar + Live Ticker Strip (Zero Promo Hero!) */}
+      <section className="flex flex-col gap-3 border-b pb-4" style={{ borderColor: 'var(--line)' }}>
+        <div className="flex flex-col gap-3 @min-[920px]:flex-row @min-[920px]:items-center @min-[920px]:justify-between">
+          <form onSubmit={submitQuery} className="flex min-w-0 flex-1 items-center gap-2 @min-[920px]:max-w-[600px]">
             <div
-              className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3.5 transition-colors focus-within:border-[var(--accent)]"
+              className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 transition-colors focus-within:border-[var(--accent)]"
               style={{
-                background: 'var(--surface-inset)',
+                background: 'var(--surface)',
                 border: '1px solid var(--line-strong)',
               }}
             >
@@ -301,333 +393,111 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Check any Sui token, wallet, URL, or transaction"
-                placeholder="Paste CA, wallet, URL, or ticker"
+                placeholder="Paste Sui coin CA, ticker, 0x wallet, tx hash, or URL"
                 className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
                 style={{ color: 'var(--text-primary)' }}
               />
             </div>
             <button
               type="submit"
-              className="btn-accent inline-flex h-11 shrink-0 items-center justify-center gap-1.5 px-5 text-[13px]"
+              className="btn-primary inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-4 text-[12px]"
             >
-              <ShieldCheck className="h-4 w-4" />
-              Inspect Live
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Audit
             </button>
           </form>
 
-          {/* 1-Click Quick Chips */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="font-medium" style={{ color: 'var(--text-muted)' }}>Try live:</span>
-            <button
-              type="button"
-              onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')}
-              className="btn-secondary inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px]"
-            >
-              <TokenAvatar symbol="LOFI" size={14} /> Check $LOFI
-            </button>
-            <button
-              type="button"
-              onClick={() => inspectTarget('BLUB', 'mainnet')}
-              className="btn-secondary inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px]"
-            >
-              <TokenAvatar symbol="BLUB" size={14} /> Check BLUB
-            </button>
-            <button
-              type="button"
-              onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')}
-              className="btn-secondary inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px]"
-            >
-              Scan Phishing URL
-            </button>
-            <button
-              type="button"
-              onClick={() => openRefund(walletAddress ?? LOFI_FOUNDATION_TREASURY)}
-              className="btn-secondary inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px]"
-            >
-              <Coins className="h-3 w-3" style={{ color: 'var(--ok)' }} /> Preview Rent Refund
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Symmetric 3-Card Interactive Bento Row */}
-      <section className="grid grid-cols-1 gap-4 @min-[860px]:grid-cols-3">
-        {/* Card 1: Live Ecosystem Pulse */}
-        <div className="glass-deck interactive-card flex flex-col justify-between p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Live Ecosystem Pulse
-              </h2>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                DexScreener &amp; Sui Mainnet prices
-              </p>
-            </div>
-            <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-          </div>
-
-          <div className="space-y-1.5">
-            {pulseItems.map((item) => {
-              const isPos = item.change24h !== null && item.change24h >= 0;
+          {/* Compact Live Ticker Strip */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            {tickerStrip.map((t) => {
+              const isPos = t.change24h !== null && t.change24h >= 0;
               return (
-                <div
-                  key={item.symbol}
-                  className="interactive-row flex items-center justify-between gap-2 rounded-lg px-2 py-1.5"
+                <button
+                  key={t.symbol}
+                  type="button"
+                  onClick={() => (t.symbol === 'SUI' ? setDistrict('deepbook') : inspectTarget(t.coinType ?? t.symbol, 'mainnet'))}
+                  className="inline-flex items-center gap-1.5 text-[11px] transition hover:opacity-75"
                 >
-                  <button
-                    type="button"
-                    onClick={() => (item.symbol === 'SUI' ? openSwap('0x2::sui::SUI') : inspectTarget(item.coinType ?? item.symbol, 'mainnet'))}
-                    className="flex min-w-0 items-center gap-2 text-left"
-                  >
-                    <TokenAvatar symbol={item.symbol} coinType={item.coinType} size={26} />
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>
-                        {item.symbol}
-                      </div>
-                      <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        {item.name}
-                      </div>
-                    </div>
-                  </button>
-                  <div className="flex shrink-0 items-center gap-2 text-right">
-                    <TickFlashValue
-                      value={item.price}
-                      formatted={item.price > 0 ? formatPrice(item.price) : '—'}
-                      className="text-[12px] font-semibold"
-                    />
-                    {item.change24h !== null ? (
-                      <span
-                        className="tabular-mono inline-flex min-w-[54px] items-center justify-end gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                        style={{
-                          background: isPos ? 'var(--ok-bg)' : 'var(--danger-bg)',
-                          color: isPos ? 'var(--ok)' : 'var(--danger)',
-                        }}
-                      >
-                        {isPos ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
-                        {isPos ? '+' : ''}{item.change24h.toFixed(1)}%
-                      </span>
-                    ) : (
-                      <span className="tabular-mono min-w-[54px] text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        Live
-                      </span>
-                    )}
-                  </div>
-                </div>
+                  <TokenAvatar symbol={t.symbol} coinType={t.coinType} size={18} />
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{t.symbol}</span>
+                  <span className="tabular-mono" style={{ color: 'var(--text-secondary)' }}>
+                    {t.price > 0 ? formatTokenPriceUsd(t.price) : '—'}
+                  </span>
+                  {t.change24h !== null && t.price > 0 && (
+                    <span
+                      className="tabular-mono text-[10px] font-medium"
+                      style={{ color: isPos ? 'var(--ok)' : 'var(--danger)' }}
+                    >
+                      {isPos ? '+' : ''}{t.change24h.toFixed(1)}%
+                    </span>
+                  )}
+                </button>
               );
             })}
           </div>
         </div>
 
-        {/* Card 2: Reclaim Locked SUI Storage Rent (No confusing "Lofi Treasury" label!) */}
-        <div className="glass-deck interactive-card flex flex-col justify-between p-4">
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Reclaim Locked SUI Rent
-                </h2>
-                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Empty coins &amp; duplicate splits lock your own SUI storage deposits. Close them to get SUI back — 100% token balance kept, 0% fee.
-                </p>
-              </div>
-              <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
-              >
-                <Coins className="h-4 w-4" />
-              </div>
-            </div>
-
-            {walletAddress ? (
-              <div className="space-y-2 pt-2">
-                <div
-                  className="tabular-mono rounded-lg px-3 py-2 text-[11px]"
-                  style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
-                >
-                  Connected: {walletAddress.slice(0, 8)}…{walletAddress.slice(-6)}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openRefund(walletAddress)}
-                  className="btn-primary flex h-9 w-full items-center justify-center gap-1.5 text-[12px]"
-                >
-                  Scan My Connected Wallet <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => { e.preventDefault(); openRefund(); }}
-                className="space-y-2 pt-1.5"
-              >
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={refundAddr}
-                    onChange={(e) => { setRefundAddr(e.target.value); if (refundErr) setRefundErr(null); }}
-                    aria-label="Wallet address for SUI rent refund"
-                    placeholder="Paste your 0x wallet address"
-                    className="tabular-mono h-9 min-w-0 flex-1 rounded-lg px-3 text-[12px] outline-none transition focus:border-[var(--accent)]"
-                    style={{
-                      background: 'var(--surface-inset)',
-                      border: '1px solid var(--line-strong)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                  <button type="submit" className="btn-primary h-9 shrink-0 px-3.5 text-[12px]">
-                    Scan
-                  </button>
-                </div>
-                {refundErr && <p className="text-[11px]" style={{ color: 'var(--danger)' }}>{refundErr}</p>}
-              </form>
-            )}
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--line)' }}>
-            <button
-              type="button"
-              onClick={() => openRefund(LOFI_FOUNDATION_TREASURY)}
-              className="text-left text-[11px] font-medium hover:underline"
-              style={{ color: 'var(--accent)' }}
-              title="Read-only demo using public Mainnet wallet 0xb1a9…69c (Lofi Foundation) — never touches or charges it"
-            >
-              Preview Sample Wallet (Read-Only Demo)
-            </button>
-            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-              0xb1a9…69c
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: 5-Yeti AI Verification Squad & 3D World */}
-        <div className="glass-deck interactive-card flex flex-col justify-between p-4">
-          <div className="space-y-2.5">
-            <div className="flex items-start gap-3">
-              <img
-                src="/cinematics/previews/tribunal_v2_lit_hero.png"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/logo-1024.png'; }}
-                alt="Canonical Lofi Yeti Squad"
-                className="h-12 w-12 shrink-0 rounded-xl object-cover"
-                style={{ border: '1px solid var(--line)', background: 'var(--surface-inset)' }}
-              />
-              <div className="min-w-0">
-                <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  5-Yeti Verification Squad
-                </h2>
-                <p className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                  Five specialist agents inspect every token live and hand off signed checks in 3D.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {SQUAD_ROLES.map((ag) => (
-                <span
-                  key={ag.name}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
-                  style={{
-                    background: 'var(--surface-inset)',
-                    border: '1px solid var(--line)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: ag.color }} />
-                  <strong style={{ color: 'var(--text-primary)' }}>{ag.name}</strong>
-                  <span>{ag.role}</span>
-                </span>
-              ))}
-            </div>
-
-            <div
-              className="grid grid-cols-3 gap-2 rounded-xl px-2.5 py-2 text-center text-[10px]"
-              style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
-            >
-              <div>
-                <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>1. Inspect</div>
-                <div style={{ color: 'var(--text-muted)' }}>Caps &amp; code</div>
-              </div>
-              <div style={{ borderLeft: '1px solid var(--line)', borderRight: '1px solid var(--line)' }}>
-                <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>2. Test Exit</div>
-                <div style={{ color: 'var(--text-muted)' }}>Buy → sell</div>
-              </div>
-              <div>
-                <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>3. Verdict</div>
-                <div style={{ color: 'var(--text-muted)' }}>Plain English</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5" style={{ borderColor: 'var(--line)' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setDistrict('squad');
-                onOpen3D?.();
-              }}
-              className="btn-accent inline-flex h-8 flex-1 items-center justify-center gap-1.5 px-3 text-[11px]"
-            >
-              <Radio className="h-3 w-3" /> Launch 3D Squad
-            </button>
-            <button
-              type="button"
-              onClick={() => setDistrict('vault')}
-              className="btn-secondary inline-flex h-8 items-center gap-1 px-2.5 text-[11px]"
-            >
-              <Crown className="h-3 w-3" /> Runway
-            </button>
-            {onOpen3D && (
-              <button
-                type="button"
-                onClick={onOpen3D}
-                className="btn-secondary inline-flex h-8 items-center gap-1 px-2.5 text-[11px]"
-              >
-                <Box className="h-3 w-3" /> 3D World
-              </button>
-            )}
-          </div>
+        {/* Quiet Quick-Audit Links */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span>Quick audit:</span>
+          <button type="button" onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+            <TokenAvatar symbol="LOFI" size={14} /> $LOFI
+          </button>
+          <button type="button" onClick={() => inspectTarget('BLUB', 'mainnet')} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+            <TokenAvatar symbol="BLUB" size={14} /> BLUB
+          </button>
+          <button type="button" onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+            Phish URL
+          </button>
+          <span className="ml-auto hidden text-[11px] @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
+            Live GeckoTerminal · DexScreener · Sui GraphQL · 0% rent fee
+          </span>
         </div>
       </section>
 
-      {/* 3. Visual Market Explorer & Official Verified Contracts */}
-      <section className="grid grid-cols-1 gap-5 @min-[920px]:grid-cols-12">
-        {/* Market Explorer (8 cols) */}
-        <div className="glass-deck min-w-0 p-4 @min-[920px]:col-span-8">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <SlidingTabs
-              value={tableTab}
-              onChange={setTableTab}
-              ariaLabel="Market categories"
-              tabs={[
-                { id: 'tokens', label: 'Sui tokens' },
-                { id: 'memes', label: 'Memecoins' },
-                { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
-              ]}
-            />
-            <div className="flex items-center gap-2">
-              <div
-                className="flex h-8 items-center gap-1.5 rounded-lg px-2.5"
-                style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
-              >
-                <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  value={filterText}
-                  onChange={(e) => setFilterText(e.target.value)}
-                  placeholder={tableTab === 'pools' ? 'Filter pools…' : 'Filter coins…'}
-                  aria-label="Filter market explorer"
-                  className="w-28 bg-transparent text-[12px] outline-none @min-[600px]:w-36"
-                  style={{ color: 'var(--text-primary)' }}
-                />
-              </div>
-              <span className="hidden text-[11px] @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
-                DexScreener · DeepBook
-              </span>
+      {/* 2. Main 2-Column Editorial Screener Layout */}
+      <div className="grid grid-cols-1 gap-6 @min-[960px]:grid-cols-[1fr_296px]">
+        {/* Left Main Column: High-Density Live Sui Screener Table */}
+        <section className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="max-w-full overflow-x-auto">
+              <SlidingTabs
+                variant="underline"
+                value={tableTab}
+                onChange={setTableTab}
+                ariaLabel="Sui market screener feeds"
+                tabs={[
+                  { id: 'trending', label: 'Trending' },
+                  { id: 'new', label: 'New Launches', count: geckoNew.length || undefined },
+                  { id: 'memes', label: 'Memecoins' },
+                  { id: 'bluechips', label: 'Bluechips' },
+                  { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
+                ]}
+              />
+            </div>
+            <div
+              className="flex h-8 items-center gap-1.5 rounded-lg px-2.5"
+              style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)' }}
+            >
+              <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder={tableTab === 'pools' ? 'Filter pools…' : 'Search any Sui coin…'}
+                aria-label="Filter market explorer"
+                className="w-36 bg-transparent text-[12px] outline-none @min-[640px]:w-44"
+                style={{ color: 'var(--text-primary)' }}
+              />
             </div>
           </div>
 
           {tableTab === 'pools' ? (
-            <div className="grid grid-cols-1 gap-2 @min-[520px]:grid-cols-2 @min-[720px]:grid-cols-3">
+            <div
+              className="grid grid-cols-1 gap-2 @min-[520px]:grid-cols-2 @min-[760px]:grid-cols-3"
+            >
               {filteredPools.length === 0 ? (
-                <div className="col-span-full py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                <div className="col-span-full py-8 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                   {loading ? 'Loading live DeepBook v3 pools…' : 'No matching DeepBook pools.'}
                 </div>
               ) : (
@@ -636,8 +506,8 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                     key={p.poolName}
                     type="button"
                     onClick={() => openPool(p.poolName)}
-                    className="interactive-row flex items-center justify-between rounded-xl px-3 py-2.5 text-left"
-                    style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
+                    className="interactive-row flex items-center justify-between rounded-lg px-3 py-2.5 text-left"
+                    style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <TokenAvatar symbol={p.baseSymbol} size={22} />
@@ -651,60 +521,77 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-[13px]">
+            <div
+              className="overflow-x-auto rounded-lg"
+              style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+            >
+              <table className="w-full border-collapse text-[12.5px]">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--line)', color: 'var(--text-muted)' }}>
-                    <th className="py-2 pr-2 text-left text-[11px] font-semibold uppercase tracking-[0.04em]">Token</th>
-                    <th className="py-2 px-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em]">Price</th>
-                    <th className="py-2 px-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em]">Liquidity</th>
-                    <th className="hidden py-2 px-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em] @min-[640px]:table-cell">24h Vol</th>
-                    <th className="hidden py-2 px-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em] @min-[520px]:table-cell">24h</th>
-                    <th className="py-2 pl-2 text-right text-[11px] font-semibold uppercase tracking-[0.04em]">Actions</th>
+                    <th className="py-2.5 pl-3 pr-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em]">Token</th>
+                    <th className="py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Price</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[640px]:table-cell">1h</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[520px]:table-cell">24h</th>
+                    <th className="hidden py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[760px]:table-cell">24h Vol</th>
+                    <th className="hidden py-2.5 px-2 text-center text-[10.5px] font-semibold uppercase tracking-[0.04em] @min-[840px]:table-cell">Buy / Sell</th>
+                    <th className="py-2.5 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Liquidity</th>
+                    <th className="py-2.5 pl-2 pr-3 text-right text-[10.5px] font-semibold uppercase tracking-[0.04em]">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {loading && liveRows.every((r) => !r.found) ? (
+                  {(loading && activeRows.length === 0) || searchingLive ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <tr key={i} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td colSpan={6} className="py-3">
-                          <div className="h-5 w-full animate-pulse rounded-lg" style={{ background: 'var(--surface-inset)' }} />
+                        <td colSpan={8} className="px-3 py-2.5">
+                          <div className="h-6 w-full animate-pulse rounded" style={{ background: 'var(--surface-inset)' }} />
                         </td>
                       </tr>
                     ))
-                  ) : liveRows.length === 0 ? (
+                  ) : activeRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        No coins match “{filterText}”. Try pasting any contract address in the bar above.
+                      <td colSpan={8} className="py-10 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        No Sui pools found for “{filterText || tableTab}”. Try pasting a contract address above.
                       </td>
                     </tr>
                   ) : (
-                    liveRows.map((row) => {
-                      const liqPct = row.liquidityUsd > 0 ? Math.max(6, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100)) : 0;
-                      const isPos = row.change24h >= 0;
+                    activeRows.map((row) => {
+                      const liqPct =
+                        row.liquidityUsd > 0
+                          ? Math.max(8, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
+                          : 0;
+                      const totalTxns = row.buys24h + row.sells24h;
+                      const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
+                      const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
                       return (
                         <tr
-                          key={row.coinType}
+                          key={row.key}
                           className="interactive-row"
                           style={{ borderBottom: '1px solid var(--line)' }}
                         >
-                          <td className="py-2.5 pr-2">
+                          <td className="py-2.5 pl-3 pr-2">
                             <div className="flex items-center gap-2.5">
-                              <TokenAvatar symbol={row.symbol} coinType={row.coinType} size={30} />
+                              <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={28} />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{row.symbol}</span>
-                                  {row.category === 'meme' && (
+                                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                    {row.symbol}
+                                  </span>
+                                  {row.ageLabel && (
                                     <span
-                                      className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase leading-none"
-                                      style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                      className="tabular-mono rounded px-1 py-0.5 text-[9.5px] font-medium leading-none"
+                                      style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}
                                     >
-                                      meme
+                                      {row.ageLabel}
+                                    </span>
+                                  )}
+                                  {row.dexId && (
+                                    <span className="hidden text-[10px] uppercase @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
+                                      {row.dexId.replace(/-sui$/i, '')}
                                     </span>
                                   )}
                                 </div>
-                                <div className="hidden truncate text-[11px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
-                                  {row.displayName}
+                                <div className="tabular-mono hidden max-w-[160px] truncate text-[10.5px] @min-[520px]:block" style={{ color: 'var(--text-muted)' }}>
+                                  {row.name !== row.symbol ? row.name : `${row.coinType.slice(0, 8)}…${row.coinType.slice(-4)}`}
                                 </div>
                               </div>
                             </div>
@@ -712,14 +599,43 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                           <td className="py-2.5 px-2 text-right">
                             <TickFlashValue
                               value={row.priceUsd}
-                              formatted={row.found ? formatPrice(row.priceUsd) : '—'}
+                              formatted={row.priceUsd > 0 ? formatTokenPriceUsd(row.priceUsd) : '—'}
                               className="text-[12px] font-medium"
                             />
                           </td>
+                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] @min-[640px]:table-cell">
+                            <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                              {row.change1h >= 0 ? '+' : ''}{row.change1h.toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] font-medium @min-[520px]:table-cell">
+                            <span style={{ color: row.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                              {row.change24h >= 0 ? '+' : ''}{row.change24h.toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[11.5px] @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                            {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
+                          </td>
+                          <td className="hidden py-2.5 px-2 @min-[840px]:table-cell">
+                            {totalTxns > 0 ? (
+                              <div className="mx-auto w-[76px] space-y-1">
+                                <div className="flex h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--danger-bg)' }}>
+                                  <div style={{ width: `${buyPct}%`, background: 'var(--ok)' }} />
+                                  <div style={{ width: `${100 - buyPct}%`, background: 'var(--danger)' }} />
+                                </div>
+                                <div className="tabular-mono flex justify-between text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
+                                  <span style={{ color: 'var(--ok)' }}>{row.buys24h}B</span>
+                                  <span style={{ color: 'var(--danger)' }}>{row.sells24h}S</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="block text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-2 text-right">
-                            {row.found ? (
-                              <div className="ml-auto flex max-w-[120px] flex-col items-end gap-1">
-                                <span className="tabular-mono text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {row.liquidityUsd > 0 ? (
+                              <div className="ml-auto flex max-w-[96px] flex-col items-end gap-1">
+                                <span className="tabular-mono text-[11.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
                                   {formatUsdCompact(row.liquidityUsd)}
                                 </span>
                                 <div className="h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
@@ -727,43 +643,27 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                                 </div>
                               </div>
                             ) : (
-                              <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
                             )}
                           </td>
-                          <td className="tabular-mono hidden py-2.5 px-2 text-right text-[12px] @min-[640px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
-                            {row.found ? formatUsdCompact(row.volume24hUsd) : '—'}
-                          </td>
-                          <td className="hidden py-2.5 px-2 text-right @min-[520px]:table-cell">
-                            {row.found ? (
-                              <span
-                                className="tabular-mono inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                style={{
-                                  background: isPos ? 'var(--ok-bg)' : 'var(--danger-bg)',
-                                  color: isPos ? 'var(--ok)' : 'var(--danger)',
-                                }}
-                              >
-                                {isPos ? '+' : ''}{row.change24h.toFixed(1)}%
-                              </span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                          <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => inspectTarget(row.coinType, 'mainnet')}
-                                className="btn-secondary h-7 rounded-lg px-2.5 text-[11px]"
+                                className="btn-secondary h-7 rounded-md px-2 text-[11px] font-medium @min-[520px]:px-2.5"
                               >
                                 Check
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => openSwap(row.coinType)}
-                                className="btn-accent h-7 rounded-lg px-2.5 text-[11px]"
+                              <a
+                                href={dexLink.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Open ${row.symbol} on ${dexLink.label}`}
+                                className="btn-accent hidden h-7 items-center gap-1 rounded-md px-2.5 text-[11px] @min-[520px]:inline-flex"
                               >
-                                Swap
-                              </button>
+                                DEX <ArrowUpRight className="h-3 w-3" />
+                              </a>
                             </div>
                           </td>
                         </tr>
@@ -774,50 +674,138 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               </table>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Official Verified Contracts Directory (4 cols) */}
-        <aside className="glass-deck flex min-w-0 flex-col justify-between p-4 @min-[920px]:col-span-4">
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-2">
+        {/* Right Rail: Quiet Hairline Sections (Zero Nested Boxes) */}
+        <aside className="min-w-0 space-y-6">
+          {/* Storage Rent Finder */}
+          <div className="space-y-2.5 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                SUI rent refund
+              </h2>
+              <span className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>0% fee</span>
+            </div>
+            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Empty coins and duplicate splits lock your own SUI storage deposits. Scan any address read-only.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                openRefund(walletAddress && !refundAddr.trim() ? walletAddress : undefined);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                value={refundAddr}
+                onChange={(e) => {
+                  setRefundAddr(e.target.value);
+                  if (refundErr) setRefundErr(null);
+                }}
+                aria-label="Wallet address for SUI rent refund"
+                placeholder={walletAddress ? `${walletAddress.slice(0, 8)}…${walletAddress.slice(-4)}` : '0x wallet address'}
+                className="tabular-mono h-8 min-w-0 flex-1 rounded-md px-2.5 text-[11.5px] outline-none transition focus:border-[var(--accent)]"
+                style={{
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button type="submit" className="btn-primary h-8 shrink-0 rounded-md px-3 text-[11.5px]">
+                Scan
+              </button>
+            </form>
+            {refundErr && <p className="text-[11px]" style={{ color: 'var(--danger)' }}>{refundErr}</p>}
+            <button
+              type="button"
+              onClick={() => openRefund(LOFI_FOUNDATION_TREASURY)}
+              className="text-[11px] font-medium hover:underline"
+              style={{ color: 'var(--accent)' }}
+              title="Read-only demo using public wallet 0xb1a9…69c (Lofi Foundation)"
+            >
+              Preview sample wallet (0xb1a9…69c)
+            </button>
+          </div>
+
+          {/* 3D Interactive Views */}
+          <div className="space-y-2 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
+            <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              3D experiences
+            </h2>
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDistrict('squad');
+                  onOpen3D?.();
+                }}
+                className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
+              >
+                <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+                  <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> 5-Yeti Squad War Table
+                </span>
+                <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDistrict('vault')}
+                className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
+              >
+                <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+                  <Crown className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Yeti Runway (6 Looks)
+                </span>
+                <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+              </button>
+              {onOpen3D && (
+                <button
+                  type="button"
+                  onClick={onOpen3D}
+                  className="interactive-row flex w-full items-center justify-between py-2 text-left text-[12px]"
+                >
+                  <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--text-primary)' }}>
+                    <Box className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Sanctuary 3D
+                  </span>
+                  <ArrowRight className="row-chevron h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Official Contracts Directory */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
               <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                 Official contracts
               </h2>
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
-              >
-                <CheckCircle2 className="h-3 w-3" /> Verified
-              </span>
+              <span className="text-[10.5px] font-medium" style={{ color: 'var(--ok)' }}>Verified</span>
             </div>
-
-            <div className="space-y-2">
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {officialList.map((proto) => {
                 const pkg = proto.packageIds[0]!;
                 return (
-                  <div
-                    key={proto.id}
-                    className="interactive-row flex items-center justify-between gap-2 rounded-xl p-2.5"
-                    style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
-                  >
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => inspectTarget(pkg, 'mainnet')}
-                        className="block truncate text-left text-[12px] font-semibold hover:underline"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {proto.name}
-                      </button>
-                      <p className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        {PROTOCOL_SUMMARIES[proto.id] ?? `${pkg.slice(0, 8)}…${pkg.slice(-4)}`}
-                      </p>
+                  <div key={proto.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <TokenAvatar symbol={PROTOCOL_ICONS[proto.id] ?? 'SUI'} size={24} />
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => inspectTarget(pkg, 'mainnet')}
+                          className="block truncate text-left text-[12px] font-semibold hover:underline"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {proto.name}
+                        </button>
+                        <p className="truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                          {PROTOCOL_SUMMARIES[proto.id] ?? `${pkg.slice(0, 8)}…${pkg.slice(-4)}`}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => inspectTarget(pkg, 'mainnet')}
-                        className="btn-secondary h-7 rounded-lg px-2 text-[10px]"
+                        className="btn-ghost h-7 rounded px-2 text-[10.5px] font-medium"
                       >
                         Verify
                       </button>
@@ -825,9 +813,8 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
                         href={proto.officialUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={`Open official ${proto.name} site`}
                         aria-label={`Open official ${proto.name} website`}
-                        className="btn-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
+                        className="btn-ghost inline-flex h-7 w-7 items-center justify-center rounded"
                       >
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
@@ -837,29 +824,25 @@ export const SanctuaryOverview: React.FC<{ onOpen3D?: () => void; isSplitPane?: 
               })}
             </div>
           </div>
-
-          <div className="mt-3 border-t pt-2.5 text-[11px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
-            Always verify contract addresses before signing. Look-alike tickers are flagged automatically.
-          </div>
         </aside>
-      </section>
+      </div>
 
-      {/* Clean Footer Strip */}
+      {/* Minimal Footer */}
       <footer
-        className="flex flex-wrap items-center justify-between gap-4 border-t px-1 pt-3 text-[12px]"
+        className="flex flex-wrap items-center justify-between gap-4 border-t pt-3 text-[12px]"
         style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <button type="button" onClick={() => setDistrict('walrus')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => setDistrict('walrus')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Archive ({artifacts.length})
           </button>
-          <button type="button" onClick={() => setDistrict('wellspring')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => setDistrict('wellspring')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Clean water
           </button>
-          <button type="button" onClick={() => setDistrict('sdk')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => setDistrict('sdk')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             SDK
           </button>
-          <button type="button" onClick={() => setDistrict('ops')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={() => setDistrict('ops')} className="hover:underline" style={{ color: 'var(--text-secondary)' }}>
             Ops
           </button>
         </div>

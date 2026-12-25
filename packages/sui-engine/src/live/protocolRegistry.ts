@@ -175,8 +175,71 @@ export const OFFICIAL_DEX_URLS: Record<string, string> = {
   deepbook: 'https://deepbook.tech',
   flowx: 'https://flowx.finance/swap',
   aftermath_sor: 'https://aftermath.finance/trade',
+  aftermath: 'https://aftermath.finance/trade',
+  sevenk: 'https://7k.ag/swap',
   momentum: 'https://app.mmt.finance/swap',
 };
+
+/**
+ * Builds pre-filled Official DEX deep-links so users trade directly on Cetus, Aftermath,
+ * 7K, Turbos, Bluefin, or FlowX without ever signing swaps through a third-party router.
+ */
+export function buildOfficialDexSwapUrl(
+  venueId: string,
+  fromCoinType: string,
+  toCoinType: string,
+): { label: string; url: string } {
+  const fromEnc = encodeURIComponent(fromCoinType.trim());
+  const toEnc = encodeURIComponent(toCoinType.trim());
+  const v = venueId.trim().toLowerCase();
+
+  if (v.includes('cetus') || v.includes('deepbook')) {
+    return {
+      label: v.includes('deepbook') ? 'Cetus (DeepBook v3)' : 'Cetus',
+      url: `https://app.cetus.zone/swap?from=${fromEnc}&to=${toEnc}`,
+    };
+  }
+  if (v.includes('aftermath')) {
+    return {
+      label: 'Aftermath',
+      url: `https://aftermath.finance/trade?from=${fromEnc}&to=${toEnc}`,
+    };
+  }
+  if (v === '7k' || v.includes('sevenk')) {
+    return {
+      label: '7K Aggregator',
+      url: `https://7k.ag/swap/${fromEnc}-${toEnc}`,
+    };
+  }
+  if (v.includes('turbos')) {
+    return {
+      label: 'Turbos',
+      url: `https://app.turbos.finance/#/trade?input=${fromEnc}&output=${toEnc}`,
+    };
+  }
+  if (v.includes('bluefin')) {
+    return {
+      label: 'Bluefin',
+      url: `https://trade.bluefin.io/swap/${fromEnc}-${toEnc}`,
+    };
+  }
+  if (v.includes('flowx')) {
+    return {
+      label: 'FlowX',
+      url: `https://flowx.finance/swap?coinIn=${fromEnc}&coinOut=${toEnc}`,
+    };
+  }
+  if (v.includes('momentum') || v.includes('mmt')) {
+    return {
+      label: 'Momentum',
+      url: 'https://app.mmt.finance/swap',
+    };
+  }
+  return {
+    label: 'Cetus',
+    url: `https://app.cetus.zone/swap?from=${fromEnc}&to=${toEnc}`,
+  };
+}
 
 export interface ContractAuthenticityResult {
   readonly status: 'verified_official' | 'impersonator_suspect' | 'unverified';
