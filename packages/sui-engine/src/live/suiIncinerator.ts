@@ -1,11 +1,13 @@
 import { SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
+import { getManyCoinMetadataLive, normalizeCoinTypeLookupKey } from '../transport/coinMetadataRegistry.js';
+import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 import { verifyContractAuthenticity } from './protocolRegistry.js';
 
 /**
  * Sui Incinerator & Storage-Rebate Reclaimer Engine (`suiIncinerator.ts`).
  *
- * Grounded 100% in official Sui Storage Fund docs & live Sui GraphQL reads:
+ * Grounded 100% in official Sui Storage Fund docs & live Sui GraphQL reads via `sharedSuiTransport`:
  *   - Deleting / merging a `Coin<T>` refunds **99.99%** of its `storageRebate` deposit in MIST
  *     (0.01% retained by the Sui Storage Fund).
  *   - Calling `0x2::coin::destroy_zero<T>` deletes empty 0-balance coins & refunds ~99.99%.
@@ -14,11 +16,6 @@ import { verifyContractAuthenticity } from './protocolRegistry.js';
  *   - High-value / authority / domain / staking / Kiosk / LP objects are **strictly LOCKED**
  *     inside `protectedObjects` and can never be selected for burn or quarantine.
  */
-
-const GRAPHQL_URL: Record<SuiNetwork, string> = {
-  mainnet: 'https://graphql.mainnet.sui.io/graphql',
-  testnet: 'https://graphql.testnet.sui.io/graphql',
-};
 
 export const REBATE_REFUND_BPS = 9999n;
 export const BPS_DENOM = 10_000n;
@@ -452,24 +449,11 @@ async function gql<T>(
   variables: Record<string, unknown>,
   timeoutMs = 10_000,
 ): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(GRAPHQL_URL[network], {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Sui GraphQL HTTP ${res.status}`);
-    const json = (await res.json()) as { data?: T; errors?: Array<{ message?: string }> };
-    if (json.errors?.length && !json.data) {
-      throw new Error(json.errors[0]?.message ?? 'GraphQL query failed');
-    }
-    return json.data as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await sharedSuiTransport.graphql<T>(network, query, variables, {
+    timeoutMs,
+    maxRetries: 1,
+  });
+  return res.data;
 }
 
 /**
@@ -566,36 +550,19 @@ export async function scanWalletRebatesLive(
 
     const metaList = [...distinctCoinTypes];
     if (metaList.length > 0) {
-      const metaFields = metaList
-        .map(
-          (_, i) =>
-            `m${i}: coinMetadata(coinType: $t${i}) { symbol name decimals description }`,
-        )
-        .join('\n');
-      const metaVarsDecl = metaList.map((_, i) => `$t${i}: String!`).join(', ');
-      const metaVars: Record<string, unknown> = {};
-      metaList.forEach((ct, i) => {
-        metaVars[`t${i}`] = ct;
-      });
-      const metaQuery = `query CoinMetas(${metaVarsDecl}) { ${metaFields} }`;
       try {
-        const metaData = await gql<Record<string, { symbol?: string; name?: string; decimals?: number; description?: string } | null>>(
-          network,
-          metaQuery,
-          metaVars,
-          6500,
-        );
-        metaList.forEach((ct, i) => {
-          const hit = metaData?.[`m${i}`];
+        const resolvedMap = await getManyCoinMetadataLive(metaList, network);
+        for (const ct of metaList) {
+          const hit = resolvedMap.get(normalizeCoinTypeLookupKey(ct));
           if (hit) {
             coinMetaMap[ct] = {
-              symbol: hit.symbol ?? ct.split('::').pop() ?? 'COIN',
-              name: hit.name ?? hit.symbol ?? 'Token',
-              decimals: typeof hit.decimals === 'number' ? hit.decimals : 9,
-              description: hit.description ?? '',
+              symbol: hit.symbol,
+              name: hit.name,
+              decimals: hit.decimals,
+              description: hit.description,
             };
           }
-        });
+        }
       } catch {
         // Non-fatal: fallback cleanly to coinType suffix symbol
       }

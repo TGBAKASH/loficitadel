@@ -1,0 +1,252 @@
+{
+  "ranAtIso": "2026-12-25T15:24:48.798Z",
+  "walletsTested": 7,
+  "uniqueArchetypes": 3,
+  "uniqueInsights": 7,
+  "results": [
+    {
+      "expectedRole": "Treasury Holder",
+      "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+      "inferredArchetype": "DeFi / Ecosystem Explorer",
+      "suiBalance": 2830.5198,
+      "distinctCoinTypes": 25,
+      "sampledObjects": 40,
+      "stakedObjects": 0,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 0,
+      "sentSampleCount": 17,
+      "pureTransferCount": 10,
+      "distinctPackagesCalled": 16,
+      "protocolEntropyBits": 3.57,
+      "failedTxCount": 0,
+      "sampleSpanHours": 14597.15,
+      "firstSeenTimestamp": "2024-12-11T21:28:40.190Z",
+      "firstSeenAgeDays": 743.7,
+      "topMoveCalls": [
+        "universal_router::start_routing (2x)",
+        "universal_router::bluefin_swap_exact_y_to_x (2x)",
+        "router::initiate_path_by_percent (2x)"
+      ],
+      "evidenceDigests": [
+        "FcAYWaQfhZkCEcxNYjDpZKEgZ1VAekfuQaM44Dct5kPE",
+        "8yerfEzSGUYWsAyYPKX7hPs18VFwQh3gojx7PCcTgB6B"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "LOW-MEDIUM (partial history)",
+      "personalizedInsight": "16 unique package(s) called (entropy 3.57 bits) over 14597.15h; top calls: universal_router::start_routing (2x), universal_router::bluefin_swap_exact_y_to_x (2x), router::initiate_path_by_percent (2x). Failure rate: 0.0%. (Cited: FcAYWaQfhZkCEcxNYjDpZKEgZ1VAekfuQaM44Dct5kPE, 8yerfEzSGUYWsAyYPKX7hPs18VFwQh3gojx7PCcTgB6B).",
+      "queryMs": 1401,
+      "tideIdentityLabel": "lofifoundation.sui",
+      "tideSuiNames": [
+        "lofifoundation.sui"
+      ]
+    },
+    {
+      "expectedRole": "Exchange Hub (Coinbase)",
+      "address": "0x2e4706e435195185d69597fdb69bcab9e57a0fa297a14bbfbe70196017de12be",
+      "inferredArchetype": "Frequent Trader / Active Bot",
+      "suiBalance": 150127.8717,
+      "distinctCoinTypes": 30,
+      "sampledObjects": 40,
+      "stakedObjects": 0,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 0,
+      "sentSampleCount": 30,
+      "pureTransferCount": 12,
+      "distinctPackagesCalled": 1,
+      "protocolEntropyBits": 0,
+      "failedTxCount": 0,
+      "sampleSpanHours": 15.55,
+      "firstSeenTimestamp": "2023-05-09T13:12:07.199Z",
+      "firstSeenAgeDays": 1326.1,
+      "topMoveCalls": [
+        "coin::send_funds (36x)",
+        "coin::redeem_funds (18x)"
+      ],
+      "evidenceDigests": [
+        "GtohYF2rqPvW9g9yeTTVkaag2Eos59JRR6PkHu9nN5WN",
+        "G2m4uYNMp6h2fiSTNgWe9dhDp5kwah6edPBHFVvdurmP"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "MEDIUM (30-tx sample)",
+      "personalizedInsight": "1 unique package(s) called (entropy 0 bits) over 15.55h; top calls: coin::send_funds (36x), coin::redeem_funds (18x). Failure rate: 0.0%. (Cited: GtohYF2rqPvW9g9yeTTVkaag2Eos59JRR6PkHu9nN5WN, G2m4uYNMp6h2fiSTNgWe9dhDp5kwah6edPBHFVvdurmP).",
+      "queryMs": 527,
+      "tideIdentityLabel": "Coinbase Hot Wallet 3",
+      "tideSuiNames": []
+    },
+    {
+      "expectedRole": "Ecosystem Donor / Retail",
+      "address": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+      "inferredArchetype": "Frequent Trader / Active Bot",
+      "suiBalance": 1.6046,
+      "distinctCoinTypes": 2,
+      "sampledObjects": 28,
+      "stakedObjects": 0,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 3,
+      "sentSampleCount": 30,
+      "pureTransferCount": 0,
+      "distinctPackagesCalled": 10,
+      "protocolEntropyBits": 2.324,
+      "failedTxCount": 0,
+      "sampleSpanHours": 13.57,
+      "firstSeenTimestamp": "2026-12-22T06:03:02.828Z",
+      "firstSeenAgeDays": 3.4,
+      "topMoveCalls": [
+        "option::none (9x)",
+        "clearing_house::start_session (7x)",
+        "clearing_house::place_limit_order (7x)"
+      ],
+      "evidenceDigests": [
+        "4BRNK9AF7VfLeiZdxrx7YAuqwsymZcDywYYDxE2VoLWh",
+        "AyRsDtDCWqt2G1F5LNEDGcvf91pENpCNBTRUbjcuP4kQ"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "MEDIUM (30-tx sample)",
+      "personalizedInsight": "10 unique package(s) called (entropy 2.324 bits) over 13.57h; top calls: option::none (9x), clearing_house::start_session (7x), clearing_house::place_limit_order (7x). Failure rate: 0.0%. (Cited: 4BRNK9AF7VfLeiZdxrx7YAuqwsymZcDywYYDxE2VoLWh, AyRsDtDCWqt2G1F5LNEDGcvf91pENpCNBTRUbjcuP4kQ).",
+      "queryMs": 495
+    },
+    {
+      "expectedRole": "Frequent Perp Trader",
+      "address": "0xc7e1fbea5ca30eb51984c5ca0f818ed0c0ecb14992124c6ff3a6f2bf32ba28fd",
+      "inferredArchetype": "DeFi / Ecosystem Explorer",
+      "suiBalance": 2.8222,
+      "distinctCoinTypes": 23,
+      "sampledObjects": 40,
+      "stakedObjects": 0,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 0,
+      "sentSampleCount": 30,
+      "pureTransferCount": 0,
+      "distinctPackagesCalled": 21,
+      "protocolEntropyBits": 2.763,
+      "failedTxCount": 0,
+      "sampleSpanHours": 422.32,
+      "firstSeenTimestamp": "2026-01-07T10:18:58.585Z",
+      "firstSeenAgeDays": 352.2,
+      "topMoveCalls": [
+        "lending_market::claim_rewards (27x)",
+        "coin::send_funds (22x)",
+        "lending_market::claim_rewards_and_deposit (16x)"
+      ],
+      "evidenceDigests": [
+        "HvYJ6zrh6V65R5xEUeh5RqKRCFqFcD9R4PuUywpaTPhg",
+        "52STe88nCTqUZHTJG34sbrurNvu9zXWBwWc3zdMoXVv9"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "MEDIUM (30-tx sample)",
+      "personalizedInsight": "21 unique package(s) called (entropy 2.763 bits) over 422.32h; top calls: lending_market::claim_rewards (27x), coin::send_funds (22x), lending_market::claim_rewards_and_deposit (16x). Failure rate: 0.0%. (Cited: HvYJ6zrh6V65R5xEUeh5RqKRCFqFcD9R4PuUywpaTPhg, 52STe88nCTqUZHTJG34sbrurNvu9zXWBwWc3zdMoXVv9).",
+      "queryMs": 573
+    },
+    {
+      "expectedRole": "Active High-Lev Trader",
+      "address": "0xd4b5cb8959429ea580a6bec80a6340fb1fe97350a8d654a4f93a1162c5ac3a21",
+      "inferredArchetype": "Frequent Trader / Active Bot",
+      "suiBalance": 0.4216,
+      "distinctCoinTypes": 30,
+      "sampledObjects": 40,
+      "stakedObjects": 0,
+      "kioskObjects": 4,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 21,
+      "sentSampleCount": 30,
+      "pureTransferCount": 0,
+      "distinctPackagesCalled": 23,
+      "protocolEntropyBits": 3.925,
+      "failedTxCount": 0,
+      "sampleSpanHours": 2.61,
+      "firstSeenTimestamp": "2025-05-19T15:27:04.290Z",
+      "firstSeenAgeDays": 585,
+      "topMoveCalls": [
+        "pyth::update_single_price_feed (18x)",
+        "x_oracle::price_update_request (16x)",
+        "cetus::swap (11x)"
+      ],
+      "evidenceDigests": [
+        "HvPRoueqKN9ufJiRJjUL3vKryL48NKvhuxH7TJJYTedH",
+        "GeAUuGNa26d24V6fGKXe17L59B2cL8rdPdjnUr5Xp9Py"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "MEDIUM (30-tx sample)",
+      "personalizedInsight": "23 unique package(s) called (entropy 3.925 bits) over 2.61h; top calls: pyth::update_single_price_feed (18x), x_oracle::price_update_request (16x), cetus::swap (11x). Failure rate: 0.0%. (Cited: HvPRoueqKN9ufJiRJjUL3vKryL48NKvhuxH7TJJYTedH, GeAUuGNa26d24V6fGKXe17L59B2cL8rdPdjnUr5Xp9Py).",
+      "queryMs": 680
+    },
+    {
+      "expectedRole": "Token Publisher (LOFI)",
+      "address": "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab",
+      "inferredArchetype": "DeFi / Ecosystem Explorer",
+      "suiBalance": 207.8089,
+      "distinctCoinTypes": 22,
+      "sampledObjects": 40,
+      "stakedObjects": 0,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 0,
+      "sentSampleCount": 30,
+      "pureTransferCount": 2,
+      "distinctPackagesCalled": 22,
+      "protocolEntropyBits": 3.601,
+      "failedTxCount": 0,
+      "sampleSpanHours": 9915.4,
+      "firstSeenTimestamp": "2024-11-22T20:39:59.585Z",
+      "firstSeenAgeDays": 762.8,
+      "topMoveCalls": [
+        "lp_burn::redeem (7x)",
+        "lp_burn::collect_fee (6x)",
+        "coin::destroy_zero (6x)"
+      ],
+      "evidenceDigests": [
+        "HMzKCsMU1a1cPZMGZrBjEpWQX78eAHqfCnM6DQD8xsQk",
+        "Ecr3NuP1ZVtRX4wnS2FNE4SiytUxCtWWDjM4HgoP1UVh"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "MEDIUM (30-tx sample)",
+      "personalizedInsight": "22 unique package(s) called (entropy 3.601 bits) over 9915.4h; top calls: lp_burn::redeem (7x), lp_burn::collect_fee (6x), coin::destroy_zero (6x). Failure rate: 0.0%. (Cited: HMzKCsMU1a1cPZMGZrBjEpWQX78eAHqfCnM6DQD8xsQk, Ecr3NuP1ZVtRX4wnS2FNE4SiytUxCtWWDjM4HgoP1UVh).",
+      "queryMs": 494,
+      "tideIdentityLabel": "Lofi The Yeti deployer",
+      "tideSuiNames": [
+        "frostfinance.sui",
+        "yeti.sui",
+        "frostfi.sui"
+      ]
+    },
+    {
+      "expectedRole": "Validator Node (Mysten-2)",
+      "address": "0xcb7efe4253a0fe58df608d8a2d3c0eea94b4b40a8738c8daae4eb77830c16cd7",
+      "inferredArchetype": "Long-Term Staker",
+      "suiBalance": 16.956,
+      "distinctCoinTypes": 7,
+      "sampledObjects": 40,
+      "stakedObjects": 32,
+      "kioskObjects": 0,
+      "capabilityObjects": 0,
+      "otherNonCoinObjects": 1,
+      "sentSampleCount": 10,
+      "pureTransferCount": 0,
+      "distinctPackagesCalled": 4,
+      "protocolEntropyBits": 1.689,
+      "failedTxCount": 0,
+      "sampleSpanHours": 30576.14,
+      "firstSeenTimestamp": "2023-04-12T17:00:00Z",
+      "firstSeenAgeDays": 1352.9,
+      "topMoveCalls": [
+        "sui_system::request_set_gas_price (2x)",
+        "sui_system::update_validator_description (1x)",
+        "bridge::committee_registration (1x)"
+      ],
+      "evidenceDigests": [
+        "FK9gEGxeWofXYvBU8HdMLaTnCP6GKw6yN6o9MaL18pcr",
+        "2sKBUWHJhhHg14YLj4tWurSHFUXEaxtk4P5zeQRQc6Vp"
+      ],
+      "pnlCompleteness": "UNAVAILABLE_WITHOUT_TX_TIME_USD (requires Tide /v1/prices or SQL price join)",
+      "confidence": "LOW-MEDIUM (partial history)",
+      "personalizedInsight": "4 unique package(s) called (entropy 1.689 bits) over 30576.14h; top calls: sui_system::request_set_gas_price (2x), sui_system::update_validator_description (1x), bridge::committee_registration (1x). Failure rate: 0.0%. (Cited: FK9gEGxeWofXYvBU8HdMLaTnCP6GKw6yN6o9MaL18pcr, 2sKBUWHJhhHg14YLj4tWurSHFUXEaxtk4P5zeQRQc6Vp).",
+      "queryMs": 420,
+      "tideIdentityLabel": "Mysten-2 validator",
+      "tideSuiNames": []
+    }
+  ]
+}

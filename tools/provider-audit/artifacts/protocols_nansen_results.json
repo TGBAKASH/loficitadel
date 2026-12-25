@@ -1,0 +1,648 @@
+{
+  "ranAtIso": "2026-12-25T15:21:17.230Z",
+  "protocolsAndDefi": [
+    {
+      "name": "bluefin_legacy_perps_exchangeInfo",
+      "url": "https://dapi.api.sui-prod.bluefin.io/exchangeInfo",
+      "method": "GET",
+      "http": 403,
+      "ms": 260,
+      "bodyBytes": 4546,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "<!DOCTYPE html>\n<!--[if lt IE 7]> <html class=\"no-js ie6 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 7]>    <html class=\"no-js ie7 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 8]>    <html class=\"no-js ie8 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if gt IE 8]><!--> <html class=\"no-js\" lang=\"en-US\"> <!--<![endif]-->\n<head>\n<title>Attention Required! |"
+    },
+    {
+      "name": "bluefin_legacy_perps_ticker",
+      "url": "https://dapi.api.sui-prod.bluefin.io/ticker?symbol=SUI-PERP",
+      "method": "GET",
+      "http": 403,
+      "ms": 38,
+      "bodyBytes": 4546,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "<!DOCTYPE html>\n<!--[if lt IE 7]> <html class=\"no-js ie6 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 7]>    <html class=\"no-js ie7 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 8]>    <html class=\"no-js ie8 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if gt IE 8]><!--> <html class=\"no-js\" lang=\"en-US\"> <!--<![endif]-->\n<head>\n<title>Attention Required! |"
+    },
+    {
+      "name": "navi_open_api_pools",
+      "url": "https://open-api.naviprotocol.io/api/navi/pools?env=prod",
+      "method": "GET",
+      "http": 200,
+      "ms": 1301,
+      "bodyBytes": 85490,
+      "classification": "PASS",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "data": [
+          {
+            "borrowCapCeiling": "920000000000000000000000000",
+            "coinType": "44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+            "currentBorrowIndex": "1041838375545052528742062480",
+            "currentBorrowRate": "85604195243671866957086005",
+            "currentSupplyIndex": "1021547369462451891140609943",
+            "currentSupplyRate": "61793959422689340198632885",
+            "id": 34,
+            "isIsolated": false,
+            "lastUpdateTimestamp": "1798212031186",
+            "ltv": "750000000000000000000000000",
+            "oracleId": 34,
+            "supplyCapCeiling": "1.5e+34",
+            "treasuryBalance": "657062388839",
+            "treasuryFactor": "550000000000000000000000000",
+            "suiCoinType": "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+            "totalSupplyAmount": "5662196579695329",
+            "minimumAmount": "1500000",
+            "leftSupply": "9337803.420304671",
+            "validBorrowAmount": "5209220853319702.68",
+            "borrowedAmount": "5109120703751553",
+            "leftBorrowAmount": "100100149568149.68",
+            "availableBorrow": "100100149568149.68",
+            "__moreKeys": 21
+          },
+          {
+            "borrowCapCeiling": "920000000000000000000000000",
+            "coinType": "41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::SUI_USDE",
+            "currentBorrowIndex": "1057631034560111994268975137",
+            "currentBorrowRate": "47917136014330788202377833",
+            "currentSupplyIndex": "1031056602992591714135166463",
+            "currentSupplyRate": "30614025650878355396885864",
+            "id": 33,
+            "isIsolated": false,
+            "lastUpdateTimestamp": "1798212031186",
+            "ltv": "750000000000000000000000000",
+            "oracleId": 33,
+            "supplyCapCeiling": "5e+33",
+            "treasuryBalance": "538167148",
+            "treasuryFactor": "550000000000000000000000000",
+            "suiCoinType": "0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::SUI_USDE",
+            "totalSupplyAmount": "18936465326579",
+            "minimumAmount": "500000",
+            "leftSupply": "4981063.534673421",
+            "validBorrowAmount": "17421548100452.68",
+            "borrowedAmount": "15123350737654",
+            "leftBorrowAmount": "2298197362798.68",
+            "availableBorrow": "2298197362798.68",
+            "__moreKeys": 21
+          },
+          {
+            "borrowCapCeiling": "500000000000000000000000000",
+            "coinType": "0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942::wbtc::WBTC",
+            "currentBorrowIndex": "1005926971378037938795718607",
+            "currentBorrowRate": "2051573103112902373077576",
+            "currentSupplyIndex": "1002262959503509990899514873",
+            "currentSupplyRate": "420895219741630355275440",
+            "id": 32,
+            "isIsolated": false,
+            "lastUpdateTimestamp": "1798212031186",
+            "ltv": "650000000000000000000000000",
+            "oracleId": 32,
+            "supplyCapCeiling": "1e+29",
+            "treasuryBalance": "8504",
+            "treasuryFactor": "800000000000000000000000000",
+            "suiCoinType": "0x0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942::wbtc::WBTC",
+            "totalSupplyAmount": "5011827515",
+            "minimumAmount": "10",
+            "leftSupply": "94.988172485",
+            "validBorrowAmount": "2505913757.5",
+            "borrowedAmount": "2056428911",
+            "leftBorrowAmount": "449484846.5",
+            "availableBorrow": "449484846.5",
+            "__moreKeys": 21
+          }
+        ],
+        "code": 0,
+        "meta": {
+          "emodes": [
+            {
+              "emodeId": 0,
+              "marketId": 0,
+              "uniqueId": "main-0",
+              "isActive": true,
+              "assets": [
+                {
+                  "assetId": "[TRUNC]",
+                  "isCollateral": "[TRUNC]",
+                  "isDebt": "[TRUNC]",
+                  "ltv": "[TRUNC]",
+                  "lt": "[TRUNC]",
+                  "bonus": "[TRUNC]"
+                },
+                {
+                  "assetId": "[TRUNC]",
+                  "isCollateral": "[TRUNC]",
+                  "isDebt": "[TRUNC]",
+                  "ltv": "[TRUNC]",
+                  "lt": "[TRUNC]",
+                  "bonus": "[TRUNC]"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "navi_open_api_mcp_probe",
+      "url": "https://open-api.naviprotocol.io/api/mcp",
+      "method": "GET",
+      "http": 405,
+      "ms": 186,
+      "bodyBytes": 82,
+      "classification": "FAILED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32000,
+          "message": "Method not allowed"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "scallop_addresses",
+      "url": "https://sui.apis.scallop.io/addresses/66c71759a742b7c326939a40",
+      "method": "GET",
+      "http": 404,
+      "ms": 952,
+      "bodyBytes": 48,
+      "classification": "FAILED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "statusCode": 404,
+        "message": "ADDRESS_NOT_FOUND"
+      }
+    },
+    {
+      "name": "scallop_query_market",
+      "url": "https://sdk.api.scallop.io/api/market",
+      "method": "GET",
+      "http": 429,
+      "ms": 271,
+      "bodyBytes": 21237,
+      "classification": "FAILED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "<!DOCTYPE html><html lang=\"en\" data-astro-cid-4wdtffzm><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"theme-color\" content=\"#000\"><link rel=\"icon\" href=\"data:,\"><title>Vercel Security Checkpoint</title><style>.spinner[data-astro-cid-ijmsm3te]{flex-direction:column;justify-content:center;a"
+    },
+    {
+      "name": "scallop_query_market_alt",
+      "url": "https://sui.apis.scallop.io/api/market/migrate",
+      "method": "GET",
+      "http": 404,
+      "ms": 606,
+      "bodyBytes": 81,
+      "classification": "FAILED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "message": "Cannot GET /api/market/migrate",
+        "error": "Not Found",
+        "statusCode": 404
+      }
+    },
+    {
+      "name": "suilend_lending_market",
+      "http": 200,
+      "ms": 1277,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "object": {
+            "version": 1160409539,
+            "asMoveObject": {
+              "contents": {
+                "type": {
+                  "repr": "[TRUNC]"
+                },
+                "json": {
+                  "id": "[TRUNC]",
+                  "version": "[TRUNC]",
+                  "reserves": "[TRUNC]",
+                  "obligations": "[TRUNC]",
+                  "rate_limiter": "[TRUNC]",
+                  "fee_receiver": "[TRUNC]",
+                  "bad_debt_usd": "[TRUNC]",
+                  "bad_debt_limit_usd": "[TRUNC]"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "suilend_liquidate_events",
+      "http": 200,
+      "ms": 440,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "events": {
+            "nodes": [
+              {
+                "timestamp": "2026-12-21T20:27:55.558Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-21T20:27:58.656Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-22T01:34:27.232Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "suilend_obligations_sample",
+      "http": 200,
+      "ms": 347,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "objects": {
+            "nodes": [
+              {
+                "address": "0x000493cfcad425b240b9d304b7db5cf3c50359a7d0e6ea852b9627c3b00999dc",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              },
+              {
+                "address": "0x000c044bf1d7cd350c024b59c52ea439dc0ffb350c445dcf8bb8cd76e31da816",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              },
+              {
+                "address": "0x0012ad18fa2e6e755710182ae68bf10593d0ef2e1b9ac31ba63efd3e3b3bfdc2",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "aftermath_perps_markets",
+      "url": "https://aftermath.finance/api/perpetuals/all-markets",
+      "method": "POST",
+      "http": 400,
+      "ms": 683,
+      "bodyBytes": 91,
+      "classification": "FAILED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "Error 2026: Json deserialize error: missing field `collateralCoinType` at line 1 column 2"
+    },
+    {
+      "name": "suilend_api_probe",
+      "url": "https://api.suilend.fi/lending/market",
+      "method": "GET",
+      "http": 403,
+      "ms": 634,
+      "bodyBytes": 19,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "RBAC: access denied"
+    },
+    {
+      "name": "astros_markets_probe",
+      "url": "https://api.astros.ag/v1/markets",
+      "method": "GET",
+      "http": 403,
+      "ms": 850,
+      "bodyBytes": 33,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "code": "403",
+        "data": "nginx 403"
+      }
+    },
+    {
+      "name": "cetus_sui_usdc_pool_dynamic_fields",
+      "http": 200,
+      "ms": 1204,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "object": {
+            "asMoveObject": {
+              "contents": {
+                "json": {
+                  "id": "[TRUNC]",
+                  "coin_a": "[TRUNC]",
+                  "coin_b": "[TRUNC]",
+                  "tick_spacing": "[TRUNC]",
+                  "fee_rate": "[TRUNC]",
+                  "liquidity": "[TRUNC]",
+                  "current_sqrt_price": "[TRUNC]",
+                  "current_tick_index": "[TRUNC]",
+                  "fee_growth_global_a": "[TRUNC]",
+                  "fee_growth_global_b": "[TRUNC]",
+                  "fee_protocol_coin_a": "[TRUNC]",
+                  "fee_protocol_coin_b": "[TRUNC]",
+                  "tick_manager": "[TRUNC]",
+                  "rewarder_manager": "[TRUNC]",
+                  "position_manager": "[TRUNC]",
+                  "is_pause": "[TRUNC]",
+                  "index": "[TRUNC]",
+                  "url": "[TRUNC]"
+                }
+              },
+              "dynamicFields": {
+                "nodes": [
+                  "[TRUNC]"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "blockvision_keyless_account_coins",
+      "url": "https://api.blockvision.org/v2/sui/account/coins?account=0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+      "method": "GET",
+      "http": 403,
+      "ms": 340,
+      "bodyBytes": 39,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "code": -32002,
+        "message": "apikey must"
+      }
+    }
+  ],
+  "nansenAudit": [
+    {
+      "name": "nansen_tgm_token_info_sui",
+      "url": "https://api.nansen.ai/api/v1/tgm/token-information",
+      "method": "POST",
+      "http": 402,
+      "ms": 467,
+      "bodyBytes": 4483,
+      "classification": "BLOCKED",
+      "paymentHeader": "eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQYXltZW50IHJlcXVpcmVkIiwicmVzb3VyY2UiOnsidXJsIjoiaHR0cHM6Ly9hcGkubmFuc2VuLmFpL2FwaS92MS90Z20vdG9rZW4taW5mb3JtYXRpb24iLCJkZXNjcmlwdGlvbiI6IkdldCBcIlRva2VuIEdvZCBNb2RlXCIgKFRHTSkgdG9rZW4gaW5mb3JtYXRpb24gZGF0YSIsIm1pbWVUeXBlIjoiIn0sImFjY2VwdHMiOlt7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIiwiYXNzZXQiOiIweDgzMzU4OWZDRDZlRGI2RTA4ZjRjN0MzMkQ0ZjcxYjU0YmRBMDI5MTMiLCJhbW91bnQiOiIxMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IlVTRCBDb2luIiwidmVyc2lvbiI6IjIifX0seyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6MTk2IiwiYXNzZXQiOiIweDc3OURlZDBjOWUxMDIyMjI1ZjhFMDYzMGIzNWE5YjU0YkU3MTM3MzYiLCJhbW91bnQiOiIxMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IlVTROKCrjAiLCJ2ZXJzaW9uIjoiMSJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NTo1NiIsImFzc2V0IjoiMHhjRTI0NDM5RjJEOUM2YTIyODlGNzQxMTIwRkUyMDIyNDhCNjY2NjY2IiwiYW1vdW50IjoiMTAwMDAwMDAwMDAwMDAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJVbml0ZWQgU3RhYmxlcyIsInZlcnNpb24iOiIxIiwiYXNzZXRUcmFuc2Zlck1ldGhvZCI6ImVpcDMwMDkiLCJzaWduZXJBZGRyZXNzIjoiMHgzNEY3YTY2MTE2MDc4MENlMTM0NmU2RDdCOTZEMmJFMjQ0NTkwODk5In19LHsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoiZWlwMTU1OjU2IiwiYXNzZXQiOiIweDhkMGQwMDBlZTQ0OTQ4ZmM5OGM5Yjk4YTRmYTQ5MjE0NzZmMDhiMGQiLCJhbW91bnQiOiIxMDAwMDAwMDAwMDAwMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IldvcmxkIExpYmVydHkgRmluYW5jaWFsIFVTRCIsInZlcnNpb24iOiIxIiwiYXNzZXRUcmFuc2Zlck1ldGhvZCI6ImVpcDMwMDkiLCJzaWduZXJBZGRyZXNzIjoiMHgzNEY3YTY2MTE2MDc4MENlMTM0NmU2RDdCOTZEMmJFMjQ0NTkwODk5In19LHsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoiZWlwMTU1OjU2IiwiYXNzZXQiOiIweDU1ZDM5ODMyNmY5OTA1OWZGNzc1NDg1MjQ2OTk5MDI3QjMxOTc5NTUiLCJhbW91bnQiOiIxMDAwMDAwMDAwMDAwMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IlRldGhlciBVU0QiLCJ2ZXJzaW9uIjoiMSIsImFzc2V0VHJhbnNmZXJNZXRob2QiOiJwZXJtaXQyLWV4YWN0Iiwic2lnbmVyQWRkcmVzcyI6IjB4MzRGN2E2NjExNjA3ODBDZTEzNDZlNkQ3Qjk2RDJiRTI0NDU5MDg5OSIsInNwZW5kZXJBZGRyZXNzIjoiMHgzMDM4ZjdhYzNiNEQxYTNmZTg4NkJkQ0I1Y0QwMWU5ZjZCRGQ4NjMzIn19LHsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoiZWlwMTU1OjU2IiwiYXNzZXQiOiIweDhBQzc2YTUxY2M5NTBkOTgyMkQ2OGI4M2ZFMUFkOTdCMzJDZDU4MGQiLCJhbW91bnQiOiIxMDAwMDAwMDAwMDAwMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IlVTRCBDb2luIiwidmVyc2lvbiI6IjEiLCJhc3NldFRyYW5zZmVyTWV0aG9kIjoicGVybWl0Mi1leGFjdCIsInNpZ25lckFkZHJlc3MiOiIweDM0RjdhNjYxMTYwNzgwQ2UxMzQ2ZTZEN0I5NkQyYkUyNDQ1OTA4OTkiLCJzcGVuZGVyQWRkcmVzcyI6IjB4MzAzOGY3YWMzYjREMWEzZmU4ODZCZENCNWNEMDFlOWY2QkRkODYzMyJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NToxNDMiLCJhc3NldCI6IjB4NzU0NzA0QmMwNTlGOEM2NzAxMmZFZDY5QkM4QTMyN2E1YWFmYjYwMyIsImFtb3VudCI6IjEwMDAwIiwicGF5VG8iOiIweDkzMDUzZjFlN0E1ZUZFRGE1MzJGZTY5Q2JiRTQzY0JFYzNBMEYxM2YiLCJtYXhUaW1lb3V0U2Vjb25kcyI6MzAwLCJleHRyYSI6eyJuYW1lIjoiVVNEQyIsInZlcnNpb24iOiIyIn19LHsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoic29sYW5hOjVleWt0NFVzRnY4UDhOSmRUUkVwWTF2enFLcVpLdmRwIiwiYXNzZXQiOiJFUGpGV2RkNUF1ZnFTU3FlTTJxTjF4enliYXBDOEc0d0VHR2tad3lURHQxdiIsImFtb3VudCI6IjEwMDAwIiwicGF5VG8iOiJKN1p2SkVzcHZ3UDFvUnhRWjdtWW1ObVQyMk5UbTNHV3EzdDdIRWJ2UFpZeCIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7ImZlZVBheWVyIjoiQ2pORlRqdkJoYkpKZDJCNWVQUE1IUkx4MUVMWnBhOGR3UWdHTDcyN2VLd3cifX1dLCJleHRlbnNpb25zIjp7ImJhemFhciI6eyJpbmZvIjp7ImlucHV0Ijp7InR5cGUiOiJodHRwIiwiYm9keVR5cGUiOiJqc29uIiwiYm9keSI6eyJjaGFpbiI6ImV0aGVyZXVtIiwidG9rZW5fYWRkcmVzcyI6IjB4N2ZjNjY1MDBjODRhNzZhZDdlOWM5MzQzN2JmYzVhYzMzZTJkZGFlOSIsInRpbWVmcmFtZSI6IjFkIn0sIm1ldGhvZCI6IlBPU1QifSwib3V0cHV0Ijp7InR5cGUiOiJqc29uIiwiZXhhbXBsZSI6eyJkYXRhIjp7fX19fSwic2NoZW1hIjp7IiRzY2hlbWEiOiJodHRwczovL2pzb24tc2NoZW1hLm9yZy9kcmFmdC8yMDIwLTEyL3NjaGVtYSIsInR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7ImlucHV0Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InR5cGUiOnsidHlwZSI6InN0cmluZyIsImNvbnN0IjoiaHR0cCJ9LCJtZXRob2QiOnsidHlwZSI6InN0cmluZyIsImVudW0iOlsiUE9TVCIsIlBVVCIsIlBBVENIIl19LCJib2R5VHlwZSI6eyJ0eXBlIjoic3RyaW5nIiwiZW51bSI6WyJqc29uIiwiZm9ybS1kYXRhIiwidGV4dCJdfSwiYm9keSI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJjaGFpbiI6eyJ0eXBlIjoic3RyaW5nIn0sInRva2VuX2FkZHJlc3MiOnsidHlwZSI6InN0cmluZyJ9LCJ0aW1lZnJhbWUiOnsidHlwZSI6InN0cmluZyJ9fSwicmVxdWlyZWQiOlsiY2hhaW4iLCJ0b2tlbl9hZGRyZXNzIiwidGltZWZyYW1lIl19fSwicmVxdWlyZWQiOlsidHlwZSIsIm1ldGhvZCIsImJvZHlUeXBlIiwiYm9keSJdLCJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2V9LCJvdXRwdXQiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsidHlwZSI6eyJ0eXBlIjoic3RyaW5nIn0sImV4YW1wbGUiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsiZGF0YSI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJuYW1lIjp7InR5cGUiOiJzdHJpbmcifSwic3ltYm9sIjp7InR5cGUiOiJzdHJpbmcifSwiY29udHJhY3RfYWRkcmVzcyI6eyJ0eXBlIjoic3RyaW5nIn0sImxvZ28iOnsidHlwZSI6InN0cmluZyJ9LCJ0b2tlbl9kZXRhaWxzIjp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InRva2VuX2RlcGxveW1lbnRfZGF0ZSI6eyJ0eXBlIjoic3RyaW5nIn0sIndlYnNpdGUiOnsidHlwZSI6InN0cmluZyJ9LCJ4Ijp7InR5cGUiOiJzdHJpbmcifSwidGVsZWdyYW0iOnsidHlwZSI6InN0cmluZyJ9LCJtYXJrZXRfY2FwX3VzZCI6eyJ0eXBlIjoibnVtYmVyIn0sImZkdl91c2QiOnsidHlwZSI6Im51bWJlciJ9LCJjaXJjdWxhdGluZ19zdXBwbHkiOnsidHlwZSI6Im51bWJlciJ9LCJ0b3RhbF9zdXBwbHkiOnsidHlwZSI6Im51bWJlciJ9fX0sInNwb3RfbWV0cmljcyI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ2b2x1bWVfdG90YWxfdXNkIjp7InR5cGUiOiJudW1iZXIifSwiYnV5X3ZvbHVtZV91c2QiOnsidHlwZSI6Im51bWJlciJ9LCJzZWxsX3ZvbHVtZV91c2QiOnsidHlwZSI6Im51bWJlciJ9LCJ0b3RhbF9idXlzIjp7InR5cGUiOiJpbnRlZ2VyIn0sInRvdGFsX3NlbGxzIjp7InR5cGUiOiJpbnRlZ2VyIn0sInVuaXF1ZV9idXllcnMiOnsidHlwZSI6ImludGVnZXIifSwidW5pcXVlX3NlbGxlcnMiOnsidHlwZSI6ImludGVnZXIifSwibGlxdWlkaXR5X3VzZCI6eyJ0eXBlIjoibnVtYmVyIn0sInRvdGFsX2hvbGRlcnMiOnsidHlwZSI6ImludGVnZXIifX19fX19LCJyZXF1aXJlZCI6WyJkYXRhIl19fSwicmVxdWlyZWQiOlsidHlwZSJdfX0sInJlcXVpcmVkIjpbImlucHV0Il19fX19",
+      "creditsRemaining": null,
+      "sample": {
+        "x402Version": 2,
+        "error": "Payment required",
+        "resource": {
+          "url": "https://api.nansen.ai/api/v1/tgm/token-information",
+          "description": "Get \"Token God Mode\" (TGM) token information data",
+          "mimeType": ""
+        },
+        "accepts": [
+          {
+            "scheme": "exact",
+            "network": "eip155:8453",
+            "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "amount": "10000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "USD Coin",
+              "version": "2"
+            }
+          },
+          {
+            "scheme": "exact",
+            "network": "eip155:196",
+            "asset": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+            "amount": "10000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "USD₮0",
+              "version": "1"
+            }
+          },
+          {
+            "scheme": "exact",
+            "network": "eip155:56",
+            "asset": "0xcE24439F2D9C6a2289F741120FE202248B666666",
+            "amount": "10000000000000000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "United Stables",
+              "version": "1",
+              "assetTransferMethod": "eip3009",
+              "signerAddress": "0x34F7a661160780Ce1346e6D7B96D2bE244590899"
+            }
+          }
+        ],
+        "extensions": {
+          "bazaar": {
+            "info": {
+              "input": {
+                "type": "http",
+                "bodyType": "json",
+                "body": {
+                  "chain": "[TRUNC]",
+                  "token_address": "[REDACTED]",
+                  "timeframe": "[TRUNC]"
+                },
+                "method": "POST"
+              },
+              "output": {
+                "type": "json",
+                "example": {
+                  "data": "[TRUNC]"
+                }
+              }
+            },
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "properties": {
+                "input": {
+                  "type": "[TRUNC]",
+                  "properties": "[TRUNC]",
+                  "required": "[TRUNC]",
+                  "additionalProperties": "[TRUNC]"
+                },
+                "output": {
+                  "type": "[TRUNC]",
+                  "properties": "[TRUNC]",
+                  "required": "[TRUNC]"
+                }
+              },
+              "required": [
+                "input"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "nansen_profiler_balance_sui",
+      "url": "https://api.nansen.ai/api/v1/profiler/address/current-balance",
+      "method": "POST",
+      "http": 402,
+      "ms": 413,
+      "bodyBytes": 4322,
+      "classification": "BLOCKED",
+      "paymentHeader": "eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQYXltZW50IHJlcXVpcmVkIiwicmVzb3VyY2UiOnsidXJsIjoiaHR0cHM6Ly9hcGkubmFuc2VuLmFpL2FwaS92MS9wcm9maWxlci9hZGRyZXNzL2N1cnJlbnQtYmFsYW5jZSIsImRlc2NyaXB0aW9uIjoiR2V0IEFkZHJlc3MgQ3VycmVudCBCYWxhbmNlIERhdGEiLCJtaW1lVHlwZSI6IiJ9LCJhY2NlcHRzIjpbeyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6ODQ1MyIsImFzc2V0IjoiMHg4MzM1ODlmQ0Q2ZURiNkUwOGY0YzdDMzJENGY3MWI1NGJkQTAyOTEzIiwiYW1vdW50IjoiMTAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJVU0QgQ29pbiIsInZlcnNpb24iOiIyIn19LHsic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoiZWlwMTU1OjE5NiIsImFzc2V0IjoiMHg3NzlEZWQwYzllMTAyMjIyNWY4RTA2MzBiMzVhOWI1NGJFNzEzNzM2IiwiYW1vdW50IjoiMTAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJVU0Tigq4wIiwidmVyc2lvbiI6IjEifX0seyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6NTYiLCJhc3NldCI6IjB4Y0UyNDQzOUYyRDlDNmEyMjg5Rjc0MTEyMEZFMjAyMjQ4QjY2NjY2NiIsImFtb3VudCI6IjEwMDAwMDAwMDAwMDAwMDAwIiwicGF5VG8iOiIweDkzMDUzZjFlN0E1ZUZFRGE1MzJGZTY5Q2JiRTQzY0JFYzNBMEYxM2YiLCJtYXhUaW1lb3V0U2Vjb25kcyI6MzAwLCJleHRyYSI6eyJuYW1lIjoiVW5pdGVkIFN0YWJsZXMiLCJ2ZXJzaW9uIjoiMSIsImFzc2V0VHJhbnNmZXJNZXRob2QiOiJlaXAzMDA5Iiwic2lnbmVyQWRkcmVzcyI6IjB4MzRGN2E2NjExNjA3ODBDZTEzNDZlNkQ3Qjk2RDJiRTI0NDU5MDg5OSJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NTo1NiIsImFzc2V0IjoiMHg4ZDBkMDAwZWU0NDk0OGZjOThjOWI5OGE0ZmE0OTIxNDc2ZjA4YjBkIiwiYW1vdW50IjoiMTAwMDAwMDAwMDAwMDAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJXb3JsZCBMaWJlcnR5IEZpbmFuY2lhbCBVU0QiLCJ2ZXJzaW9uIjoiMSIsImFzc2V0VHJhbnNmZXJNZXRob2QiOiJlaXAzMDA5Iiwic2lnbmVyQWRkcmVzcyI6IjB4MzRGN2E2NjExNjA3ODBDZTEzNDZlNkQ3Qjk2RDJiRTI0NDU5MDg5OSJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NTo1NiIsImFzc2V0IjoiMHg1NWQzOTgzMjZmOTkwNTlmRjc3NTQ4NTI0Njk5OTAyN0IzMTk3OTU1IiwiYW1vdW50IjoiMTAwMDAwMDAwMDAwMDAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJUZXRoZXIgVVNEIiwidmVyc2lvbiI6IjEiLCJhc3NldFRyYW5zZmVyTWV0aG9kIjoicGVybWl0Mi1leGFjdCIsInNpZ25lckFkZHJlc3MiOiIweDM0RjdhNjYxMTYwNzgwQ2UxMzQ2ZTZEN0I5NkQyYkUyNDQ1OTA4OTkiLCJzcGVuZGVyQWRkcmVzcyI6IjB4MzAzOGY3YWMzYjREMWEzZmU4ODZCZENCNWNEMDFlOWY2QkRkODYzMyJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6ImVpcDE1NTo1NiIsImFzc2V0IjoiMHg4QUM3NmE1MWNjOTUwZDk4MjJENjhiODNmRTFBZDk3QjMyQ2Q1ODBkIiwiYW1vdW50IjoiMTAwMDAwMDAwMDAwMDAwMDAiLCJwYXlUbyI6IjB4OTMwNTNmMWU3QTVlRkVEYTUzMkZlNjlDYmJFNDNjQkVjM0EwRjEzZiIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7Im5hbWUiOiJVU0QgQ29pbiIsInZlcnNpb24iOiIxIiwiYXNzZXRUcmFuc2Zlck1ldGhvZCI6InBlcm1pdDItZXhhY3QiLCJzaWduZXJBZGRyZXNzIjoiMHgzNEY3YTY2MTE2MDc4MENlMTM0NmU2RDdCOTZEMmJFMjQ0NTkwODk5Iiwic3BlbmRlckFkZHJlc3MiOiIweDMwMzhmN2FjM2I0RDFhM2ZlODg2QmRDQjVjRDAxZTlmNkJEZDg2MzMifX0seyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6MTQzIiwiYXNzZXQiOiIweDc1NDcwNEJjMDU5RjhDNjcwMTJmRWQ2OUJDOEEzMjdhNWFhZmI2MDMiLCJhbW91bnQiOiIxMDAwMCIsInBheVRvIjoiMHg5MzA1M2YxZTdBNWVGRURhNTMyRmU2OUNiYkU0M2NCRWMzQTBGMTNmIiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsibmFtZSI6IlVTREMiLCJ2ZXJzaW9uIjoiMiJ9fSx7InNjaGVtZSI6ImV4YWN0IiwibmV0d29yayI6InNvbGFuYTo1ZXlrdDRVc0Z2OFA4TkpkVFJFcFkxdnpxS3FaS3ZkcCIsImFzc2V0IjoiRVBqRldkZDVBdWZxU1NxZU0ycU4xeHp5YmFwQzhHNHdFR0drWnd5VER0MXYiLCJhbW91bnQiOiIxMDAwMCIsInBheVRvIjoiSjdadkpFc3B2d1Axb1J4UVo3bVltTm1UMjJOVG0zR1dxM3Q3SEVidlBaWXgiLCJtYXhUaW1lb3V0U2Vjb25kcyI6MzAwLCJleHRyYSI6eyJmZWVQYXllciI6IkNqTkZUanZCaGJKSmQyQjVlUFBNSFJMeDFFTFpwYThkd1FnR0w3MjdlS3d3In19XSwiZXh0ZW5zaW9ucyI6eyJiYXphYXIiOnsiaW5mbyI6eyJpbnB1dCI6eyJ0eXBlIjoiaHR0cCIsImJvZHlUeXBlIjoianNvbiIsImJvZHkiOnsiYWRkcmVzcyI6IjB4MjhjNmMwNjI5OGQ1MTRkYjA4OTkzNDA3MTM1NWU1NzQzYmYyMWQ2MCIsImNoYWluIjoiZXRoZXJldW0iLCJoaWRlX3NwYW1fdG9rZW4iOnRydWUsInBhZ2luYXRpb24iOnsicGFnZSI6MSwicGVyX3BhZ2UiOjEwfX0sIm1ldGhvZCI6IlBPU1QifSwib3V0cHV0Ijp7InR5cGUiOiJqc29uIiwiZXhhbXBsZSI6eyJwYWdpbmF0aW9uIjp7fSwiZGF0YSI6W119fX0sInNjaGVtYSI6eyIkc2NoZW1hIjoiaHR0cHM6Ly9qc29uLXNjaGVtYS5vcmcvZHJhZnQvMjAyMC0xMi9zY2hlbWEiLCJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpbnB1dCI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ0eXBlIjp7InR5cGUiOiJzdHJpbmciLCJjb25zdCI6Imh0dHAifSwibWV0aG9kIjp7InR5cGUiOiJzdHJpbmciLCJlbnVtIjpbIlBPU1QiLCJQVVQiLCJQQVRDSCJdfSwiYm9keVR5cGUiOnsidHlwZSI6InN0cmluZyIsImVudW0iOlsianNvbiIsImZvcm0tZGF0YSIsInRleHQiXX0sImJvZHkiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsiYWRkcmVzcyI6eyJ0eXBlIjoic3RyaW5nIn0sImVudGl0eV9uYW1lIjp7InR5cGUiOiJzdHJpbmcifSwiY2hhaW4iOnsidHlwZSI6InN0cmluZyJ9LCJoaWRlX3NwYW1fdG9rZW4iOnsidHlwZSI6ImJvb2xlYW4ifSwiZmlsdGVycyI6eyJ0eXBlIjoib2JqZWN0In0sInBhZ2luYXRpb24iOnsidHlwZSI6Im9iamVjdCJ9LCJvcmRlcl9ieSI6eyJ0eXBlIjoiYXJyYXkifX0sInJlcXVpcmVkIjpbImNoYWluIl19fSwicmVxdWlyZWQiOlsidHlwZSIsIm1ldGhvZCIsImJvZHlUeXBlIiwiYm9keSJdLCJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2V9LCJvdXRwdXQiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsidHlwZSI6eyJ0eXBlIjoic3RyaW5nIn0sImV4YW1wbGUiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsicGFnaW5hdGlvbiI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJwYWdlIjp7InR5cGUiOiJpbnRlZ2VyIn0sInBlcl9wYWdlIjp7InR5cGUiOiJpbnRlZ2VyIn0sImlzX2xhc3RfcGFnZSI6eyJ0eXBlIjoiYm9vbGVhbiJ9fX0sImRhdGEiOnsidHlwZSI6ImFycmF5IiwiaXRlbXMiOnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsiY2hhaW4iOnsidHlwZSI6InN0cmluZyJ9LCJhZGRyZXNzIjp7InR5cGUiOiJzdHJpbmcifSwidG9rZW5fYWRkcmVzcyI6eyJ0eXBlIjoic3RyaW5nIn0sInRva2VuX3N5bWJvbCI6eyJ0eXBlIjoic3RyaW5nIn0sInRva2VuX25hbWUiOnsidHlwZSI6InN0cmluZyJ9LCJ0b2tlbl9hbW91bnQiOnsidHlwZSI6Im51bWJlciJ9LCJwcmljZV91c2QiOnsidHlwZSI6Im51bWJlciJ9LCJ2YWx1ZV91c2QiOnsidHlwZSI6Im51bWJlciJ9fSwicmVxdWlyZWQiOlsiY2hhaW4iLCJhZGRyZXNzIiwidG9rZW5fYWRkcmVzcyIsInRva2VuX3N5bWJvbCJdfX19LCJyZXF1aXJlZCI6WyJwYWdpbmF0aW9uIiwiZGF0YSJdfX0sInJlcXVpcmVkIjpbInR5cGUiXX19LCJyZXF1aXJlZCI6WyJpbnB1dCJdfX19fQ==",
+      "creditsRemaining": null,
+      "sample": {
+        "x402Version": 2,
+        "error": "Payment required",
+        "resource": {
+          "url": "https://api.nansen.ai/api/v1/profiler/address/current-balance",
+          "description": "Get Address Current Balance Data",
+          "mimeType": ""
+        },
+        "accepts": [
+          {
+            "scheme": "exact",
+            "network": "eip155:8453",
+            "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "amount": "10000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "USD Coin",
+              "version": "2"
+            }
+          },
+          {
+            "scheme": "exact",
+            "network": "eip155:196",
+            "asset": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+            "amount": "10000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "USD₮0",
+              "version": "1"
+            }
+          },
+          {
+            "scheme": "exact",
+            "network": "eip155:56",
+            "asset": "0xcE24439F2D9C6a2289F741120FE202248B666666",
+            "amount": "10000000000000000",
+            "payTo": "0x93053f1e7A5eFEDa532Fe69CbbE43cBEc3A0F13f",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "United Stables",
+              "version": "1",
+              "assetTransferMethod": "eip3009",
+              "signerAddress": "0x34F7a661160780Ce1346e6D7B96D2bE244590899"
+            }
+          }
+        ],
+        "extensions": {
+          "bazaar": {
+            "info": {
+              "input": {
+                "type": "http",
+                "bodyType": "json",
+                "body": {
+                  "address": "[TRUNC]",
+                  "chain": "[TRUNC]",
+                  "hide_spam_token": "[REDACTED]",
+                  "pagination": "[TRUNC]"
+                },
+                "method": "POST"
+              },
+              "output": {
+                "type": "json",
+                "example": {
+                  "pagination": "[TRUNC]",
+                  "data": "[TRUNC]"
+                }
+              }
+            },
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "properties": {
+                "input": {
+                  "type": "[TRUNC]",
+                  "properties": "[TRUNC]",
+                  "required": "[TRUNC]",
+                  "additionalProperties": "[TRUNC]"
+                },
+                "output": {
+                  "type": "[TRUNC]",
+                  "properties": "[TRUNC]",
+                  "required": "[TRUNC]"
+                }
+              },
+              "required": [
+                "input"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "nansen_indicators_sui_check",
+      "url": "https://api.nansen.ai/api/v1/tgm/nansen-indicators",
+      "method": "POST",
+      "http": 401,
+      "ms": 329,
+      "bodyBytes": 339,
+      "classification": "BLOCKED",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": {
+        "error": "Unauthorized",
+        "message": "API key required. This endpoint does not support paid access.",
+        "code": "unauthenticated",
+        "status": 401,
+        "request_id": "9713b66e8b7f341a0082e72cf1827b7e",
+        "doc_url": "https://docs.nansen.ai/getting-started/error-handling#unauthenticated",
+        "detail": "API key required. This endpoint does not support paid access."
+      }
+    },
+    {
+      "name": "nansen_retirement_notice",
+      "url": "https://docs.nansen.ai/api/changelog/29-10-2026-chain-retirement.md",
+      "method": "GET",
+      "http": 200,
+      "ms": 471,
+      "bodyBytes": 5441,
+      "classification": "PASS",
+      "paymentHeader": null,
+      "creditsRemaining": null,
+      "sample": "> For the complete documentation index, see [llms.txt](https://docs.nansen.ai/llms.txt). Markdown versions of documentation pages are available by appending `.md` to page URLs; this page is available as [Markdown](https://docs.nansen.ai/api/changelog/29-10-2026-chain-retirement.md). Agents can also search and read this documentation through its [MC"
+    }
+  ]
+}

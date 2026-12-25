@@ -105,47 +105,50 @@ export async function inspectDirectOnChainPoolsLive(params: {
   }
 
   try {
-    const responses = await Promise.all(
-      queries.map(async (item) => {
-        try {
-          const res = await sharedSuiTransport.graphql<{
-            objects?: {
-              nodes?: Array<{
-                address?: string;
-                asMoveObject?: {
-                  contents?: {
-                    json?: {
-                      coin_a?: string | number;
-                      coin_b?: string | number;
-                      fee_rate?: string | number;
-                      current_sqrt_price?: string | number;
-                      is_pause?: boolean;
-                      position_manager?: { positions?: { size?: string | number } };
-                      positions_count?: string | number;
-                    };
-                  };
-                };
-              }>;
-            };
-          }>(
-            network,
-            `query DirectPool($t: String!) {
-              objects(first: 5, filter: { type: $t }) {
-                nodes {
-                  address
-                  asMoveObject { contents { json } }
-                }
-              }
-            }`,
-            { t: item.fullType },
-            { timeoutMs: 5500, maxRetries: 0 },
-          );
-          return { item, nodes: res.data?.objects?.nodes ?? [] };
-        } catch {
-          return { item, nodes: [] };
-        }
-      }),
-    );
+    // Collapse all 12 DEX x pair-order lookups into ONE single aliased GraphQL query
+    // (12x fewer HTTP round trips and zero burst rate-limiting on public Sui validators).
+    const varDecls = queries.map((_, i) => `$t${i}: String!`).join(', ');
+    const aliasFields = queries
+      .map(
+        (_, i) =>
+          `p${i}: objects(first: 5, filter: { type: $t${i} }) { nodes { address asMoveObject { contents { json } } } }`,
+      )
+      .join('\n');
+    const vars: Record<string, unknown> = {};
+    queries.forEach((item, i) => {
+      vars[`t${i}`] = item.fullType;
+    });
+
+    type PoolNode = {
+      address?: string;
+      asMoveObject?: {
+        contents?: {
+          json?: {
+            coin_a?: string | number;
+            coin_b?: string | number;
+            fee_rate?: string | number;
+            current_sqrt_price?: string | number;
+            is_pause?: boolean;
+            position_manager?: { positions?: { size?: string | number } };
+            positions_count?: string | number;
+          };
+        };
+      };
+    };
+
+    let responses: Array<{ item: (typeof queries)[number]; nodes: PoolNode[] }> = [];
+    if (queries.length > 0) {
+      const res = await sharedSuiTransport.graphql<Record<string, { nodes?: PoolNode[] } | undefined>>(
+        network,
+        `query DirectPoolsBatch(${varDecls}) {\n${aliasFields}\n}`,
+        vars,
+        { timeoutMs: 7000, maxRetries: 1 },
+      );
+      responses = queries.map((item, i) => ({
+        item,
+        nodes: res.data?.[`p${i}`]?.nodes ?? [],
+      }));
+    }
 
     const seenIds = new Set<string>();
     for (const { item, nodes } of responses) {

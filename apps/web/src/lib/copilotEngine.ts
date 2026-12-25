@@ -9,6 +9,7 @@ import {
   isSuinsName,
   resolveSuinsForward,
   resolveSuinsReverse,
+  sharedSuiTransport,
   verifyContractAuthenticity,
   type DeepCoinSecurityReport,
   type DexScreenerTokenSummary,
@@ -980,20 +981,17 @@ export async function executeBotIntent(
     // Live Sui GraphQL reference gas price & epoch
     if (intent.kind === 'gas') {
       const t0 = startStep('gas', `Fetch reference gas price (${intent.network})`);
-      const endpoint = intent.network === 'mainnet'
-        ? 'https://graphql.mainnet.sui.io/graphql'
-        : 'https://graphql.testnet.sui.io/graphql';
       try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: '{ epoch { epochId referenceGasPrice } }' }),
-          signal: options?.signal,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as { data?: { epoch?: { epochId?: string | number; referenceGasPrice?: string | number } } };
-        const refMist = Number(json.data?.epoch?.referenceGasPrice ?? 0);
-        const epochId = json.data?.epoch?.epochId !== undefined ? String(json.data.epoch.epochId) : null;
+        const res = await sharedSuiTransport.graphql<{
+          epoch?: { epochId?: string | number; referenceGasPrice?: string | number };
+        }>(
+          intent.network,
+          '{ epoch { epochId referenceGasPrice } }',
+          {},
+          { timeoutMs: 6000, maxRetries: 1, signal: options?.signal },
+        );
+        const refMist = Number(res.data?.epoch?.referenceGasPrice ?? 0);
+        const epochId = res.data?.epoch?.epochId !== undefined ? String(res.data.epoch.epochId) : null;
         if (!Number.isFinite(refMist) || refMist <= 0) throw new Error('Missing referenceGasPrice');
         endStep('gas', t0, 'done', `${refMist} MIST`);
         return {

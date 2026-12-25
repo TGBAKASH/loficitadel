@@ -1,18 +1,14 @@
 import type { SuiNetwork } from '../clients/dualNetwork.js';
+import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 
 /**
  * Live Sui Transaction Digest Forensic Inspector (`txForensics.ts`).
  *
- * Queries real Sui GraphQL (`transaction(digest: $d)`) and translates raw gas effects,
+ * Queries real Sui GraphQL (`transaction(digest: $d)`) via `sharedSuiTransport` and translates raw gas effects,
  * balance deltas, object mutations, and Move targets into plain English + risk flags!
  * Detects: failed/reverted tx, unusually high net gas, `UpgradeCap` / `TreasuryCap` /
  * `DenyCap` object movement, massive outflow, or homoglyph bait tokens received.
  */
-
-const GRAPHQL_URL: Record<SuiNetwork, string> = {
-  mainnet: 'https://graphql.mainnet.sui.io/graphql',
-  testnet: 'https://graphql.testnet.sui.io/graphql',
-};
 
 const HOMOGLYPH_RE = /[\u0400-\u04FF\u0370-\u03FF\u200B-\u200F\uFEFF]/;
 
@@ -107,51 +103,39 @@ export async function inspectTxDigestLive(
     }
   }`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const res = await fetch(GRAPHQL_URL[network], {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: q, variables: { d: clean } }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Sui GraphQL HTTP ${res.status}`);
-    const json = (await res.json()) as {
-      errors?: Array<{ message?: string }>;
-      data?: {
-        transaction?: {
-          digest?: string;
-          sender?: { address?: string };
-          effects?: {
-            status?: string;
-            timestamp?: string;
-            checkpoint?: { sequenceNumber?: number };
-            gasEffects?: {
-              gasSummary?: { computationCost?: string; storageCost?: string; storageRebate?: string };
-            };
-            balanceChanges?: {
-              nodes?: Array<{
-                owner?: { address?: string };
-                coinType?: { repr?: string };
-                amount?: string;
-              }>;
-            };
+    const res = await sharedSuiTransport.graphql<{
+      transaction?: {
+        digest?: string;
+        sender?: { address?: string };
+        effects?: {
+          status?: string;
+          timestamp?: string;
+          checkpoint?: { sequenceNumber?: number };
+          gasEffects?: {
+            gasSummary?: { computationCost?: string; storageCost?: string; storageRebate?: string };
           };
-          kind?: {
-            __typename?: string;
-            commands?: {
-              nodes?: Array<{
-                __typename?: string;
-                function?: { name?: string; module?: { name?: string; package?: { address?: string } } };
-              }>;
-            };
+          balanceChanges?: {
+            nodes?: Array<{
+              owner?: { address?: string };
+              coinType?: { repr?: string };
+              amount?: string;
+            }>;
           };
-        } | null;
-      };
-    };
+        };
+        kind?: {
+          __typename?: string;
+          commands?: {
+            nodes?: Array<{
+              __typename?: string;
+              function?: { name?: string; module?: { name?: string; package?: { address?: string } } };
+            }>;
+          };
+        };
+      } | null;
+    }>(network, q, { d: clean }, { timeoutMs: 9000, maxRetries: 1 });
 
-    const tx = json.data?.transaction;
+    const tx = res.data?.transaction;
     if (!tx) {
       return {
         live: true,
@@ -275,7 +259,5 @@ export async function inspectTxDigestLive(
       plainEnglish: [],
       error: err instanceof Error ? err.message : 'Sui GraphQL unreachable',
     };
-  } finally {
-    clearTimeout(timer);
   }
 }

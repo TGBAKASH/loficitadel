@@ -329,3 +329,367 @@ export async function fetchDeepBookOrderUpdatesLive(
     },
   };
 }
+
+export interface NativeOhlcvCandle extends OhlcvCandle {
+  readonly rawHigh: number;
+  readonly rawLow: number;
+  readonly outlierFlagged: boolean;
+  readonly outlierReason?: string;
+}
+
+export interface DeepBookMarginPositionState {
+  readonly marginManagerId: string;
+  readonly poolId: string;
+  readonly baseAsset: number;
+  readonly quoteAsset: number;
+  readonly baseDebt: number;
+  readonly quoteDebt: number;
+  readonly riskRatio: number;
+  readonly currentPrice?: number;
+}
+
+export interface MarginLiquidationPoint {
+  readonly marginManagerId: string;
+  readonly side: 'long' | 'short';
+  readonly liquidationPrice: number;
+  readonly notionalUsd: number;
+  readonly bucketPrice: number;
+  readonly provenance: 'estimated_liquidation_level';
+}
+
+export interface MarginLiquidationBucket {
+  readonly priceLevel: number;
+  readonly side: 'long' | 'short';
+  readonly positionCount: number;
+  readonly totalNotionalUsd: number;
+}
+
+export interface DeepBookLiquidationRecord {
+  readonly marginManagerId: string;
+  readonly poolId: string;
+  readonly digest: string;
+  readonly timestampMs: number;
+  readonly raw: Record<string, unknown>;
+  readonly provenance: 'actual_observed';
+}
+
+function medianOf(nums: readonly number[]): number {
+  const valid = nums.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  if (valid.length === 0) return 0;
+  const mid = Math.floor(valid.length / 2);
+  return valid.length % 2 === 1 ? valid[mid]! : (valid[mid - 1]! + valid[mid]!) / 2;
+}
+
+/**
+ * Filters freak wick prints on spot candles (e.g. DeepBook `XBTC_USDC` `$85,998` vs `$49,716` `+73%`)
+ * using rolling window median close + optional oracle/reference spot price.
+ * Never deletes evidence — preserves `rawHigh`/`rawLow` and marks `outlierFlagged: true`.
+ */
+export function filterOutlierOhlcvWicks(
+  candles: readonly OhlcvCandle[],
+  options: { maxDeviationPct?: number; referencePrice?: number; windowSize?: number } = {},
+): NativeOhlcvCandle[] {
+  const maxDev = (options.maxDeviationPct ?? 25) / 100;
+  const win = Math.max(3, options.windowSize ?? 9);
+  const half = Math.floor(win / 2);
+
+  return candles.map((c, idx) => {
+    const start = Math.max(0, idx - half);
+    const end = Math.min(candles.length, idx + half + 1);
+    const localCloses = candles.slice(start, end).map((x) => x.close);
+    const anchor =
+      options.referencePrice && options.referencePrice > 0 && idx === candles.length - 1
+        ? options.referencePrice
+        : medianOf(localCloses) || c.close || c.open;
+
+    const upperCap = anchor * (1 + maxDev);
+    const lowerCap = anchor * (1 - maxDev);
+    const bodyMax = Math.max(c.open, c.close);
+    const bodyMin = Math.min(c.open, c.close);
+    const highOutlier = anchor > 0 && c.high > upperCap && c.high > bodyMax * (1 + maxDev * 0.6);
+    const lowOutlier = anchor > 0 && c.low < lowerCap && c.low < bodyMin * (1 - maxDev * 0.6);
+
+    const clippedHigh = highOutlier ? Math.max(bodyMax, upperCap) : c.high;
+    const clippedLow = lowOutlier ? Math.min(bodyMin, lowerCap) : c.low;
+    const reasons: string[] = [];
+    if (highOutlier) {
+      const pct = (((c.high - anchor) / anchor) * 100).toFixed(1);
+      reasons.push(`High wick ${c.high} deviated +${pct}% vs median ${anchor.toFixed(4)}`);
+    }
+    if (lowOutlier) {
+      const pct = (((anchor - c.low) / anchor) * 100).toFixed(1);
+      reasons.push(`Low wick ${c.low} deviated -${pct}% vs median ${anchor.toFixed(4)}`);
+    }
+
+    return {
+      ...c,
+      high: clippedHigh,
+      low: clippedLow,
+      rawHigh: c.high,
+      rawLow: c.low,
+      outlierFlagged: highOutlier || lowOutlier,
+      ...(reasons.length > 0 ? { outlierReason: reasons.join('; ') } : {}),
+    };
+  });
+}
+
+function parseOhlcvRow(row: unknown): OhlcvCandle | null {
+  if (Array.isArray(row) && row.length >= 6) {
+    const bucketStartMs = Number(row[0]);
+    const open = Number(row[1]);
+    const high = Number(row[2]);
+    const low = Number(row[3]);
+    const close = Number(row[4]);
+    const volumeBase = Number(row[5]);
+    if (!Number.isFinite(bucketStartMs) || !Number.isFinite(close) || close <= 0) return null;
+    return {
+      bucketStartMs,
+      open,
+      high,
+      low,
+      close,
+      volumeBase: Number.isFinite(volumeBase) ? volumeBase : 0,
+      buyVolumeBase: 0,
+      sellVolumeBase: 0,
+      tradeCount: 0,
+    };
+  }
+  if (row && typeof row === 'object') {
+    const r = row as Record<string, unknown>;
+    const bucketStartMs = Number(r.timestamp ?? r.bucket_start_ms ?? r.time ?? 0);
+    const open = Number(r.open ?? 0);
+    const high = Number(r.high ?? 0);
+    const low = Number(r.low ?? 0);
+    const close = Number(r.close ?? 0);
+    const volumeBase = Number(r.volume ?? r.base_volume ?? 0);
+    if (!Number.isFinite(bucketStartMs) || !Number.isFinite(close) || close <= 0) return null;
+    return {
+      bucketStartMs,
+      open: open > 0 ? open : close,
+      high: high > 0 ? high : close,
+      low: low > 0 ? low : close,
+      close,
+      volumeBase: Number.isFinite(volumeBase) ? volumeBase : 0,
+      buyVolumeBase: 0,
+      sellVolumeBase: 0,
+      tradeCount: Number(r.trade_count ?? 0) || 0,
+    };
+  }
+  return null;
+}
+
+/**
+ * Reads Mysten's native DeepBook v3 OHLCV endpoint (`/ohclv/{pool}` — verified live typo;
+ * falls back to `/ohlcv/{pool}` only if Mysten corrects the path) and runs outlier wick filtering.
+ */
+export async function fetchDeepBookOhlcvLive(
+  poolKey: string,
+  options: {
+    network?: SuiNetwork;
+    interval?: '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
+    limit?: number;
+    maxDeviationPct?: number;
+    referencePrice?: number;
+  } = {},
+): Promise<{ candles: NativeOhlcvCandle[]; endpointUsed: 'ohclv' | 'ohlcv'; outlierCount: number }> {
+  const network = options.network ?? 'mainnet';
+  const safePool = poolKey.replace(/[^A-Za-z0-9_]/g, '');
+  const interval = options.interval ?? '1h';
+  const limit = Math.max(5, Math.min(500, Math.round(options.limit ?? 72)));
+  const qs = `interval=${encodeURIComponent(interval)}&limit=${limit}`;
+
+  let raw: unknown;
+  let endpointUsed: 'ohclv' | 'ohlcv' = 'ohclv';
+  try {
+    raw = await fetchIndexerJson<unknown>(`${INDEXER_BASE[network]}/ohclv/${encodeURIComponent(safePool)}?${qs}`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (!msg.includes('404')) throw err;
+    endpointUsed = 'ohlcv';
+    raw = await fetchIndexerJson<unknown>(`${INDEXER_BASE[network]}/ohlcv/${encodeURIComponent(safePool)}?${qs}`);
+  }
+
+  const rows = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { candles?: unknown[] }).candles)
+      ? (raw as { candles: unknown[] }).candles
+      : [];
+
+  const parsed = rows
+    .map(parseOhlcvRow)
+    .filter((c): c is OhlcvCandle => c !== null)
+    .sort((a, b) => a.bucketStartMs - b.bucketStartMs);
+
+  const filtered = filterOutlierOhlcvWicks(parsed, {
+    maxDeviationPct: options.maxDeviationPct ?? 25,
+    referencePrice: options.referencePrice,
+  });
+
+  return {
+    candles: filtered,
+    endpointUsed,
+    outlierCount: filtered.filter((c) => c.outlierFlagged).length,
+  };
+}
+
+/**
+ * Reads live DeepBook v3 isolated margin positions (`/margin_manager_states`).
+ */
+export async function fetchDeepBookMarginStatesLive(
+  options: { network?: SuiNetwork; maxRiskRatio?: number; poolId?: string } = {},
+): Promise<DeepBookMarginPositionState[]> {
+  const network = options.network ?? 'mainnet';
+  const maxRisk = Math.max(1, Math.min(1000, options.maxRiskRatio ?? 100));
+  const poolParam = options.poolId ? `&deepbook_pool_id=${encodeURIComponent(options.poolId.trim())}` : '';
+  const raw = await fetchIndexerJson<Record<string, unknown> | Array<Record<string, unknown>>>(
+    `${INDEXER_BASE[network]}/margin_manager_states?max_risk_ratio=${maxRisk}${poolParam}`,
+    8500,
+  );
+  const rows = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { states?: unknown[] }).states)
+      ? (raw as { states: Array<Record<string, unknown>> }).states
+      : [];
+
+  return rows
+    .map((r) => ({
+      marginManagerId: String(r.margin_manager_id ?? ''),
+      poolId: String(r.deepbook_pool_id ?? r.pool_id ?? ''),
+      baseAsset: Number(r.base_asset ?? 0) || 0,
+      quoteAsset: Number(r.quote_asset ?? 0) || 0,
+      baseDebt: Number(r.base_debt ?? 0) || 0,
+      quoteDebt: Number(r.quote_debt ?? 0) || 0,
+      riskRatio: Number(r.risk_ratio ?? 0) || 0,
+      ...(Number(r.current_price ?? 0) > 0 ? { currentPrice: Number(r.current_price) } : {}),
+    }))
+    .filter((s) => Boolean(s.marginManagerId));
+}
+
+/**
+ * Solves exact CoinGlass-style DeepBook v3 liquidation levels:
+ *   P_liq = P_quote * (R_liq * D_Q - Q) / (B - R_liq * D_B)
+ * Groups positions into clean price buckets and honestly labels outputs as `estimated_liquidation_level`.
+ */
+export function computeMarginLiquidationLevels(
+  states: readonly DeepBookMarginPositionState[],
+  options: {
+    liquidationRiskRatio?: number;
+    quotePriceUsd?: number;
+    spotPriceUsd?: number;
+    bucketSizeUsd?: number;
+    minNotionalUsd?: number;
+  } = {},
+): {
+  points: MarginLiquidationPoint[];
+  buckets: MarginLiquidationBucket[];
+  longCount: number;
+  shortCount: number;
+  longNotionalUsd: number;
+  shortNotionalUsd: number;
+} {
+  const rLiq = Math.max(1.01, Math.min(2.0, options.liquidationRiskRatio ?? 1.1));
+  const pQuote = options.quotePriceUsd && options.quotePriceUsd > 0 ? options.quotePriceUsd : 1;
+  const minNotional = options.minNotionalUsd ?? 1;
+  const spot = options.spotPriceUsd && options.spotPriceUsd > 0 ? options.spotPriceUsd : 0;
+  const step =
+    options.bucketSizeUsd && options.bucketSizeUsd > 0
+      ? options.bucketSizeUsd
+      : spot >= 100
+        ? 250
+        : spot >= 10
+          ? 0.5
+          : spot >= 0.2
+            ? 0.01
+            : 0.001;
+
+  const points: MarginLiquidationPoint[] = [];
+  const bucketMap = new Map<string, MarginLiquidationBucket>();
+  let longCount = 0;
+  let shortCount = 0;
+  let longNotionalUsd = 0;
+  let shortNotionalUsd = 0;
+
+  for (const s of states) {
+    const denom = s.baseAsset - rLiq * s.baseDebt;
+    const numer = rLiq * s.quoteDebt - s.quoteAsset;
+    if (Math.abs(denom) < 1e-12) continue;
+
+    const pLiq = pQuote * (numer / denom);
+    if (!Number.isFinite(pLiq) || pLiq <= 0) continue;
+
+    const side: 'long' | 'short' | null =
+      denom > 0 && s.quoteDebt > 0 ? 'long' : denom < 0 && s.baseDebt > 0 ? 'short' : null;
+    if (!side) continue;
+
+    const refPrice = spot > 0 ? spot : (s.currentPrice ?? pLiq);
+    const notionalUsd = side === 'long' ? s.quoteDebt * pQuote : s.baseDebt * refPrice;
+    if (!Number.isFinite(notionalUsd) || notionalUsd < minNotional) continue;
+
+    const bucketPrice = Number((Math.round(pLiq / step) * step).toFixed(step < 0.01 ? 4 : 2));
+    points.push({
+      marginManagerId: s.marginManagerId,
+      side,
+      liquidationPrice: Number(pLiq.toFixed(step < 0.01 ? 5 : 4)),
+      notionalUsd: Number(notionalUsd.toFixed(2)),
+      bucketPrice,
+      provenance: 'estimated_liquidation_level',
+    });
+
+    if (side === 'long') {
+      longCount += 1;
+      longNotionalUsd += notionalUsd;
+    } else {
+      shortCount += 1;
+      shortNotionalUsd += notionalUsd;
+    }
+
+    const key = `${side}:${bucketPrice}`;
+    const prev = bucketMap.get(key);
+    if (prev) {
+      bucketMap.set(key, {
+        ...prev,
+        positionCount: prev.positionCount + 1,
+        totalNotionalUsd: Number((prev.totalNotionalUsd + notionalUsd).toFixed(2)),
+      });
+    } else {
+      bucketMap.set(key, {
+        priceLevel: bucketPrice,
+        side,
+        positionCount: 1,
+        totalNotionalUsd: Number(notionalUsd.toFixed(2)),
+      });
+    }
+  }
+
+  const buckets = [...bucketMap.values()].sort((a, b) => b.totalNotionalUsd - a.totalNotionalUsd);
+  return {
+    points,
+    buckets,
+    longCount,
+    shortCount,
+    longNotionalUsd: Number(longNotionalUsd.toFixed(2)),
+    shortNotionalUsd: Number(shortNotionalUsd.toFixed(2)),
+  };
+}
+
+/**
+ * Reads live DeepBook v3 margin liquidation events (uses verified singular `/liquidation` path).
+ */
+export async function fetchDeepBookLiquidationsLive(
+  options: { network?: SuiNetwork; limit?: number } = {},
+): Promise<DeepBookLiquidationRecord[]> {
+  const network = options.network ?? 'mainnet';
+  const limit = Math.max(1, Math.min(200, Math.round(options.limit ?? 50)));
+  const raw = await fetchIndexerJson<Array<Record<string, unknown>>>(
+    `${INDEXER_BASE[network]}/liquidation?limit=${limit}`,
+  );
+  if (!Array.isArray(raw)) return [];
+  return raw.map((r) => ({
+    marginManagerId: String(r.margin_manager_id ?? ''),
+    poolId: String(r.pool_id ?? r.deepbook_pool_id ?? ''),
+    digest: String(r.digest ?? r.event_digest ?? ''),
+    timestampMs: Number(r.timestamp ?? 0) || 0,
+    raw: r,
+    provenance: 'actual_observed',
+  }));
+}

@@ -1,0 +1,1560 @@
+{
+  "ranAtIso": "2026-12-25T15:21:20.815Z",
+  "tipCp": 359800000,
+  "officialSuiGraphql": [
+    {
+      "name": "serviceConfig",
+      "http": 200,
+      "ms": 460,
+      "bodyBytes": 1012,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PARTIAL",
+      "sample": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Field \"maxPageSize\" argument \"type\" of type \"ServiceConfig\" is required but not provided",
+            "locations": [
+              {
+                "line": 9,
+                "column": 5
+              }
+            ],
+            "extensions": {
+              "code": "GRAPHQL_VALIDATION_FAILED"
+            }
+          },
+          {
+            "message": "Field \"maxPageSize\" argument \"field\" of type \"ServiceConfig\" is required but not provided",
+            "locations": [
+              {
+                "line": 9,
+                "column": 5
+              }
+            ],
+            "extensions": {
+              "code": "GRAPHQL_VALIDATION_FAILED"
+            }
+          },
+          {
+            "message": "Field \"defaultPageSize\" argument \"type\" of type \"ServiceConfig\" is required but not provided",
+            "locations": [
+              {
+                "line": 10,
+                "column": 5
+              }
+            ],
+            "extensions": {
+              "code": "GRAPHQL_VALIDATION_FAILED"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "archive_cp1",
+      "http": 200,
+      "ms": 1220,
+      "bodyBytes": 161,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "checkpoint": {
+            "sequenceNumber": 1,
+            "digest": "EZQDGkcL4R9A9Pav7jzv3zcZWE5q9uMrcgojjrV9Gz7i",
+            "timestamp": "2023-04-13T13:21:33.366Z",
+            "epoch": {
+              "epochId": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "control_tx",
+      "http": 200,
+      "ms": 356,
+      "bodyBytes": 834,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transaction": {
+            "digest": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+            "sender": {
+              "address": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d"
+            },
+            "effects": {
+              "status": "SUCCESS",
+              "timestamp": "2026-12-22T06:06:30.137Z",
+              "checkpoint": {
+                "sequenceNumber": 358637900
+              },
+              "gasEffects": {
+                "gasSummary": {
+                  "computationCost": "[TRUNC]",
+                  "storageCost": "[TRUNC]",
+                  "storageRebate": "[TRUNC]"
+                }
+              },
+              "balanceChanges": {
+                "nodes": [
+                  "[TRUNC]",
+                  "[TRUNC]"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "retention_tx_at_cp_1000",
+      "http": 200,
+      "ms": 1144,
+      "bodyBytes": 183,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "9muLz7ZTocpBTdSo5Ak7ZxzEpfzywr6Y12Hj3AdT8dvV",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 1000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_10000000",
+      "http": 200,
+      "ms": 1157,
+      "bodyBytes": 187,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "ETsSbMSbfZmf2UL4RYBFxfLmwRCptxoPasoDoLkxJyNu",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 10000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_50000000",
+      "http": 200,
+      "ms": 340,
+      "bodyBytes": 186,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "b5nyUJT1EPpH2ZT4vaXueprC5znVEvM2gzW5Kck8FVJ",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 50000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_100000000",
+      "http": 200,
+      "ms": 1159,
+      "bodyBytes": 188,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "6Tahkr119Mf5fonpA3Zog7SkDhddLVm1oGXH1PQgt57B",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 100000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_200000000",
+      "http": 200,
+      "ms": 1154,
+      "bodyBytes": 188,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "EquSJeRAQMoYvWHwEieWKuFXhkfWUEwzRAKvSMpfCLFw",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 200000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_300000000",
+      "http": 200,
+      "ms": 354,
+      "bodyBytes": 188,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "5x3DuABkkL4U3UG32u8o9bGbWwiasCf7HfHh8nBEYiYJ",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 300000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_340000000",
+      "http": 200,
+      "ms": 334,
+      "bodyBytes": 188,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "EWpau4W7gmCbp5hQ5afcattyZnYTXXuq4kdNoEZiywRb",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 340000000,
+      "hasData": true
+    },
+    {
+      "name": "retention_tx_at_cp_349800000",
+      "http": 200,
+      "ms": 1143,
+      "bodyBytes": 188,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "54gQx7aqX6DN58LBNzbyGNSBbWfGo4RK7QQF2pCucMmP",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "checkpointProbed": 349800000,
+      "hasData": true
+    },
+    {
+      "name": "earliest_tx_filtered",
+      "http": 200,
+      "ms": 360,
+      "bodyBytes": 176,
+      "rateLimitHeaders": {
+        "limit": null,
+        "remaining": null,
+        "retryAfter": null
+      },
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transactions": {
+            "nodes": [
+              {
+                "digest": "7CuBm1AnLgkBMB6GiEn5d3RizznF5LbawjJTs8A5dcXF",
+                "effects": {
+                  "timestamp": "[TRUNC]",
+                  "checkpoint": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "officialSuiGrpc": [
+    {
+      "name": "grpc.listBalances",
+      "ms": 473,
+      "classification": "PASS",
+      "sample": {
+        "hasNextPage": false,
+        "cursor": null,
+        "balances": [
+          {
+            "balance": "2830519848663",
+            "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+            "coinBalance": "87731848663",
+            "addressBalance": "2742788000000"
+          },
+          {
+            "balance": "1000000000",
+            "coinType": "0x061058119a563c1ed6d4b28add84c81a3368903eb228e855bc00fb4c07a61b63::asuiio::ASUIIO",
+            "coinBalance": "1000000000",
+            "addressBalance": "0"
+          },
+          {
+            "balance": "10000000",
+            "coinType": "0x228c580891953873670a13c4dc2e4eb84cae59925a3c774b978af134212092b5::template::TEMPLATE",
+            "coinBalance": "10000000",
+            "addressBalance": "0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "grpc.listOwnedObjects",
+      "ms": 197,
+      "classification": "PASS",
+      "sample": {
+        "objects": [
+          {
+            "objectId": "0xd81ba9d553b46c9ad623101ee6c467e7b51ff5d5c36f7a7e7226cd5c9be72b9e",
+            "version": "975700485",
+            "digest": "3yEGeYM2oqeuXEC4edQmEARQnPbhSdv4XDFHD9Am5YA7",
+            "owner": {
+              "AddressOwner": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+              "$kind": "AddressOwner"
+            },
+            "type": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>",
+            "display": null
+          },
+          {
+            "objectId": "0xc28925a1f66069a07d8988126fda02694539acc04764c00e0a12dacd4ae56f66",
+            "version": "1053768152",
+            "digest": "As8nTi5yJX119xkUEwisWZsh44j1j3VYnrpdhJEDgiaw",
+            "owner": {
+              "AddressOwner": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+              "$kind": "AddressOwner"
+            },
+            "type": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>",
+            "display": null
+          },
+          {
+            "objectId": "0xa9dcd6f86ba86169ba64cce9a6d81e749c816dff4ced9ee847c46569992c9edb",
+            "version": "1041909146",
+            "digest": "AZtVMaL5dactmu145BJ19nsxxfuM4GpGMEUETdEnVLF8",
+            "owner": {
+              "AddressOwner": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+              "$kind": "AddressOwner"
+            },
+            "type": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>",
+            "display": null
+          }
+        ],
+        "cursor": "sambITXllO1iUGNSp5NioUbdoROYyssYfLQlM7Zs5pwAsambITXllO1iUGNSp5NioUbdoROYyssYfLQlM7Zs5pwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgRjb2luBENvaW4BBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...",
+        "hasNextPage": true
+      }
+    },
+    {
+      "name": "grpc.streamCheckpoints",
+      "ms": 952,
+      "classification": "PASS",
+      "framesReceived": 3,
+      "latestSeq": "359836905",
+      "hasResumeToken": true,
+      "error": null
+    }
+  ],
+  "deepbookV3": [
+    {
+      "name": "status",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/status",
+      "http": 200,
+      "ms": 541,
+      "bodyBytes": 18712,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "status": "OK",
+        "latest_onchain_checkpoint": 359836906,
+        "current_time_ms": 1798212069767,
+        "earliest_checkpoint": 359836906,
+        "max_lag_pipeline": "",
+        "pipelines": [
+          {
+            "pipeline": "loan_repaid@backfill_collateral",
+            "indexed_checkpoint": 237234242,
+            "indexed_epoch": 1015,
+            "indexed_timestamp_ms": 1769099590437,
+            "checkpoint_lag": 122602664,
+            "time_lag_seconds": 29112479,
+            "latest_onchain_checkpoint": 359836906,
+            "is_backfill": true
+          },
+          {
+            "pipeline": "withdraw_collateral@backfill_collateral",
+            "indexed_checkpoint": 237234240,
+            "indexed_epoch": 1015,
+            "indexed_timestamp_ms": 1769099589892,
+            "checkpoint_lag": 122602666,
+            "time_lag_seconds": 29112479,
+            "latest_onchain_checkpoint": 359836906,
+            "is_backfill": true
+          },
+          {
+            "pipeline": "loan_borrowed@backfill_collateral",
+            "indexed_checkpoint": 237234240,
+            "indexed_epoch": 1015,
+            "indexed_timestamp_ms": 1769099589892,
+            "checkpoint_lag": 122602666,
+            "time_lag_seconds": 29112479,
+            "latest_onchain_checkpoint": 359836906,
+            "is_backfill": true
+          }
+        ],
+        "max_checkpoint_lag": 0,
+        "max_time_lag_seconds": 0
+      }
+    },
+    {
+      "name": "get_pools",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/get_pools",
+      "http": 200,
+      "ms": 421,
+      "bodyBytes": 14141,
+      "itemCount": 27,
+      "classification": "PASS",
+      "sample": [
+        {
+          "pool_id": "0x1109352b9112717bd2a7c3eb9a416fff1ba6951760f5bdd5424cf5e4e5b3e65c",
+          "pool_name": "BWETH_USDC",
+          "base_asset_id": "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH",
+          "base_asset_decimals": 8,
+          "base_asset_symbol": "BETH",
+          "base_asset_name": "Native bridged ETH",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_decimals": 6,
+          "quote_asset_symbol": "USDC",
+          "quote_asset_name": "Native USDC Token",
+          "min_size": 100000,
+          "lot_size": 10000,
+          "tick_size": 10000
+        },
+        {
+          "pool_id": "0xa0b9ebefb38c963fd115f52d71fa64501b79d1adcb5270563f92ce0442376545",
+          "pool_name": "WUSDC_USDC",
+          "base_asset_id": "0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN",
+          "base_asset_decimals": 6,
+          "base_asset_symbol": "WUSDC",
+          "base_asset_name": "Wormhole USDC",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_decimals": 6,
+          "quote_asset_symbol": "USDC",
+          "quote_asset_name": "Native USDC Token",
+          "min_size": 1000000,
+          "lot_size": 100000,
+          "tick_size": 10000
+        },
+        {
+          "pool_id": "0x4e2ca3988246e1d50b9bf209abb9c1cbfec65bd95afdacc620a36c67bdb8452f",
+          "pool_name": "WUSDT_USDC",
+          "base_asset_id": "0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::COIN",
+          "base_asset_decimals": 6,
+          "base_asset_symbol": "WUSDT",
+          "base_asset_name": "Wormhole USDT",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_decimals": 6,
+          "quote_asset_symbol": "USDC",
+          "quote_asset_name": "Native USDC Token",
+          "min_size": 1000000,
+          "lot_size": 100000,
+          "tick_size": 10000
+        }
+      ]
+    },
+    {
+      "name": "summary",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/summary",
+      "http": 200,
+      "ms": 1433,
+      "bodyBytes": 7171,
+      "itemCount": 27,
+      "classification": "PASS",
+      "sample": [
+        {
+          "highest_price_24h": 0.01051,
+          "price_change_percent_24h": -2.629016553067176,
+          "lowest_price_24h": 0.00996,
+          "highest_bid": 0.01,
+          "lowest_ask": 0.01002,
+          "base_currency": "DEEP",
+          "base_volume": 12708778,
+          "quote_currency": "USDC",
+          "trading_pairs": "DEEP_USDC",
+          "quote_volume": 130564.60157,
+          "last_price": 0.01
+        },
+        {
+          "base_volume": 0,
+          "trading_pairs": "WAL_SUI",
+          "quote_volume": 0,
+          "lowest_price_24h": 0,
+          "quote_currency": "SUI",
+          "base_currency": "WAL",
+          "highest_price_24h": 0,
+          "price_change_percent_24h": 0,
+          "highest_bid": 0.016,
+          "lowest_ask": 0.044009,
+          "last_price": 0
+        },
+        {
+          "base_currency": "SUIUSDE",
+          "lowest_price_24h": 0.985862,
+          "lowest_ask": 1.0184,
+          "price_change_percent_24h": 0.18918291432934442,
+          "quote_volume": 177.529968,
+          "last_price": 0.988213,
+          "highest_bid": 0.988213,
+          "base_volume": 179.9,
+          "highest_price_24h": 0.988213,
+          "quote_currency": "USDC",
+          "trading_pairs": "SUIUSDE_USDC"
+        }
+      ]
+    },
+    {
+      "name": "ticker",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/ticker",
+      "http": 200,
+      "ms": 446,
+      "bodyBytes": 2367,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "DEEP_SUI": {
+          "base_volume": 2402079,
+          "quote_volume": 41641.95313,
+          "last_price": 0.01716,
+          "isFrozen": 0
+        },
+        "AUSD_USDC": {
+          "quote_volume": 0,
+          "isFrozen": 0,
+          "last_price": 0,
+          "base_volume": 0
+        },
+        "ALKIMI_SUI": {
+          "quote_volume": 0,
+          "last_price": 0,
+          "base_volume": 0,
+          "isFrozen": 0
+        },
+        "IKA_USDC": {
+          "quote_volume": 0,
+          "isFrozen": 0,
+          "last_price": 0,
+          "base_volume": 0
+        },
+        "SUI_USDC": {
+          "base_volume": 2649341.9,
+          "quote_volume": 1556207.806866,
+          "last_price": 0.58362,
+          "isFrozen": 0
+        },
+        "NS_SUI": {
+          "last_price": 0,
+          "isFrozen": 0,
+          "base_volume": 0,
+          "quote_volume": 0
+        },
+        "SUI_SUIUSDE": {
+          "isFrozen": 0,
+          "last_price": 0,
+          "base_volume": 0,
+          "quote_volume": 0
+        },
+        "USDT_USDC": {
+          "isFrozen": 0,
+          "last_price": 0,
+          "quote_volume": 0,
+          "base_volume": 0
+        },
+        "LZWBTC_USDC": {
+          "base_volume": 1.01999,
+          "isFrozen": 0,
+          "last_price": 49218,
+          "quote_volume": 50518.09146
+        },
+        "DRF_SUI": {
+          "last_price": 0,
+          "quote_volume": 0,
+          "isFrozen": 0,
+          "base_volume": 0
+        },
+        "SEND_USDC": {
+          "isFrozen": 0,
+          "base_volume": 42352.9,
+          "quote_volume": 2117.645,
+          "last_price": 0.05
+        },
+        "WAL_SUI": {
+          "base_volume": 0,
+          "quote_volume": 0,
+          "isFrozen": 0,
+          "last_price": 0
+        },
+        "NS_USDC": {
+          "base_volume": 0,
+          "isFrozen": 0,
+          "last_price": 0,
+          "quote_volume": 0
+        },
+        "XBTC_USDC": {
+          "quote_volume": 454173.68651,
+          "last_price": 49330,
+          "base_volume": 9.17327,
+          "isFrozen": 0
+        },
+        "SUI_AUSD": {
+          "last_price": 0,
+          "base_volume": 0,
+          "isFrozen": 0,
+          "quote_volume": 0
+        },
+        "WAL_USDC": {
+          "isFrozen": 0,
+          "quote_volume": 41970.930171,
+          "base_volume": 2124973.9,
+          "last_price": 0.019451
+        },
+        "SUIUSDE_USDC": {
+          "base_volume": 179.9,
+          "last_price": 0.988213,
+          "quote_volume": 177.529968,
+          "isFrozen": 0
+        },
+        "DEEP_USDC": {
+          "quote_volume": 130564.60157,
+          "isFrozen": 0,
+          "last_price": 0.01,
+          "base_volume": 12708778
+        },
+        "GR_USDC": {
+          "quote_volume": 0,
+          "isFrozen": 0,
+          "last_price": 0,
+          "base_volume": 0
+        },
+        "WUSDT_USDC": {
+          "isFrozen": 0,
+          "quote_volume": 0,
+          "last_price": 0,
+          "base_volume": 0
+        },
+        "GY_USDC": {
+          "last_price": 0,
+          "base_volume": 0,
+          "quote_volume": 0,
+          "isFrozen": 0
+        },
+        "USDSUI_USDC": {
+          "quote_volume": 902135.893741,
+          "last_price": 0.999988,
+          "base_volume": 902085.8,
+          "isFrozen": 0
+        },
+        "__moreKeys": 5
+      }
+    },
+    {
+      "name": "assets",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/assets",
+      "http": 200,
+      "ms": 369,
+      "bodyBytes": 8565,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "USDT": {
+          "name": "Tether USDT",
+          "asset_type": "0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+          "unified_cryptoasset_id": "825",
+          "can_deposit": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068",
+          "contractAddress": "0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068",
+          "can_withdraw": "true"
+        },
+        "WUSDC": {
+          "name": "Wormhole USDC",
+          "contractAddress": "0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf",
+          "asset_type": "0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN",
+          "can_deposit": "true",
+          "unified_cryptoasset_id": "20650",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf",
+          "can_withdraw": "true"
+        },
+        "TYPUS": {
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xf82dc05634970553615eef6112a1ac4fb7bf10272bf6cbe0f80ef44a6c489385",
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "name": "Typus",
+          "unified_cryptoasset_id": "34178",
+          "asset_type": "0xf82dc05634970553615eef6112a1ac4fb7bf10272bf6cbe0f80ef44a6c489385::typus::TYPUS",
+          "contractAddress": "0xf82dc05634970553615eef6112a1ac4fb7bf10272bf6cbe0f80ef44a6c489385"
+        },
+        "WUSDT": {
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c",
+          "can_deposit": "true",
+          "asset_type": "0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::COIN",
+          "can_withdraw": "true",
+          "contractAddress": "0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c",
+          "name": "Wormhole USDT",
+          "unified_cryptoasset_id": "825"
+        },
+        "SUI": {
+          "name": "Sui",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x0000000000000000000000000000000000000000000000000000000000000002",
+          "contractAddress": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "asset_type": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+          "can_deposit": "true",
+          "can_withdraw": "true",
+          "unified_cryptoasset_id": "20947"
+        },
+        "XBTC": {
+          "unified_cryptoasset_id": "39577",
+          "asset_type": "0x876a4b7bce8aeaef60464c11f4026903e9afacab79b9b142686158aa86560b50::xbtc::XBTC",
+          "can_deposit": "true",
+          "can_withdraw": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x876a4b7bce8aeaef60464c11f4026903e9afacab79b9b142686158aa86560b50",
+          "contractAddress": "0x876a4b7bce8aeaef60464c11f4026903e9afacab79b9b142686158aa86560b50",
+          "name": "OKX Wrapped BTC"
+        },
+        "AUSD": {
+          "unified_cryptoasset_id": "32864",
+          "asset_type": "0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+          "can_withdraw": "true",
+          "contractAddress": "0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2",
+          "name": "AUSD",
+          "can_deposit": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2"
+        },
+        "NS": {
+          "unified_cryptoasset_id": "32942",
+          "name": "Sui Name Service",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178",
+          "contractAddress": "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178",
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "asset_type": "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS"
+        },
+        "SEND": {
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7",
+          "can_withdraw": "true",
+          "name": "Suilend",
+          "can_deposit": "true",
+          "unified_cryptoasset_id": "34611",
+          "asset_type": "0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::SEND",
+          "contractAddress": "0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7"
+        },
+        "USDC": {
+          "can_withdraw": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+          "contractAddress": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7",
+          "name": "USDC",
+          "unified_cryptoasset_id": "34308",
+          "can_deposit": "true",
+          "asset_type": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+        },
+        "LZWBTC": {
+          "can_withdraw": "true",
+          "unified_cryptoasset_id": "3717",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942",
+          "contractAddress": "0x0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942",
+          "name": "LayerZero WBTC",
+          "asset_type": "0x0041f9f9344cac094454cd574e333c4fdb132d7bcc9379bcd4aab485b2a63942::wbtc::WBTC",
+          "can_deposit": "true"
+        },
+        "IKA": {
+          "asset_type": "0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa::ika::IKA",
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa",
+          "name": "Ika",
+          "contractAddress": "0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa",
+          "unified_cryptoasset_id": "37454"
+        },
+        "USDSUI": {
+          "contractAddress": "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1",
+          "can_withdraw": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1",
+          "can_deposit": "true",
+          "asset_type": "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+          "name": "USDsui",
+          "unified_cryptoasset_id": "38942"
+        },
+        "SUIUSDE": {
+          "name": "suiUSDe",
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "asset_type": "0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::SUI_USDE",
+          "unified_cryptoasset_id": "38586",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402",
+          "contractAddress": "0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402"
+        },
+        "DRF": {
+          "name": "DRIFE",
+          "unified_cryptoasset_id": "10889",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x294de7579d55c110a00a7c4946e09a1b5cbeca2592fbb83fd7bfacba3cfeaf0e",
+          "contractAddress": "0x294de7579d55c110a00a7c4946e09a1b5cbeca2592fbb83fd7bfacba3cfeaf0e",
+          "can_deposit": "true",
+          "can_withdraw": "true",
+          "asset_type": "0x294de7579d55c110a00a7c4946e09a1b5cbeca2592fbb83fd7bfacba3cfeaf0e::drf::DRF"
+        },
+        "BETH": {
+          "name": "Native Bridged Ethereum",
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "unified_cryptoasset_id": "1027",
+          "asset_type": "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH",
+          "contractAddress": "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29"
+        },
+        "HBTC": {
+          "can_withdraw": "true",
+          "can_deposit": "true",
+          "name": "Hashi BTC",
+          "asset_type": "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06",
+          "contractAddress": "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06"
+        },
+        "DEEP": {
+          "can_withdraw": "true",
+          "name": "Deepbook Protocol",
+          "can_deposit": "true",
+          "unified_cryptoasset_id": "33391",
+          "contractAddress": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270",
+          "asset_type": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP"
+        },
+        "ALKIMI": {
+          "can_deposit": "true",
+          "contractAddress": "0x1a8f4bc33f8ef7fbc851f156857aa65d397a6a6fd27a7ac2ca717b51f2fd9489",
+          "unified_cryptoasset_id": "11036",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x1a8f4bc33f8ef7fbc851f156857aa65d397a6a6fd27a7ac2ca717b51f2fd9489",
+          "name": "Alkimi",
+          "asset_type": "0x1a8f4bc33f8ef7fbc851f156857aa65d397a6a6fd27a7ac2ca717b51f2fd9489::alkimi::ALKIMI",
+          "can_withdraw": "true"
+        },
+        "GY": {
+          "can_deposit": "true",
+          "name": "Gold yield token",
+          "contractAddress": "0x8a99b479476950871a0cf29a1cde19c283515067d4cd93da5b446b448ec512e9",
+          "can_withdraw": "true",
+          "asset_type": "0x8a99b479476950871a0cf29a1cde19c283515067d4cd93da5b446b448ec512e9::coin_gy::COIN_GY",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x8a99b479476950871a0cf29a1cde19c283515067d4cd93da5b446b448ec512e9"
+        },
+        "WAL": {
+          "can_withdraw": "true",
+          "contractAddressUrl": "https://suiscan.xyz/mainnet/object/0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59",
+          "name": "Walrus",
+          "asset_type": "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+          "contractAddress": "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59",
+          "can_deposit": "true",
+          "unified_cryptoasset_id": "36119"
+        }
+      }
+    },
+    {
+      "name": "orderbook_SUI_USDC_50",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/orderbook/SUI_USDC?level=2&depth=50",
+      "http": 200,
+      "ms": 363,
+      "bodyBytes": 944,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "asks": [
+          [
+            "0.58389",
+            "3426"
+          ],
+          [
+            "0.58398",
+            "6852"
+          ],
+          [
+            "0.58409",
+            "1.2"
+          ]
+        ],
+        "timestamp": "1798212072886",
+        "bids": [
+          [
+            "0.58339",
+            "3426"
+          ],
+          [
+            "0.5833",
+            "6852"
+          ],
+          [
+            "0.58316",
+            "1.2"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "trades_SUI_USDC",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/trades/SUI_USDC?limit=5",
+      "http": 200,
+      "ms": 337,
+      "bodyBytes": 3627,
+      "itemCount": 5,
+      "classification": "PASS",
+      "sample": [
+        {
+          "taker_balance_manager_id": "0xf9fd84455c06287355a3aac71ac9d3ad47c24936c709f639fb7848bc2c965726",
+          "digest": "AEf4qndPqqA7VwSp5UtRnPGrqKkx1rtFVg7aNW3ZeL4g",
+          "event_digest": "AEf4qndPqqA7VwSp5UtRnPGrqKkx1rtFVg7aNW3ZeL4g2",
+          "maker_fee": 0,
+          "taker_fee_is_deep": false,
+          "maker_client_order_id": "0",
+          "trade_id": "21531795999340810747892087",
+          "taker_order_id": "10765907223042441958184725",
+          "taker_is_bid": true,
+          "base_volume": 1131.1,
+          "type": "buy",
+          "maker_balance_manager_id": "0xd98ae3b0d38f34ef1a1cc6c36f703f8873d7308a25d4ff88229820753e1fad63",
+          "maker_order_id": "170141183460479997620463602084673813090",
+          "maker_fee_is_deep": false,
+          "price": 0.58362,
+          "taker_client_order_id": "0",
+          "timestamp": 1798211968752,
+          "taker_fee": 0.165033,
+          "quote_volume": 660.132582
+        },
+        {
+          "maker_fee": 0,
+          "taker_fee_is_deep": false,
+          "digest": "8qRcvoxMLxtwMHGB6oSedwt6cw3Et8cXexozBsDPnrPZ",
+          "taker_is_bid": true,
+          "price": 0.58362,
+          "timestamp": 1798211968752,
+          "taker_fee": 0.66769,
+          "type": "buy",
+          "maker_order_id": "170141183460479997620463602084673813090",
+          "maker_balance_manager_id": "0xd98ae3b0d38f34ef1a1cc6c36f703f8873d7308a25d4ff88229820753e1fad63",
+          "trade_id": "21531795999340810747892088",
+          "base_volume": 4576.2,
+          "maker_fee_is_deep": false,
+          "maker_client_order_id": "0",
+          "quote_volume": 2670.761844,
+          "event_digest": "8qRcvoxMLxtwMHGB6oSedwt6cw3Et8cXexozBsDPnrPZ2",
+          "taker_balance_manager_id": "0xf9fd84455c06287355a3aac71ac9d3ad47c24936c709f639fb7848bc2c965726",
+          "taker_order_id": "10765907223042441958184726",
+          "taker_client_order_id": "0"
+        },
+        {
+          "trade_id": "21531795999340810747892089",
+          "maker_order_id": "170141183460479997620463602084673813090",
+          "base_volume": 1148.7,
+          "maker_fee": 0,
+          "taker_is_bid": true,
+          "taker_client_order_id": "0",
+          "timestamp": 1798211968752,
+          "type": "buy",
+          "maker_fee_is_deep": false,
+          "quote_volume": 670.404294,
+          "taker_fee": 0.167601,
+          "maker_client_order_id": "0",
+          "price": 0.58362,
+          "maker_balance_manager_id": "0xd98ae3b0d38f34ef1a1cc6c36f703f8873d7308a25d4ff88229820753e1fad63",
+          "taker_fee_is_deep": false,
+          "taker_order_id": "10765907223042441958184727",
+          "taker_balance_manager_id": "0xf9fd84455c06287355a3aac71ac9d3ad47c24936c709f639fb7848bc2c965726",
+          "event_digest": "EZSQFDb7dmZUyekdWc4DYXAmGopCny4Ecy6Pe16dQWS63",
+          "digest": "EZSQFDb7dmZUyekdWc4DYXAmGopCny4Ecy6Pe16dQWS6"
+        }
+      ]
+    },
+    {
+      "name": "ohclv_SUI_USDC_1h",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/ohclv/SUI_USDC?interval=1h&limit=10",
+      "http": 200,
+      "ms": 349,
+      "bodyBytes": 565,
+      "itemCount": 10,
+      "classification": "PASS",
+      "sample": {
+        "candles": [
+          [
+            1798210800000,
+            0.5851,
+            0.58563
+          ],
+          [
+            1798207200000,
+            0.59293,
+            0.59351
+          ],
+          [
+            1798203600000,
+            0.59707,
+            0.59707
+          ]
+        ]
+      }
+    },
+    {
+      "name": "ohlcv_typo_check",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/ohlcv/SUI_USDC?interval=1h&limit=10",
+      "http": 404,
+      "ms": 316,
+      "bodyBytes": 0,
+      "itemCount": null,
+      "classification": "FAILED",
+      "sample": ""
+    },
+    {
+      "name": "historical_volume",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/historical_volume/SUI_USDC,DEEP_USDC?start_time=1798125666&end_time=1798212066",
+      "http": 200,
+      "ms": 341,
+      "bodyBytes": 51,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "DEEP_USDC": 130564601570,
+        "SUI_USDC": 1556246266607
+      }
+    },
+    {
+      "name": "margin_supply",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/margin_supply",
+      "http": 200,
+      "ms": 435,
+      "bodyBytes": 141,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "SUI_USDE": 294977097,
+        "XBTC": 1684379,
+        "USDSUI": 154219062,
+        "USDC": 152102383706,
+        "SUI": 192968731880953,
+        "DEEP": 2496960926285,
+        "WAL": 153764666596386
+      }
+    },
+    {
+      "name": "margin_manager_states_rr3",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=3.0",
+      "http": 200,
+      "ms": 342,
+      "bodyBytes": 1288638,
+      "itemCount": 1229,
+      "classification": "PASS",
+      "sample": [
+        {
+          "margin_manager_id": "0x21a70cf4b17479cf734aef2300e4e57a22b8de32b6b5272c6a2f31dd532fc0d2",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "base_margin_pool_id": "0x53041c6f86c4782aabbfc1d4fe234a6d37160310c7ee740c915f0a01b7127344",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+          "base_asset_symbol": "SUI",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1262733830",
+          "base_asset": "10.00000000000000000000",
+          "quote_asset": "30.00000000000000000000",
+          "base_debt": "0",
+          "quote_debt": "31.82151200000000000000",
+          "base_pyth_price": 58383564,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99976624,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-01-22 04:49:07.116471",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "583971",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        },
+        {
+          "margin_manager_id": "0x11a09adb7e4f00a82dec552814fa70fb59dc8f946b16e76dfdc18410f523b9cd",
+          "deepbook_pool_id": "0x56a1c985c1f1123181d6b881714793689321ba24301b3585eec427436eb1c76d",
+          "base_margin_pool_id": "0x38decd3dbb62bd4723144349bf57bc403b393aee86a51596846a824a1e0c2c01",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+          "base_asset_symbol": "WAL",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1401620820",
+          "base_asset": "1.34315800000000000000",
+          "quote_asset": "2.05536200000000000000",
+          "base_debt": "0",
+          "quote_debt": "1.82561500000000000000",
+          "base_pyth_price": 1945280,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99976624,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-03-14 05:48:12.537483",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "19457",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        },
+        {
+          "margin_manager_id": "0x8a0fa4d75b9f0371c7134f6cd65c6e8f0d350ca80882574af63f46d635c09d63",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "base_margin_pool_id": "0x53041c6f86c4782aabbfc1d4fe234a6d37160310c7ee740c915f0a01b7127344",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+          "base_asset_symbol": "SUI",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1405218580",
+          "base_asset": "1.20000000000000000000",
+          "quote_asset": "3.37719400000000000000",
+          "base_debt": "0",
+          "quote_debt": "3.57594900000000000000",
+          "base_pyth_price": 58424763,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99977689,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-04-25 06:48:37.527830",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "584377",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        }
+      ]
+    },
+    {
+      "name": "margin_manager_states_all",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100.0",
+      "http": 200,
+      "ms": 1217,
+      "bodyBytes": 1433351,
+      "itemCount": 1365,
+      "classification": "PASS",
+      "sample": [
+        {
+          "margin_manager_id": "0x21a70cf4b17479cf734aef2300e4e57a22b8de32b6b5272c6a2f31dd532fc0d2",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "base_margin_pool_id": "0x53041c6f86c4782aabbfc1d4fe234a6d37160310c7ee740c915f0a01b7127344",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+          "base_asset_symbol": "SUI",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1262733830",
+          "base_asset": "10.00000000000000000000",
+          "quote_asset": "30.00000000000000000000",
+          "base_debt": "0",
+          "quote_debt": "31.82151200000000000000",
+          "base_pyth_price": 58383564,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99976624,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-01-22 04:49:07.116471",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "583971",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        },
+        {
+          "margin_manager_id": "0x11a09adb7e4f00a82dec552814fa70fb59dc8f946b16e76dfdc18410f523b9cd",
+          "deepbook_pool_id": "0x56a1c985c1f1123181d6b881714793689321ba24301b3585eec427436eb1c76d",
+          "base_margin_pool_id": "0x38decd3dbb62bd4723144349bf57bc403b393aee86a51596846a824a1e0c2c01",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+          "base_asset_symbol": "WAL",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1401620820",
+          "base_asset": "1.34315800000000000000",
+          "quote_asset": "2.05536200000000000000",
+          "base_debt": "0",
+          "quote_debt": "1.82561500000000000000",
+          "base_pyth_price": 1945280,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99976624,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-03-14 05:48:12.537483",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "19457",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        },
+        {
+          "margin_manager_id": "0x8a0fa4d75b9f0371c7134f6cd65c6e8f0d350ca80882574af63f46d635c09d63",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "base_margin_pool_id": "0x53041c6f86c4782aabbfc1d4fe234a6d37160310c7ee740c915f0a01b7127344",
+          "quote_margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "base_asset_id": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+          "base_asset_symbol": "SUI",
+          "quote_asset_id": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+          "quote_asset_symbol": "USDC",
+          "risk_ratio": "1.1405218580",
+          "base_asset": "1.20000000000000000000",
+          "quote_asset": "3.37719400000000000000",
+          "base_debt": "0",
+          "quote_debt": "3.57594900000000000000",
+          "base_pyth_price": 58424763,
+          "base_pyth_decimals": 8,
+          "quote_pyth_price": 99977689,
+          "quote_pyth_decimals": 8,
+          "created_at": "2026-04-25 06:48:37.527830",
+          "updated_at": "2026-12-25 15:20:57.819252",
+          "current_price": "584377",
+          "lowest_trigger_above_price": "18446744073709551615",
+          "highest_trigger_below_price": "0"
+        }
+      ]
+    },
+    {
+      "name": "margin_manager_created",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_created?limit=5",
+      "http": 200,
+      "ms": 315,
+      "bodyBytes": 3596,
+      "itemCount": 5,
+      "classification": "PASS",
+      "sample": [
+        {
+          "event_digest": "6DybXfktYNEoBoXKsRwTjLbGdgD4SurKcbK4qY3MEC7S1",
+          "digest": "6DybXfktYNEoBoXKsRwTjLbGdgD4SurKcbK4qY3MEC7S",
+          "sender": "0x84a92336490a956014abb29e070b1f272572f081624575e3757f9f5357d3448b",
+          "checkpoint": 359780141,
+          "checkpoint_timestamp_ms": 1798198417245,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0x48b2036af3c3c28b8d584bc5df93fc20f6774aeaa57d5fcf41fe27b7f4339d20",
+          "balance_manager_id": "0x1d0d166270f9a369a310a9fb38ee7cc8107e5f4755326b3e6ab5b107bcfb6adc",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "owner": "0x84a92336490a956014abb29e070b1f272572f081624575e3757f9f5357d3448b",
+          "onchain_timestamp": 1798198417245
+        },
+        {
+          "event_digest": "AgEsyusodmiu2TPCiAE5Gpi4yLK8VEi7bABLsuoJnUDL1",
+          "digest": "AgEsyusodmiu2TPCiAE5Gpi4yLK8VEi7bABLsuoJnUDL",
+          "sender": "0xe298560f87795e3b3a2c14c7a3bcdebd773c25d7a6509be8c3d59ece0e4da383",
+          "checkpoint": 359778562,
+          "checkpoint_timestamp_ms": 1798198033415,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0xc9bbb1e671eca63c328ba5362cd37078f80c166199b300880658efc0fb942fcb",
+          "balance_manager_id": "0x7d20a4c7e3626f56ba99b996738016f66f7b8229ab1be24e564d4d85b9d973fd",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "owner": "0xe298560f87795e3b3a2c14c7a3bcdebd773c25d7a6509be8c3d59ece0e4da383",
+          "onchain_timestamp": 1798198033347
+        },
+        {
+          "event_digest": "BLifMQLzCR1qKaiHJu3buTt88waZ35pyTsCPdgyUpDT31",
+          "digest": "BLifMQLzCR1qKaiHJu3buTt88waZ35pyTsCPdgyUpDT3",
+          "sender": "0xb3ff0c03bd3bab4a57214c36291faad44545033fa57173374135be1977ffebd0",
+          "checkpoint": 359777261,
+          "checkpoint_timestamp_ms": 1798197717632,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0x3075d8178e21164f8001005ab6370b9bedb197ca7dcded33a605d5c6d1a5a642",
+          "balance_manager_id": "0xe95f98888472eab9b4e22245c77441e173a57825f8d55603113b41dbe5a00e12",
+          "deepbook_pool_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+          "owner": "0xb3ff0c03bd3bab4a57214c36291faad44545033fa57173374135be1977ffebd0",
+          "onchain_timestamp": 1798197717574
+        }
+      ]
+    },
+    {
+      "name": "loan_borrowed",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/loan_borrowed?limit=5",
+      "http": 200,
+      "ms": 1196,
+      "bodyBytes": 2961,
+      "itemCount": 5,
+      "classification": "PASS",
+      "sample": [
+        {
+          "event_digest": "CK5pTsYEpNK96w7XpftHY26d8LMnUUjFmWwbrgx1eGcB4",
+          "digest": "CK5pTsYEpNK96w7XpftHY26d8LMnUUjFmWwbrgx1eGcB",
+          "sender": "0xc27904929803bbd0fae96095a3924c2ada646da359bee470a383b2f74c855979",
+          "checkpoint": 359836940,
+          "checkpoint_timestamp_ms": 1798212077319,
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "margin_manager_id": "0x9e6325762b06a53062a04dcef587c9a17192ba6cdba73e5283c80c7a05fe4a72",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "loan_amount": 221353,
+          "loan_shares": 208327,
+          "onchain_timestamp": 1798212077197
+        },
+        {
+          "event_digest": "Hb7d479yRrBsDmXuQMXgKGxt9tVKTpE3Aa3HiUY6CLcH4",
+          "digest": "Hb7d479yRrBsDmXuQMXgKGxt9tVKTpE3Aa3HiUY6CLcH",
+          "sender": "0xbcf2e502a4014ce6c61024a605e1e82df229227dc8aa4814b50147164b5f0dc0",
+          "checkpoint": 359836936,
+          "checkpoint_timestamp_ms": 1798212076333,
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "margin_manager_id": "0xaf064270d26e763496801638bd822f09be48943097dc6f332f79d13952385cc3",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "loan_amount": 223599,
+          "loan_shares": 210441,
+          "onchain_timestamp": 1798212076203
+        },
+        {
+          "event_digest": "CDorsvXC43wbsGVegbmXS8fnHJrdBd4rbrHAqS32Jxbp6",
+          "digest": "CDorsvXC43wbsGVegbmXS8fnHJrdBd4rbrHAqS32Jxbp",
+          "sender": "0xb3ff0c03bd3bab4a57214c36291faad44545033fa57173374135be1977ffebd0",
+          "checkpoint": 359836930,
+          "checkpoint_timestamp_ms": 1798212074881,
+          "package": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "margin_manager_id": "0x3075d8178e21164f8001005ab6370b9bedb197ca7dcded33a605d5c6d1a5a642",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "loan_amount": 391338,
+          "loan_shares": 368309,
+          "onchain_timestamp": 1798212074881
+        }
+      ]
+    },
+    {
+      "name": "loan_repaid",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/loan_repaid?limit=5",
+      "http": 200,
+      "ms": 346,
+      "bodyBytes": 2971,
+      "itemCount": 5,
+      "classification": "PASS",
+      "sample": [
+        {
+          "event_digest": "3LRiKrmFNkLsEDWHa2RsaNYifnF9PcJUsCbLnUMgTpHf3",
+          "digest": "3LRiKrmFNkLsEDWHa2RsaNYifnF9PcJUsCbLnUMgTpHf",
+          "sender": "0xd6779301cc29a86662f508067e9558a56f6794389305de9c4e61856187cb04b2",
+          "checkpoint": 359836944,
+          "checkpoint_timestamp_ms": 1798212078287,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0x415da2e5625a8c1fe3723a9e71e7f390fb0e1316f10d3b3db7c17493cabd82f8",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "repay_amount": 221097,
+          "repay_shares": 208086,
+          "onchain_timestamp": 1798212078227
+        },
+        {
+          "event_digest": "4TWyDLQRmYzmhSstX7UgRk8GPoSSRfQxJ5FoCgVjNsjT3",
+          "digest": "4TWyDLQRmYzmhSstX7UgRk8GPoSSRfQxJ5FoCgVjNsjT",
+          "sender": "0x84a92336490a956014abb29e070b1f272572f081624575e3757f9f5357d3448b",
+          "checkpoint": 359836944,
+          "checkpoint_timestamp_ms": 1798212078287,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0x48b2036af3c3c28b8d584bc5df93fc20f6774aeaa57d5fcf41fe27b7f4339d20",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "repay_amount": 391331,
+          "repay_shares": 368302,
+          "onchain_timestamp": 1798212078095
+        },
+        {
+          "event_digest": "FSnDfzMzfDvLrRN1J7HQjcwugi8nkwWZoDEQeDFduScp3",
+          "digest": "FSnDfzMzfDvLrRN1J7HQjcwugi8nkwWZoDEQeDFduScp",
+          "sender": "0xe298560f87795e3b3a2c14c7a3bcdebd773c25d7a6509be8c3d59ece0e4da383",
+          "checkpoint": 359836943,
+          "checkpoint_timestamp_ms": 1798212078032,
+          "package": "0x40fa183b5602cd0f6c4d7b16c08766ad8d7d581608fbe3b2570fe72ab4f5625f",
+          "margin_manager_id": "0xc9bbb1e671eca63c328ba5362cd37078f80c166199b300880658efc0fb942fcb",
+          "margin_pool_id": "0xba473d9ae278f10af75c50a8fa341e9c6a1c087dc91a3f23e8048baf67d0754f",
+          "repay_amount": 391344,
+          "repay_shares": 368314,
+          "onchain_timestamp": 1798212077839
+        }
+      ]
+    },
+    {
+      "name": "liquidations_probe",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/liquidations?limit=5",
+      "http": 404,
+      "ms": 316,
+      "bodyBytes": 0,
+      "itemCount": null,
+      "classification": "FAILED",
+      "sample": ""
+    },
+    {
+      "name": "liquidation_probe",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/liquidation?limit=5",
+      "http": 200,
+      "ms": 313,
+      "bodyBytes": 2,
+      "itemCount": 0,
+      "classification": "PASS",
+      "sample": []
+    },
+    {
+      "name": "portfolio_treasury",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/portfolio/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+      "http": 200,
+      "ms": 838,
+      "bodyBytes": 144,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": {
+        "margin_positions": [],
+        "collateral_balances": [],
+        "lp_positions": [],
+        "summary": {
+          "total_equity_usd": 0,
+          "total_debt_usd": 0,
+          "net_value_usd": 0
+        }
+      }
+    },
+    {
+      "name": "order_updates_SUI_USDC",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/order_updates/SUI_USDC?limit=5",
+      "http": 200,
+      "ms": 1136,
+      "bodyBytes": 1418,
+      "itemCount": 5,
+      "classification": "PASS",
+      "sample": [
+        {
+          "original_quantity": 1,
+          "status": "Canceled",
+          "balance_manager_id": "0xd965343f2a8f48f24b941437beef43a38162210c5ae61b82e7e6705863680c24",
+          "filled_quantity": 0,
+          "timestamp": 1798212082871,
+          "order_id": "7378716076227894090454597",
+          "type": "buy",
+          "remaining_quantity": 1,
+          "price": 0.4
+        },
+        {
+          "balance_manager_id": "0xa495f9c965fecbb65b62cae66eeeef46768efe941416d0d8db8c9778c562de40",
+          "filled_quantity": 0,
+          "timestamp": 1798212081868,
+          "type": "buy",
+          "price": 0.4,
+          "status": "Placed",
+          "remaining_quantity": 1,
+          "order_id": "7378716076227894090454568",
+          "original_quantity": 1
+        },
+        {
+          "remaining_quantity": 6854,
+          "balance_manager_id": "0xd98ae3b0d38f34ef1a1cc6c36f703f8873d7308a25d4ff88229820753e1fad63",
+          "filled_quantity": 0,
+          "timestamp": 1798212081600,
+          "original_quantity": 6854,
+          "price": 0.58388,
+          "order_id": "170141183460480002416617061249157233407",
+          "type": "sell",
+          "status": "Placed"
+        }
+      ]
+    },
+    {
+      "name": "trade_count_24h",
+      "url": "https://deepbook-indexer.mainnet.mystenlabs.com/trade_count?start_time=1798125666&end_time=1798212066",
+      "http": 200,
+      "ms": 343,
+      "bodyBytes": 5,
+      "itemCount": null,
+      "classification": "PASS",
+      "sample": 24643
+    }
+  ]
+}

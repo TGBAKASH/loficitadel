@@ -1,0 +1,1690 @@
+{
+  "ranAtIso": "2026-12-25T15:22:41.469Z",
+  "tide": [
+    {
+      "name": "coins.get_LOFI_EXACT",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI",
+      "http": 200,
+      "ms": 6286,
+      "cost": "1",
+      "rem": "913",
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+        "symbol": "LOFI",
+        "name": "LOFI",
+        "decimals": 9,
+        "description": "Lofi is everyone's favorite Yeti on Sui",
+        "iconUrl": "https://i.ibb.co/fM8QZXh/LOFI-PFP.png",
+        "verified": true,
+        "project": "Lofi The Yeti",
+        "links": [
+          {
+            "label": "X",
+            "url": "https://x.com/lofitheyeti"
+          },
+          {
+            "label": "Telegram",
+            "url": "https://t.me/LofiOnSui"
+          },
+          {
+            "label": "Website",
+            "url": "https://lofitheyeti.com/"
+          }
+        ],
+        "supply": {
+          "total": {
+            "amountRaw": "1000000000000000000",
+            "amount": 1000000000
+          },
+          "circulating": {
+            "amountRaw": "1000000000000000000",
+            "amount": 1000000000
+          },
+          "circulatingMethod": "Circulating supply as market cap divided by price. Locked, vested and team-held balances are excluded; it is not computed on chain."
+        },
+        "price": {
+          "usd": 0.005011008859246083,
+          "priceAsOf": "2026-12-25T15:22:50.673Z",
+          "change": {
+            "m5": null,
+            "h1": -1.04,
+            "h6": -1.25,
+            "h24": 4.177090551533236
+          }
+        },
+        "marketCap": {
+          "usd": 5011632.45,
+          "priceAsOf": "2026-12-25T15:22:50.673Z"
+        },
+        "fullyDilutedValue": {
+          "usd": 5011008.86,
+          "priceAsOf": "2026-12-25T15:22:50.673Z"
+        },
+        "volume24h": {
+          "usd": 5489.95,
+          "priceAsOf": "2026-12-25T15:22:50.673Z"
+        },
+        "liquidity": {
+          "usd": 99013.51,
+          "priceAsOf": "2026-12-25T15:22:50.673Z"
+        },
+        "totalLp": {
+          "usd": 94386,
+          "priceAsOf": "2026-12-25T15:22:50.673Z",
+          "pools": 17
+        },
+        "holders": 23266,
+        "publisher": {
+          "address": "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab",
+          "name": null,
+          "label": "LOFI deployer"
+        },
+        "publishedAt": {
+          "timestamp": "2024-11-22T23:09:55.030Z",
+          "checkpoint": 82695442,
+          "digest": "3rpEojXy4Biq91csLyDLNzuvwwgLaZxEiPTG18qgmc1H"
+        },
+        "authority": {
+          "mintable": false,
+          "mint": {
+            "status": "fixed",
+            "holder": null,
+            "note": "Supply is fixed at 1,000,000,000 LOFI: the TreasuryCap was frozen (made immutable), so nobody can mint or burn through it."
+          },
+          "treasuryCap": "frozen",
+          "regulated": false,
+          "metadataMutable": false
+        },
+        "partial": false,
+        "asOf": {
+          "checkpoint": 359837255,
+          "timestamp": "2026-12-25T15:22:50.191Z",
+          "lagMs": 482
+        }
+      }
+    },
+    {
+      "name": "coins.security_LOFI_EXACT",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI/security",
+      "http": 200,
+      "ms": 808,
+      "cost": "2",
+      "rem": "911",
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+        "level": "ok",
+        "summary": "No issues found",
+        "honeypot": false,
+        "flagged": false,
+        "verified": true,
+        "authority": {
+          "mintable": false,
+          "mint": {
+            "status": "fixed",
+            "holder": null,
+            "note": "Supply is fixed at 1,000,000,000 LOFI: the TreasuryCap was frozen (made immutable), so nobody can mint or burn through it."
+          },
+          "treasuryCap": "frozen",
+          "capHolder": null,
+          "regulated": false,
+          "metadataMutable": false,
+          "sentences": [
+            "Supply is fixed at 1,000,000,000 LOFI: the TreasuryCap was frozen (made immutable), so nobody can mint or burn through it.",
+            "Not regulated: LOFI has no deny list, so nobody can block addresses that hold it.",
+            "Metadata is locked: the MetadataCap was deleted."
+          ]
+        },
+        "checks": [
+          {
+            "key": "[REDACTED]",
+            "level": "ok",
+            "text": "Wallets tied to the dev hold under 10%."
+          }
+        ],
+        "updatedAt": "2026-12-25T15:22:50.214Z",
+        "asOf": {
+          "checkpoint": 359837322,
+          "timestamp": "2026-12-25T15:22:50.191Z",
+          "lagMs": 1976
+        }
+      }
+    },
+    {
+      "name": "coins.holders_LOFI_EXACT",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI/holders?limit=5",
+      "http": 200,
+      "ms": 799,
+      "cost": "5",
+      "rem": "906",
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+        "holderCount": 23266,
+        "top10Pct": 18.4176,
+        "items": [
+          {
+            "rank": 1,
+            "owner": {
+              "address": "0x4c54bea73565cf1c8f3f747834ebf52a683590af30e463fcbba39d2ec5cb316a",
+              "name": null,
+              "label": null
+            },
+            "balance": {
+              "amountRaw": "47394258670500000",
+              "amount": 47394258.6705,
+              "decimals": 9
+            },
+            "pctSupply": 4.7394,
+            "value": {
+              "usd": 237493.050075,
+              "priceAsOf": "2026-12-25T15:22:53.628Z"
+            },
+            "kind": "wallet",
+            "parts": {
+              "wallet": 47394258.6705
+            }
+          },
+          {
+            "rank": 2,
+            "owner": {
+              "address": "0xf8b7b95d01ae79756fc3d1bc58675e59a17f07cdafe3d31ea57425adbec2d43f",
+              "name": null,
+              "label": "MEXC Hot Wallet 1"
+            },
+            "balance": {
+              "amountRaw": "28231761475238182",
+              "amount": 28231761.47523818,
+              "decimals": 9
+            },
+            "pctSupply": 2.8232,
+            "value": {
+              "usd": 141469.606865,
+              "priceAsOf": "2026-12-25T15:22:53.628Z"
+            },
+            "kind": "wallet",
+            "parts": {
+              "wallet": 28231761.475238185
+            }
+          },
+          {
+            "rank": 3,
+            "owner": {
+              "address": "0x62f36b79d7ea8ae189491854edd9318b29c75346792177b230a95f333ffa53ad",
+              "name": null,
+              "label": "Gate Hot Wallet 1"
+            },
+            "balance": {
+              "amountRaw": "20546530342123647",
+              "amount": 20546530.342123646,
+              "decimals": 9
+            },
+            "pctSupply": 2.0547,
+            "value": {
+              "usd": 102958.845571,
+              "priceAsOf": "2026-12-25T15:22:53.628Z"
+            },
+            "kind": "wallet",
+            "parts": {
+              "wallet": 20546530.342123646
+            }
+          },
+          {
+            "rank": 4,
+            "owner": {
+              "address": "0x03b61aa716ed743fe9c0a58b8e7cc9e1b8d8b4f63bb955d19fe28e7b7d5de72e",
+              "name": null,
+              "label": "Kraken Hot Wallet 1"
+            },
+            "balance": {
+              "amountRaw": "17716604182759852",
+              "amount": 17716604.18275985,
+              "decimals": 9
+            },
+            "pctSupply": 1.7717,
+            "value": {
+              "usd": 88778.060516,
+              "priceAsOf": "2026-12-25T15:22:53.628Z"
+            },
+            "kind": "wallet",
+            "parts": {
+              "wallet": 17716604.18275985
+            }
+          },
+          {
+            "rank": 5,
+            "owner": {
+              "address": "0x0bb1836439d48796bf935759fad3479ef86198358d8665da8145573c80819e2e",
+              "name": null,
+              "label": null
+            },
+            "balance": {
+              "amountRaw": "15887594140800000",
+              "amount": 15887594.1408,
+              "decimals": 9
+            },
+            "pctSupply": 1.5888,
+            "value": {
+              "usd": 79612.874992,
+              "priceAsOf": "2026-12-25T15:22:53.628Z"
+            },
+            "kind": "wallet",
+            "parts": {
+              "wallet": 15887594.1408
+            }
+          }
+        ],
+        "cursor": "eyJvIjo1fQ",
+        "asOf": {
+          "checkpoint": 359837322,
+          "timestamp": "2026-12-25T15:22:53.140Z",
+          "lagMs": 489
+        }
+      }
+    },
+    {
+      "name": "coins.pools_LOFI_EXACT",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI/pools?limit=5",
+      "http": 200,
+      "ms": 928,
+      "cost": "2",
+      "rem": "904",
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+        "items": [
+          {
+            "pool": "0xd6147f5f50e2f9f593557e497c9ee0f2387652e2a4ad73ee28bd0bdef5e3f51d",
+            "name": "LOFI/SUI 1% (Turbos)",
+            "venue": "Turbos",
+            "feeTierPct": 1,
+            "tvl": {
+              "usd": 66934.24,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "volume24h": {
+              "usd": 1597.57,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "trades24h": 22,
+            "traders24h": 9
+          },
+          {
+            "pool": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d",
+            "name": "LOFI/SUI 0.25% (Cetus)",
+            "venue": "Cetus",
+            "feeTierPct": 0.25,
+            "tvl": {
+              "usd": 24941.66,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "volume24h": {
+              "usd": 3709.56,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "trades24h": 58,
+            "traders24h": 19
+          },
+          {
+            "pool": "0xa8d1a6ce2fcc2b5eda70394eb41cd58cfaf3d006dac066496c2d70dab47b9943",
+            "name": "LOFI/USDC 0.6% (Cetus)",
+            "venue": "Cetus",
+            "feeTierPct": 0.6,
+            "tvl": {
+              "usd": 630.36,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "volume24h": {
+              "usd": 0,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "trades24h": 0,
+            "traders24h": 0
+          },
+          {
+            "pool": "0xa139b136aaf9167a62626e17e66bbe53e51df3b10b2b408241ecf196cb83f7c8",
+            "name": "LOFI/CETUS 0.25% (Cetus)",
+            "venue": "Cetus",
+            "feeTierPct": 0.25,
+            "tvl": {
+              "usd": 1600.87,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "volume24h": {
+              "usd": 138.83,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "trades24h": 4,
+            "traders24h": 2
+          },
+          {
+            "pool": "0xddb288a3c8d497920c532f4e6246bc11c1aeedda811108e065e423e1855d1760",
+            "name": "LOFI/SUI (Momentum)",
+            "venue": "Momentum",
+            "feeTierPct": null,
+            "tvl": {
+              "usd": 2098.46,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "volume24h": {
+              "usd": 44,
+              "priceAsOf": "2026-12-25T15:22:55.211Z"
+            },
+            "trades24h": 1,
+            "traders24h": 1
+          }
+        ],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359837322,
+          "timestamp": "2026-12-25T15:22:53.140Z",
+          "lagMs": 1529
+        }
+      }
+    },
+    {
+      "name": "coins.holdersAt_LOFI_EXACT",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI/holders-at?datetime=2026-11-01%2000:00:00&limit=5",
+      "http": 500,
+      "ms": 752,
+      "cost": "0",
+      "rem": "904",
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "internal",
+          "message": "internal error",
+          "status": 500,
+          "docs": "https://tide.ad/docs/errors#internal"
+        }
+      }
+    },
+    {
+      "name": "coins.prices_hist_FIXED",
+      "url": "https://api.tide.ad/v1/prices",
+      "http": 200,
+      "ms": 461,
+      "cost": "1",
+      "rem": "903",
+      "classification": "PASS",
+      "sample": {
+        "items": [
+          {
+            "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+            "symbol": "SUI",
+            "usd": 0.5498273109096856,
+            "priceAsOf": "2026-12-22T06:06:30.000Z"
+          },
+          {
+            "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+            "symbol": "LOFI",
+            "usd": 0.0045575028856207145,
+            "priceAsOf": "2026-12-22T06:06:30.000Z"
+          },
+          {
+            "coinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "symbol": "USDC",
+            "usd": 1,
+            "priceAsOf": "2026-12-22T06:06:30.000Z"
+          },
+          {
+            "coinType": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+            "symbol": "DEEP",
+            "usd": 0.009541448160359869,
+            "priceAsOf": "2026-12-22T06:06:30.000Z"
+          }
+        ],
+        "at": "2026-12-22T06:06:30.000Z",
+        "asOf": {
+          "checkpoint": 359837322,
+          "timestamp": "2026-12-25T15:22:55.294Z",
+          "lagMs": 1496
+        }
+      }
+    },
+    {
+      "name": "sql.execute_fixed",
+      "url": "https://api.tide.ad/v1/sql/execute",
+      "http": 200,
+      "ms": 316,
+      "cost": "0",
+      "rem": "882",
+      "classification": "PASS",
+      "sample": {
+        "execution_id": "0101A2ADCC74E5ECCE80456AE2F4B78141",
+        "query_id": null,
+        "state": "QUERY_STATE_COMPLETED",
+        "is_execution_finished": true,
+        "submitted_at": "2026-12-25T15:23:07.365Z",
+        "expires_at": "2026-12-26T15:23:07.365Z",
+        "execution_started_at": "2026-12-25T15:23:07.368Z",
+        "execution_ended_at": "2026-12-25T15:23:07.378Z",
+        "result_metadata": {
+          "column_names": [
+            "ok",
+            "ts"
+          ],
+          "column_types": [
+            "UInt8",
+            "DateTime"
+          ],
+          "row_count": 1,
+          "result_set_bytes": 109,
+          "total_row_count": 1,
+          "datapoint_count": 2,
+          "pending_time_millis": 3,
+          "execution_time_millis": 2
+        },
+        "as_of": {
+          "checkpoint": 359837322,
+          "timestamp": "2026-12-25T15:23:06.531Z",
+          "lag_ms": 837
+        },
+        "stats": {
+          "rows_read": 1,
+          "bytes_read": 1,
+          "elapsed_ms": 2,
+          "credits": 21,
+          "cached": false,
+          "truncated": false
+        }
+      }
+    }
+  ],
+  "inodra": [
+    {
+      "name": "indexed.coin_holders_LOFI_EXACT",
+      "url": "https://mainnet-api.inodra.com/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3ALOFI%3A%3ALOFI/holders?limit=5",
+      "http": 200,
+      "ms": 1033,
+      "cost": "2",
+      "rem": "999953",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+          "holderCount": 23109,
+          "holders": [
+            {
+              "address": "0x4c54bea73565cf1c8f3f747834ebf52a683590af30e463fcbba39d2ec5cb316a",
+              "balance": "47394258670500000"
+            },
+            {
+              "address": "0xf8b7b95d01ae79756fc3d1bc58675e59a17f07cdafe3d31ea57425adbec2d43f",
+              "balance": "28231761475238182"
+            },
+            {
+              "address": "0x62f36b79d7ea8ae189491854edd9318b29c75346792177b230a95f333ffa53ad",
+              "balance": "20546530342123647"
+            },
+            {
+              "address": "0x03b61aa716ed743fe9c0a58b8e7cc9e1b8d8b4f63bb955d19fe28e7b7d5de72e",
+              "balance": "17716604182759852"
+            },
+            {
+              "address": "0x0bb1836439d48796bf935759fad3479ef86198358d8665da8145573c80819e2e",
+              "balance": "15887594140800000"
+            }
+          ],
+          "nextCursor": "MTU4ODc1OTQxNDA4MDAwMDA6MjQxMTgzODIz"
+        },
+        "checkpoint": 359836599,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837379,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:03.986Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.balances_at_2026_11_01",
+      "url": "https://mainnet-api.inodra.com/v1/accounts/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/balances-at?at=2026-11-01T00:00:00Z",
+      "http": 200,
+      "ms": 440,
+      "cost": "2",
+      "rem": "999951",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+          "asOfCheckpoint": 340305463,
+          "asOfTimestamp": "2026-10-31T23:59:59.766Z",
+          "balances": [
+            {
+              "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+              "balance": "2827975397004"
+            },
+            {
+              "coinType": "0x061058119a563c1ed6d4b28add84c81a3368903eb228e855bc00fb4c07a61b63::asuiio::ASUIIO",
+              "balance": "1000000000"
+            },
+            {
+              "coinType": "0x228c580891953873670a13c4dc2e4eb84cae59925a3c774b978af134212092b5::template::TEMPLATE",
+              "balance": "10000000"
+            },
+            {
+              "coinType": "0x2f55712d7b671e8ecf68b127fbcc9ebae397decca4b374ac8020600d7e007570::suipump::SUIPUMP",
+              "balance": "1000000000000"
+            },
+            {
+              "coinType": "0x3ef6834674d219f49cc301b9237d6055e0e959406a26f3f51ddfa86fab693972::gmb::GMB",
+              "balance": "3000000000"
+            }
+          ],
+          "staked": {
+            "epoch": 1297,
+            "principal": "0",
+            "value": "0",
+            "unrealisedRewards": "0",
+            "realisedRewards": "0",
+            "byValidator": []
+          }
+        },
+        "checkpoint": 359837379,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837379,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:03.986Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.balances_at_2025_12_31",
+      "url": "https://mainnet-api.inodra.com/v1/accounts/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/balances-at?at=2025-12-31T23:59:59Z",
+      "http": 200,
+      "ms": 451,
+      "cost": "2",
+      "rem": "999949",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+          "asOfCheckpoint": 229588350,
+          "asOfTimestamp": "2025-12-31T23:59:58.854Z",
+          "balances": [
+            {
+              "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+              "balance": "444012951779"
+            },
+            {
+              "coinType": "0x061058119a563c1ed6d4b28add84c81a3368903eb228e855bc00fb4c07a61b63::asuiio::ASUIIO",
+              "balance": "1000000000"
+            },
+            {
+              "coinType": "0x3ef6834674d219f49cc301b9237d6055e0e959406a26f3f51ddfa86fab693972::gmb::GMB",
+              "balance": "3000000000"
+            },
+            {
+              "coinType": "0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS",
+              "balance": "100000"
+            },
+            {
+              "coinType": "0x69684a589531c1adfd372adf648f0635e388d59f6b7b9e4ad92de89b3361d756::baku::BAKU",
+              "balance": "10000000"
+            }
+          ],
+          "staked": {
+            "epoch": 994,
+            "principal": "0",
+            "value": "0",
+            "unrealisedRewards": "0",
+            "realisedRewards": "0",
+            "byValidator": []
+          }
+        },
+        "checkpoint": 359837379,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837379,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:03.986Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.stats_protocols",
+      "url": "https://mainnet-api.inodra.com/v1/chain/stats/protocols",
+      "http": 200,
+      "ms": 372,
+      "cost": "2",
+      "rem": "999947",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "from": "2026-12-18",
+          "to": "2026-12-24",
+          "protocols": [
+            {
+              "id": "cetus",
+              "name": "Cetus",
+              "category": "dex",
+              "transactions": 565899,
+              "users": 15342,
+              "previous": {
+                "transactions": 589707,
+                "users": 12681
+              }
+            },
+            {
+              "id": "bluefin",
+              "name": "Bluefin",
+              "category": "dex",
+              "transactions": 433668,
+              "users": 4080,
+              "previous": {
+                "transactions": 773392,
+                "users": 4491
+              }
+            },
+            {
+              "id": "magma",
+              "name": "Magma",
+              "category": "dex",
+              "transactions": 262797,
+              "users": 807,
+              "previous": {
+                "transactions": 207294,
+                "users": 720
+              }
+            },
+            {
+              "id": "deepbook",
+              "name": "DeepBook",
+              "category": "dex",
+              "transactions": 188438,
+              "users": 1226,
+              "previous": {
+                "transactions": 279586,
+                "users": 1582
+              }
+            },
+            {
+              "id": "turbos",
+              "name": "Turbos",
+              "category": "dex",
+              "transactions": 184975,
+              "users": 2789,
+              "previous": {
+                "transactions": 165917,
+                "users": 2929
+              }
+            }
+          ]
+        },
+        "checkpoint": 359837379,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837379,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:03.986Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.package_stats_LOFI",
+      "url": "https://mainnet-api.inodra.com/v1/packages/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503/stats",
+      "http": 200,
+      "ms": 311,
+      "cost": "2",
+      "rem": "999945",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "packageId": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503",
+          "uniqueSenders": 0,
+          "days": []
+        },
+        "checkpoint": 359837379,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837379,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:03.986Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.wallet_stakes_treasury",
+      "url": "https://mainnet-api.inodra.com/v1/accounts/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/stakes",
+      "http": 200,
+      "ms": 407,
+      "cost": "2",
+      "rem": "999943",
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+          "asOfCheckpoint": 359837399,
+          "asOfTimestamp": "2026-12-25T15:23:08.709Z",
+          "epoch": 1352,
+          "positions": [],
+          "summary": {
+            "principal": "0",
+            "value": "0",
+            "unrealisedRewards": "0",
+            "realisedRewards": "0"
+          },
+          "byValidator": []
+        },
+        "checkpoint": 359837399,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359837399,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:23:08.709Z",
+          "fromGenesis": true
+        }
+      }
+    }
+  ],
+  "sui": [
+    {
+      "name": "serviceConfig_fixed",
+      "url": "https://graphql.mainnet.sui.io/graphql",
+      "http": 200,
+      "ms": 1409,
+      "cost": null,
+      "rem": null,
+      "classification": "PARTIAL",
+      "sample": {
+        "data": null,
+        "errors": [
+          {
+            "message": "Unknown field \"requestTimeoutMs\" on type \"ServiceConfig\". Did you mean \"queryTimeoutMs\"?",
+            "locations": [
+              {
+                "line": 9,
+                "column": 9
+              }
+            ],
+            "extensions": {
+              "code": "GRAPHQL_VALIDATION_FAILED"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "defi": [
+    {
+      "name": "aftermath_perps_all_markets_usdc",
+      "url": "https://aftermath.finance/api/perpetuals/all-markets",
+      "http": 200,
+      "ms": 704,
+      "cost": null,
+      "rem": null,
+      "classification": "PASS",
+      "sample": {
+        "markets": [
+          {
+            "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+            "objectId": "0xaa1c80e65f738cf2b41063f5f9982565fa79668308cf534245a09398e82017dd",
+            "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "marketParams": {
+              "marginRatioInitial": 0.06666666666666667,
+              "marginRatioMaintenance": 0.03333333333333333,
+              "baseAssetSymbol": "AAPLUSD",
+              "basePriceFeedId": 41,
+              "collateralPriceFeedId": 1,
+              "fundingFrequencyMs": "3600000n",
+              "fundingPeriodMs": "604800000n",
+              "premiumTwapFrequencyMs": "60000n",
+              "premiumTwapPeriodMs": "3600000n",
+              "spreadTwapFrequencyMs": "5000n",
+              "spreadTwapPeriodMs": "60000n",
+              "makerFee": -0.00005,
+              "takerFee": 0.00045,
+              "liquidationFee": 0.002,
+              "insuranceFundFee": 0.0005,
+              "minOrderUsdValue": 1,
+              "lotSize": "10000n",
+              "tickSize": "10000n",
+              "scalingFactor": 0.000001,
+              "priorityTakerFee": 0.001,
+              "maxPendingOrders": "80n",
+              "baseOracleTolerance": "15000n",
+              "collateralOracleTolerance": "30000n",
+              "maxOpenInterest": 2000
+            },
+            "marketState": {
+              "cumFundingRateLong": 6.473302322422052,
+              "cumFundingRateShort": 6.473302322422052,
+              "fundingLastUpdateTimestamp": 1798210817376,
+              "premiumTwap": -0.5801900874146336,
+              "premiumTwapLastUpdateTimestamp": 1798212131180,
+              "spreadTwap": -0.9004856391566367,
+              "spreadTwapLastUpdateTimestamp": 1798212184049,
+              "openInterest": 9.94283,
+              "feesAccrued": 391.63443206834637
+            },
+            "collateralPrice": 0.99976278,
+            "indexPrice": 345.535,
+            "estimatedFundingRate": -0.000009994681942747053,
+            "nextFundingTimestampMs": "1798214400000n"
+          },
+          {
+            "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+            "objectId": "0x8d7bfd380f89e0998a0d71cf46615948f4f2fab3d3904fe8a522c50a8cb0f3df",
+            "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "marketParams": {
+              "marginRatioInitial": 0.2,
+              "marginRatioMaintenance": 0.1,
+              "baseAssetSymbol": "AMCUSD",
+              "basePriceFeedId": 29,
+              "collateralPriceFeedId": 1,
+              "fundingFrequencyMs": "3600000n",
+              "fundingPeriodMs": "604800000n",
+              "premiumTwapFrequencyMs": "60000n",
+              "premiumTwapPeriodMs": "3600000n",
+              "spreadTwapFrequencyMs": "5000n",
+              "spreadTwapPeriodMs": "60000n",
+              "makerFee": -0.00005,
+              "takerFee": 0.00045,
+              "liquidationFee": 0.002,
+              "insuranceFundFee": 0.0005,
+              "minOrderUsdValue": 1,
+              "lotSize": "10000n",
+              "tickSize": "10000n",
+              "scalingFactor": 0.000001,
+              "priorityTakerFee": 0.001,
+              "maxPendingOrders": "80n",
+              "baseOracleTolerance": "15000n",
+              "collateralOracleTolerance": "30000n",
+              "maxOpenInterest": 250000
+            },
+            "marketState": {
+              "cumFundingRateLong": -0.23890155555503628,
+              "cumFundingRateShort": -0.23890155555503628,
+              "fundingLastUpdateTimestamp": 1798210822181,
+              "premiumTwap": -0.036264465856371025,
+              "premiumTwapLastUpdateTimestamp": 1798212138658,
+              "spreadTwap": -0.03543641542072158,
+              "spreadTwapLastUpdateTimestamp": 1798212188219,
+              "openInterest": 1148.85544,
+              "feesAccrued": 314.4112354244229
+            },
+            "collateralPrice": 0.99976278,
+            "indexPrice": 3.905,
+            "estimatedFundingRate": -0.000055277827352556283,
+            "nextFundingTimestampMs": "1798214400000n"
+          },
+          {
+            "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+            "objectId": "0xe35c3bd7ac6356356abea8bc8da44050aeec42baf6db700794f1f22a0358faf0",
+            "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "marketParams": {
+              "marginRatioInitial": 0.1,
+              "marginRatioMaintenance": 0.05,
+              "baseAssetSymbol": "AMDUSD",
+              "basePriceFeedId": 79,
+              "collateralPriceFeedId": 1,
+              "fundingFrequencyMs": "3600000n",
+              "fundingPeriodMs": "604800000n",
+              "premiumTwapFrequencyMs": "60000n",
+              "premiumTwapPeriodMs": "3600000n",
+              "spreadTwapFrequencyMs": "5000n",
+              "spreadTwapPeriodMs": "60000n",
+              "makerFee": -0.00005,
+              "takerFee": 0.00045,
+              "liquidationFee": 0.002,
+              "insuranceFundFee": 0.0005,
+              "minOrderUsdValue": 1,
+              "lotSize": "1000n",
+              "tickSize": "100000n",
+              "scalingFactor": 0.000001,
+              "priorityTakerFee": 0.001,
+              "maxPendingOrders": "80n",
+              "baseOracleTolerance": "15000n",
+              "collateralOracleTolerance": "30000n",
+              "maxOpenInterest": 1420
+            },
+            "marketState": {
+              "cumFundingRateLong": 7.218273854076385,
+              "cumFundingRateShort": 7.218273854076385,
+              "fundingLastUpdateTimestamp": 1798210806307,
+              "premiumTwap": -1.9422084110452322,
+              "premiumTwapLastUpdateTimestamp": 1798212131578,
+              "spreadTwap": -2.8439049281941386,
+              "spreadTwapLastUpdateTimestamp": 1798212184741,
+              "openInterest": 4.94069,
+              "feesAccrued": 240.99954491412308
+            },
+            "collateralPrice": 0.99976278,
+            "indexPrice": 479.425,
+            "estimatedFundingRate": -0.000024113812069582753,
+            "nextFundingTimestampMs": "1798214400000n"
+          },
+          {
+            "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+            "objectId": "0xce0e949fa3f3f648e89eb17d82c85c40770a5d2556bc29c43e0204dfb12d5dc8",
+            "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "marketParams": {
+              "marginRatioInitial": 0.1,
+              "marginRatioMaintenance": 0.05,
+              "baseAssetSymbol": "ANTUSD",
+              "basePriceFeedId": 64,
+              "collateralPriceFeedId": 1,
+              "fundingFrequencyMs": "3600000n",
+              "fundingPeriodMs": "86400000n",
+              "premiumTwapFrequencyMs": "60000n",
+              "premiumTwapPeriodMs": "3600000n",
+              "spreadTwapFrequencyMs": "5000n",
+              "spreadTwapPeriodMs": "60000n",
+              "makerFee": -0.00005,
+              "takerFee": 0.00045,
+              "liquidationFee": 0.002,
+              "insuranceFundFee": 0.0005,
+              "minOrderUsdValue": 1,
+              "lotSize": "10000n",
+              "tickSize": "10000n",
+              "scalingFactor": 0.000001,
+              "priorityTakerFee": 0.001,
+              "maxPendingOrders": "80n",
+              "baseOracleTolerance": "15000n",
+              "collateralOracleTolerance": "30000n",
+              "maxOpenInterest": 6700
+            },
+            "marketState": {
+              "cumFundingRateLong": -1.7404514842628949,
+              "cumFundingRateShort": -1.7404514842628949,
+              "fundingLastUpdateTimestamp": 1798210800171,
+              "premiumTwap": -0.07553458667181998,
+              "premiumTwapLastUpdateTimestamp": 1798212167075,
+              "spreadTwap": -0.0900564620954939,
+              "spreadTwapLastUpdateTimestamp": 1798212187425,
+              "openInterest": 87.38188,
+              "feesAccrued": 2185.0622708213264
+            },
+            "collateralPrice": 0.99976278,
+            "indexPrice": 157.21116,
+            "estimatedFundingRate": -0.000020019408575441874,
+            "nextFundingTimestampMs": "1798214400000n"
+          },
+          {
+            "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+            "objectId": "0x1c39f65343f36c2dcdd8a2b386d5f77fa29a14d856762200cdd1dabeb7583036",
+            "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "marketParams": {
+              "marginRatioInitial": 0.1,
+              "marginRatioMaintenance": 0.05,
+              "baseAssetSymbol": "AVAXUSD",
+              "basePriceFeedId": 77,
+              "collateralPriceFeedId": 1,
+              "fundingFrequencyMs": "3600000n",
+              "fundingPeriodMs": "28800000n",
+              "premiumTwapFrequencyMs": "60000n",
+              "premiumTwapPeriodMs": "3600000n",
+              "spreadTwapFrequencyMs": "5000n",
+              "spreadTwapPeriodMs": "60000n",
+              "makerFee": -0.00005,
+              "takerFee": 0.00045,
+              "liquidationFee": 0.002,
+              "insuranceFundFee": 0.0005,
+              "minOrderUsdValue": 1,
+              "lotSize": "10000n",
+              "tickSize": "10000n",
+              "scalingFactor": 0.000001,
+              "priorityTakerFee": 0.001,
+              "maxPendingOrders": "80n",
+              "baseOracleTolerance": "15000n",
+              "collateralOracleTolerance": "30000n",
+              "maxOpenInterest": 90000
+            },
+            "marketState": {
+              "cumFundingRateLong": -0.2790862077022292,
+              "cumFundingRateShort": -0.2790862077022292,
+              "fundingLastUpdateTimestamp": 1798210805782,
+              "premiumTwap": -0.001082969902389577,
+              "premiumTwapLastUpdateTimestamp": 1798212142734,
+              "spreadTwap": -0.00029881172084701,
+              "spreadTwapLastUpdateTimestamp": 1798212178799,
+              "openInterest": 990.97572,
+              "feesAccrued": 456.3977161864286
+            },
+            "collateralPrice": 0.99976278,
+            "indexPrice": 5.913743975261601,
+            "estimatedFundingRate": -0.0000228909534070095,
+            "nextFundingTimestampMs": "1798214400000n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "aftermath_perps_markets_post",
+      "url": "https://aftermath.finance/api/perpetuals/markets",
+      "http": 200,
+      "ms": 851,
+      "cost": null,
+      "rem": null,
+      "classification": "PASS",
+      "sample": {
+        "marketDatas": [
+          {
+            "market": {
+              "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+              "objectId": "0xdc6c56990c660a57ac5f8a4f66238be7d09365dc181a79abdbe400c28a727305",
+              "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "marketParams": {
+                "marginRatioInitial": 0.1,
+                "marginRatioMaintenance": 0.05,
+                "baseAssetSymbol": "MRVLUSD",
+                "basePriceFeedId": 28,
+                "collateralPriceFeedId": 1,
+                "fundingFrequencyMs": "3600000n",
+                "fundingPeriodMs": "604800000n",
+                "premiumTwapFrequencyMs": "60000n",
+                "premiumTwapPeriodMs": "3600000n",
+                "spreadTwapFrequencyMs": "5000n",
+                "spreadTwapPeriodMs": "60000n",
+                "makerFee": -0.00005,
+                "takerFee": 0.00045,
+                "liquidationFee": 0.002,
+                "insuranceFundFee": 0.0005,
+                "minOrderUsdValue": 1,
+                "lotSize": "10000n",
+                "tickSize": "10000n",
+                "scalingFactor": 0.000001,
+                "priorityTakerFee": 0.001,
+                "maxPendingOrders": "80n",
+                "baseOracleTolerance": "15000n",
+                "collateralOracleTolerance": "30000n",
+                "maxOpenInterest": 3000
+              },
+              "marketState": {
+                "cumFundingRateLong": 3.185708194938072,
+                "cumFundingRateShort": 3.185708194938072,
+                "fundingLastUpdateTimestamp": 1798210805596,
+                "premiumTwap": -0.6596430435913507,
+                "premiumTwapLastUpdateTimestamp": 1798212148885,
+                "spreadTwap": -0.950044730710864,
+                "spreadTwapLastUpdateTimestamp": 1798212184541,
+                "openInterest": 12.17209,
+                "feesAccrued": 662.9248389390367
+              },
+              "collateralPrice": 0.99976378,
+              "indexPrice": 159.83939,
+              "estimatedFundingRate": -0.000024564950404551426,
+              "nextFundingTimestampMs": "1798214400000n"
+            },
+            "metadata": {
+              "symbol": "MRVL",
+              "language": "en",
+              "description": "MRVL references 1 share of Marvell Technology, Inc. common stock (Nasdaq: MRVL), quoted in USD. Marvell designs custom silicon, networking, and storage chips for data centers and telecom infrastructur...",
+              "category": "TradFi",
+              "tags": [
+                "Stocks",
+                "Semis"
+              ],
+              "image": "https://coin-icons-cdn.aftermath.finance/markets/mrvl.svg",
+              "collateralSymbol": "USDC",
+              "session": {
+                "id": "us_equities_extended",
+                "name": "US equities, extended hours",
+                "isOpen": false,
+                "nextTransitionAt": 1798419600000,
+                "closedSince": 1798149600000,
+                "timezone": "America/New_York"
+              }
+            }
+          },
+          {
+            "market": {
+              "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+              "objectId": "0x35fb3ffdf948c279aaad16d441c87a85cd0591946200f3af3c8f00b2bde9e739",
+              "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "marketParams": {
+                "marginRatioInitial": 0.3333333333,
+                "marginRatioMaintenance": 0.1666666667,
+                "baseAssetSymbol": "STRKUSD",
+                "basePriceFeedId": 87,
+                "collateralPriceFeedId": 1,
+                "fundingFrequencyMs": "3600000n",
+                "fundingPeriodMs": "28800000n",
+                "premiumTwapFrequencyMs": "60000n",
+                "premiumTwapPeriodMs": "3600000n",
+                "spreadTwapFrequencyMs": "5000n",
+                "spreadTwapPeriodMs": "60000n",
+                "makerFee": -0.00005,
+                "takerFee": 0.00045,
+                "liquidationFee": 0.002,
+                "insuranceFundFee": 0.0005,
+                "minOrderUsdValue": 1,
+                "lotSize": "100000n",
+                "tickSize": "1000n",
+                "scalingFactor": 0.000001,
+                "priorityTakerFee": 0.001,
+                "maxPendingOrders": "80n",
+                "baseOracleTolerance": "15000n",
+                "collateralOracleTolerance": "30000n",
+                "maxOpenInterest": 19000000
+              },
+              "marketState": {
+                "cumFundingRateLong": -0.002113090905402619,
+                "cumFundingRateShort": -0.002113090905402619,
+                "fundingLastUpdateTimestamp": 1798210806032,
+                "premiumTwap": -0.000014522743455356,
+                "premiumTwapLastUpdateTimestamp": 1798212183986,
+                "spreadTwap": -0.000017980955415434,
+                "spreadTwapLastUpdateTimestamp": 1798212191478,
+                "openInterest": 5477.1946,
+                "feesAccrued": 301.4550781972061
+              },
+              "collateralPrice": 0.99976378,
+              "indexPrice": 0.062142971656674546,
+              "estimatedFundingRate": -0.0000292123611652955,
+              "nextFundingTimestampMs": "1798214400000n"
+            },
+            "metadata": {
+              "symbol": "STRK",
+              "language": "en",
+              "description": "STRK references the USDT price of 1 STRK, the native token of the Starknet network. Starknet is a Layer 2 validity rollup that settles on Ethereum and uses STARK proofs to verify its transactions, and...",
+              "category": "Crypto",
+              "tags": [
+                "Layer 2"
+              ],
+              "image": "https://coin-icons-cdn.aftermath.finance/markets/strk.svg",
+              "collateralSymbol": "USDC"
+            }
+          },
+          {
+            "market": {
+              "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+              "objectId": "0xe35c3bd7ac6356356abea8bc8da44050aeec42baf6db700794f1f22a0358faf0",
+              "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "marketParams": {
+                "marginRatioInitial": 0.1,
+                "marginRatioMaintenance": 0.05,
+                "baseAssetSymbol": "AMDUSD",
+                "basePriceFeedId": 79,
+                "collateralPriceFeedId": 1,
+                "fundingFrequencyMs": "3600000n",
+                "fundingPeriodMs": "604800000n",
+                "premiumTwapFrequencyMs": "60000n",
+                "premiumTwapPeriodMs": "3600000n",
+                "spreadTwapFrequencyMs": "5000n",
+                "spreadTwapPeriodMs": "60000n",
+                "makerFee": -0.00005,
+                "takerFee": 0.00045,
+                "liquidationFee": 0.002,
+                "insuranceFundFee": 0.0005,
+                "minOrderUsdValue": 1,
+                "lotSize": "1000n",
+                "tickSize": "100000n",
+                "scalingFactor": 0.000001,
+                "priorityTakerFee": 0.001,
+                "maxPendingOrders": "80n",
+                "baseOracleTolerance": "15000n",
+                "collateralOracleTolerance": "30000n",
+                "maxOpenInterest": 1420
+              },
+              "marketState": {
+                "cumFundingRateLong": 7.218273854076385,
+                "cumFundingRateShort": 7.218273854076385,
+                "fundingLastUpdateTimestamp": 1798210806307,
+                "premiumTwap": -1.9422084110452322,
+                "premiumTwapLastUpdateTimestamp": 1798212131578,
+                "spreadTwap": -2.8439049281941386,
+                "spreadTwapLastUpdateTimestamp": 1798212184741,
+                "openInterest": 4.94069,
+                "feesAccrued": 240.99954491412308
+              },
+              "collateralPrice": 0.99976378,
+              "indexPrice": 479.425,
+              "estimatedFundingRate": -0.000024113812069582753,
+              "nextFundingTimestampMs": "1798214400000n"
+            },
+            "metadata": {
+              "symbol": "AMD",
+              "language": "en",
+              "description": "AMD references 1 share of Advanced Micro Devices, Inc. common stock (Nasdaq: AMD), quoted in USD. AMD designs CPUs, GPUs and AI accelerators for data centers, PCs, game consoles and embedded systems.",
+              "category": "TradFi",
+              "tags": [
+                "Stocks",
+                "Semis"
+              ],
+              "image": "https://coin-icons-cdn.aftermath.finance/markets/amd.svg",
+              "collateralSymbol": "USDC",
+              "session": {
+                "id": "us_equities_extended",
+                "name": "US equities, extended hours",
+                "isOpen": false,
+                "nextTransitionAt": 1798419600000,
+                "closedSince": 1798149600000,
+                "timezone": "America/New_York"
+              }
+            }
+          },
+          {
+            "market": {
+              "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+              "objectId": "0xd13bab9c243f73736708c2caa71ace65cc8445fb4f827f51b57feabfd9e64e83",
+              "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "marketParams": {
+                "marginRatioInitial": 0.2,
+                "marginRatioMaintenance": 0.1,
+                "baseAssetSymbol": "XLMUSD",
+                "basePriceFeedId": 76,
+                "collateralPriceFeedId": 1,
+                "fundingFrequencyMs": "3600000n",
+                "fundingPeriodMs": "28800000n",
+                "premiumTwapFrequencyMs": "60000n",
+                "premiumTwapPeriodMs": "3600000n",
+                "spreadTwapFrequencyMs": "5000n",
+                "spreadTwapPeriodMs": "60000n",
+                "makerFee": -0.00005,
+                "takerFee": 0.00045,
+                "liquidationFee": 0.002,
+                "insuranceFundFee": 0.0005,
+                "minOrderUsdValue": 1,
+                "lotSize": "10000n",
+                "tickSize": "10000n",
+                "scalingFactor": 0.000001,
+                "priorityTakerFee": 0.001,
+                "maxPendingOrders": "80n",
+                "baseOracleTolerance": "15000n",
+                "collateralOracleTolerance": "30000n",
+                "maxOpenInterest": 4700000
+              },
+              "marketState": {
+                "cumFundingRateLong": -0.006708390160802794,
+                "cumFundingRateShort": -0.006708390160802794,
+                "fundingLastUpdateTimestamp": 1798210806162,
+                "premiumTwap": -0.0000827930575277,
+                "premiumTwapLastUpdateTimestamp": 1798212160619,
+                "spreadTwap": -0.000083552728457661,
+                "spreadTwapLastUpdateTimestamp": 1798212192603,
+                "openInterest": 34007.17927,
+                "feesAccrued": 546.1856303298899
+              },
+              "collateralPrice": 0.99976378,
+              "indexPrice": 0.11814854300152933,
+              "estimatedFundingRate": -0.00008759424304393275,
+              "nextFundingTimestampMs": "1798214400000n"
+            },
+            "metadata": {
+              "symbol": "XLM",
+              "language": "en",
+              "description": "XLM references the USDT price of 1 XLM (the lumen), the native token of the Stellar network. Stellar is a Layer 1 launched in 2014 for payments and asset issuance, and XLM pays transaction fees and co...",
+              "category": "Crypto",
+              "tags": [
+                "Layer 1"
+              ],
+              "image": "https://coin-icons-cdn.aftermath.finance/markets/xlm.svg",
+              "collateralSymbol": "USDC"
+            }
+          },
+          {
+            "market": {
+              "packageId": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
+              "objectId": "0x1c39f65343f36c2dcdd8a2b386d5f77fa29a14d856762200cdd1dabeb7583036",
+              "collateralCoinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "marketParams": {
+                "marginRatioInitial": 0.1,
+                "marginRatioMaintenance": 0.05,
+                "baseAssetSymbol": "AVAXUSD",
+                "basePriceFeedId": 77,
+                "collateralPriceFeedId": 1,
+                "fundingFrequencyMs": "3600000n",
+                "fundingPeriodMs": "28800000n",
+                "premiumTwapFrequencyMs": "60000n",
+                "premiumTwapPeriodMs": "3600000n",
+                "spreadTwapFrequencyMs": "5000n",
+                "spreadTwapPeriodMs": "60000n",
+                "makerFee": -0.00005,
+                "takerFee": 0.00045,
+                "liquidationFee": 0.002,
+                "insuranceFundFee": 0.0005,
+                "minOrderUsdValue": 1,
+                "lotSize": "10000n",
+                "tickSize": "10000n",
+                "scalingFactor": 0.000001,
+                "priorityTakerFee": 0.001,
+                "maxPendingOrders": "80n",
+                "baseOracleTolerance": "15000n",
+                "collateralOracleTolerance": "30000n",
+                "maxOpenInterest": 90000
+              },
+              "marketState": {
+                "cumFundingRateLong": -0.2790862077022292,
+                "cumFundingRateShort": -0.2790862077022292,
+                "fundingLastUpdateTimestamp": 1798210805782,
+                "premiumTwap": -0.001082969902389577,
+                "premiumTwapLastUpdateTimestamp": 1798212142734,
+                "spreadTwap": -0.00029881172084701,
+                "spreadTwapLastUpdateTimestamp": 1798212178799,
+                "openInterest": 990.97572,
+                "feesAccrued": 456.3977161864286
+              },
+              "collateralPrice": 0.99976378,
+              "indexPrice": 5.913750494012809,
+              "estimatedFundingRate": -0.000022890928174218626,
+              "nextFundingTimestampMs": "1798214400000n"
+            },
+            "metadata": {
+              "symbol": "AVAX",
+              "language": "en",
+              "description": "AVAX references the USDT price of 1 AVAX, the native token of the Avalanche network. Avalanche is a proof-of-stake Layer 1 that runs EVM smart contracts on its C-Chain and lets projects launch their o...",
+              "category": "Crypto",
+              "tags": [
+                "Layer 1"
+              ],
+              "image": "https://coin-icons-cdn.aftermath.finance/markets/avax.svg",
+              "collateralSymbol": "USDC"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "scallop_gql_market_and_liquidations",
+      "url": "https://graphql.mainnet.sui.io/graphql",
+      "http": 200,
+      "ms": 1202,
+      "cost": null,
+      "rem": null,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "market": {
+            "version": 1160410996,
+            "asMoveObject": {
+              "contents": {
+                "type": {
+                  "repr": "[TRUNC]"
+                },
+                "json": {
+                  "id": "[TRUNC]",
+                  "borrow_dynamics": "[TRUNC]",
+                  "collateral_stats": "[TRUNC]",
+                  "interest_models": "[TRUNC]",
+                  "risk_models": "[TRUNC]",
+                  "limiters": "[TRUNC]",
+                  "reward_factors": "[TRUNC]",
+                  "asset_active_states": "[TRUNC]",
+                  "vault": "[TRUNC]"
+                }
+              }
+            }
+          },
+          "liq": {
+            "nodes": [
+              {
+                "timestamp": "2024-07-05T04:24:59.307Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-07-05T04:24:59.307Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-07-05T04:24:59.307Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-07-05T04:24:59.307Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-07-05T04:24:59.307Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              }
+            ]
+          },
+          "ob": {
+            "nodes": [
+              {
+                "address": "0x0000443c4e8ce656d6087551b11aae7cc3ecce4d96362725cc93086f07508a6a",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              },
+              {
+                "address": "0x00007b9bd215415a73d9617c1bd33c1184adcc62560926ac3518a51da346c255",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              },
+              {
+                "address": "0x000161ee6edbdd2a29d2fdd348bf21de0d4cc5a744d7c81a920751117fc7501a",
+                "asMoveObject": {
+                  "contents": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "navi_gql_liquidation_events",
+      "url": "https://graphql.mainnet.sui.io/graphql",
+      "http": 200,
+      "ms": 465,
+      "cost": null,
+      "rem": null,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "liq": {
+            "nodes": [
+              {
+                "timestamp": "2024-10-17T17:34:59.975Z",
+                "contents": {
+                  "type": "[TRUNC]",
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-10-17T17:34:59.975Z",
+                "contents": {
+                  "type": "[TRUNC]",
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-10-17T17:34:59.975Z",
+                "contents": {
+                  "type": "[TRUNC]",
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-10-17T17:34:59.975Z",
+                "contents": {
+                  "type": "[TRUNC]",
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2024-10-17T17:34:59.975Z",
+                "contents": {
+                  "type": "[TRUNC]",
+                  "json": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "suilend_liq_full",
+      "url": "https://graphql.mainnet.sui.io/graphql",
+      "http": 200,
+      "ms": 398,
+      "cost": null,
+      "rem": null,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "events": {
+            "nodes": [
+              {
+                "timestamp": "2026-12-16T14:22:07.104Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-16T15:40:06.468Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-16T16:10:36.294Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-16T16:29:18.342Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-16T16:29:38.076Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "nansenRetirementDoc": "> For the complete documentation index, see [llms.txt](https://docs.nansen.ai/llms.txt). Markdown versions of documentation pages are available by appending `.md` to page URLs; this page is available as [Markdown](https://docs.nansen.ai/api/changelog/29-10-2026-chain-retirement.md). Agents can also search and read this documentation through its [MCP server](https://docs.nansen.ai/~gitbook/mcp).\n\n# 29-10-2026: Chain retirement schedule\n\nChain retirement dates for Nansen API, MCP and CLI.\n\nNansen is retiring support for the following chains across the API, MCP and CLI.\n\n21 chains retire on February 1, 2027. From that date, the API, MCP and CLI support Ethereum, Solana, Base, BNB Chain, Hyperliquid and Robinhood. The table below is the complete current schedule; the dated updates explain how it changed.\n\n**Updated December 12, 2026:** 14 more chains now retire on February 1, 2027: Arbitrum, Avalanche, Bitcoin, Citrea, HyperEVM, Injective, IOTA EVM, Mantra, Metis, Monad, NEAR, Polygon, Stellar and Tron. Together with Linea (added December 1) and the 6 chains in the original announcement (Arc, Mantle, Optimism, Sei, Starknet and Sui), 21 chains retire on February 1, 2027. This reverses the November 18 updates below for Avalanche, Stellar, Mantra and Citrea.\n\n**Updated December 1, 2026:** Linea now retires on February 1, 2027.\n\n**Updated November 18, 2026 (reversed on December 12, 2026):** Avalanche will remain supported in the API, MCP and CLI. Its previously announced February 1, 2027 chain retirement is cancelled. The separate [Nansen Score retirement](https://docs.nansen.ai/api/changelog/04-11-2026-nansen-score-retirement.md) still applies to Avalanche indicators on December 4, 2026.\n\n**Updated November 18, 2026 (reversed on December 12, 2026):** Stellar, Mantra and Citrea will remain supported in the API, MCP and CLI. Their previously announced November 25, 2026 retirement is cancelled.\n\n| Retirement date   | Chains                                                                                                                                                                    |\n| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |\n| November 25, 2026 | Algorand, Aptos, Chiliz, Gravity, Katana, Stacks, Viction, TON, Sonic, Plasma, Bitlayer                                                                                   |\n| February 1, 2027  | Arbitrum, Arc, Avalanche, Bitcoin, Citrea, HyperEVM, Injective, IOTA EVM, Linea, Mantle, Mantra, Metis, Monad, NEAR, Optimism, Polygon, Sei, Starknet, Stellar, Sui, Tron |\n\nAffected chain values remain available until retirement on endpoints that currently support them. This notice does not add chain support to other endpoints or deprecate an entire multi-chain endpoint.\n\n## Prepare your integration\n\nBefore each retirement date, remove the affected chains from saved API requests, MCP prompts and tool arguments, CLI commands, scheduled jobs and watchlists. Use a supported chain for new requests.\n\nAfter retirement, single-chain requests for a retired chain will return an error, without silently returning empty data or substituting another chain. Requests that select all chains, including default all-chain rankings, will no longer include retired-chain data. Update integrations that rely on those rankings even if they never name an affected chain explicitly.\n\nAfter a chain retires, requests that explicitly include it will fail validation, including mixed lists of supported and retired chains. For example, `[\"ethereum\", \"ton\"]` will be rejected after TON retires on November 25, 2026; it will not return partial results for Ethereum. Remove retired chains from the list before retrying.\n\nThe same schedule applies when an AI assistant calls Nansen through MCP or when you use the Nansen CLI. Changing clients does not preserve access to a retired chain.\n\n\n---\n\n# Agent Instructions\nThis documentation is published with GitBook. GitBook is the documentation platform designed so that both humans and AI agents can read, navigate, and reason over technical content effectively. Learn more at gitbook.com.\n\n## Querying This Documentation\nIf you need additional information that is not directly available in this page, you can query the documentation by asking a question.\n\nPerform an HTTP GET request on the following URL with the `ask` and `goal` query parameters:",
+  "tideSqlTablesCount": 86,
+  "tideSqlTablesSample": [
+    "dex.aftermath_hourly",
+    "dex.aggregator_daily",
+    "dex.aggregator_venue_daily",
+    "dex.daily",
+    "dex.hourly",
+    "dex.perps_accounts_hourly",
+    "dex.perps_daily",
+    "dex.pools",
+    "dex.trades",
+    "dex.venue_daily",
+    "dex_sui.base_trades",
+    "dex_sui.coin_info",
+    "dex_sui.pool_map",
+    "dex_sui.trades",
+    "labels.addresses",
+    "launchpad.daily",
+    "launchpad.graduations",
+    "launchpad.launches",
+    "launchpad.trades",
+    "lending.daily",
+    "lending.events",
+    "lending.protocol_daily",
+    "lending.utilization",
+    "nft.trades",
+    "prices.day",
+    "prices.hour",
+    "prices.latest",
+    "prices.minute",
+    "prices.usd",
+    "prices_sui.tokens",
+    "stablecoins.activity_daily",
+    "stablecoins.activity_weekly",
+    "stablecoins.bridge_flows_daily",
+    "stablecoins.coins",
+    "stablecoins.supply_daily",
+    "stablecoins.transfers_daily",
+    "staking.epochs",
+    "staking.lst_epochs",
+    "sui.address_first_seen",
+    "sui.aftermath_share_hourly",
+    "sui.agent_calls",
+    "sui.agent_packages",
+    "sui.balance_changes",
+    "sui.checkpoints",
+    "sui.coin_flows_daily",
+    "sui.coin_transfers",
+    "sui.coverage",
+    "sui.daily_totals",
+    "sui.day_checkpoints",
+    "sui.events",
+    "sui.lineages",
+    "sui.move_call",
+    "sui.move_package",
+    "sui.objects",
+    "sui.package_active_daily",
+    "sui.package_daily",
+    "sui.package_lineages",
+    "sui.package_recent",
+    "sui.package_versions",
+    "sui.package_weekly",
+    "sui.packages_published_weekly",
+    "sui.transaction_objects",
+    "sui.transactions",
+    "sui_daily.active_addresses",
+    "sui_daily.activity",
+    "sui_daily.address_age",
+    "sui_daily.bot_senders",
+    "sui_daily.new_addresses",
+    "sui_daily.sender_cohorts",
+    "sui_daily.senders",
+    "sui_daily.stats",
+    "sui_daily.throughput",
+    "sui_daily.users_daily",
+    "sui_daily.users_weekly",
+    "sui_daily.users_weekly_groups",
+    "sui_walrus.base_table",
+    "sui_walrus.blobs",
+    "suins.daily",
+    "suins.names",
+    "suins.payments"
+  ]
+}

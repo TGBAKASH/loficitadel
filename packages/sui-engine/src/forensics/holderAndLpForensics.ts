@@ -5,6 +5,7 @@ import {
 import type { HolderConcentrationReport } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { fetchDexScreenerTokenLive, type DexScreenerTokenSummary } from '../live/dexScreenerClient.js';
+import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 import { batchResolveSuinsReverse } from '../transport/suinsResolver.js';
 
@@ -79,26 +80,16 @@ export async function inspectCoinHoldersAndLpLive(params: {
   let totalCoinsVisited = 0;
 
   try {
-    // 1. Fetch EXACT on-chain total supply from Sui validators first
+    // 1. Reuse cached authoritative on-chain supply/decimals from coinMetadataRegistry
     let exactTotalSupplyRaw = 0n;
     let resolvedDecimals = params.decimals;
     try {
-      const metaRes = await sharedSuiTransport.graphql<{
-        coinMetadata?: { decimals?: number | null; supply?: string | number | null } | null;
-      }>(
-        network,
-        `query ExactSupply($ct: String!) {
-          coinMetadata(coinType: $ct) { decimals supply }
-        }`,
-        { ct: cleanCoinType },
-        { timeoutMs: 5500, maxRetries: 1 },
-      );
-      const rawSup = metaRes.data?.coinMetadata?.supply;
-      if (rawSup !== null && rawSup !== undefined) {
-        exactTotalSupplyRaw = BigInt(String(rawSup));
-      }
-      if (typeof metaRes.data?.coinMetadata?.decimals === 'number') {
-        resolvedDecimals = metaRes.data.coinMetadata.decimals;
+      const meta = await getCoinMetadataLive(cleanCoinType, network);
+      if (meta.resolvedFrom === 'graphql_live') {
+        if (meta.supplyRaw && meta.supplyRaw !== '0') {
+          exactTotalSupplyRaw = BigInt(meta.supplyRaw);
+        }
+        resolvedDecimals = meta.decimals;
       }
     } catch {
       exactTotalSupplyRaw = 0n;

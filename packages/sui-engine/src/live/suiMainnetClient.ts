@@ -15,12 +15,23 @@ export interface LiveAddressExposure {
   network: SuiNetwork;
   suiBalanceMist: string;
   suiBalance: number;
+  suiCoinBalanceMist?: string;
+  suiAddressBalanceMist?: string;
   outboundTxCount: number;
   hasOutboundTx: boolean;
   publicKeyLikelyExposed: boolean;
   coinTypesCount: number;
   recentDigests: string[];
   latencyMs: number;
+}
+
+export interface UnifiedWalletBalance {
+  coinType: string;
+  totalBalance: string;
+  coinBalance: string;
+  addressBalance: string;
+  addressBalanceSharePct: number;
+  source: 'grpc_unified' | 'graphql_total';
 }
 
 export interface LiveDryRunResult {
@@ -42,6 +53,9 @@ export interface LiveFoundationSummary {
   treasuryAddress: string;
   network: SuiNetwork;
   suiBalance: number;
+  suiCoinBalance?: number;
+  suiAddressBalance?: number;
+  addressBalanceSharePct?: number;
   recentTxDigests: string[];
   totalSampledTxs: number;
   latencyMs: number;
@@ -198,6 +212,45 @@ export async function fetchNormalizedPackageLive(
   };
 }
 
+export async function fetchWalletBalancesUnifiedLive(
+  address: string,
+  network: SuiNetwork = 'mainnet',
+  limit = 40,
+): Promise<UnifiedWalletBalance[]> {
+  try {
+    const grpc = sharedSuiTransport.getGrpcClient(network);
+    const res = await grpc.listBalances({ owner: address.trim(), limit });
+    if (Array.isArray(res?.balances) && res.balances.length > 0) {
+      return res.balances.map((b) => {
+        const total = BigInt(b.balance ?? '0');
+        const coin = BigInt(b.coinBalance ?? '0');
+        const addr = BigInt(b.addressBalance ?? '0');
+        const share = total > 0n ? Number(((Number(addr) / Number(total)) * 100).toFixed(2)) : 0;
+        return {
+          coinType: b.coinType,
+          totalBalance: total.toString(),
+          coinBalance: coin.toString(),
+          addressBalance: addr.toString(),
+          addressBalanceSharePct: share,
+          source: 'grpc_unified' as const,
+        };
+      });
+    }
+  } catch {
+    // Fallback to GraphQL totalBalance (which sums coin + address balance on 2026 Sui nodes)
+  }
+
+  const gqlRows = await fetchWalletBalancesLive(address, network);
+  return gqlRows.map((r) => ({
+    coinType: r.coinType,
+    totalBalance: r.totalBalance,
+    coinBalance: r.totalBalance,
+    addressBalance: '0',
+    addressBalanceSharePct: 0,
+    source: 'graphql_total' as const,
+  }));
+}
+
 export async function fetchAddressExposureLive(
   address: string,
   network: SuiNetwork = 'testnet',
@@ -213,25 +266,31 @@ export async function fetchAddressExposureLive(
       nodes { digest }
     }
   }`;
-  const data = await graphqlQuery<{
-    address?: {
-      balance?: { totalBalance?: string };
-      balances?: { nodes?: Array<{ coinType?: { repr?: string } }> };
-    };
-    transactions?: { nodes?: Array<{ digest?: string }> };
-  }>(network, q, { addr: address });
+  const [data, unifiedBalances] = await Promise.all([
+    graphqlQuery<{
+      address?: {
+        balance?: { totalBalance?: string };
+        balances?: { nodes?: Array<{ coinType?: { repr?: string } }> };
+      };
+      transactions?: { nodes?: Array<{ digest?: string }> };
+    }>(network, q, { addr: address }),
+    fetchWalletBalancesUnifiedLive(address, network, 25).catch(() => []),
+  ]);
 
-  const mist = data?.address?.balance?.totalBalance ?? '0';
+  const suiUnified = unifiedBalances.find((b) => b.coinType.toLowerCase().endsWith('::sui::sui'));
+  const mist = suiUnified?.totalBalance ?? data?.address?.balance?.totalBalance ?? '0';
   const digests = (data?.transactions?.nodes ?? []).map((n) => n.digest ?? '').filter(Boolean);
   return {
     address,
     network,
     suiBalanceMist: mist,
     suiBalance: Number(BigInt(mist)) / 1e9,
+    suiCoinBalanceMist: suiUnified?.coinBalance,
+    suiAddressBalanceMist: suiUnified?.addressBalance,
     outboundTxCount: digests.length,
     hasOutboundTx: digests.length > 0,
     publicKeyLikelyExposed: digests.length > 0,
-    coinTypesCount: data?.address?.balances?.nodes?.length ?? 0,
+    coinTypesCount: Math.max(data?.address?.balances?.nodes?.length ?? 0, unifiedBalances.length),
     recentDigests: digests.slice(0, 6),
     latencyMs: Math.max(1, Date.now() - started),
   };
@@ -295,16 +354,23 @@ export async function fetchFoundationTreasuryLive(
       nodes { digest }
     }
   }`;
-  const data = await graphqlQuery<{
-    address?: { balance?: { totalBalance?: string } };
-    transactions?: { nodes?: Array<{ digest?: string }> };
-  }>(network, q, { addr: LOFI_FOUNDATION_TREASURY });
-  const mist = data?.address?.balance?.totalBalance ?? '0';
+  const [data, unifiedBalances] = await Promise.all([
+    graphqlQuery<{
+      address?: { balance?: { totalBalance?: string } };
+      transactions?: { nodes?: Array<{ digest?: string }> };
+    }>(network, q, { addr: LOFI_FOUNDATION_TREASURY }),
+    fetchWalletBalancesUnifiedLive(LOFI_FOUNDATION_TREASURY, network, 10).catch(() => []),
+  ]);
+  const suiUnified = unifiedBalances.find((b) => b.coinType.toLowerCase().endsWith('::sui::sui'));
+  const mist = suiUnified?.totalBalance ?? data?.address?.balance?.totalBalance ?? '0';
   const digests = (data?.transactions?.nodes ?? []).map((n) => n.digest ?? '').filter(Boolean);
   return {
     treasuryAddress: LOFI_FOUNDATION_TREASURY,
     network,
     suiBalance: Number(BigInt(mist)) / 1e9,
+    suiCoinBalance: suiUnified ? Number(BigInt(suiUnified.coinBalance)) / 1e9 : undefined,
+    suiAddressBalance: suiUnified ? Number(BigInt(suiUnified.addressBalance)) / 1e9 : undefined,
+    addressBalanceSharePct: suiUnified?.addressBalanceSharePct,
     recentTxDigests: digests,
     totalSampledTxs: digests.length,
     latencyMs: Math.max(1, Date.now() - started),

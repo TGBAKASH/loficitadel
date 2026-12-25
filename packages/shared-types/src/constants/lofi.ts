@@ -1186,6 +1186,10 @@ export const ALLOWED_EXTERNAL_HOSTS = [
   'api-sui.cetus.zone',
   'aftermath.finance',
   'api.dexscreener.com',
+  'api.tide.ad',
+  'graphql.tide.ad',
+  'mainnet-api.inodra.com',
+  'open-api.naviprotocol.io',
 ] as const;
 
 export const SUPPORTED_LOCALES = ['en', 'es', 'zh', 'ko'] as const;

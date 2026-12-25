@@ -1,5 +1,7 @@
 import { SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
+import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
+import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 import {
   fetchMultiDexRoutesLive,
   fromRawUnits,
@@ -31,10 +33,20 @@ import {
  *     `DenyCap`, `AdminCap`, `MintCap`, and `Publisher` sitting inside hot EOA wallets
  */
 
-const GRAPHQL_URL: Record<SuiNetwork, string> = {
-  mainnet: 'https://graphql.mainnet.sui.io/graphql',
-  testnet: 'https://graphql.testnet.sui.io/graphql',
-};
+async function gql<T>(
+  network: SuiNetwork,
+  query: string,
+  variables: Record<string, unknown>,
+  timeoutMs = 8000,
+): Promise<T> {
+  const res = await sharedSuiTransport.graphql<T>(network, query, variables, {
+    timeoutMs,
+    maxRetries: 1,
+  });
+  return res.data;
+}
+
+const BURN_ONLY_WRAPPER_RE = /::(protected_treasury|immutable_treasury|frozen_treasury|burn_only|treasury_lock)::/i;
 
 export type SecurityCheckStatus = 'pass' | 'warn' | 'fail' | 'info';
 
@@ -53,6 +65,9 @@ export interface CapOwnershipRecord {
   readonly objectId: string;
   readonly ownerKind: 'Immutable' | 'Shared' | 'AddressOwner' | 'ObjectOwner' | 'Unknown';
   readonly ownerAddress?: string;
+  /** True when an ObjectOwner parent is verified on-chain as an immutable/burn-only wrapper (e.g. DEEP ProtectedTreasury). */
+  readonly wrappedImmutableBurnOnly?: boolean;
+  readonly wrapperType?: string;
 }
 
 export interface HoneypotRoundTripResult {
@@ -154,32 +169,6 @@ function verdictFromScore(score: number): DeepCoinSecurityReport['riskVerdict'] 
   return 'CRITICAL';
 }
 
-async function gql<T>(
-  network: SuiNetwork,
-  query: string,
-  variables: Record<string, unknown>,
-  timeoutMs = 8000,
-): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(GRAPHQL_URL[network], {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Sui GraphQL HTTP ${res.status}`);
-    const json = (await res.json()) as { data?: T; errors?: Array<{ message?: string }> };
-    if (json.errors?.length && !json.data) {
-      throw new Error(json.errors[0]?.message ?? 'GraphQL query failed');
-    }
-    return json.data as T;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function parseCapOwner(rawOwner: unknown): { ownerKind: CapOwnershipRecord['ownerKind']; ownerAddress?: string } {
   const o = (rawOwner ?? {}) as { __typename?: string; address?: { address?: string } };
   if (o.__typename === 'Immutable') return { ownerKind: 'Immutable' };
@@ -234,15 +223,20 @@ export function evaluateDeepSecurityChecks(input: {
         evidence: 'No live TreasuryCap object found (burned or wrapped out of public circulation).',
         explanation: 'Fixed supply — creator cannot mint unlimited new tokens via TreasuryCap.',
       });
-    } else if (tCaps.every((c) => c.ownerKind === 'Immutable')) {
+    } else if (tCaps.every((c) => c.ownerKind === 'Immutable' || c.wrappedImmutableBurnOnly === true)) {
+      const wrapped = tCaps.find((c) => c.wrappedImmutableBurnOnly);
       checks.push({
         id: 'treasury-cap',
         category: 'supply',
         title: 'Supply Mint Authority (TreasuryCap)',
         status: 'pass',
         scoreDelta: 0,
-        evidence: `TreasuryCap ${tCaps[0]!.objectId.slice(0, 10)}… is IMMUTABLE on-chain.`,
-        explanation: 'Best-in-class supply lock: permanently frozen on Sui.',
+        evidence: wrapped
+          ? `TreasuryCap ${wrapped.objectId.slice(0, 10)}… locked inside immutable burn-only wrapper ${wrapped.ownerAddress?.slice(0, 10) ?? ''}…${wrapped.wrapperType ? ` (${wrapped.wrapperType.split('::').slice(-1)[0]})` : ''}.`
+          : `TreasuryCap ${tCaps[0]!.objectId.slice(0, 10)}… is IMMUTABLE on-chain.`,
+        explanation: wrapped
+          ? 'Fixed supply — TreasuryCap is wrapped inside an immutable/burn-only vault and cannot mint extra tokens.'
+          : 'Best-in-class supply lock: permanently frozen on Sui.',
       });
     } else if (tCaps.some((c) => c.ownerKind === 'Shared')) {
       score -= 35;
@@ -575,15 +569,13 @@ export async function runDeepCoinSecurityAuditLive(
   }`;
 
   const capQuery = `query Caps($t: String!, $d: String!, $d2: String!) {
-    t: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on Shared { initialSharedVersion } } } }
-    d: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on Shared { initialSharedVersion } } } }
-    d2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on Shared { initialSharedVersion } } } }
+    t: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } ... on Shared { initialSharedVersion } } } }
+    d: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } ... on Shared { initialSharedVersion } } } }
+    d2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } ... on Shared { initialSharedVersion } } } }
   }`;
 
-  const metaQuery = `query Meta($ct: String!) { coinMetadata(coinType: $ct) { name symbol decimals description iconUrl supply } }`;
-
   try {
-    const [pkgData, metaData, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
+    const [pkgData, metaRecord, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
       gql<{
         package?: {
           version?: number;
@@ -600,11 +592,7 @@ export async function runDeepCoinSecurityAuditLive(
         };
       }>(network, pkgQuery, { id: packageId }),
       coinType
-        ? gql<{ coinMetadata?: { name?: string; symbol?: string; decimals?: number; description?: string; iconUrl?: string; supply?: string } }>(
-            network,
-            metaQuery,
-            { ct: coinType },
-          ).catch(() => null)
+        ? getCoinMetadataLive(coinType, network).catch(() => null)
         : Promise.resolve(null),
       coinType
         ? gql<{
@@ -655,7 +643,67 @@ export async function runDeepCoinSecurityAuditLive(
     const capOwnership: CapOwnershipRecord[] = [];
     for (const n of capData?.t?.nodes ?? []) {
       const o = parseCapOwner(n.owner);
-      capOwnership.push({ capType: 'TreasuryCap', objectId: n.address, ...o });
+      let wrappedImmutableBurnOnly = false;
+      let wrapperType: string | undefined;
+      let wrapperRootAddress: string | undefined;
+      if (o.ownerKind === 'ObjectOwner' && o.ownerAddress) {
+        // Walk up to 3 ObjectOwner hops (dynamic_object_field::Wrapper -> real container object,
+        // e.g. DEEP TreasuryCap -> dynamic_field -> Shared ProtectedTreasury 0x032a…1ffe).
+        let cursorId: string | undefined = o.ownerAddress;
+        for (let hop = 0; hop < 3 && cursorId; hop += 1) {
+          try {
+            const parentRes: {
+              object?: {
+                address?: string;
+                owner?: { __typename?: string; address?: { address?: string } };
+                asMoveObject?: { contents?: { type?: { repr?: string } } };
+              } | null;
+            } = await gql(
+              network,
+              `query CapWrapper($id: SuiAddress!) {
+                object(address: $id) {
+                  address
+                  owner {
+                    __typename
+                    ... on ObjectOwner { address { address } }
+                  }
+                  asMoveObject { contents { type { repr } } }
+                }
+              }`,
+              { id: cursorId },
+              5000,
+            );
+            const parentOwnerKind = parentRes?.object?.owner?.__typename;
+            const parentType = parentRes?.object?.asMoveObject?.contents?.type?.repr ?? '';
+            wrapperType = parentType || wrapperType;
+            wrapperRootAddress = parentRes?.object?.address ?? cursorId;
+            if (parentOwnerKind === 'Immutable') {
+              wrappedImmutableBurnOnly = true;
+              break;
+            }
+            if (parentOwnerKind === 'Shared' && (BURN_ONLY_WRAPPER_RE.test(parentType) || /ProtectedTreasury/i.test(parentType))) {
+              wrappedImmutableBurnOnly = true;
+              break;
+            }
+            if (parentOwnerKind === 'ObjectOwner' && parentRes?.object?.owner?.address?.address) {
+              cursorId = parentRes.object.owner.address.address;
+              continue;
+            }
+            break;
+          } catch {
+            // stop walking cleanly on error; keep default ObjectOwner warning
+            break;
+          }
+        }
+      }
+      capOwnership.push({
+        capType: 'TreasuryCap',
+        objectId: n.address,
+        ...o,
+        ...(wrappedImmutableBurnOnly && wrapperRootAddress ? { ownerAddress: wrapperRootAddress } : {}),
+        ...(wrappedImmutableBurnOnly ? { wrappedImmutableBurnOnly: true } : {}),
+        ...(wrapperType ? { wrapperType } : {}),
+      });
     }
     for (const n of capData?.d?.nodes ?? []) {
       const o = parseCapOwner(n.owner);
@@ -666,18 +714,18 @@ export async function runDeepCoinSecurityAuditLive(
       capOwnership.push({ capType: 'DenyCapV2', objectId: n.address, ...o });
     }
 
-    const metaRaw = metaData?.coinMetadata;
-    const metadata: DeepCoinSecurityReport['metadata'] = metaRaw
-      ? {
-          name: metaRaw.name ?? 'Unknown',
-          symbol: metaRaw.symbol ?? 'COIN',
-          decimals: metaRaw.decimals ?? 9,
-          description: metaRaw.description ?? '',
-          iconUrl: metaRaw.iconUrl ?? '',
-          supplyRaw: metaRaw.supply ?? '0',
-          supplyFormatted: fromRawUnits(metaRaw.supply ?? '0', metaRaw.decimals ?? 9),
-        }
-      : null;
+    const metadata: DeepCoinSecurityReport['metadata'] =
+      metaRecord && metaRecord.resolvedFrom === 'graphql_live'
+        ? {
+            name: metaRecord.name,
+            symbol: metaRecord.symbol,
+            decimals: metaRecord.decimals,
+            description: metaRecord.description,
+            iconUrl: metaRecord.iconUrl,
+            supplyRaw: metaRecord.supplyRaw,
+            supplyFormatted: fromRawUnits(metaRecord.supplyRaw, metaRecord.decimals),
+          }
+        : null;
 
     // Live Mainnet Round-Trip Honeypot Simulation (`10 SUI -> TOKEN -> SUI`)
     let honeypot: HoneypotRoundTripResult = {

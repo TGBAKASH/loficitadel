@@ -60,6 +60,7 @@ import {
   runSwarmInvestigation,
   type UnifiedInvestigationReport,
 } from '../../lib/swarmController';
+import { WalletMirrorCard } from './WalletMirrorCard';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const QUICK_EXAMPLES: ReadonlyArray<{ label: string; value: string; net?: 'mainnet' | 'testnet' }> = [
@@ -474,7 +475,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const rep = result.report;
             const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
             const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
-            const supplyLocked = !tCap || tCap.ownerKind === 'Immutable';
+            const supplyLocked = !tCap || tCap.ownerKind === 'Immutable' || tCap.wrappedImmutableBurnOnly === true;
             const freezeNone = !dCap || dCap.ownerKind === 'Immutable';
             const canSell = rep.honeypot.tested && rep.honeypot.sellable;
             const liqText = result.market?.found ? formatUsdCompact(result.market.totalLiquidityUsd) : 'No indexed pool';
@@ -482,7 +483,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             explanation =
               rep.honeypot.verdict === 'HONEYPOT_RISK'
                 ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
-                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}`;
+                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}`;
 
             pills = [
               {
@@ -737,12 +738,23 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               {(() => {
                 const tCap = result.report.capOwnership.find((c) => c.capType === 'TreasuryCap');
                 const dCap = result.report.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+                const tCapLocked = !tCap || tCap.ownerKind === 'Immutable' || tCap.wrappedImmutableBurnOnly === true;
                 const rows: Array<{ label: string; value: string; sub: string; tone: 'ok' | 'warn' | 'risk' }> = [
                   {
                     label: 'TreasuryCap (Mint)',
-                    value: !result.report.capQueryOk ? 'Unverified' : !tCap || tCap.ownerKind === 'Immutable' ? 'Locked Forever' : `Held by ${tCap.ownerKind}`,
-                    sub: !tCap || tCap.ownerKind === 'Immutable' ? 'Fixed supply — zero minting possible.' : 'Owner may mint additional coins.',
-                    tone: !result.report.capQueryOk ? 'warn' : !tCap || tCap.ownerKind === 'Immutable' ? 'ok' : 'warn',
+                    value: !result.report.capQueryOk
+                      ? 'Unverified'
+                      : tCap?.wrappedImmutableBurnOnly
+                        ? 'Locked (ProtectedTreasury)'
+                        : tCapLocked
+                          ? 'Locked Forever'
+                          : `Held by ${tCap.ownerKind}`,
+                    sub: tCap?.wrappedImmutableBurnOnly
+                      ? `Burn-only wrapper ${tCap.ownerAddress?.slice(0, 10) ?? ''}… — zero minting possible.`
+                      : tCapLocked
+                        ? 'Fixed supply — zero minting possible.'
+                        : 'Owner may mint additional coins.',
+                    tone: !result.report.capQueryOk ? 'warn' : tCapLocked ? 'ok' : 'warn',
                   },
                   {
                     label: 'DenyCap (Freeze)',
@@ -1243,9 +1255,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         </div>
       )}
 
-      {/* WALLET VIEW: Real Token Holdings with Logos + Admin Permissions */}
+      {/* WALLET VIEW: Mirror & AddressBalance Split + Token Holdings + Admin Permissions */}
       {result?.kind === 'wallet' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <WalletMirrorCard address={result.rebate.address} network={result.rebate.network} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section
             className="space-y-3 rounded-xl p-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
@@ -1324,6 +1338,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               </div>
             )}
           </section>
+          </div>
         </div>
       )}
 

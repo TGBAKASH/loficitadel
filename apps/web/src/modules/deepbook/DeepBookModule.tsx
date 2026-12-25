@@ -11,6 +11,7 @@ import {
   analyzeSwapExecutionRisk,
   buildOfficialDexSwapUrl,
   buildOhlcvCandlesFromTrades,
+  fetchDeepBookOhlcvLive,
   fetchDeepBookOrderUpdatesLive,
   fetchDeepBookRecentTradesLive,
   formatTokenPriceUsd,
@@ -23,6 +24,7 @@ import {
   type DexScreenerTokenSummary,
   type DexTokenSpec,
   type MultiDexComparisonResult,
+  type NativeOhlcvCandle,
   type OhlcvCandle,
 } from '@lofi-citadel/sui-engine';
 import { FrostPanel, SlidingTabs } from '../../design-system';
@@ -33,7 +35,9 @@ import {
   OrderbookDepthCanvas,
   RouteComparisonBars,
   TradesAndCandlesCanvas,
+  type CandleInterval,
 } from '../../components/charts';
+import { LiquidationIntelPanel } from './LiquidationIntelPanel';
 import {
   fetchDeepBookDirect,
   fetchDeepBookPoolsDirect,
@@ -377,7 +381,7 @@ export const DeepBookPanel: React.FC = () => {
   const setBookSnapshotDirect = useCitadelStore((s) => s.setBookSnapshotDirect);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [tab, setTab] = React.useState<'router' | 'canyon'>('router');
+  const [tab, setTab] = React.useState<'router' | 'canyon' | 'liquidation'>('router');
   const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
   const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
   const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | null>(null);
@@ -404,7 +408,9 @@ export const DeepBookPanel: React.FC = () => {
   const [bookBusy, setBookBusy] = React.useState(false);
   const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
   const [simSizeDraft, setSimSizeDraft] = React.useState<string>('5000');
-  const [ohlcvCandles, setOhlcvCandles] = React.useState<OhlcvCandle[]>([]);
+  const [ohlcvCandles, setOhlcvCandles] = React.useState<Array<OhlcvCandle | NativeOhlcvCandle>>([]);
+  const [candleInterval, setCandleInterval] = React.useState<CandleInterval>('1h');
+  const [candleSourceLabel, setCandleSourceLabel] = React.useState<string>('DeepBook /ohclv');
   const [recentTrades, setRecentTrades] = React.useState<DeepBookTradeFill[]>([]);
   const [orderFlowStats, setOrderFlowStats] = React.useState<{ cancelRatioPct: number; sampleSize: number; note: string } | null>(null);
 
@@ -514,13 +520,15 @@ export const DeepBookPanel: React.FC = () => {
   };
 
   const bookSeqRef = React.useRef(0);
-  const handleRefreshLiveBook = React.useCallback(async (overridePool?: string) => {
+  const handleRefreshLiveBook = React.useCallback(async (overridePool?: string, overrideInterval?: CandleInterval) => {
     const targetPool = overridePool ?? poolKey;
+    const targetInterval = overrideInterval ?? candleInterval;
     const seq = ++bookSeqRef.current;
     setBookBusy(true);
     try {
-      const [res, tradesRes, updatesRes] = await Promise.all([
+      const [res, ohlcvRes, tradesRes, updatesRes] = await Promise.all([
         fetchDeepBookDirect(targetPool, 'mainnet'),
+        fetchDeepBookOhlcvLive(targetPool, { network: 'mainnet', interval: targetInterval, limit: 72 }).catch(() => null),
         fetchDeepBookRecentTradesLive(targetPool, 'mainnet', 80).catch(() => []),
         fetchDeepBookOrderUpdatesLive(targetPool, 'mainnet', 60).catch(() => null),
       ]);
@@ -530,7 +538,13 @@ export const DeepBookPanel: React.FC = () => {
       } else {
         pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
       }
-      setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
+      if (ohlcvRes && ohlcvRes.candles.length > 0) {
+        setOhlcvCandles(ohlcvRes.candles);
+        setCandleSourceLabel(`DeepBook /${ohlcvRes.endpointUsed}`);
+      } else {
+        setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
+        setCandleSourceLabel('Trade tape fallback');
+      }
       setRecentTrades(tradesRes.slice(0, 18));
       if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
         setOrderFlowStats({
@@ -544,7 +558,7 @@ export const DeepBookPanel: React.FC = () => {
     } finally {
       if (bookSeqRef.current === seq) setBookBusy(false);
     }
-  }, [poolKey, setBookSnapshotDirect, pushToast]);
+  }, [poolKey, candleInterval, setBookSnapshotDirect, pushToast]);
 
   const initRef = React.useRef(false);
   React.useEffect(() => {
@@ -665,12 +679,15 @@ export const DeepBookPanel: React.FC = () => {
             onChange={(next) => {
               setTab(next);
               if (next === 'canyon' && book.source !== 'deepbook_v3_live') {
-                void handleRefreshLiveBook('SUI_USDC');
+                const defaultPool = allPools.includes(poolKey) ? poolKey : 'SUI_USDC';
+                setPoolKey(defaultPool);
+                void handleRefreshLiveBook(defaultPool);
               }
             }}
             tabs={[
               { id: 'router', label: 'Quote Comparator' },
               { id: 'canyon', label: 'DeepBook Orderbook', count: allPools.length },
+              { id: 'liquidation', label: 'Margin & Risk' },
             ]}
           />
         </div>
@@ -1203,6 +1220,13 @@ export const DeepBookPanel: React.FC = () => {
               <TradesAndCandlesCanvas
                 candles={ohlcvCandles}
                 pairLabel={`${book.baseSymbol}/${book.quoteSymbol}`}
+                sourceLabel={candleSourceLabel}
+                interval={candleInterval}
+                onIntervalChange={(next) => {
+                  setCandleInterval(next);
+                  const activePool = book.source === 'deepbook_v3_live' && book.poolKey ? book.poolKey : poolKey;
+                  void handleRefreshLiveBook(activePool, next);
+                }}
               />
             </div>
 
@@ -1308,6 +1332,8 @@ export const DeepBookPanel: React.FC = () => {
             )}
           </div>
         )}
+
+        {tab === 'liquidation' && <LiquidationIntelPanel />}
       </FrostPanel>
     </div>
   );

@@ -23,6 +23,8 @@ export * from './swap/swapPtbCompiler.js';
 export * from './swap/mevAndSlippageAdvisor.js';
 export * from './deepbook/deepbookIndexerV2.js';
 export * from './deepbook/deepbookTradingPtb.js';
+export * from './intel/providerAdapters.js';
+export * from './intel/walletMirrorClassifier.js';
 export * from './forensics/upgradeCapInspector.js';
 export * from './forensics/moveBytecodeInspector.js';
 export * from './forensics/holderAndLpForensics.js';

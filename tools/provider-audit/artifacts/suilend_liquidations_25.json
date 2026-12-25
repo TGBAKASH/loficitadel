@@ -1,0 +1,502 @@
+[
+  {
+    "timestamp": "2026-12-16T14:22:07.104Z",
+    "transaction": {
+      "digest": "yXwePzqimceUUrNxuD4gzzt5eC7dk2QmUwji4qFCfqq"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0cbad6ed98f495f4fb11da3550c0367d826a48c524022932afc851e068f5e4c9",
+        "withdraw_reserve_id": "0x426d9b842650bda8efeabd29329d3e8abc2f7b4fd98679ea9ab478ff60e53f43",
+        "obligation_id": "0x6edb530da256c5718753512910d3e76e5f6f3d1c67d619eb51b75adb52484d14",
+        "repay_coin_type": "2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+        "withdraw_coin_type": "83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4bf::spring_sui::SPRING_SUI",
+        "repay_amount": "10717740",
+        "withdraw_amount": "22023250317",
+        "protocol_fee_amount": "621280484",
+        "liquidator_bonus_amount": "623358343"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T15:40:06.468Z",
+    "transaction": {
+      "digest": "27aiBK3MXcYbEpfvwT8fnuNQsx5ij3Dssu6YurzXV8nv"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0xdb864ae82293865b55c9a7826f363a59126193ef9c5192b5da793824deefce21",
+        "obligation_id": "0x1040b150d07a3ccb920d01af5e315364844b9709f2ecea00e18a9bdbc507efdd",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "d0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH",
+        "repay_amount": "59630208",
+        "withdraw_amount": "4759397",
+        "protocol_fee_amount": "134264",
+        "liquidator_bonus_amount": "134711"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:10:36.294Z",
+    "transaction": {
+      "digest": "Eh22P2jv1KY9Zyx7bR7p77vYuYXYskNTCX2sDguNpLMs"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0xdb9863c5adb5ecf0fc2c58c2f82fd37bc29b9710233f766ab7b55879fc2c6b1f",
+        "obligation_id": "0x85bde9bb3cf2f0bdec6d69f0e8be7cc32e7ceab9838f18f2bd230c90a90ace28",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "deeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+        "repay_amount": "145",
+        "withdraw_amount": "15896",
+        "protocol_fee_amount": "447",
+        "liquidator_bonus_amount": "521"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:29:18.342Z",
+    "transaction": {
+      "digest": "CcD588mDzK6DkfgkyyaxU9tDYwcwtVm7oqqt3e3BmuTt"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "336676936",
+        "withdraw_amount": "618989079",
+        "protocol_fee_amount": "17461811",
+        "liquidator_bonus_amount": "17520211"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:29:38.076Z",
+    "transaction": {
+      "digest": "5SKsj9rs8a5rvM5D6jYYrsPC1yfc7dDsQbTajk1AZ8gg"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "299676770",
+        "withdraw_amount": "551648844",
+        "protocol_fee_amount": "15562129",
+        "liquidator_bonus_amount": "15614175"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:32:58.508Z",
+    "transaction": {
+      "digest": "A9oeLTCfqmAy36NVAExfp1i8ceQjMG4uEgEDxg6jL7Zp"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0b8faf51e65f0beee47f6b9627108ee25b5a2b922ae7ee5725485ed7a9293523",
+        "withdraw_reserve_id": "0x426d9b842650bda8efeabd29329d3e8abc2f7b4fd98679ea9ab478ff60e53f43",
+        "obligation_id": "0x23a9e8d74aaac8576264ad1494ff0828f6a51d94b8a4daae4d7a8de4d4d218fc",
+        "repay_coin_type": "5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN",
+        "withdraw_coin_type": "83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4bf::spring_sui::SPRING_SUI",
+        "repay_amount": "11681",
+        "withdraw_amount": "24064686",
+        "protocol_fee_amount": "678870",
+        "liquidator_bonus_amount": "681139"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:33:06.701Z",
+    "transaction": {
+      "digest": "DurtyTFKeUMtMYEKFWWRapXuY8WU7tZHE5jpwPabtHSi"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0xdb9863c5adb5ecf0fc2c58c2f82fd37bc29b9710233f766ab7b55879fc2c6b1f",
+        "obligation_id": "0x5348620ad4796262d91652e2b44da1b636e1b2041a13070d6f16464e1cdd8fc8",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "deeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+        "repay_amount": "2",
+        "withdraw_amount": "222",
+        "protocol_fee_amount": "7",
+        "liquidator_bonus_amount": "5"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:34:09.059Z",
+    "transaction": {
+      "digest": "29yfNE3fyBr2dhLdspgzpRUuULCLPjmzLj7nVU7TRRrZ"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0xeec7a23f2f3bc63907284fb6b8808f605d2c726d9a0c83c46234450b3ccd60fb",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "351067",
+        "withdraw_amount": "693594427",
+        "protocol_fee_amount": "25866360",
+        "liquidator_bonus_amount": "19448389"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T16:36:04.719Z",
+    "transaction": {
+      "digest": "HaF7HTh2oePGTwRRFoPYZzCKEYLVbrfyi2q5jvqTmnyg"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "238394608",
+        "withdraw_amount": "439443655",
+        "protocol_fee_amount": "12396798",
+        "liquidator_bonus_amount": "12438256"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T17:52:42.840Z",
+    "transaction": {
+      "digest": "D72wVPkg6ERZVAq5TYRLAfWEbxCVNvAdRQgPwHVQ49XB"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "291966003",
+        "withdraw_amount": "538778506",
+        "protocol_fee_amount": "15199054",
+        "liquidator_bonus_amount": "15249886"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T17:52:56.509Z",
+    "transaction": {
+      "digest": "CmAQ2QeMj6FYHQWWPyP44nhLv1xZUyLuNUMkDZFnCZih"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "291964012",
+        "withdraw_amount": "539522822",
+        "protocol_fee_amount": "15220052",
+        "liquidator_bonus_amount": "15270953"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T17:57:04.293Z",
+    "transaction": {
+      "digest": "BSpxau7nwCcp5BQryf3XA8egm53gP1oxj7TMf7oR7ZCb"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "273204530",
+        "withdraw_amount": "505473772",
+        "protocol_fee_amount": "14259521",
+        "liquidator_bonus_amount": "14307210"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T18:02:48.976Z",
+    "transaction": {
+      "digest": "APwyy5i9456zapX7nYTGwf2FFtvU76XzbTvACn5atYzn"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "291943657",
+        "withdraw_amount": "540823647",
+        "protocol_fee_amount": "15256748",
+        "liquidator_bonus_amount": "15307773"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-16T18:15:48.270Z",
+    "transaction": {
+      "digest": "7NY6TVxqZ9opJnU1w9nBizfomBa325qof4rZXezMf6fh"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xae8a7d4835824449d9c3ef73f61509c1650d33bea843566038b0521a1f503319",
+        "obligation_id": "0xb83248061f3e9996fca9b52b816531d179523560da88370a21112b0e45d05a1b",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "b7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN",
+        "repay_amount": "259080999",
+        "withdraw_amount": "480626089",
+        "protocol_fee_amount": "13558563",
+        "liquidator_bonus_amount": "13603906"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-17T00:14:10.678Z",
+    "transaction": {
+      "digest": "D9hvZsWfreZEYKPBHQnwSj2Sh6iqRAQvxFM1Do74cAWe"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0x426d9b842650bda8efeabd29329d3e8abc2f7b4fd98679ea9ab478ff60e53f43",
+        "obligation_id": "0x224e38ccc2e3ef48b5fe375169359e316ebc030e4fb69969e4119ca0411e8985",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4bf::spring_sui::SPRING_SUI",
+        "repay_amount": "524",
+        "withdraw_amount": "1055475",
+        "protocol_fee_amount": "29776",
+        "liquidator_bonus_amount": "29873"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-20T16:33:20.081Z",
+    "transaction": {
+      "digest": "6JcTph26TXF7jEZjwFmrzUnahK18W2JX1Pzz3sLUPa3v"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0x662ca4ab980201da2b6629aa98a9ae2dd1f58226d1eeabe55b834156487d01f5",
+        "obligation_id": "0x79f99284e5e34d120601b496d077017893b48dca0190e39a9231a49d97111c96",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+        "repay_amount": "7",
+        "withdraw_amount": "332270",
+        "protocol_fee_amount": "9330",
+        "liquidator_bonus_amount": "10920"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-20T16:33:20.081Z",
+    "transaction": {
+      "digest": "6JcTph26TXF7jEZjwFmrzUnahK18W2JX1Pzz3sLUPa3v"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "obligation_id": "0x79f99284e5e34d120601b496d077017893b48dca0190e39a9231a49d97111c96",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "repay_amount": "16899885",
+        "withdraw_amount": "15861035",
+        "protocol_fee_amount": "447444",
+        "liquidator_bonus_amount": "448938"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-21T11:05:19.195Z",
+    "transaction": {
+      "digest": "HaNZqZmA4jjc5UPLNJJuGM3gcXCUYQNE7PkV65WLLoaT"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0xd983949a70ed5de405fbb432522245d4bf5f5230ddc1993b6389588950c4df8f",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "67704487",
+        "withdraw_amount": "120906850361",
+        "protocol_fee_amount": "4509003954",
+        "liquidator_bonus_amount": "3390228534"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-21T11:34:21.025Z",
+    "transaction": {
+      "digest": "FW6kpPF7hTD7eLTbAcqRbsGCuPKtZNEA9PjJ6UYyUoxq"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xd388bc079ea1f647f519fce10bcf72f028fad967b440371ebe0a554eae1c2c15",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0xe133ea578c5b38650ee44477d758cb9a791edc89c29636a1fa28b30c6c210113",
+        "repay_coin_type": "dba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "49067518",
+        "withdraw_amount": "87733418485",
+        "protocol_fee_amount": "3271860359",
+        "liquidator_bonus_amount": "2460045381"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-21T17:55:10.656Z",
+    "transaction": {
+      "digest": "ALMyZR6jBfdLkMFnbjQ4FuCzWUNvBN6zPn87BsuUz8dF"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0cbad6ed98f495f4fb11da3550c0367d826a48c524022932afc851e068f5e4c9",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0x7d6d53a86c461d874cc5ab417da13c92492452fb4d8ab03bbf27ab5cf0d492a2",
+        "repay_coin_type": "2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "175374791",
+        "withdraw_amount": "317615210076",
+        "protocol_fee_amount": "11844889132",
+        "liquidator_bonus_amount": "8905931677"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-21T20:27:55.558Z",
+    "transaction": {
+      "digest": "m8o4cR6Pug75ShDEuCWTayBNwAHFnbu2AfNnvMSKMEK"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0cbad6ed98f495f4fb11da3550c0367d826a48c524022932afc851e068f5e4c9",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0x5ead788b360d466766810892d44c11bf1704323c2d05578f262f69d846ea5be0",
+        "repay_coin_type": "2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "28366596",
+        "withdraw_amount": "51647795049",
+        "protocol_fee_amount": "1926111808",
+        "liquidator_bonus_amount": "1448204365"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-21T20:27:58.656Z",
+    "transaction": {
+      "digest": "J5qqUsAi1p4jWFtdmR74xuMfG9NipiXgLQqJJCjLHJKa"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xf8fa8c640ec9d55a3b0fef6856002cc57b21e2d7c2ed6a1a151bd76bdf8659e8",
+        "withdraw_reserve_id": "0x662ca4ab980201da2b6629aa98a9ae2dd1f58226d1eeabe55b834156487d01f5",
+        "obligation_id": "0x80a09a7152fb392199989a63545a1c45d2384d3233adee49cd8efd0a55b27d5c",
+        "repay_coin_type": "375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+        "withdraw_coin_type": "356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+        "repay_amount": "686126",
+        "withdraw_amount": "35601178316",
+        "protocol_fee_amount": "999601120",
+        "liquidator_bonus_amount": "1170101643"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-22T01:34:27.232Z",
+    "transaction": {
+      "digest": "APN3q1cg5C9agVgbK1xkRJjAvfV9eGu9y2ta9DKxKBfC"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0cbad6ed98f495f4fb11da3550c0367d826a48c524022932afc851e068f5e4c9",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0xeeb9f89d68812c193b4f5ba1b9fbec9fd38cba8fc5593cf93ea77b57df8a84c8",
+        "repay_coin_type": "2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "78864624",
+        "withdraw_amount": "144684492982",
+        "protocol_fee_amount": "5395748454",
+        "liquidator_bonus_amount": "4056953722"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-22T17:25:03.154Z",
+    "transaction": {
+      "digest": "DFQeD4qq8uBobsSghtBxyTaJhr69CWkbEnhCWncQnWvv"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0x0cbad6ed98f495f4fb11da3550c0367d826a48c524022932afc851e068f5e4c9",
+        "withdraw_reserve_id": "0x321d5e28d3a570882331b5f76b3bc9fd2650414d2264b8115606482e1fb76e97",
+        "obligation_id": "0x7b368f43320053be3b395e6cf7b4daa763341dbd633ccffe1aba299cd465ec12",
+        "repay_coin_type": "2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD",
+        "withdraw_coin_type": "0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "repay_amount": "102281662",
+        "withdraw_amount": "190239612737",
+        "protocol_fee_amount": "7094644872",
+        "liquidator_bonus_amount": "5334319452"
+      }
+    }
+  },
+  {
+    "timestamp": "2026-12-22T20:41:23.170Z",
+    "transaction": {
+      "digest": "AZXpgihHC9mg4c6xdo7JzD5fWMyKrgj5XmuBr64Zx2JM"
+    },
+    "contents": {
+      "json": {
+        "lending_market_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+        "repay_reserve_id": "0xc28c20cd5c4e6002671fd1e53e923740a332ca35b21fff46b9d2996cfb8db236",
+        "withdraw_reserve_id": "0x668de21e7ba464f5b1f67c9b3569cf5843f2b0f3fdb577c3cb278ab63ae95605",
+        "obligation_id": "0x8e701e922bccde40be94cb45a00ddc27d2029e4ba855595db3cd260423abc4f0",
+        "repay_coin_type": "d30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC",
+        "withdraw_coin_type": "44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+        "repay_amount": "4",
+        "withdraw_amount": "1961",
+        "protocol_fee_amount": "56",
+        "liquidator_bonus_amount": "54"
+      }
+    }
+  }
+]

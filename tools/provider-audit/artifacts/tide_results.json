@@ -1,0 +1,2080 @@
+{
+  "provider": "tide",
+  "mode": "KEYLESS",
+  "ranAtIso": "2026-12-25T15:21:31.258Z",
+  "totalCreditsObserved": 77,
+  "results": [
+    {
+      "name": "meta.status",
+      "method": "GET",
+      "url": "https://api.tide.ad/v0/status",
+      "http": 200,
+      "ms": 1134,
+      "creditsCharged": "0",
+      "creditsRemaining": "999",
+      "rateLimit": null,
+      "bodyBytes": 8049,
+      "classification": "PASS",
+      "sample": {
+        "ok": true,
+        "asOf": {
+          "checkpoint": 359836692,
+          "timestamp": "2026-12-25T15:20:26.178Z",
+          "lagMs": 864
+        },
+        "chain": {
+          "tip": 359836727,
+          "epoch": 1352,
+          "history": {
+            "from": 0,
+            "fullFrom": 0
+          }
+        },
+        "services": {
+          "index": "up",
+          "chain": "up",
+          "queries": "up"
+        },
+        "latency": {
+          "meta.index": {
+            "n": 2000,
+            "p50": 0.5,
+            "p90": 7.9,
+            "p99": 1034.2
+          },
+          "catalog.json": {
+            "n": 1097,
+            "p50": 4.9,
+            "p90": 9.9,
+            "p99": 19.3
+          },
+          "protocols.get": {
+            "n": 6,
+            "p50": 38.2,
+            "p90": 196.3,
+            "p99": 196.3
+          },
+          "rpc:getTransactionBlock": {
+            "n": 2000,
+            "p50": 0.3,
+            "p90": 6.3,
+            "p99": 1126.2
+          },
+          "agents1.runner.heartbeat": {
+            "n": 2000,
+            "p50": 0.1,
+            "p90": 0.9,
+            "p99": 44.4
+          },
+          "agents1.runner.notices.claim": {
+            "n": 2000,
+            "p50": 1,
+            "p90": 3.2,
+            "p99": 126.3
+          },
+          "coins.holders": {
+            "n": 2000,
+            "p50": 9.5,
+            "p90": 22.8,
+            "p99": 226.6
+          },
+          "coins.prices": {
+            "n": 2000,
+            "p50": 4.5,
+            "p90": 673,
+            "p99": 8642.4
+          },
+          "packages.versions": {
+            "n": 2000,
+            "p50": 56.5,
+            "p90": 154.7,
+            "p99": 5144.6
+          },
+          "wallet.recap": {
+            "n": 7,
+            "p50": 1782.2,
+            "p90": 7602.3,
+            "p99": 7602.3
+          },
+          "agents1.runner.poll": {
+            "n": 2000,
+            "p50": 27426.6,
+            "p90": 31816,
+            "p99": 38797.2
+          },
+          "protocols.list": {
+            "n": 237,
+            "p50": 3.4,
+            "p90": 26.6,
+            "p99": 2059
+          },
+          "yield.options": {
+            "n": 8,
+            "p50": 11.4,
+            "p90": 35.5,
+            "p99": 35.5
+          },
+          "mcp": {
+            "n": 2000,
+            "p50": 0.1,
+            "p90": 1.2,
+            "p99": 12.2
+          },
+          "dashboard.get": {
+            "n": 2000,
+            "p50": 46.4,
+            "p90": 256.1,
+            "p99": 7332.7
+          },
+          "rpc:getTransactionsForAddress": {
+            "n": 2000,
+            "p50": 680.1,
+            "p90": 5646.3,
+            "p99": 15134.3
+          },
+          "wallet.nfts": {
+            "n": 570,
+            "p50": 80.6,
+            "p90": 7054,
+            "p99": 15574.3
+          },
+          "wallet.stakes": {
+            "n": 451,
+            "p50": 23.9,
+            "p90": 308.1,
+            "p99": 5143.8
+          },
+          "wallet.batchIdentity": {
+            "n": 1210,
+            "p50": 288,
+            "p90": 1199.8,
+            "p99": 8798.3
+          },
+          "dashboard.list": {
+            "n": 499,
+            "p50": 23.2,
+            "p90": 117.6,
+            "p99": 7342.7
+          },
+          "sql.execute": {
+            "n": 802,
+            "p50": 275.6,
+            "p90": 30003.5,
+            "p99": 39700.8
+          },
+          "sql.results": {
+            "n": 623,
+            "p50": 0.6,
+            "p90": 39782.8,
+            "p99": 48708.2
+          },
+          "__moreKeys": 109
+        },
+        "uptimeSec": 144693
+      }
+    },
+    {
+      "name": "sql.pulse",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/sql/pulse",
+      "http": 200,
+      "ms": 5944,
+      "creditsCharged": "0",
+      "creditsRemaining": "999",
+      "rateLimit": null,
+      "bodyBytes": 741,
+      "classification": "PASS",
+      "sample": {
+        "checkpoint": 359836757,
+        "timestamp": "2026-12-25T15:20:32.967Z",
+        "lagMs": 698,
+        "tps": 152.5,
+        "tpsPeak1h": 621,
+        "totalTransactions": 7212719606,
+        "activeWalletsToday": 62539,
+        "transactionsToday": 5466822,
+        "suiStaked": 6998006959.695524,
+        "storageFund": 2658002.508737254,
+        "epoch": 1352,
+        "walrusBlobs": 19852847,
+        "dexVolumeUsd": {
+          "h1": 1093223.3282547626,
+          "h24": 16082109.250776026,
+          "all": 191110769066.67776
+        },
+        "complete": {
+          "checkpoint": true,
+          "tps": true,
+          "tpsPeak1h": true,
+          "totalTransactions": true,
+          "activeWalletsToday": true,
+          "transactionsToday": true,
+          "suiStaked": true,
+          "storageFund": true,
+          "epoch": true,
+          "walrusBlobs": true,
+          "dexVolumeUsd.h1": true,
+          "dexVolumeUsd.h24": true,
+          "dexVolumeUsd.all": true
+        },
+        "coverage": {
+          "dexFrom": "2023-05-03T17:00:00.000Z"
+        },
+        "updatedAt": "2026-12-25T15:20:33.663Z"
+      }
+    },
+    {
+      "name": "stream.replayInfo",
+      "method": "GET",
+      "url": "https://api.tide.ad/v0/stream/replay-info",
+      "http": 200,
+      "ms": 548,
+      "creditsCharged": "0",
+      "creditsRemaining": "999",
+      "rateLimit": "2",
+      "bodyBytes": 234,
+      "classification": "PASS",
+      "sample": {
+        "plan": "keyless",
+        "replayDays": 0,
+        "earliestCheckpoint": 0,
+        "indexFromCheckpoint": 0,
+        "fullDetailFromCheckpoint": 0,
+        "indexHead": 359729801,
+        "liveTip": 359836762,
+        "asOf": {
+          "checkpoint": 359729801,
+          "timestamp": "2026-12-25T15:20:34.391Z",
+          "lagMs": 466
+        }
+      }
+    },
+    {
+      "name": "sql.schema",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/sql/schema",
+      "http": 200,
+      "ms": 909,
+      "creditsCharged": "0",
+      "creditsRemaining": "999",
+      "rateLimit": null,
+      "bodyBytes": 86836,
+      "classification": "PASS",
+      "sample": {
+        "tables": [
+          {
+            "schema": "dex",
+            "table": "aftermath_hourly",
+            "description": "Sui DEX volume per UTC hour and venue (project), last 30 days: all decoded swaps (amount_usd, swaps) and the part in transactions that call the Aftermath router (routed_amount_usd,...",
+            "columns": [
+              {
+                "name": "hour",
+                "type": "DateTime('UTC')",
+                "description": ""
+              },
+              {
+                "name": "project",
+                "type": "String",
+                "description": ""
+              },
+              {
+                "name": "amount_usd",
+                "type": "Float64",
+                "description": ""
+              }
+            ]
+          },
+          {
+            "schema": "dex",
+            "table": "aggregator_daily",
+            "description": "DEX volume routed through aggregators per UTC day: decoded swap legs (dex.trades, USD at trade time) in transactions where the aggregator emitted its swap event. aggregator is Cetu...",
+            "columns": [
+              {
+                "name": "block_date",
+                "type": "Date",
+                "description": ""
+              },
+              {
+                "name": "aggregator",
+                "type": "String",
+                "description": ""
+              },
+              {
+                "name": "amount_usd",
+                "type": "Float64",
+                "description": ""
+              }
+            ]
+          },
+          {
+            "schema": "dex",
+            "table": "aggregator_venue_daily",
+            "description": "Aggregator-routed DEX volume per UTC day, aggregator and the venue (project) that filled each leg: decoded swap legs (dex.trades) in transactions where the Cetus aggregator, 7k, Fl...",
+            "columns": [
+              {
+                "name": "block_date",
+                "type": "Date",
+                "description": ""
+              },
+              {
+                "name": "aggregator",
+                "type": "String",
+                "description": ""
+              },
+              {
+                "name": "project",
+                "type": "String",
+                "description": ""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "epochs.list",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/epochs?limit=3",
+      "http": 200,
+      "ms": 562,
+      "creditsCharged": "1",
+      "creditsRemaining": "998",
+      "rateLimit": "2",
+      "bodyBytes": 791,
+      "classification": "PASS",
+      "sample": {
+        "items": [
+          {
+            "epoch": 1352,
+            "startTimestamp": 1798157147,
+            "endTimestamp": null,
+            "checkpoints": 226065,
+            "txCount": 8131970,
+            "referenceGasPrice": 100,
+            "gasFeesMist": null,
+            "stakeRewardsMist": null,
+            "storageFundMist": "2658002508737254"
+          },
+          {
+            "epoch": 1351,
+            "startTimestamp": 1798070747,
+            "endTimestamp": 1798157147,
+            "checkpoints": 351480,
+            "txCount": 13860666,
+            "referenceGasPrice": 100,
+            "gasFeesMist": "2955912407044",
+            "stakeRewardsMist": "257142439135529",
+            "storageFundMist": "2657621827991174"
+          },
+          {
+            "epoch": 1350,
+            "startTimestamp": 1797984347,
+            "endTimestamp": 1798070747,
+            "checkpoints": 353504,
+            "txCount": 15353261,
+            "referenceGasPrice": 100,
+            "gasFeesMist": "3307569087173",
+            "stakeRewardsMist": "257494088819232",
+            "storageFundMist": "2674871741063130"
+          }
+        ],
+        "cursor": "1350",
+        "asOf": {
+          "checkpoint": 359836757,
+          "timestamp": "2026-12-25T15:20:35.274Z",
+          "lagMs": 2399
+        }
+      }
+    },
+    {
+      "name": "validators.list",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/validators?limit=3",
+      "http": 200,
+      "ms": 331,
+      "creditsCharged": "1",
+      "creditsRemaining": "997",
+      "rateLimit": "2",
+      "bodyBytes": 39036,
+      "classification": "PASS",
+      "sample": {
+        "epoch": 1352,
+        "count": 121,
+        "totalStakeMist": "6998006959695523629",
+        "items": [
+          {
+            "rank": 1,
+            "address": "0xcb7efe4253a0fe58df608d8a2d3c0eea94b4b40a8738c8daae4eb77830c16cd7",
+            "name": "Mysten-2",
+            "stakeMist": "221002858989039925",
+            "votingPowerPct": 3.16,
+            "apyPct": 1.325,
+            "commissionPct": 2,
+            "nextEpochCommissionPct": 2,
+            "gasPriceQuote": 100,
+            "nextEpochStakeChangeMist": "-311002504263",
+            "atRisk": false,
+            "superminority": true
+          },
+          {
+            "rank": 2,
+            "address": "0x4fffd0005522be4bc029724c7f0f6ed7093a6bf3a09b90e62f61dc15181e1a3e",
+            "name": "Mysten-1",
+            "stakeMist": "215923244538715798",
+            "votingPowerPct": 3.09,
+            "apyPct": 1.327,
+            "commissionPct": 2,
+            "nextEpochCommissionPct": 2,
+            "gasPriceQuote": 100,
+            "nextEpochStakeChangeMist": "5948558288300",
+            "atRisk": false,
+            "superminority": true
+          },
+          {
+            "rank": 3,
+            "address": "0x0350925241ae8d4083fe4b1104e14dd28d2ffeced9d7575551c50c41b99995fb",
+            "name": "Coinbase",
+            "stakeMist": "188771630382590732",
+            "votingPowerPct": 2.7,
+            "apyPct": 1.217,
+            "commissionPct": 10,
+            "nextEpochCommissionPct": 10,
+            "gasPriceQuote": 100,
+            "nextEpochStakeChangeMist": "-653007012251",
+            "atRisk": false,
+            "superminority": true
+          }
+        ],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359836757,
+          "timestamp": "2026-12-25T15:20:35.274Z",
+          "lagMs": 2399
+        }
+      }
+    },
+    {
+      "name": "tx.get_control",
+      "method": "POST",
+      "url": "https://api.tide.ad/v0/transactions",
+      "http": 200,
+      "ms": 1410,
+      "creditsCharged": "1",
+      "creditsRemaining": "996",
+      "rateLimit": "2",
+      "bodyBytes": 3327,
+      "classification": "PASS",
+      "sample": [
+        {
+          "digest": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+          "checkpoint": 358637900,
+          "txIndex": 26,
+          "timestamp": 1797919590,
+          "epoch": 1349,
+          "type": "TRANSFER",
+          "source": "UNKNOWN",
+          "description": "Sent 0.02 SUI ($0.01) to 0xb1a9…e69c.",
+          "status": "success",
+          "error": null,
+          "sender": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+          "feePayer": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+          "fee": 1088099,
+          "gas": {
+            "computation": 100000,
+            "storage": 1976000,
+            "rebate": 987901,
+            "budget": 20000000,
+            "price": 100
+          },
+          "nativeTransfers": [
+            {
+              "fromUserAccount": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+              "toUserAccount": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+              "amount": 20000000
+            }
+          ],
+          "tokenTransfers": "[REDACTED]",
+          "balanceChanges": [
+            {
+              "owner": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+              "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+              "amountRaw": "-21088099",
+              "amount": -0.021088099,
+              "usd": -0.011595,
+              "priceAsOf": "2026-12-22T06:06:30.137Z"
+            },
+            {
+              "owner": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+              "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+              "amountRaw": "20000000",
+              "amount": 0.02,
+              "usd": 0.010997,
+              "priceAsOf": "2026-12-22T06:06:30.137Z"
+            }
+          ],
+          "objectChanges": [
+            {
+              "objectId": "0xb25293ac17649ed16abf44cd556dcb4e5032040538c0557eec7c23de755843cd",
+              "type": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>",
+              "kind": "created",
+              "owner": {
+                "kind": "address",
+                "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c"
+              },
+              "version": 1154991497,
+              "previousVersion": null
+            },
+            {
+              "objectId": "0xaf1be27b2369e6485498ddc55b89282ffb20146301147f1dfd8d3c85e508f86c",
+              "type": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>",
+              "kind": "mutated",
+              "owner": {
+                "kind": "address",
+                "address": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d"
+              },
+              "version": 1154991497,
+              "previousVersion": 1154991496
+            }
+          ],
+          "events": [],
+          "commands": [
+            {
+              "index": 0,
+              "kind": "SplitCoins",
+              "target": null,
+              "typeArguments": [],
+              "summary": "Split 0.02 SUI off Gas coin."
+            },
+            {
+              "index": 1,
+              "kind": "TransferObjects",
+              "target": null,
+              "typeArguments": [],
+              "summary": "Sent the SUI to 0xb1a9…e69c."
+            }
+          ],
+          "explain": {
+            "summary": "Sent 0.02 SUI ($0.01) to 0xb1a9…e69c.",
+            "steps": [
+              {
+                "sentence": "Split coins (1 command).",
+                "commands": [
+                  "[TRUNC]"
+                ]
+              },
+              {
+                "sentence": "Sent the SUI to 0xb1a9…e69c.",
+                "commands": [
+                  "[TRUNC]"
+                ]
+              }
+            ],
+            "result": [
+              {
+                "owner": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+                "roles": [
+                  "[TRUNC]"
+                ],
+                "changes": [
+                  "[TRUNC]"
+                ],
+                "sentence": "Net: -0.02 SUI ($0.01) after 0.0011 SUI gas."
+              },
+              {
+                "owner": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+                "roles": [
+                  "[TRUNC]"
+                ],
+                "changes": [
+                  "[TRUNC]"
+                ],
+                "sentence": "Received 0.02 SUI ($0.01)."
+              }
+            ]
+          },
+          "insight": {
+            "priceImpact": [],
+            "sandwich": null,
+            "pnl": null
+          },
+          "__moreKeys": 4
+        }
+      ]
+    },
+    {
+      "name": "coins.get_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI",
+      "http": 404,
+      "ms": 8273,
+      "creditsCharged": "0",
+      "creditsRemaining": "995",
+      "rateLimit": "2",
+      "bodyBytes": 131,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "not_found",
+          "message": "nothing found for that input",
+          "status": 404,
+          "docs": "https://tide.ad/docs/errors#not_found"
+        }
+      }
+    },
+    {
+      "name": "coins.security_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/security",
+      "http": 404,
+      "ms": 309,
+      "creditsCharged": "0",
+      "creditsRemaining": "993",
+      "rateLimit": "2",
+      "bodyBytes": 131,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "not_found",
+          "message": "nothing found for that input",
+          "status": 404,
+          "docs": "https://tide.ad/docs/errors#not_found"
+        }
+      }
+    },
+    {
+      "name": "coins.get_DEEP",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270%3A%3Adeep%3A%3ADEEP",
+      "http": 200,
+      "ms": 319,
+      "creditsCharged": "1",
+      "creditsRemaining": "992",
+      "rateLimit": "2",
+      "bodyBytes": 2138,
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
+        "symbol": "DEEP",
+        "name": "DeepBook Token",
+        "decimals": 6,
+        "description": "The DEEP token secures the DeepBook protocol, the premier wholesale liquidity venue for on-chain trading.",
+        "iconUrl": "https://images.deepbook.tech/icon.svg",
+        "verified": true,
+        "project": "DeepBook",
+        "links": [
+          {
+            "label": "X",
+            "url": "https://x.com/DeepBookonSui"
+          },
+          {
+            "label": "Website",
+            "url": "https://deepbook.tech/"
+          }
+        ],
+        "supply": {
+          "total": {
+            "amountRaw": "9963301418403417",
+            "amount": 9963301418.403418
+          },
+          "circulating": {
+            "amountRaw": "2500000000000000",
+            "amount": 2500000000
+          },
+          "circulatingMethod": "Circulating supply as market cap divided by price. Locked, vested and team-held balances are excluded; it is not computed on chain."
+        },
+        "price": {
+          "usd": 0.00999943934865662,
+          "priceAsOf": "2026-12-25T15:20:51.558Z",
+          "change": {
+            "m5": 0.1880530736492636,
+            "h1": -1.0988506773364382,
+            "h6": -3.931268991788661,
+            "h24": -2.9433630869594385
+          }
+        },
+        "marketCap": {
+          "usd": 24989174.65,
+          "priceAsOf": "2026-12-25T15:20:51.558Z"
+        },
+        "fullyDilutedValue": {
+          "usd": 99589871.68,
+          "priceAsOf": "2026-12-25T15:20:51.558Z"
+        },
+        "volume24h": {
+          "usd": 935236.54,
+          "priceAsOf": "2026-12-25T15:20:51.558Z"
+        },
+        "liquidity": {
+          "usd": 807076.46,
+          "priceAsOf": "2026-12-25T15:20:51.558Z"
+        },
+        "totalLp": {
+          "usd": 953004,
+          "priceAsOf": "2026-12-25T15:20:51.558Z",
+          "pools": 81
+        },
+        "holders": 94149,
+        "publisher": {
+          "address": "0x1db00e5da11cda6ff2dc3b8b95ee99dd603e19789037083104cf70ae9240dcaa",
+          "name": null,
+          "label": "DEEP deployer"
+        },
+        "publishedAt": {
+          "timestamp": "2024-03-28T13:18:43.560Z",
+          "checkpoint": 29959289,
+          "digest": "AsY9kNb6XKxh8QS2okYZqPSS72SQQbJsmSscu5AAbQYd"
+        },
+        "authority": {
+          "mintable": false,
+          "mint": {
+            "status": "fixed",
+            "holder": {
+              "kind": "object",
+              "name": null,
+              "address": null,
+              "objectId": "0x032abf8948dda67a271bcc18e776dbbcfb0d58c8d288a700ff0d5521e57a1ffe"
+            },
+            "note": "Supply can only go down: the TreasuryCap of DEEP is locked inside the ProtectedTreasury object 0x032a…1ffe, whose contract can only burn, and the package can no longer be upgraded."
+          },
+          "treasuryCap": "wrapped",
+          "regulated": false,
+          "metadataMutable": false
+        },
+        "partial": false,
+        "asOf": {
+          "checkpoint": 359836821,
+          "timestamp": "2026-12-25T15:20:51.111Z",
+          "lagMs": 483
+        }
+      }
+    },
+    {
+      "name": "coins.security_USDC",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7%3A%3Ausdc%3A%3AUSDC/security",
+      "http": 200,
+      "ms": 281,
+      "creditsCharged": "2",
+      "creditsRemaining": "990",
+      "rateLimit": "2",
+      "bodyBytes": 1534,
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        "level": "warn",
+        "summary": "More can be minted",
+        "honeypot": false,
+        "flagged": false,
+        "verified": true,
+        "authority": {
+          "mintable": true,
+          "mint": {
+            "status": "owner",
+            "holder": {
+              "kind": "issuer",
+              "name": "Circle",
+              "address": null,
+              "objectId": "0x57d6725e7a8b49a7b2a612f6bd66ab5f39fc95332ca48be421c3229d514a6de7"
+            },
+            "note": "Mintable by Circle: the TreasuryCap is held inside Circle's shared Treasury object 0x57d6…6de7 and only Circle's master minter 0x41c0…7ac1 can approve minters (8 minters with allow..."
+          },
+          "treasuryCap": "wrapped",
+          "capHolder": null,
+          "regulated": true,
+          "metadataMutable": true,
+          "sentences": [
+            "Mintable by Circle: the TreasuryCap is held inside Circle's shared Treasury object 0x57d6…6de7 and only Circle's master minter 0x41c0…7ac1 can approve minters (8 minters with allow...",
+            "Regulated: Circle can add addresses to the coin's deny list (DenyCapV2 inside the Treasury, used by the blocklister 0x14f5…2fda).",
+            "Global pause allowed: Circle's pauser 0xa0e4…d662 can halt all USDC transfers."
+          ]
+        },
+        "checks": [
+          {
+            "key": "[REDACTED]",
+            "level": "ok",
+            "text": "Wallets tied to the dev hold under 10%."
+          }
+        ],
+        "updatedAt": "2026-12-25T15:20:48.909Z",
+        "asOf": {
+          "checkpoint": 359836821,
+          "timestamp": "2026-12-25T15:20:51.111Z",
+          "lagMs": 483
+        }
+      }
+    },
+    {
+      "name": "coins.holders_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/holders?limit=5",
+      "http": 404,
+      "ms": 310,
+      "creditsCharged": "0",
+      "creditsRemaining": "985",
+      "rateLimit": "2",
+      "bodyBytes": 131,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "not_found",
+          "message": "nothing found for that input",
+          "status": 404,
+          "docs": "https://tide.ad/docs/errors#not_found"
+        }
+      }
+    },
+    {
+      "name": "coins.pools_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/pools?limit=5",
+      "http": 200,
+      "ms": 276,
+      "creditsCharged": "2",
+      "creditsRemaining": "983",
+      "rateLimit": "2",
+      "bodyBytes": 202,
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::LOFI",
+        "items": [],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359836821,
+          "timestamp": "2026-12-25T15:20:53.118Z",
+          "lagMs": 1111
+        }
+      }
+    },
+    {
+      "name": "coins.trades_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/trades?limit=5",
+      "http": 200,
+      "ms": 8474,
+      "creditsCharged": "2",
+      "creditsRemaining": "981",
+      "rateLimit": "2",
+      "bodyBytes": 201,
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::LOFI",
+        "items": [],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359836821,
+          "timestamp": "2026-12-25T15:20:59.675Z",
+          "lagMs": 593
+        }
+      }
+    },
+    {
+      "name": "coins.candles_SUI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0x2%3A%3Asui%3A%3ASUI/candles?interval=1h&limit=5",
+      "http": 200,
+      "ms": 687,
+      "creditsCharged": "2",
+      "creditsRemaining": "979",
+      "rateLimit": "2",
+      "bodyBytes": 926,
+      "classification": "PASS",
+      "sample": {
+        "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "interval": "1h",
+        "items": [
+          {
+            "time": 1798196400,
+            "open": 0.5990798017501633,
+            "high": 0.602524296767106,
+            "low": 0.5925217758981811,
+            "close": 0.59818,
+            "volumeUsd": 134916.62
+          },
+          {
+            "time": 1798200000,
+            "open": 0.59818,
+            "high": 0.6033162191370275,
+            "low": 0.584064745506169,
+            "close": 0.597036150542521,
+            "volumeUsd": 76330.38
+          },
+          {
+            "time": 1798203600,
+            "open": 0.597036150542521,
+            "high": 0.6005859786949016,
+            "low": 0.5850280732358288,
+            "close": 0.5927559888012607,
+            "volumeUsd": 612938.16
+          }
+        ],
+        "cursor": "1798196400",
+        "asOf": {
+          "checkpoint": 359836867,
+          "timestamp": "2026-12-25T15:21:02.988Z",
+          "lagMs": 1575
+        }
+      }
+    },
+    {
+      "name": "coins.prices_hist",
+      "method": "POST",
+      "url": "https://api.tide.ad/v1/prices",
+      "http": 400,
+      "ms": 278,
+      "creditsCharged": "0",
+      "creditsRemaining": "979",
+      "rateLimit": "2",
+      "bodyBytes": 170,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "invalid_params",
+          "message": "coinTypes is required: a list of 1 to 100 Move coin types",
+          "status": 400,
+          "docs": "https://tide.ad/docs/errors#invalid_params"
+        }
+      }
+    },
+    {
+      "name": "wallet.balances_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/balances?limit=5",
+      "http": 200,
+      "ms": 570,
+      "creditsCharged": "10",
+      "creditsRemaining": "969",
+      "rateLimit": "2",
+      "bodyBytes": 3173,
+      "classification": "PASS",
+      "sample": {
+        "wallet": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "balances": [
+          {
+            "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+            "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+            "symbol": "SUI",
+            "name": "SUI Token",
+            "decimals": 9,
+            "balance": 2830.519848663,
+            "balanceRaw": "2830519848663",
+            "pricePerToken": "[REDACTED]",
+            "usdValue": 1648.29,
+            "priceAsOf": "2026-12-25T15:21:06.894Z",
+            "priceStatus": "priced",
+            "verified": true,
+            "logoUri": "https://tide.ad/tide-api/v1/img?u=https%3A%2F%2Farchive.cetus.zone%2Fassets%2Fimage%2Fsui%2Fsui.png"
+          },
+          {
+            "coinType": "0x63e89267aad1dcbd9fb84e7686db54bd128cb25ce4e9f1fda97fc716c4b73682::suipump::SUIPUMP",
+            "mint": "0x63e89267aad1dcbd9fb84e7686db54bd128cb25ce4e9f1fda97fc716c4b73682::suipump::SUIPUMP",
+            "symbol": "SUICAT",
+            "name": "Suicat",
+            "decimals": 6,
+            "balance": 12351816.02922,
+            "balanceRaw": "12351816029220",
+            "pricePerToken": "[REDACTED]",
+            "usdValue": 231.68,
+            "priceAsOf": "2026-12-25T15:21:06.894Z",
+            "priceStatus": "priced",
+            "verified": true,
+            "logoUri": "https://tide.ad/tide-api/v1/img?u=https%3A%2F%2Fcdn.suipump.org%2Ficons%2F15391de673286fd636ad0b219406f9af.png"
+          },
+          {
+            "coinType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "mint": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "symbol": "USDC",
+            "name": "Native USDC",
+            "decimals": 6,
+            "balance": 2.063026,
+            "balanceRaw": "2063026",
+            "pricePerToken": "[REDACTED]",
+            "usdValue": 2.06,
+            "priceAsOf": "2026-12-25T15:21:06.894Z",
+            "priceStatus": "priced",
+            "verified": true,
+            "logoUri": "https://tide.ad/tide-api/v1/img?u=https%3A%2F%2Fres.cetus.zone%2Fcoin-metadata%2Fmainnet%2Ficon%2F0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7_28c8a56e.png"
+          }
+        ],
+        "totalUsdValue": null,
+        "pricing": "partial",
+        "pagination": {
+          "page": 1,
+          "limit": 5,
+          "hasMore": true
+        },
+        "cursor": "2",
+        "asOf": {
+          "checkpoint": 359836867,
+          "timestamp": "2026-12-25T15:21:05.412Z",
+          "lagMs": 1352
+        }
+      }
+    },
+    {
+      "name": "wallet.history_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/history?limit=5",
+      "http": 200,
+      "ms": 658,
+      "creditsCharged": "10",
+      "creditsRemaining": "959",
+      "rateLimit": "2",
+      "bodyBytes": 4334,
+      "classification": "PASS",
+      "sample": {
+        "wallet": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "data": [
+          {
+            "digest": "AzvpTVWM3eVESu5zdnb3RbemXv7TQtvtxto4ts6aqeyq",
+            "signature": "AzvpTVWM3eVESu5zdnb3RbemXv7TQtvtxto4ts6aqeyq",
+            "checkpoint": 358643816,
+            "txIndex": 17,
+            "timestamp": 1797921004,
+            "type": "TRANSFER",
+            "status": "success",
+            "fee": 0.001088099,
+            "feeMist": "1088099",
+            "feePayer": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "sender": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "error": null,
+            "balanceChanges": [
+              {
+                "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "symbol": "SUI",
+                "amount": 0.005,
+                "amountRaw": "5000000",
+                "decimals": 9
+              }
+            ],
+            "partial": false
+          },
+          {
+            "digest": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+            "signature": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+            "checkpoint": 358637900,
+            "txIndex": 26,
+            "timestamp": 1797919590,
+            "type": "TRANSFER",
+            "status": "success",
+            "fee": 0.001088099,
+            "feeMist": "1088099",
+            "feePayer": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "sender": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "error": null,
+            "balanceChanges": [
+              {
+                "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "symbol": "SUI",
+                "amount": 0.02,
+                "amountRaw": "20000000",
+                "decimals": 9
+              }
+            ],
+            "partial": false
+          },
+          {
+            "digest": "GH9FCnyHzPLhuR1X2epWQmAtVtxvmv4sBvLKnfDoJHS7",
+            "signature": "GH9FCnyHzPLhuR1X2epWQmAtVtxvmv4sBvLKnfDoJHS7",
+            "checkpoint": 358637517,
+            "txIndex": 2,
+            "timestamp": 1797919498,
+            "type": "TRANSFER",
+            "status": "success",
+            "fee": 0.001088099,
+            "feeMist": "1088099",
+            "feePayer": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "sender": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d",
+            "error": null,
+            "balanceChanges": [
+              {
+                "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+                "symbol": "SUI",
+                "amount": 0.005,
+                "amountRaw": "5000000",
+                "decimals": 9
+              }
+            ],
+            "partial": false
+          }
+        ],
+        "pagination": {
+          "hasMore": true,
+          "nextCursor": "355230919.7"
+        },
+        "cursor": "355230919.7",
+        "historyFrom": null,
+        "asOf": {
+          "checkpoint": 359836867,
+          "timestamp": "2026-12-25T15:21:07.781Z",
+          "lagMs": 587
+        }
+      }
+    },
+    {
+      "name": "wallet.identity_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/identity",
+      "http": 200,
+      "ms": 290,
+      "creditsCharged": "1",
+      "creditsRemaining": "958",
+      "rateLimit": "2",
+      "bodyBytes": 267,
+      "classification": "PASS",
+      "sample": {
+        "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "name": "lofifoundation.sui",
+        "category": null,
+        "type": "wallet",
+        "tags": [],
+        "suiNames": [
+          "lofifoundation.sui"
+        ],
+        "asOf": {
+          "checkpoint": 359836867,
+          "timestamp": "2026-12-25T15:21:07.781Z",
+          "lagMs": 587
+        }
+      }
+    },
+    {
+      "name": "wallet.fundedBy_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/funded-by",
+      "http": 200,
+      "ms": 8200,
+      "creditsCharged": "10",
+      "creditsRemaining": "948",
+      "rateLimit": "2",
+      "bodyBytes": 817,
+      "classification": "PASS",
+      "sample": {
+        "wallet": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "funder": "0x2e4706e435195185d69597fdb69bcab9e57a0fa297a14bbfbe70196017de12be",
+        "funderName": "Coinbase Hot Wallet 3",
+        "funderType": "exchange",
+        "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "symbol": "SUI",
+        "amount": 90,
+        "amountRaw": "90000000000",
+        "decimals": 9,
+        "date": "2024-12-11T21:28:40.190Z",
+        "digest": "CDU3XEvChAH1nRK9PVpXHHKsDMereAjK6K9A13TZFmMp",
+        "signature": "CDU3XEvChAH1nRK9PVpXHHKsDMereAjK6K9A13TZFmMp",
+        "timestamp": 1733952520,
+        "checkpoint": 89441561,
+        "explorerUrl": "https://tide.ad/tx/CDU3XEvChAH1nRK9PVpXHHKsDMereAjK6K9A13TZFmMp",
+        "asOf": {
+          "checkpoint": 359836867,
+          "timestamp": "2026-12-25T15:21:11.336Z",
+          "lagMs": 636
+        }
+      }
+    },
+    {
+      "name": "wallet.pnl_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/pnl?limit=5",
+      "http": 200,
+      "ms": 504,
+      "creditsCharged": "10",
+      "creditsRemaining": "938",
+      "rateLimit": "2",
+      "bodyBytes": 210,
+      "classification": "PASS",
+      "sample": {
+        "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "total": 0,
+        "matched": 0,
+        "rows": [],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359836915,
+          "timestamp": "2026-12-25T15:21:17.538Z",
+          "lagMs": 1783
+        }
+      }
+    },
+    {
+      "name": "wallet.positions_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/positions",
+      "http": 200,
+      "ms": 301,
+      "creditsCharged": "10",
+      "creditsRemaining": "928",
+      "rateLimit": "2",
+      "bodyBytes": 188,
+      "classification": "PASS",
+      "sample": {
+        "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "rows": [],
+        "totals": null,
+        "asOf": {
+          "checkpoint": 359836915,
+          "timestamp": "2026-12-25T15:21:17.538Z",
+          "lagMs": 1783
+        }
+      }
+    },
+    {
+      "name": "packages.versions_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/packages/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503/versions",
+      "http": 200,
+      "ms": 384,
+      "creditsCharged": "2",
+      "creditsRemaining": "926",
+      "rateLimit": "2",
+      "bodyBytes": 740,
+      "classification": "PASS",
+      "sample": {
+        "originalId": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503",
+        "latestVersion": 1,
+        "total": 1,
+        "items": [
+          {
+            "version": 1,
+            "packageId": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503",
+            "kind": "publish",
+            "digest": "3rpEojXy4Biq91csLyDLNzuvwwgLaZxEiPTG18qgmc1H",
+            "checkpoint": 82695442,
+            "timestamp": 1732316995,
+            "sender": "0x6fe47d26b342d668fd11d0d09802c66e1ff2e0538308fecbc37ae842336028ab",
+            "modules": [
+              "LOFI"
+            ],
+            "modulesAdded": [
+              "LOFI"
+            ],
+            "modulesRemoved": [],
+            "bytes": 739,
+            "dependencies": [
+              "0x0000000000000000000000000000000000000000000000000000000000000001",
+              "0x0000000000000000000000000000000000000000000000000000000000000002"
+            ]
+          }
+        ],
+        "cursor": null,
+        "asOf": {
+          "checkpoint": 359836915,
+          "timestamp": "2026-12-25T15:21:19.654Z",
+          "lagMs": 1671
+        }
+      }
+    },
+    {
+      "name": "parchment.overview",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/parchment",
+      "http": 200,
+      "ms": 301,
+      "creditsCharged": "1",
+      "creditsRemaining": "925",
+      "rateLimit": "2",
+      "bodyBytes": 118876,
+      "classification": "PASS",
+      "sample": {
+        "totals": {
+          "volume24h": 665877.67,
+          "volume7d": 2047148.66,
+          "volumeAll": 126658243.79,
+          "fills24h": 603,
+          "fillsAll": 35828,
+          "trades": 17910,
+          "wins": 6183,
+          "losses": 3467,
+          "scratches": 675,
+          "liquidations": 7585,
+          "winRate": 0.3587467362924282,
+          "traders24h": 13,
+          "traders7d": 23,
+          "tradersAll": 171,
+          "pnl24h": -349.54,
+          "pnlAll": -28658.65,
+          "fees24h": 13.77,
+          "fees7d": 116.13,
+          "feesAll": 5399.9,
+          "longOiUsd": 15454.71,
+          "shortOiUsd": 2222.25,
+          "openInterestUsd": 17676.96,
+          "__moreKeys": 12
+        },
+        "pool": {
+          "cashUsd": 24200.924674,
+          "queueLength": 0,
+          "owedUsd": 0,
+          "lockedMarginUsd": 54.925,
+          "userFreeUsd": 2467.095766,
+          "vaultUsd": 27184.665552,
+          "lossesCountedUsd": 76096.854719,
+          "feeStakerUsd": 0.040854,
+          "feeLpUsd": 459.726103,
+          "openExposureUsd": 17676.955,
+          "at": 1798185399338
+        },
+        "staking": {
+          "stakedTokens": "[REDACTED]",
+          "rewardsUsd": 603.976607,
+          "streamRemainingUsd": 37.11396,
+          "streamEndMs": 1798540119346,
+          "at": 1798185399338
+        },
+        "markets": [
+          {
+            "id": "0x8abca86bff604c8077991d4d7bedb2d46f859574854849270544b7f68db363a4",
+            "symbol": "ETH",
+            "enabled": true,
+            "equity": false,
+            "oraclePrice": 1580.78752614,
+            "oracleMs": 1798185202600,
+            "markPrice": 1580.78752614,
+            "change24h": 0.036885861114187124,
+            "longOiUsd": 15404.96,
+            "shortOiUsd": 0,
+            "skew": 1,
+            "maxLeverage": 1000,
+            "minLeverage": 100,
+            "depthUsd": 1000000000,
+            "maxOiUsd": 240000,
+            "deadband": 0.00002,
+            "closeFee": 0.00004,
+            "winFee": 0.03,
+            "minHoldMs": 10000,
+            "volume24h": 359335.36,
+            "volume7d": 371972.2,
+            "volumeAll": 11854198.29,
+            "__moreKeys": 3
+          },
+          {
+            "id": "0x74c7efd38091cfc4f62e781e233993084b9b0f663615f8731a9afe5da15a7301",
+            "symbol": "ZEC",
+            "enabled": true,
+            "equity": false,
+            "oraclePrice": 815.46177838,
+            "oracleMs": 1798185365000,
+            "markPrice": 817.21029347,
+            "change24h": 0.16238129626759612,
+            "longOiUsd": 49.75,
+            "shortOiUsd": 1973.5,
+            "skew": -0.9508216977634993,
+            "maxLeverage": 750,
+            "minLeverage": 50,
+            "depthUsd": 1000000000,
+            "maxOiUsd": 60000,
+            "deadband": 0.00002,
+            "closeFee": 0.00004,
+            "winFee": 0.03,
+            "minHoldMs": 10000,
+            "volume24h": 194098.33,
+            "volume7d": 679266.53,
+            "volumeAll": 6703064.38,
+            "__moreKeys": 3
+          },
+          {
+            "id": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "enabled": true,
+            "equity": false,
+            "oraclePrice": 49673.03195512,
+            "oracleMs": 1798182182400,
+            "markPrice": 49673.03195512,
+            "change24h": 0.043940576540495435,
+            "longOiUsd": 0,
+            "shortOiUsd": 0,
+            "skew": null,
+            "maxLeverage": 1000,
+            "minLeverage": 100,
+            "depthUsd": 1000000000,
+            "maxOiUsd": 375000,
+            "deadband": 0.00002,
+            "closeFee": 0.00004,
+            "winFee": 0.03,
+            "minHoldMs": 10000,
+            "volume24h": 50181.81,
+            "volume7d": 310459.07,
+            "volumeAll": 80831608.53,
+            "__moreKeys": 3
+          }
+        ],
+        "days": [
+          {
+            "day": "2026-11-04",
+            "volume": 4800.07,
+            "fills": 10,
+            "opens": 5,
+            "closes": 4,
+            "liquidations": 1,
+            "traders": 1,
+            "wins": 2,
+            "losses": 3,
+            "pnl": -1.41,
+            "fees": 0.170941,
+            "feesStakers": 0.105601,
+            "minted": 12.11,
+            "stakerPaid": 0,
+            "queued": 0,
+            "queuedUsd": 0,
+            "paidUsd": 0,
+            "deposits": 3
+          },
+          {
+            "day": "2026-11-05",
+            "volume": 16770.6,
+            "fills": 46,
+            "opens": 23,
+            "closes": 17,
+            "liquidations": 6,
+            "traders": 2,
+            "wins": 11,
+            "losses": 10,
+            "pnl": -5.42,
+            "fees": 0.716141,
+            "feesStakers": 0.373256,
+            "minted": 963.44,
+            "stakerPaid": 0,
+            "queued": 1,
+            "queuedUsd": 0.64,
+            "paidUsd": 0.64,
+            "deposits": 13
+          },
+          {
+            "day": "2026-11-06",
+            "volume": 3504949.77,
+            "fills": 537,
+            "opens": 278,
+            "closes": 176,
+            "liquidations": 83,
+            "traders": 22,
+            "wins": 100,
+            "losses": 157,
+            "pnl": -1303.84,
+            "fees": 102.328945,
+            "feesStakers": 31.366818,
+            "minted": 162565.67,
+            "stakerPaid": 0.095723,
+            "queued": 16,
+            "queuedUsd": 48.04,
+            "paidUsd": 48.04,
+            "deposits": 2845.24
+          }
+        ],
+        "open": [
+          {
+            "positionId": "17913",
+            "owner": "0xd4b5cb8959429ea580a6bec80a6340fb1fe97350a8d654a4f93a1162c5ac3a21",
+            "account": "0x0692785a16b60f746975bf7befdca59de1365fe125b0ea6b0f6ff8634d9bcbe9",
+            "market": "0x8abca86bff604c8077991d4d7bedb2d46f859574854849270544b7f68db363a4",
+            "symbol": "ETH",
+            "side": "long",
+            "leverage": 935,
+            "marginUsd": 9.995,
+            "notionalUsd": 9345.33,
+            "entry": 1566.13098224,
+            "liqPrice": 1565.12526182,
+            "factor": 1,
+            "deadband": 0.00002,
+            "openedMs": 1798184594972,
+            "openDigest": "5LVwcNu2K2jyWPkbZEjtdBcuL6X7p52dtaTB6heETKLT",
+            "markPrice": 1580.78752614,
+            "pnlUsd": 87.270763
+          },
+          {
+            "positionId": "17914",
+            "owner": "0xd4b5cb8959429ea580a6bec80a6340fb1fe97350a8d654a4f93a1162c5ac3a21",
+            "account": "0x0692785a16b60f746975bf7befdca59de1365fe125b0ea6b0f6ff8634d9bcbe9",
+            "market": "0x8abca86bff604c8077991d4d7bedb2d46f859574854849270544b7f68db363a4",
+            "symbol": "ETH",
+            "side": "long",
+            "leverage": 935,
+            "marginUsd": 4.995,
+            "notionalUsd": 4670.33,
+            "entry": 1568.40846411,
+            "liqPrice": 1567.401281163,
+            "factor": 1,
+            "deadband": 0.00002,
+            "openedMs": 1798184752000,
+            "openDigest": "7MdikYF1TAdQHHtRZXdVBVqqbfpzTgFeyEwG4DW22hHk",
+            "markPrice": 1580.78752614,
+            "pnlUsd": 36.768319
+          },
+          {
+            "positionId": "17915",
+            "owner": "0xd4b5cb8959429ea580a6bec80a6340fb1fe97350a8d654a4f93a1162c5ac3a21",
+            "account": "0x0692785a16b60f746975bf7befdca59de1365fe125b0ea6b0f6ff8634d9bcbe9",
+            "market": "0x8abca86bff604c8077991d4d7bedb2d46f859574854849270544b7f68db363a4",
+            "symbol": "ETH",
+            "side": "long",
+            "leverage": 139,
+            "marginUsd": 9.995,
+            "notionalUsd": 1389.31,
+            "entry": 1580.78752614,
+            "liqPrice": 1570.592015225,
+            "factor": 1,
+            "deadband": 0.00002,
+            "openedMs": 1798185202835,
+            "openDigest": "7U43mLHoY2WJTg7BbmFuP6rKaoxuWdBqHJtMQDQtqMtx",
+            "markPrice": 1580.78752614,
+            "pnlUsd": 0
+          }
+        ],
+        "fills": [
+          {
+            "kind": "close",
+            "checkpoint": 359726353,
+            "digest": "5p2EevW6r8LoLQ5kijxoYkgFZomcMjrPA7qZNLXEsrUd",
+            "ms": 1798185407619,
+            "owner": "0x1e6f6c93f391f433b6a3a780c53c775822493a25e96e0d81da044ce9da3c8fab",
+            "account": "0x3ded790dc4fcc351fcf38cce043eb96d878f7399cd57f13050c79eb8fffbbeeb",
+            "market": "0x74c7efd38091cfc4f62e781e233993084b9b0f663615f8731a9afe5da15a7301",
+            "symbol": "0x74c7…",
+            "side": "short",
+            "leverage": 750,
+            "marginUsd": 0.965,
+            "notionalUsd": 723.75,
+            "price": 817.21029347,
+            "pnlUsd": 0.631474,
+            "positionId": "17917",
+            "requestDigest": "Ff5NXQdo4cVKtMyJBYduL8LJhfyFbzm5FZ1hdwg5C7dA",
+            "requestMs": 1798185406306,
+            "delayMs": 1313,
+            "queued": false
+          },
+          {
+            "kind": "open",
+            "checkpoint": 359726177,
+            "digest": "9t9hgfrd3ykVwp7Eu6rkBBjMT9LFPgfMKSVgqEuQGdZo",
+            "ms": 1798185365231,
+            "owner": "0x802f00dcb48842291f0aa7522971384585c035fedbcf0114bdbd37872586c731",
+            "account": "0x8e832cbb8ddd9f85b680ed7ab1be434d1792f3f3f97fb6a2fb3096ec062d4131",
+            "market": "0x74c7efd38091cfc4f62e781e233993084b9b0f663615f8731a9afe5da15a7301",
+            "symbol": "0x74c7…",
+            "side": "short",
+            "leverage": 50,
+            "marginUsd": 24.995,
+            "notionalUsd": 1249.75,
+            "price": 815.46177838,
+            "pnlUsd": null,
+            "positionId": "17918",
+            "requestDigest": "DsT6smrSKoqMQHYtzdqngmVfbBHx9mTLKA59CvigEjRo",
+            "requestMs": 1798185363862,
+            "delayMs": 1369
+          },
+          {
+            "kind": "open",
+            "checkpoint": 359725812,
+            "digest": "ESGNd5ev93UnzYuFnjtVq27XyeYNMcGuusby78YCtjDd",
+            "ms": 1798185279244,
+            "owner": "0x1e6f6c93f391f433b6a3a780c53c775822493a25e96e0d81da044ce9da3c8fab",
+            "account": "0x3ded790dc4fcc351fcf38cce043eb96d878f7399cd57f13050c79eb8fffbbeeb",
+            "market": "0x74c7efd38091cfc4f62e781e233993084b9b0f663615f8731a9afe5da15a7301",
+            "symbol": "0x74c7…",
+            "side": "short",
+            "leverage": 750,
+            "marginUsd": 0.965,
+            "notionalUsd": 723.75,
+            "price": 818.24809403,
+            "pnlUsd": null,
+            "positionId": "17917",
+            "requestDigest": "6ptr7Qw158YRGLoDdUfLQwy6ura5rRSyaysd49aqrgBQ",
+            "requestMs": 1798185277582,
+            "delayMs": 1662
+          }
+        ],
+        "top": {
+          "pnl": [
+            {
+              "owner": "0xc7e1fbea5ca30eb51984c5ca0f818ed0c0ecb14992124c6ff3a6f2bf32ba28fd",
+              "trades": 211,
+              "wins": 90,
+              "losses": 97,
+              "scratches": 20,
+              "liquidations": 4,
+              "winRate": 0.4712041884816754,
+              "pnlUsd": 431.58,
+              "volumeUsd": 10283547.5,
+              "feesUsd": 445.73,
+              "streak": 0,
+              "bestStreak": 11,
+              "firstMs": 1794037893814,
+              "lastMs": 1794620729403
+            },
+            {
+              "owner": "0xf181c4e84e5aa11dba3d9a189f8877d8ed4d97eb2d404a961f5177b440e14008",
+              "trades": 51,
+              "wins": 20,
+              "losses": 21,
+              "scratches": 10,
+              "liquidations": 0,
+              "winRate": 0.4878048780487805,
+              "pnlUsd": 385.46,
+              "volumeUsd": 2525000,
+              "feesUsd": 120.37,
+              "streak": 1,
+              "bestStreak": 6,
+              "firstMs": 1794644716981,
+              "lastMs": 1794775912181
+            },
+            {
+              "owner": "0x620b3afcfa5434896f66d0f7cdb3952c96cb0dadddb10628ec6b72d4f809be25",
+              "trades": 43,
+              "wins": 6,
+              "losses": 32,
+              "scratches": 3,
+              "liquidations": 2,
+              "winRate": 0.15,
+              "pnlUsd": 326.97,
+              "volumeUsd": 2377552.5,
+              "feesUsd": 113.83,
+              "streak": 0,
+              "bestStreak": 2,
+              "firstMs": 1794808158153,
+              "lastMs": 1794923041156
+            }
+          ],
+          "volume": [
+            {
+              "owner": "0x802f00dcb48842291f0aa7522971384585c035fedbcf0114bdbd37872586c731",
+              "trades": 1162,
+              "wins": 266,
+              "losses": 534,
+              "scratches": 141,
+              "liquidations": 221,
+              "winRate": 0.2605288932419197,
+              "pnlUsd": -3989.22,
+              "volumeUsd": 23927626.5,
+              "feesUsd": 1019.01,
+              "streak": 0,
+              "bestStreak": 15,
+              "firstMs": 1794325687547,
+              "lastMs": 1798185365231
+            },
+            {
+              "owner": "0x1e6f6c93f391f433b6a3a780c53c775822493a25e96e0d81da044ce9da3c8fab",
+              "trades": 2574,
+              "wins": 627,
+              "losses": 434,
+              "scratches": 70,
+              "liquidations": 1443,
+              "winRate": 0.2503993610223642,
+              "pnlUsd": -2441.83,
+              "volumeUsd": 13491773.04,
+              "feesUsd": 503.98,
+              "streak": 0,
+              "bestStreak": 8,
+              "firstMs": 1794007942767,
+              "lastMs": 1798185407619
+            },
+            {
+              "owner": "0xc7e1fbea5ca30eb51984c5ca0f818ed0c0ecb14992124c6ff3a6f2bf32ba28fd",
+              "trades": 211,
+              "wins": 90,
+              "losses": 97,
+              "scratches": 20,
+              "liquidations": 4,
+              "winRate": 0.4712041884816754,
+              "pnlUsd": 431.58,
+              "volumeUsd": 10283547.5,
+              "feesUsd": 445.73,
+              "streak": 0,
+              "bestStreak": 11,
+              "firstMs": 1794037893814,
+              "lastMs": 1794620729403
+            }
+          ]
+        },
+        "wins": [
+          {
+            "positionId": "4982",
+            "owner": "0x4fe3b729bf1ddd881d98d0db55ac45ab570d163bbdbd6a9d7f4d5f01ea6569f8",
+            "account": "0x54cd4fbaee2f7218a05036a8510580c2d43f80e96d52e3a87ae4141176f939fe",
+            "market": "0x4625d5847b1cbe326296b0fcf341d1ec2663285bd9b2c9fdbb18c42292329602",
+            "symbol": "SUI",
+            "side": "long",
+            "leverage": 250,
+            "marginUsd": 70.945,
+            "notionalUsd": 17736.25,
+            "entry": 0.77446745,
+            "exit": 0.81191102,
+            "openedMs": 1794549814371,
+            "closedMs": 1794582916568,
+            "outcome": "win",
+            "pnlUsd": 770.272944,
+            "feesUsd": 16.443784,
+            "queued": false,
+            "openDigest": "FnSK3cFjBdRW8Nqo64NLpzKsMUTNSncWRYvsj7GrGTex",
+            "closeDigest": "3X6Rp6uzTxhzzhBEACrDRCibKG9w2v6xvVP4ZiNL269f"
+          },
+          {
+            "positionId": "15425",
+            "owner": "0x6c80f27d31d9d9e8c3164828eba282abb9282b8646f7ef714c7ccf1213863b44",
+            "account": "0xfd99fa361f8fd81bbe41039991e4c36139d30a70257988d5324dee0659433d2f",
+            "market": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "side": "short",
+            "leverage": 152,
+            "marginUsd": 105.905,
+            "notionalUsd": 16097.56,
+            "entry": 50765.95451307,
+            "exit": 48246.33835305,
+            "openedMs": 1796830348759,
+            "closedMs": 1796904882981,
+            "outcome": "win",
+            "pnlUsd": 678.182182,
+            "feesUsd": 22.527399,
+            "queued": false,
+            "openDigest": "773pK3HcF94szmFJ8tstKVroheP64Rs2jntRqFe5HG3K",
+            "closeDigest": "3PaLcJtmHzUUN2v2fVniLVJvik8j9EhjWbFsuEdDzwDm"
+          },
+          {
+            "positionId": "13325",
+            "owner": "0x4a27662cbb2aa6c127decdf00e0273123f96e09767907d61e19410d82238a521",
+            "account": "0x73197ce3cee62ea5eb8c249362b6f5c63095fe22af724b36e6119dc38db46d96",
+            "market": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "side": "short",
+            "leverage": 250,
+            "marginUsd": 34.995,
+            "notionalUsd": 8748.75,
+            "entry": 55479.02,
+            "exit": 50617.35000005,
+            "openedMs": 1796289795010,
+            "closedMs": 1796370625203,
+            "outcome": "win",
+            "pnlUsd": 649.15725,
+            "feesUsd": 21.34695,
+            "queued": false,
+            "openDigest": "GpzbVAFveSvtyN5J5LtYrWhJTF3yYjLGQQs7ZycVm6Ab",
+            "closeDigest": "7eGnj2asrEvSeMzXXFVRSzw6Aez1TPBsAUJDgYkB6my6"
+          }
+        ],
+        "losses": [
+          {
+            "positionId": "1007",
+            "owner": "0x08e7fd07839e301ad47949ea6bf9442d0382c67c20b32fb236d80afbcf3a2a61",
+            "account": "0x9d198b77d7d1d2bf07177a079c732eaf739468b65048e6f3a9856a7bc837367b",
+            "market": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "side": "long",
+            "leverage": 1000,
+            "marginUsd": 725.31,
+            "notionalUsd": 725310,
+            "entry": 75595.7709488,
+            "exit": 75549.22699111,
+            "openedMs": 1794174110287,
+            "closedMs": 1794174175200,
+            "outcome": "liquidated",
+            "pnlUsd": -725.31,
+            "feesUsd": 14.4062,
+            "queued": false,
+            "openDigest": "3DTCFXLz3GqLZwdCUTLWhdddhAyVCyzXEtu6rRWKUzm1",
+            "closeDigest": "6LETJqZzDarRq18pA6QfEHNvzNcLzmvQazkpLvnXythr"
+          },
+          {
+            "positionId": "295",
+            "owner": "0x08e7fd07839e301ad47949ea6bf9442d0382c67c20b32fb236d80afbcf3a2a61",
+            "account": "0x9d198b77d7d1d2bf07177a079c732eaf739468b65048e6f3a9856a7bc837367b",
+            "market": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "side": "short",
+            "leverage": 1000,
+            "marginUsd": 499.99,
+            "notionalUsd": 499990,
+            "entry": 75837.94074783,
+            "exit": 75883.59746186,
+            "openedMs": 1794005262564,
+            "closedMs": 1794005402800,
+            "outcome": "liquidated",
+            "pnlUsd": -499.99,
+            "feesUsd": 9.899802,
+            "queued": false,
+            "openDigest": "88nsvByj8RY3Cpqf673b27mFrfPP9MzmHizGJe35bNo",
+            "closeDigest": "AmonfJRDiWBsp15ViaHVH25yu2B5vM6HVsc8tgRu8EVj"
+          },
+          {
+            "positionId": "1005",
+            "owner": "0x08e7fd07839e301ad47949ea6bf9442d0382c67c20b32fb236d80afbcf3a2a61",
+            "account": "0x9d198b77d7d1d2bf07177a079c732eaf739468b65048e6f3a9856a7bc837367b",
+            "market": "0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85",
+            "symbol": "BTC",
+            "side": "long",
+            "leverage": 1000,
+            "marginUsd": 499.99,
+            "notionalUsd": 499990,
+            "entry": 75635.36659608,
+            "exit": 75586,
+            "openedMs": 1794174004373,
+            "closedMs": 1794174112600,
+            "outcome": "liquidated",
+            "pnlUsd": -499.99,
+            "feesUsd": 9.899802,
+            "queued": false,
+            "openDigest": "CrVbj59aaNMZGwnCkqiNShVii6joS7Dq6QQHmZYu5hAu",
+            "closeDigest": "FNTCms7D7UkrTjhE8fBwDxw1vEE7wfoQBVrWz3H958ya"
+          }
+        ],
+        "method": "Read from Parchment's own contracts on Sui: every event since launch (Nov 4 2026) and its exchange, market, oracle and staking objects now. Trading takes two steps: a trader sends ...",
+        "launchMs": 1793834400000,
+        "builtAt": "2026-12-25T07:56:54.300Z",
+        "asOf": {
+          "checkpoint": 359726377,
+          "timestamp": "2026-12-25T07:56:54.300Z",
+          "lagMs": null
+        }
+      }
+    },
+    {
+      "name": "perpsplexity.solvency",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/perpsplexity/solvency",
+      "http": 200,
+      "ms": 345,
+      "creditsCharged": "1",
+      "creditsRemaining": "924",
+      "rateLimit": "2",
+      "bodyBytes": 371908,
+      "classification": "PASS",
+      "sample": {
+        "totals": {
+          "tvlUsd": 43806.85,
+          "assetsUsd": 38915.07,
+          "owedUsd": 16537.89,
+          "ratio": 2.353086,
+          "valued": 182,
+          "unvalued": 6,
+          "below100": 0,
+          "livePools": 156,
+          "liveTokens": "[REDACTED]",
+          "markets": 26,
+          "pools": 156,
+          "tokens": "[REDACTED]",
+          "volume24hUsd": 281.38,
+          "volume7dUsd": 3478.35,
+          "volumeUsd": 1307808.44,
+          "fees24hUsd": 7.17,
+          "fees7dUsd": 39.84,
+          "feesUsd": 23126.25,
+          "traders": 2527,
+          "traders24h": 13,
+          "trades": 21061
+        },
+        "rows": [
+          {
+            "id": "0x3387ffc4865504391d932f4fd46c91c14aee44e167e482b92e97fa7ac7be777c",
+            "kind": "pool",
+            "source": "pools-immutable",
+            "package": "0xaedb8c9a905a778e831aeb4928f660210a7a645925348a7c4ec1cb4a6a3fd16e",
+            "coinType": "0x42ba9220e980b4819e4df208dd50013d0bbbfde142996e8db1319ac61f879205::zuk::ZUK",
+            "symbol": "ZUK",
+            "name": "Zuk",
+            "iconUrl": "https://tide.ad/tide-api/v1/img?u=~a%2Fb03765518bbcc49a77e473e97c6396e517e7498b80232409cfa01003720d6e2c&t=0x42ba9220e980b4819e4df208dd50013d0bbbfde142996e8db1319ac61f879205::zuk::Z...",
+            "decimals": 6,
+            "quoteType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "quoteSymbol": "USDC",
+            "quoteDecimals": 6,
+            "market": "META",
+            "leverage": 3,
+            "side": "long",
+            "state": 2,
+            "status": "Resting in cash",
+            "live": true,
+            "createdMs": 1789538599282,
+            "tvlUsd": 12441.5,
+            "setApartUsd": 400.46,
+            "volume24hUsd": 159.31,
+            "__moreKeys": 11
+          },
+          {
+            "id": "0x705b38608a1f1c612df614e8b19882516f7684722c590f21ae3fdca29ce0ca7b",
+            "kind": "pool",
+            "source": "pools",
+            "package": "0x97fea95545c04dc73f8174c6195013b100a26e3fa978e7cf8b100a51dfaf8354",
+            "coinType": "0x27a8cee9f4528eed0b36cda9c46c87442dacd03d40cbece47789cca8be6484c5::vapor::VAPOR",
+            "symbol": "VAPOR",
+            "name": "Vaporware",
+            "iconUrl": "https://tide.ad/tide-api/v1/img?u=~a%2Fddfccdbb6a10411df4bcc2daf350cc62ca61915af2e24b513daa40cd70e1a9b8&t=0x27a8cee9f4528eed0b36cda9c46c87442dacd03d40cbece47789cca8be6484c5::vapor:...",
+            "decimals": 6,
+            "quoteType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "quoteSymbol": "USDC",
+            "quoteDecimals": 6,
+            "market": "NEAR",
+            "leverage": 5,
+            "side": "short",
+            "state": 0,
+            "status": "Bonded",
+            "live": true,
+            "createdMs": 1791788370020,
+            "tvlUsd": 7283.83,
+            "setApartUsd": 6.14,
+            "volume24hUsd": 0,
+            "__moreKeys": 11
+          },
+          {
+            "id": "0x56e698fa66bbba3206098e60c39b4feaaad64f6b37df847ef75add0c05e601af",
+            "kind": "pool",
+            "source": "pools",
+            "package": "0x97fea95545c04dc73f8174c6195013b100a26e3fa978e7cf8b100a51dfaf8354",
+            "coinType": "0x67f35932c9402305ce72e97b8cf5c41c7414b683f96b603eac47b71f34718986::spy::SPY",
+            "symbol": "SPY",
+            "name": "The Spy Who Shagged Me",
+            "iconUrl": "https://tide.ad/tide-api/v1/img?u=~a%2F2cc1472570863818ff8793c92cfe52c0356ea0e5936f3c71d1de905f9338dae1&t=0x67f35932c9402305ce72e97b8cf5c41c7414b683f96b603eac47b71f34718986::spy::S...",
+            "decimals": 6,
+            "quoteType": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "quoteSymbol": "USDC",
+            "quoteDecimals": 6,
+            "market": "NVDA",
+            "leverage": 7.5,
+            "side": "short",
+            "state": 0,
+            "status": "Bonded",
+            "live": true,
+            "createdMs": 1794285002922,
+            "tvlUsd": 3207.11,
+            "setApartUsd": 4.1,
+            "volume24hUsd": 0,
+            "__moreKeys": 11
+          }
+        ],
+        "method": "Each pool and token is valued by its own contract through a read-only call on the latest chain state (nothing is signed or changed). Leveraged pools: composite_pool::observe (obser...",
+        "packages": [
+          {
+            "id": "0x97fea95545c04dc73f8174c6195013b100a26e3fa978e7cf8b100a51dfaf8354",
+            "label": "Pools (upgradeable package)",
+            "versions": [
+              "0x54061ae74f6f5d1d4b77ce24e6d3b598817c69e6e959b00f455ebb868270aad6",
+              "0x0ea963f486adf3ac01c35ab2666d46ad6a48ed36cddf735bdbae3ade61b3df2b",
+              "0xd9a6f3a93726b263baffa558935a9153b64c06080d0513938899467dd99d682f"
+            ]
+          },
+          {
+            "id": "0xaedb8c9a905a778e831aeb4928f660210a7a645925348a7c4ec1cb4a6a3fd16e",
+            "label": "Pools (immutable package)",
+            "versions": [
+              "0xaedb8c9a905a778e831aeb4928f660210a7a645925348a7c4ec1cb4a6a3fd16e"
+            ]
+          },
+          {
+            "id": "0x294e0968e465d9e2e560b825c603a40d34a7ee72e5a9157ff796519d44f7df4a",
+            "label": "Leveraged tokens",
+            "versions": [
+              "0xdda1d94bc0155edea0e2881ea2ab02b4fdd0795a36109ced60a7a79415fb14d0",
+              "0x294e0968e465d9e2e560b825c603a40d34a7ee72e5a9157ff796519d44f7df4a"
+            ]
+          }
+        ],
+        "builtAt": "2026-12-25T14:55:05.723Z",
+        "indexCheckpoint": 359661557,
+        "asOf": {
+          "checkpoint": 359830363,
+          "timestamp": "2026-12-25T14:55:05.723Z",
+          "lagMs": null
+        }
+      }
+    },
+    {
+      "name": "wallet.balanceAt_treasury",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/wallet/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/balance-at?coinType=0x2%3A%3Asui%3A%3ASUI&datetime=2026-11-01%2000:00:00",
+      "http": 200,
+      "ms": 522,
+      "creditsCharged": "10",
+      "creditsRemaining": "914",
+      "rateLimit": "2",
+      "bodyBytes": 533,
+      "classification": "PASS",
+      "sample": {
+        "wallet": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+        "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "mint": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+        "symbol": "SUI",
+        "decimals": 9,
+        "balance": 2827.975397004,
+        "balanceRaw": "2827975397004",
+        "at": {
+          "checkpoint": 340305463,
+          "timestamp": "2026-11-01T00:00:00.000Z"
+        },
+        "asOf": {
+          "checkpoint": 336062189,
+          "digest": "4WtQakezs9xyLRLapBSTi4LL9tY1uJzxwTdFJYBNHwpn",
+          "timestamp": "2026-10-20T08:55:50.658Z"
+        }
+      }
+    },
+    {
+      "name": "coins.holdersAt_LOFI",
+      "method": "GET",
+      "url": "https://api.tide.ad/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/holders-at?datetime=2026-11-01%2000:00:00&limit=5",
+      "http": 500,
+      "ms": 769,
+      "creditsCharged": "0",
+      "creditsRemaining": "914",
+      "rateLimit": "2",
+      "bodyBytes": 115,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "internal",
+          "message": "internal error",
+          "status": 500,
+          "docs": "https://tide.ad/docs/errors#internal"
+        }
+      }
+    },
+    {
+      "name": "sql.execute_checkpoints",
+      "method": "POST",
+      "url": "https://api.tide.ad/v1/sql/execute",
+      "http": 500,
+      "ms": 5304,
+      "creditsCharged": "0",
+      "creditsRemaining": "914",
+      "rateLimit": "2",
+      "bodyBytes": 115,
+      "classification": "FAILED",
+      "sample": {
+        "error": {
+          "code": "internal",
+          "message": "internal error",
+          "status": 500,
+          "docs": "https://tide.ad/docs/errors#internal"
+        }
+      }
+    },
+    {
+      "name": "graphql.archive_cp1",
+      "method": "POST",
+      "url": "https://graphql.tide.ad/graphql",
+      "http": 200,
+      "ms": 983,
+      "creditsCharged": null,
+      "creditsRemaining": null,
+      "rateLimit": null,
+      "bodyBytes": 323,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "checkpoint": {
+            "sequenceNumber": 1,
+            "digest": "EZQDGkcL4R9A9Pav7jzv3zcZWE5q9uMrcgojjrV9Gz7i",
+            "timestamp": "2023-04-13T13:21:33.366Z"
+          },
+          "transaction": {
+            "digest": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+            "effects": {
+              "status": "SUCCESS",
+              "timestamp": "2026-12-22T06:06:30.137Z",
+              "checkpoint": {
+                "sequenceNumber": 358637900
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

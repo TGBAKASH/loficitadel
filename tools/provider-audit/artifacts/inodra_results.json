@@ -1,0 +1,550 @@
+{
+  "provider": "inodra",
+  "mode": "KEYED",
+  "ranAtIso": "2026-12-25T15:20:47.586Z",
+  "totalCreditsObserved": 45,
+  "results": [
+    {
+      "name": "keyless_probe_graphql",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 402,
+      "ms": 1302,
+      "creditsCharged": null,
+      "creditsRemaining": null,
+      "creditsLimit": null,
+      "replenishDate": null,
+      "backend": null,
+      "paymentHeaderPresent": true,
+      "bodyBytes": 1136,
+      "classification": "BLOCKED",
+      "sample": {
+        "error": "Payment required",
+        "code": "PAYMENT_REQUIRED",
+        "paymentRequired": {
+          "x402Version": 2,
+          "resource": {
+            "url": "https://mainnet-api.inodra.com/v1/graphql",
+            "description": "Inodra Sui API: POST /v1/graphql",
+            "mimeType": "application/json"
+          },
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "sui:mainnet",
+              "amount": "10000",
+              "asset": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+              "payTo": "0x9ff9e4cba6da138a4449bb2576c33b922fdf05aea3f5c6fd4c504d7b4c256ebc",
+              "maxTimeoutSeconds": 60,
+              "extra": {
+                "symbol": "USDC",
+                "decimals": 6,
+                "credits": "1000",
+                "resource": "/v1/graphql",
+                "pricePerCreditMicroUsd": 10,
+                "minPaymentMicroUsd": 10000
+              }
+            },
+            {
+              "scheme": "exact",
+              "network": "sui:mainnet",
+              "amount": "10000",
+              "asset": "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
+              "payTo": "0x9ff9e4cba6da138a4449bb2576c33b922fdf05aea3f5c6fd4c504d7b4c256ebc",
+              "maxTimeoutSeconds": 60,
+              "extra": {
+                "symbol": "USDsui",
+                "decimals": 6,
+                "credits": "1000",
+                "resource": "/v1/graphql",
+                "pricePerCreditMicroUsd": 10,
+                "minPaymentMicroUsd": 10000
+              }
+            }
+          ],
+          "extensions": {
+            "bazaar": {
+              "info": {
+                "input": {
+                  "type": "[TRUNC]",
+                  "discoverable": "[TRUNC]"
+                },
+                "output": {
+                  "type": "[TRUNC]"
+                }
+              },
+              "schema": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.live_tip",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 591,
+      "creditsCharged": "1",
+      "creditsRemaining": "999997",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 250,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "chainIdentifier": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+          "checkpoint": {
+            "sequenceNumber": 359836767,
+            "digest": "GHvyaGpKw6eTrnSu7S3qv2qcB9NaTUEsNz2S1hWU6CGF",
+            "timestamp": "2026-12-25T15:20:35.274Z",
+            "networkTotalTransactions": 7212719978
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.archive_cp1",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 299,
+      "creditsCharged": "2",
+      "creditsRemaining": "999996",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 161,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "checkpoint": {
+            "sequenceNumber": 1,
+            "digest": "EZQDGkcL4R9A9Pav7jzv3zcZWE5q9uMrcgojjrV9Gz7i",
+            "timestamp": "2023-04-13T13:21:33.366Z",
+            "epoch": {
+              "epochId": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.archive_object_cp50M",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 626,
+      "creditsCharged": "2",
+      "creditsRemaining": "999994",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 240,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "object": {
+            "version": 73553152,
+            "digest": "Bvao6gZG1SXryWka2QtS12sBtiXJVthiHdSu5hfop4Ha",
+            "asMoveObject": {
+              "contents": {
+                "json": {
+                  "id": "[TRUNC]",
+                  "timestamp_ms": "[TRUNC]"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.control_tx",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 258,
+      "creditsCharged": "3",
+      "creditsRemaining": "999981",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 834,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "transaction": {
+            "digest": "38oAVkz6vhh4WzBwdCQrBpo1cp7a3x4ByfAYJd5o7rjm",
+            "sender": {
+              "address": "0xfd26bf4101506773625389ba434cf2b6403fd2e46c57f9ed57219fa6f7516f2d"
+            },
+            "effects": {
+              "status": "SUCCESS",
+              "timestamp": "2026-12-22T06:06:30.137Z",
+              "checkpoint": {
+                "sequenceNumber": 358637900
+              },
+              "gasEffects": {
+                "gasSummary": {
+                  "computationCost": "[TRUNC]",
+                  "storageCost": "[TRUNC]",
+                  "storageRebate": "[TRUNC]"
+                }
+              },
+              "balanceChanges": {
+                "nodes": [
+                  "[TRUNC]",
+                  "[TRUNC]"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.treasury_txs_first5",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 680,
+      "creditsCharged": "24",
+      "creditsRemaining": "999958",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 2296,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": {
+            "balance": {
+              "totalBalance": "2830519848663"
+            },
+            "transactions": {
+              "nodes": [
+                {
+                  "digest": "[TRUNC]",
+                  "effects": "[TRUNC]"
+                },
+                {
+                  "digest": "[TRUNC]",
+                  "effects": "[TRUNC]"
+                },
+                {
+                  "digest": "[TRUNC]",
+                  "effects": "[TRUNC]"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "graphql.events_first3",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/graphql",
+      "http": 200,
+      "ms": 1330,
+      "creditsCharged": "3",
+      "creditsRemaining": "999962",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 1314,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "events": {
+            "nodes": [
+              {
+                "timestamp": "2026-12-25T15:14:15.706Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-25T15:14:17.550Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              },
+              {
+                "timestamp": "2026-12-25T15:14:17.773Z",
+                "transaction": {
+                  "digest": "[TRUNC]"
+                },
+                "contents": {
+                  "json": "[TRUNC]"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "jsonrpc.latest_checkpoint",
+      "method": "POST",
+      "url": "https://mainnet-api.inodra.com/v1/jsonrpc",
+      "http": 200,
+      "ms": 270,
+      "creditsCharged": "1",
+      "creditsRemaining": "999964",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 45,
+      "classification": "PASS",
+      "sample": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "359836795"
+      }
+    },
+    {
+      "name": "indexed.stats_totals",
+      "method": "GET",
+      "url": "https://mainnet-api.inodra.com/v1/chain/stats/totals",
+      "http": 200,
+      "ms": 603,
+      "creditsCharged": "2",
+      "creditsRemaining": "999962",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 1540,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "commands": {
+            "total": 20202127887
+          },
+          "addresses": {
+            "total": 248817687,
+            "last24h": 8977
+          },
+          "coinTypes": {
+            "total": 199197
+          },
+          "packages": {
+            "total": 315224,
+            "last24h": 27
+          },
+          "tps": {
+            "peak24h": 1218.7,
+            "peak7d": 1473.3,
+            "peak30d": 1473.3,
+            "avg24h": 156.52980324074073,
+            "series24h": {
+              "fromMs": 1798125638166,
+              "stepMs": 900000,
+              "points": [
+                235.67,
+                210.03,
+                195.87
+              ]
+            }
+          },
+          "checkpointsPerSecond24h": 4.1012152777777775,
+          "gas24h": {
+            "userTransactions": 9265734,
+            "avgFee": "247319",
+            "medianFee": "103604",
+            "minFee": "-4436622587",
+            "maxFee": "6000000000",
+            "avgStorageRebate": "31211986",
+            "avgComputationFee": "309903"
+          },
+          "windows": {
+            "dayFrom": "2026-12-24T15:20:38.166Z",
+            "weekFrom": "2026-12-18T15:20:38.166Z",
+            "peakFrom": "2026-11-25T15:20:38.166Z",
+            "to": "2026-12-25T15:20:38.166Z"
+          }
+        },
+        "checkpoint": 359836779,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359836779,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:20:38.166Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.coin_holders_LOFI",
+      "method": "GET",
+      "url": "https://mainnet-api.inodra.com/v1/coins/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503%3A%3Alofi%3A%3ALOFI/holders?limit=5",
+      "http": 200,
+      "ms": 305,
+      "creditsCharged": "2",
+      "creditsRemaining": "999960",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 338,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "coinType": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::LOFI",
+          "holderCount": 0,
+          "holders": [],
+          "nextCursor": null
+        },
+        "checkpoint": 359836779,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359836779,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:20:38.166Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.balances_at_treasury",
+      "method": "GET",
+      "url": "https://mainnet-api.inodra.com/v1/accounts/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/balances-at?timestamp=2026-11-01T00:00:00Z",
+      "http": 200,
+      "ms": 457,
+      "creditsCharged": "2",
+      "creditsRemaining": "999958",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 3461,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+          "asOfCheckpoint": 359836799,
+          "asOfTimestamp": "2026-12-25T15:20:42.987Z",
+          "balances": [
+            {
+              "coinType": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
+              "balance": "2830519848663"
+            },
+            {
+              "coinType": "0x061058119a563c1ed6d4b28add84c81a3368903eb228e855bc00fb4c07a61b63::asuiio::ASUIIO",
+              "balance": "1000000000"
+            },
+            {
+              "coinType": "0x228c580891953873670a13c4dc2e4eb84cae59925a3c774b978af134212092b5::template::TEMPLATE",
+              "balance": "10000000"
+            }
+          ],
+          "staked": {
+            "epoch": 1352,
+            "principal": "0",
+            "value": "0",
+            "unrealisedRewards": "0",
+            "realisedRewards": "0",
+            "byValidator": []
+          }
+        },
+        "checkpoint": 359836799,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359836799,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:20:42.987Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "indexed.activity_treasury",
+      "method": "GET",
+      "url": "https://mainnet-api.inodra.com/v1/accounts/0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c/activity?limit=5",
+      "http": 200,
+      "ms": 911,
+      "creditsCharged": "2",
+      "creditsRemaining": "999956",
+      "creditsLimit": "1000000",
+      "replenishDate": "2027-01-25T00:00:00.000Z",
+      "backend": null,
+      "paymentHeaderPresent": false,
+      "bodyBytes": 6706,
+      "classification": "PASS",
+      "sample": {
+        "data": {
+          "address": "0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c",
+          "from": "2025-12-25",
+          "to": "2026-12-25",
+          "firstSeenTimestamp": "2024-12-11T21:28:40.190Z",
+          "totals": {
+            "txSent": 3,
+            "txTouched": 185,
+            "gasPaid": "-153230884",
+            "activeDays": 2
+          },
+          "days": [
+            {
+              "day": "2025-12-26",
+              "txSent": 0,
+              "txTouched": 3,
+              "gasPaid": "0"
+            },
+            {
+              "day": "2026-01-02",
+              "txSent": 0,
+              "txTouched": 2,
+              "gasPaid": "0"
+            },
+            {
+              "day": "2026-01-05",
+              "txSent": 0,
+              "txTouched": 1,
+              "gasPaid": "0"
+            }
+          ]
+        },
+        "checkpoint": 359836799,
+        "coverage": {
+          "firstCheckpoint": 0,
+          "lastCheckpoint": 359836799,
+          "firstTimestamp": "2023-04-12T17:00:00.000Z",
+          "lastTimestamp": "2026-12-25T15:20:42.987Z",
+          "fromGenesis": true
+        }
+      }
+    },
+    {
+      "name": "grpc.LedgerService.GetServiceInfo",
+      "method": "gRPC HTTP/2",
+      "url": "https://mainnet-grpc.inodra.com:443/sui.rpc.v2.LedgerService/GetServiceInfo",
+      "http": 200,
+      "grpcStatus": "0",
+      "grpcMessage": "OK",
+      "creditsCharged": "1",
+      "backend": null,
+      "ms": 4672,
+      "bodyBytes": 116,
+      "classification": "PASS",
+      "sample": {
+        "protobufAsciiPreview": ",4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S mainnet * 60 8 B sui-node/1.86.1-a303423c9359"
+      }
+    }
+  ]
+}

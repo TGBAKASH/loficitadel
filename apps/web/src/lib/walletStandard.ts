@@ -1,4 +1,5 @@
 import { getWallets, type Wallet } from '@mysten/wallet-standard';
+import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 
 /**
  * Lightweight Sui Wallet Standard helper (`walletStandard.ts`).
@@ -179,36 +180,21 @@ export async function pollSuiTxStatusLive(
   if (!/^[A-Za-z0-9]{20,64}$/.test(digest.trim())) {
     return { status: 'failed', error: 'Invalid Sui transaction digest format.' };
   }
-  const gqlUrl =
-    network === 'mainnet'
-      ? 'https://graphql.mainnet.sui.io/graphql'
-      : 'https://graphql.testnet.sui.io/graphql';
-  const controller = new AbortController();
-  const timer = globalThis.setTimeout(() => controller.abort(), 6000);
   try {
-    // Sui public fullnodes deprecated JSON-RPC (-32601) — query GraphQL directly.
-    const res = await fetch(gqlUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        query: 'query($d: String!) { transaction(digest: $d) { effects { status } } }',
-        variables: { d: digest.trim() },
-      }),
-    });
-    if (!res.ok) return { status: 'pending', error: `HTTP ${res.status}` };
-    const json = (await res.json()) as {
-      errors?: Array<{ message?: string }>;
-      data?: { transaction?: { effects?: { status?: string } } | null };
-    };
-    if (json.errors?.length) return { status: 'pending', error: json.errors[0]?.message ?? 'graphql_error' };
-    const effStatus = json.data?.transaction?.effects?.status?.toUpperCase();
+    // Sui public fullnodes deprecated JSON-RPC (-32601) — query pooled GraphQL transport.
+    const res = await sharedSuiTransport.graphql<{
+      transaction?: { effects?: { status?: string } } | null;
+    }>(
+      network,
+      'query($d: String!) { transaction(digest: $d) { effects { status } } }',
+      { d: digest.trim() },
+      { timeoutMs: 6000, maxRetries: 1 },
+    );
+    const effStatus = res.data?.transaction?.effects?.status?.toUpperCase();
     if (effStatus === 'SUCCESS') return { status: 'success' };
     if (effStatus === 'FAILURE') return { status: 'failed', error: 'Transaction failed on-chain.' };
     return { status: 'pending' };
   } catch (err) {
     return { status: 'pending', error: err instanceof Error ? err.message : 'network_error' };
-  } finally {
-    globalThis.clearTimeout(timer);
   }
 }

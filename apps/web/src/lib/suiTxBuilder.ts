@@ -1,6 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
-import { SuiGraphQLClient } from '@mysten/sui/graphql';
 import { bytesToBase64 } from '@lofi-citadel/pqc-core';
+import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   detectAddressPoisoning,
   normalizeSuiAddress,
@@ -28,9 +28,7 @@ export interface DryRunSummary {
 }
 
 export function getSuiGraphqlUrl(network: 'mainnet' | 'testnet'): string {
-  return network === 'mainnet'
-    ? 'https://graphql.mainnet.sui.io/graphql'
-    : 'https://graphql.testnet.sui.io/graphql';
+  return sharedSuiTransport.getActiveGraphqlUrl(network);
 }
 
 export function buildSuiDonationTx(params: {
@@ -96,7 +94,7 @@ export async function dryRunSuiTransaction(
   }
   try {
     tx.setSender(cleanSender);
-    const client = new SuiGraphQLClient({ url: getSuiGraphqlUrl(network), network });
+    const client = sharedSuiTransport.getGraphQLClient(network);
     const bytes = await tx.build({ client });
     const b64 = bytesToBase64(bytes);
     const sim = await client.simulateTransaction({
