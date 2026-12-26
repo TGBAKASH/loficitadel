@@ -821,7 +821,18 @@ export const SanctuaryOverview: React.FC<{
                   </tr>
                 ) : (
                   [...filteredPools]
-                    .sort((a, b) => (poolSummaries.get(b.poolName)?.quoteVolume ?? 0) - (poolSummaries.get(a.poolName)?.quoteVolume ?? 0))
+                    .sort((a, b) => {
+                      const quotePriceUsd = (sym: string): number => {
+                        const up = sym.toUpperCase();
+                        if (up === 'USDC' || up === 'USDT' || up === 'AUSD' || up === 'BUCK') return 1;
+                        if (up === 'SUI') return suiUsd && suiUsd > 0 ? suiUsd : 0.6;
+                        const row = curatedRows.find((r) => r.symbol.toUpperCase() === up);
+                        return row && row.priceUsd > 0 ? row.priceUsd : 0;
+                      };
+                      const volA = (poolSummaries.get(a.poolName)?.quoteVolume ?? 0) * quotePriceUsd(a.quoteSymbol);
+                      const volB = (poolSummaries.get(b.poolName)?.quoteVolume ?? 0) * quotePriceUsd(b.quoteSymbol);
+                      return volB - volA;
+                    })
                     .map((p) => {
                       const sum = poolSummaries.get(p.poolName);
                       const chg = sum?.priceChangePercent24h ?? 0;

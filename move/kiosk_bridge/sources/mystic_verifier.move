@@ -12,7 +12,8 @@ module kiosk_bridge::mystic_verifier {
     const PERK_XP_BOOST: u64 = 4;
     const PERK_MYSTIC_COUNCIL: u64 = 8;
 
-    public struct PerkAttestation has key, store {
+    /// Soulbound perk attestation (no `store` — cannot be detached or resold separately from the verified NFT).
+    public struct PerkAttestation has key {
         id: UID,
         owner: address,
         kiosk_id: ID,
@@ -41,17 +42,22 @@ module kiosk_bridge::mystic_verifier {
         }
     }
 
-    /// Note: Proves caller Kiosk custody of item type `T`. Production deployments
-    /// MUST constrain `T` to the canonical MysticYeti collection type to prevent spoofed attestations.
+    /// Proves caller Kiosk custody of item type `T`.
+    /// Security: drops `store` (soulbound), restricts `kiosk` to read-only `&Kiosk`,
+    /// and restricts self-attested `tier_code` to baseline `0` until an authorized MysticYeti oracle/allowlist verifies higher tiers.
     public fun verify_kiosk_item_and_attest<T: key + store>(
-        kiosk: &mut Kiosk,
+        kiosk: &Kiosk,
         cap: &KioskOwnerCap,
         item_id: ID,
         tier_code: u8,
         ctx: &mut TxContext,
     ): PerkAttestation {
-        assert!(tier_code <= 3, E_INVALID_TIER);
-        assert!(kiosk::has_access(kiosk, cap), E_NOT_KIOSK_OWNER);
+        assert!(tier_code == 0, E_INVALID_TIER);
+        assert!(
+            kiosk::owner(kiosk) == tx_context::sender(ctx)
+                && object::id(kiosk) == kiosk::kiosk_owner_cap_for(cap),
+            E_NOT_KIOSK_OWNER,
+        );
         assert!(kiosk::has_item_with_type<T>(kiosk, item_id), E_ITEM_NOT_IN_KIOSK);
 
         let owner = tx_context::sender(ctx);
@@ -77,4 +83,10 @@ module kiosk_bridge::mystic_verifier {
     }
 
     public fun perk_bitmask(att: &PerkAttestation): u64 { att.perk_bitmask }
+
+    /// Parks a soulbound PerkAttestation strictly in its verified owner wallet.
+    public fun transfer_to_owner(att: PerkAttestation) {
+        let owner = att.owner;
+        transfer::transfer(att, owner);
+    }
 }

@@ -203,6 +203,8 @@ export function chunkIncineratorPlan(plan: IncineratorSelectionPlan): Incinerato
     quarantineObjectIds: b.quarantineObjectIds,
     emptyKiosks: idx === 0 ? plan.emptyKiosks : undefined,
     ownerAddress: plan.ownerAddress,
+    // Preserve explicit non-zero SUI gas coins across every batch so destroy_zero<SUI> never collides.
+    explicitGasCoins: plan.explicitGasCoins,
     // Apply water split only once (batch 0) so multi-batch cleanups never over-donate
     waterLegacyPct: idx === 0 ? plan.waterLegacyPct : 0,
   }));
@@ -333,10 +335,14 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
     expectedGrossRebateMist += BigInt(z.estimatedRefundMist);
   }
 
-  // 4. Optional spam / junk quarantine to 0x0 (0 SUI rebate)
+  // 4. Optional spam / junk quarantine to 0x0 (0 SUI rebate) — refuse empty/malformed IDs
+  const protectedCapIds = new Set(
+    (plan.emptyKiosks ?? []).map((ek) => ek.kioskCapId.toLowerCase()),
+  );
   const dedupedQuarantine = plan.quarantineObjectIds.filter((id) => {
     const k = id.toLowerCase();
-    if (seenIds.has(k)) return false;
+    if (!/^0x[0-9a-f]{1,64}$/.test(k)) return false;
+    if (seenIds.has(k) || protectedCapIds.has(k)) return false;
     seenIds.add(k);
     return true;
   });
@@ -688,13 +694,14 @@ export async function buildDustSweepToSuiPtb(params: {
       return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'No liquid DEX route for this dust token.' };
     }
 
+    const safeSlippage = Math.max(0.005, Math.min(0.05, params.slippageDecimal ?? 0.02));
     const txRes = await fetch(AFTERMATH_TX_V1_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         walletAddress: cleanAddr,
         completeRoute: route,
-        slippage: params.slippageDecimal ?? 0.02,
+        slippage: safeSlippage,
         isSponsoredTx: false,
       }),
       signal: AbortSignal.timeout(7500),

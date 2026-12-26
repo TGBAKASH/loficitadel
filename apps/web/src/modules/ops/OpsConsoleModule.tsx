@@ -189,7 +189,7 @@ export const OpsConsolePanel: React.FC = () => {
             {transportHealth.map((ep) => (
               <div key={`${ep.network}-${ep.url}`} className="flex items-center justify-between gap-2 rounded-[4px] border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
                 <span className="truncate" style={{ color: !ep.healthy || ep.cooldownUntilMs > Date.now() ? 'var(--danger)' : 'var(--ok)' }}>
-                  [{ep.network.slice(0, 2).toUpperCase()}] {ep.kind} · {new URL(ep.url).hostname}
+                  [{ep.network.slice(0, 2).toUpperCase()}] {ep.kind} · {(() => { try { return new URL(ep.url).hostname; } catch { return ep.url; } })()}
                 </span>
                 <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
                   {Math.round(ep.ewmaLatencyMs)}ms · {ep.totalRequests - ep.totalErrors}/{ep.totalRequests}

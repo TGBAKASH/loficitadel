@@ -46,7 +46,19 @@ async function gql<T>(
   return res.data;
 }
 
-const BURN_ONLY_WRAPPER_RE = /::(protected_treasury|immutable_treasury|frozen_treasury|burn_only|treasury_lock)::/i;
+// Strictly pin verified burn-only wrapper types by normalized original package ID (never trust arbitrary type names!).
+const VERIFIED_BURN_ONLY_WRAPPER_TYPES = new Set<string>([
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::protected_treasury::protectedtreasury',
+]);
+
+function isVerifiedBurnOnlyWrapperType(rawType: string): boolean {
+  const parts = rawType.trim().split('<')[0]!.split('::');
+  if (parts.length !== 3) return false;
+  const hex = parts[0]!.replace(/^0x/i, '').toLowerCase();
+  if (!/^[0-9a-f]{1,64}$/.test(hex)) return false;
+  const norm = `0x${hex.padStart(64, '0')}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+  return VERIFIED_BURN_ONLY_WRAPPER_TYPES.has(norm);
+}
 
 export type SecurityCheckStatus = 'pass' | 'warn' | 'fail' | 'info';
 
@@ -214,14 +226,16 @@ export function evaluateDeepSecurityChecks(input: {
         explanation: 'Could not confirm TreasuryCap owner live; retry scan before trusting fixed supply.',
       });
     } else if (tCaps.length === 0) {
+      // Do NOT certify "Fixed supply" PASS purely from empty top-level query (wrapped caps live inside structs!).
+      score -= 6;
       checks.push({
         id: 'treasury-cap',
         category: 'supply',
         title: 'Supply Mint Authority (TreasuryCap)',
-        status: 'pass',
-        scoreDelta: 0,
-        evidence: 'No live TreasuryCap object found (burned or wrapped out of public circulation).',
-        explanation: 'Fixed supply — creator cannot mint unlimited new tokens via TreasuryCap.',
+        status: 'warn',
+        scoreDelta: -6,
+        evidence: 'No top-level TreasuryCap found — may be burned OR wrapped inside a custom contract.',
+        explanation: 'Verify bytecode for wrapped TreasuryCap structs before assuming fixed supply.',
       });
     } else if (tCaps.every((c) => c.ownerKind === 'Immutable' || c.wrappedImmutableBurnOnly === true)) {
       const wrapped = tCaps.find((c) => c.wrappedImmutableBurnOnly);
@@ -551,11 +565,11 @@ export async function runDeepCoinSecurityAuditLive(
   const pkgQuery = `query DeepPkg($id: SuiAddress!) {
     package(address: $id) {
       version
-      modules(first: 25) {
+      modules(first: 50) {
         nodes {
           name
-          structs(first: 30) { nodes { name abilities } }
-          functions(first: 40) { nodes { name isEntry visibility } }
+          structs(first: 50) { nodes { name abilities } }
+          functions(first: 100) { nodes { name isEntry visibility } }
         }
       }
     }
@@ -631,7 +645,8 @@ export async function runDeepCoinSecurityAuditLive(
         }
       }
       for (const f of m.functions?.nodes ?? []) {
-        if (f.isEntry && DANGEROUS_FN_RE.test(f.name)) {
+        const externallyCallable = Boolean(f.isEntry) || f.visibility === 'PUBLIC';
+        if (externallyCallable && DANGEROUS_FN_RE.test(f.name)) {
           dangerousFunctions.push(`${m.name}::${f.name}`);
         }
         if (f.isEntry && f.visibility === 'FRIEND') {
@@ -681,7 +696,7 @@ export async function runDeepCoinSecurityAuditLive(
               wrappedImmutableBurnOnly = true;
               break;
             }
-            if (parentOwnerKind === 'Shared' && (BURN_ONLY_WRAPPER_RE.test(parentType) || /ProtectedTreasury/i.test(parentType))) {
+            if (parentOwnerKind === 'Shared' && isVerifiedBurnOnlyWrapperType(parentType)) {
               wrappedImmutableBurnOnly = true;
               break;
             }
@@ -936,12 +951,13 @@ export async function scanWalletHotCapsLive(
   address: string,
   network: SuiNetwork = 'testnet',
 ): Promise<WalletHygieneReport> {
-  const q = `query Hygiene($addr: SuiAddress!) {
+  const q = `query Hygiene($addr: SuiAddress!, $cursor: String) {
     address(address: $addr) {
-      balances(first: 25) {
+      balances(first: 50) {
         nodes { coinType { repr } totalBalance }
       }
-      objects(first: 40) {
+      objects(first: 50, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           address
           contents { type { repr } }
@@ -950,14 +966,25 @@ export async function scanWalletHotCapsLive(
     }
   }`;
   try {
-    const data = await gql<{
-      address?: {
-        balances?: { nodes?: Array<{ coinType?: { repr?: string }; totalBalance?: string }> };
-        objects?: { nodes?: Array<{ address: string; contents?: { type?: { repr?: string } } }> };
-      };
-    }>(network, q, { addr: address });
-
-    const objNodes = data?.address?.objects?.nodes ?? [];
+    const objNodes: Array<{ address: string; contents?: { type?: { repr?: string } } }> = [];
+    let balanceNodes: Array<{ coinType?: { repr?: string }; totalBalance?: string }> = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 4; page += 1) {
+      const data: {
+        address?: {
+          balances?: { nodes?: Array<{ coinType?: { repr?: string }; totalBalance?: string }> };
+          objects?: {
+            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            nodes?: Array<{ address: string; contents?: { type?: { repr?: string } } }>;
+          };
+        };
+      } = await gql(network, q, { addr: address, cursor });
+      if (page === 0) balanceNodes = data?.address?.balances?.nodes ?? [];
+      objNodes.push(...(data?.address?.objects?.nodes ?? []));
+      const pi = data?.address?.objects?.pageInfo;
+      if (!pi?.hasNextPage || !pi.endCursor) break;
+      cursor = pi.endCursor;
+    }
     const hotCaps: HotCapFinding[] = [];
     for (const o of objNodes) {
       const repr = o.contents?.type?.repr ?? '';
@@ -976,7 +1003,7 @@ export async function scanWalletHotCapsLive(
       }
     }
 
-    const coinTypesHeld = (data?.address?.balances?.nodes ?? []).map((b) => {
+    const coinTypesHeld = balanceNodes.map((b) => {
       const repr = b.coinType?.repr ?? '';
       const sym = repr.split('::').pop() ?? 'COIN';
       const hasHomo = HOMOGLYPH_RE.test(sym);

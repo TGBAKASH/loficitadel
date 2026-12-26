@@ -76,6 +76,8 @@ export function parseRouteFromLocation(
         query: params.get('q')?.trim() || undefined,
         network,
       };
+    case '/firewall':
+      return { pathname: '/firewall', district: 'shield', shieldTab: 'firewall', network };
     case '/rent':
       return {
         pathname: '/rent',
@@ -114,6 +116,9 @@ export function buildRouteUrl(target: RouteTarget): string {
 
   if (target.district === 'squad' && target.squadSubTab === 'tribunal') {
     path = '/tribunal';
+  } else if (target.district === 'shield' && target.shieldTab === 'firewall') {
+    path = '/firewall';
+    if (target.network) params.set('net', target.network);
   } else if (target.district === 'shield' && target.shieldTab === 'cleaner') {
     path = '/rent';
     if (target.address) params.set('addr', target.address);

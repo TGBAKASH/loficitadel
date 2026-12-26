@@ -175,9 +175,8 @@ fun test_threat_registry_verify_and_anti_poison_dispute() {
         scenario.ctx(),
     );
     assert!(!reg.entry_verified(id), 0);
-    threat_registry::mark_verified(&mut reg, &cap, id);
-    assert!(reg.entry_verified(id), 1);
 
+    // Unverified entries CAN be quarantined via 3-distinct-wallet anti-poison quorum
     scenario.next_tx(ATTACKER);
     threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
     scenario.next_tx(GUARDIAN);
@@ -186,6 +185,20 @@ fun test_threat_registry_verify_and_anti_poison_dispute() {
     scenario.next_tx(VOTER3);
     threat_registry::dispute_entry(&mut reg, id, scenario.ctx());
     assert!(reg.entry_quarantined(id), 3);
+
+    // Evaluator-verified entry proof flag works independently
+    scenario.next_tx(OWNER);
+    let verified_id = threat_registry::submit_threat_crystal(
+        &mut reg,
+        string::utf8(b"thr_sample_blob_0002"),
+        ATTACKER,
+        2,
+        4,
+        sample_sha(),
+        scenario.ctx(),
+    );
+    threat_registry::mark_verified(&mut reg, &cap, verified_id);
+    assert!(reg.entry_verified(verified_id), 4);
 
     test_scenario::return_shared(reg);
     test_scenario::return_to_address(OWNER, cap);

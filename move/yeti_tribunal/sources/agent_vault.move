@@ -104,6 +104,8 @@ public fun authorize_execution(
     assert!(!vault.paused, EVaultPaused);
     let now = clock.timestamp_ms();
     assert!(now <= expires_at_ms, EPolicyExpired);
+    assert!(nonce.length() >= 8, ENonceReplayed);
+    assert!(amount_mist > 0, EInvalidCap);
     assert!(!vault.used_nonces.contains(nonce), ENonceReplayed);
     assert!(recipient == vault.approved_recipient, EInvalidRecipient);
     assert!(slippage_bps <= vault.max_slippage_bps, ESlippageExceeded);
@@ -167,7 +169,7 @@ public fun spent_today_mist(vault: &AgentVault): u64 { vault.spent_today_mist }
 public fun is_revoked(vault: &AgentVault): bool { vault.revoked }
 public fun is_paused(vault: &AgentVault): bool { vault.paused }
 
-/// Builds the canonical SHA-256 intent digest that the AWS Nitro / TEE enclave signs
+/// Builds the canonical length-prefixed SHA-256 intent digest that the AWS Nitro / TEE enclave signs
 /// with its hardware-bound Ed25519 key before execution authorization.
 public fun build_attestation_digest(
     vault_id: ID,
@@ -179,15 +181,15 @@ public fun build_attestation_digest(
     policy_hash: &vector<u8>,
     receipt_sha256: &vector<u8>,
 ): vector<u8> {
-    let mut raw = b"YETI_TRIBUNAL_ATTEST_V1";
+    let mut raw = b"YETI_TRIBUNAL_ATTEST_V2";
     raw.append(bcs::to_bytes(&vault_id));
     raw.append(bcs::to_bytes(&recipient));
     raw.append(bcs::to_bytes(&amount_mist));
     raw.append(bcs::to_bytes(&slippage_bps));
     raw.append(bcs::to_bytes(&expires_at_ms));
-    raw.append(*nonce);
-    raw.append(*policy_hash);
-    raw.append(*receipt_sha256);
+    raw.append(bcs::to_bytes(nonce));
+    raw.append(bcs::to_bytes(policy_hash));
+    raw.append(bcs::to_bytes(receipt_sha256));
     hash::sha2_256(raw)
 }
 

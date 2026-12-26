@@ -21,12 +21,14 @@ if [[ -z "${TARBALL}" || ! -f "${TARBALL}" ]]; then
   echo "ERROR: Missing release tarball path." >&2
   exit 1
 fi
-if [[ -n "${EXPECTED_SHA}" ]]; then
-  ACTUAL_SHA="$(sha256sum "${TARBALL}" | awk '{print $1}')"
-  if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
-    echo "ERROR: SHA-256 mismatch! expected=${EXPECTED_SHA} actual=${ACTUAL_SHA}" >&2
-    exit 1
-  fi
+if [[ -z "${EXPECTED_SHA}" ]]; then
+  echo "ERROR: Mandatory <expected_sha256> argument missing — refusing unverified release tarball." >&2
+  exit 1
+fi
+ACTUAL_SHA="$(sha256sum "${TARBALL}" | awk '{print $1}')"
+if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
+  echo "ERROR: SHA-256 mismatch! expected=${EXPECTED_SHA} actual=${ACTUAL_SHA}" >&2
+  exit 1
 fi
 
 mkdir -p "${TARGET_DIR}"

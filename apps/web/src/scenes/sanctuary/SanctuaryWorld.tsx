@@ -140,6 +140,12 @@ export const SanctuaryWorld: React.FC<{
   const qTier = sharedQualityGovernor.getConfig().resolvedTier;
   const arcticParticles = qTier === 'smooth' ? 220 : qTier === 'balanced' ? 750 : 1500;
 
+  React.useEffect(() => {
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, []);
+
   return (
     <group>
       <fog attach="fog" args={['#05090F', 24, 68]} />

@@ -14,6 +14,14 @@ describe('Wallet Standard Clear-Signing & Anti-Clipper Guards', () => {
       icon: '',
       wallet: {
         chains: ['sui:testnet'],
+        accounts: [
+          {
+            address: '0x1',
+            publicKey: new Uint8Array([1, 2, 3]),
+            chains: ['sui:testnet'],
+            features: [],
+          },
+        ],
         features: {
           'sui:signAndExecuteTransaction': {
             signAndExecuteTransaction: async () => ({ digest: 'should_never_execute' }),

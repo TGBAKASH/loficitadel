@@ -89,8 +89,11 @@ export interface BuildServerOptions {
   aiSocketPath?: string;
 }
 
-const API_CSP_HEADER =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://aggregator.walrus.space https://aggregator.walrus-testnet.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://arweave.net https://ipfs.io https://*.sui.io; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://api.dexscreener.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const PROD_API_CSP_HEADER =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
+const DEV_API_CSP_HEADER = PROD_API_CSP_HEADER
+  .replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*")
+  .replace('; upgrade-insecure-requests', '');
 
 export async function buildApiServer(opts: BuildServerOptions = {}): Promise<FastifyInstance> {
   const isProd = process.env.NODE_ENV === 'production';
@@ -103,7 +106,11 @@ export async function buildApiServer(opts: BuildServerOptions = {}): Promise<Fas
     throw new Error('SECURITY: WEBHOOK_HMAC_SECRET must be configured (>= 16 chars, non-dev) in production.');
   }
 
-  const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 2 * 1024 * 1024,
+    trustProxy: isProd ? '127.0.0.1' : false,
+  });
   const db = new CitadelDatabase(opts.sqlitePath ?? process.env.LOFI_SQLITE_PATH ?? ':memory:');
   const limiter = new SlidingRateLimiter(240, 60_000, 4_096);
   const nonceCache = new NonceReplayCache(5 * 60_000, 10_000);
@@ -162,7 +169,7 @@ export async function buildApiServer(opts: BuildServerOptions = {}): Promise<Fas
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     reply.header('Cross-Origin-Opener-Policy', 'same-origin');
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
-    reply.header('Content-Security-Policy', API_CSP_HEADER);
+    reply.header('Content-Security-Policy', isProd ? PROD_API_CSP_HEADER : DEV_API_CSP_HEADER);
     if (isProd || req.protocol === 'https') {
       reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }

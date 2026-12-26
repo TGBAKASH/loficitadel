@@ -530,8 +530,8 @@ export function runLocalSquadMission(params: {
       dagSha256: blobSeed,
       walrusBlobId,
       recommendedAction: {
-        label: 'Open Flurry 4K Studio',
-        district: 'flurry',
+        label: 'Open Yeti Runway',
+        district: 'vault',
         kind: 'open_flurry',
       },
       source: 'deterministic_local',
@@ -730,8 +730,8 @@ export function runLocalSquadMission(params: {
     dagSha256: blobSeed,
     walrusBlobId,
     recommendedAction: {
-      label: 'Enter Glacial Trials Arena',
-      district: 'trials',
+      label: 'Open Yeti Tribunal',
+      district: 'squad',
       kind: 'open_trials',
     },
     source: 'deterministic_local',

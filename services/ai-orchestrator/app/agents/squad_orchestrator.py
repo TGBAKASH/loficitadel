@@ -49,13 +49,15 @@ def stream_squad_mission(
     llm_summary: Optional[str] = None
     tool_traces: list[Dict[str, Any]] = []
     if provider is not None and not base_mission.get("vetoed"):
-        guard = inspect_prompt(query)
+        safe_target = (target_id or "default").strip()[:120]
+        guard = inspect_prompt(f"{query}\n{safe_target}")
         if not guard.quarantined:
             env = wrap_untrusted(query, source="user_query", item_id=base_mission["missionId"])
+            target_env = wrap_untrusted(safe_target, source="user_target_id", item_id=base_mission["missionId"])
             try:
                 first = provider.generate(
                     system_prompt=SYSTEM_GUARDRAIL,
-                    user_prompt=f"Preset={preset}\nTarget={target_id or 'default'}\n{env.xml}\nReturn a concise risk-aware synthesis.",
+                    user_prompt=f"Preset={preset}\n{target_env.xml}\n{env.xml}\nReturn a concise risk-aware synthesis.",
                     tools=CITADEL_TOOL_SPECS,
                     max_tokens=320,
                     timeout_seconds=12.0,

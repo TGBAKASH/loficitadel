@@ -45,7 +45,7 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
     await page.waitForTimeout(450);
     return;
   }
-  const direct = page.getByRole('navigation', { name: 'Citadel Districts' }).getByRole('tab', { name: label, exact: true });
+  const direct = page.getByRole('navigation', { name: 'Glacier Districts' }).getByRole('tab', { name: label, exact: true });
   if (await direct.isVisible().catch(() => false)) {
     await direct.click();
     await page.waitForTimeout(450);

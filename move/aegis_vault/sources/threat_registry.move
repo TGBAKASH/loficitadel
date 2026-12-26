@@ -17,7 +17,7 @@ const EInvalidMetadata: u64 = 15;
 const MAX_BLOB_ID_LEN: u64 = 128;
 const MAX_FAMILY_CODE: u8 = 5;
 const MAX_SEVERITY: u8 = 4;
-const MAX_TRACKED_DISPUTERS: u64 = 32;
+const MAX_DISPUTE_VOTERS: u64 = 1_000;
 
 public struct RegistryAdminCap has key, store {
     id: UID,
@@ -139,10 +139,11 @@ public fun dispute_entry(registry: &mut ThreatRegistry, entry_id: u64, ctx: &TxC
     assert!(registry.entries.contains(entry_id), ENotFound);
     let sender = ctx.sender();
     let entry = registry.entries.borrow_mut(entry_id);
+    // Do NOT allow unbonded community disputes to silence/quarantine evaluator-verified entries.
+    assert!(!entry.verified_proof, ENotEvaluator);
     assert!(!entry.dispute_voters.contains(&sender), EAlreadyDisputed);
-    if (entry.dispute_voters.length() < MAX_TRACKED_DISPUTERS) {
-        entry.dispute_voters.push_back(sender);
-    };
+    assert!(entry.dispute_voters.length() < MAX_DISPUTE_VOTERS, EAlreadyDisputed);
+    entry.dispute_voters.push_back(sender);
     entry.dispute_votes = entry.dispute_votes + 1;
     if (entry.dispute_votes >= 3 && !entry.quarantined) {
         entry.quarantined = true;

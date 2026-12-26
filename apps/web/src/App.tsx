@@ -100,6 +100,50 @@ const PanelFallback: React.FC = () => (
   </div>
 );
 
+class RouteErrorBoundary extends React.Component<
+  { resetKey: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { resetKey: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(err: Error) {
+    return { hasError: true, message: err?.message || 'Unexpected rendering error' };
+  }
+
+  override componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          className="mx-auto my-12 w-full max-w-md rounded-lg border p-6 text-center text-xs"
+          style={{ borderColor: 'var(--line-strong)', background: 'var(--surface)', color: 'var(--text-primary)' }}
+        >
+          <p className="text-sm font-semibold">This view hit an unexpected error</p>
+          <p className="mt-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+            {this.state.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="btn-primary mt-4 rounded-[4px] px-4 py-1.5 text-xs font-medium"
+          >
+            Reload Glacier
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 interface NavEntry {
   id: CitadelDistrictId;
   label: string;
@@ -450,7 +494,7 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            <nav aria-label="Citadel Districts" className="hidden h-full items-center lg:flex">
+            <nav aria-label="Glacier Districts" className="hidden h-full items-center lg:flex">
               {(() => {
                 const matchedPrimary = PRIMARY_NAV.find(
                   (item) => district === item.id || Boolean(item.matchesDistricts?.includes(district)),
@@ -581,26 +625,26 @@ export const App: React.FC = () => {
                     </div>
                     <div className="space-y-0.5 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
                       {supports3D && (
-                        <button type="button" onClick={() => { setView3D((v) => !v); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                        <button type="button" onClick={() => { setView3D((v) => !v); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                           <span className="inline-flex items-center gap-2"><Box className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> 3D World</span>
                           <span style={{ color: 'var(--text-muted)' }}>{view3D ? 'On' : 'Off'}</span>
                         </button>
                       )}
-                      <button type="button" onClick={() => { const next = !muted; setMuted(next); acousticDirector.setMuted(next); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                      <button type="button" onClick={() => { const next = !muted; setMuted(next); acousticDirector.setMuted(next); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                         <span className="inline-flex items-center gap-2">{muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />} Audio</span>
                         <span style={{ color: muted ? 'var(--text-muted)' : 'var(--ok)' }}>{muted ? 'Muted' : 'On'}</span>
                       </button>
-                      <button type="button" onClick={() => { setMixerOpen(!mixerOpen); setPrefsOpen(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                      <button type="button" onClick={() => { setMixerOpen(!mixerOpen); setPrefsOpen(false); }} className="flex w-full items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                         <SlidersHorizontal className="h-3.5 w-3.5" /> Audio Mixer
                       </button>
-                      <button type="button" onClick={() => { setCopilotOpen(!copilotOpen); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                      <button type="button" onClick={() => { setCopilotOpen(!copilotOpen); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                         <span className="inline-flex items-center gap-2"><Bot className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Glacier AI</span>
                         <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--ok)' }}>
                           <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} />
                           {copilotOpen ? 'Live · Open' : 'Live · Ready'}
                         </span>
                       </button>
-                      <button type="button" onClick={() => { setShortcutsOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:bg-black/10">
+                      <button type="button" onClick={() => { setShortcutsOpen(true); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                         <span className="inline-flex items-center gap-2"><Keyboard className="h-3.5 w-3.5" /> Shortcuts</span>
                         <kbd className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>?</kbd>
                       </button>
@@ -727,16 +771,18 @@ export const App: React.FC = () => {
             splitRatio={splitRatio}
             onResize={setSplitRatio}
             leftPane={
-              <React.Suspense fallback={<PanelFallback />}>
-                {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} isSplitPane />}
-                {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('stage')} />}
-                {district === 'walrus' && <WalrusArchivePanel />}
-                {district === 'deepbook' && <DeepBookPanel />}
-                {district === 'shield' && (
-                  <YetiShieldPanel onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('split'); }} />
-                )}
-                {district === 'wellspring' && <WellspringPanel />}
-              </React.Suspense>
+              <RouteErrorBoundary resetKey={`${district}-split`}>
+                <React.Suspense fallback={<PanelFallback />}>
+                  {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} isSplitPane />}
+                  {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('stage')} />}
+                  {district === 'walrus' && <WalrusArchivePanel />}
+                  {district === 'deepbook' && <DeepBookPanel />}
+                  {district === 'shield' && (
+                    <YetiShieldPanel onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('split'); }} />
+                  )}
+                  {district === 'wellspring' && <WellspringPanel />}
+                </React.Suspense>
+              </RouteErrorBoundary>
             }
             rightPane={
               <div className="relative h-full w-full">
@@ -787,7 +833,7 @@ export const App: React.FC = () => {
             {district === 'vault' ? (
               <div className="glass-scope h-full w-full overflow-hidden">
                 <React.Suspense fallback={<div className="p-8"><PanelFallback /></div>}>
-                  <YetiRunwayModule />
+                  <YetiRunwayModule onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')} />
                 </React.Suspense>
               </div>
             ) : district === 'squad' && squadSubTab === 'chamber' && view3D && supports3D ? (
@@ -836,38 +882,40 @@ export const App: React.FC = () => {
                 {district === 'sanctuary' && !cinemaMode && (
                   <ElevationRuler progress={duskProgress} onJump={handleJumpElevation} />
                 )}
-                <React.Suspense fallback={<PanelFallback />}>
-                  {district === 'sanctuary' ? (
-                    <SanctuaryOverview
-                      duskProgress={theme === 'dark' ? 1 : duskProgress}
-                      isDark={theme === 'dark'}
-                      onOpen3D={() => setSurfaceMode('stage')}
-                      onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
-                    />
-                  ) : (
-                    <div className="glass-scope px-4 py-7 sm:px-8 sm:py-9 lg:px-12">
-                      {district === 'squad' && (
-                        <YetiSquadPanel
-                          initialTribunal={squadSubTab === 'tribunal'}
-                          onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
-                          onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')}
-                        />
-                      )}
-                      {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
-                      {district === 'deepbook' && <div className="mx-auto max-w-[1160px]"><DeepBookPanel /></div>}
-                      {district === 'shield' && (
-                        <div className="mx-auto max-w-[1180px]">
-                          <YetiShieldPanel
-                            onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
+                <RouteErrorBoundary resetKey={`${district}-${squadSubTab}`}>
+                  <React.Suspense fallback={<PanelFallback />}>
+                    {district === 'sanctuary' ? (
+                      <SanctuaryOverview
+                        duskProgress={theme === 'dark' ? 1 : duskProgress}
+                        isDark={theme === 'dark'}
+                        onOpen3D={() => setSurfaceMode('stage')}
+                        onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
+                      />
+                    ) : (
+                      <div className="glass-scope px-4 py-7 sm:px-8 sm:py-9 lg:px-12">
+                        {district === 'squad' && (
+                          <YetiSquadPanel
+                            initialTribunal={squadSubTab === 'tribunal'}
+                            onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
+                            onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')}
                           />
-                        </div>
-                      )}
-                      {district === 'wellspring' && <div className="mx-auto max-w-[1160px]"><WellspringPanel /></div>}
-                      {district === 'sdk' && <div className="mx-auto max-w-[1120px]"><SdkHubPanel /></div>}
-                      {district === 'ops' && <div className="mx-auto max-w-[1120px]"><OpsConsolePanel /></div>}
-                    </div>
-                  )}
-                </React.Suspense>
+                        )}
+                        {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
+                        {district === 'deepbook' && <div className="mx-auto max-w-[1160px]"><DeepBookPanel /></div>}
+                        {district === 'shield' && (
+                          <div className="mx-auto max-w-[1180px]">
+                            <YetiShieldPanel
+                              onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
+                            />
+                          </div>
+                        )}
+                        {district === 'wellspring' && <div className="mx-auto max-w-[1160px]"><WellspringPanel /></div>}
+                        {district === 'sdk' && <div className="mx-auto max-w-[1120px]"><SdkHubPanel /></div>}
+                        {district === 'ops' && <div className="mx-auto max-w-[1120px]"><OpsConsolePanel /></div>}
+                      </div>
+                    )}
+                  </React.Suspense>
+                </RouteErrorBoundary>
               </div>
             )}
           </>

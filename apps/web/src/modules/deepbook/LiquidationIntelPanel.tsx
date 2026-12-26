@@ -160,8 +160,9 @@ export const LiquidationIntelPanel: React.FC = () => {
 
   const activePoolId = poolIdByName[selectedPair] ?? '';
   const activeSpot = spotPriceByPair[selectedPair] ?? 0;
+  // Never display ALL margin pairs under a single pair heading while poolIdByName is still loading.
   const pairStates = React.useMemo(
-    () => (activePoolId ? marginStates.filter((m) => m.poolId === activePoolId) : marginStates),
+    () => (activePoolId ? marginStates.filter((m) => m.poolId === activePoolId) : []),
     [marginStates, activePoolId],
   );
 

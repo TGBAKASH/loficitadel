@@ -668,8 +668,8 @@ export const DeepBookPanel: React.FC = () => {
     !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_')),
   );
 
-  const totalDepth = Math.max(1, book.bidDepthNotional + book.askDepthNotional);
-  const bidSharePct = Math.round((book.bidDepthNotional / totalDepth) * 100);
+  const rawTotalDepth = book.bidDepthNotional + book.askDepthNotional;
+  const bidSharePct = rawTotalDepth > 0 ? Math.round((book.bidDepthNotional / rawTotalDepth) * 100) : 50;
   const maxBidQty = Math.max(1, ...book.bids.slice(0, 10).map((b) => b.cumulativeQty));
   const maxAskQty = Math.max(1, ...book.asks.slice(0, 10).map((a) => a.cumulativeQty));
 
@@ -1294,7 +1294,7 @@ export const DeepBookPanel: React.FC = () => {
                     <button
                       key={`bid-${i}`}
                       type="button"
-                      onClick={() => { setSimSide('sell'); setSimSizeDraft(String(Math.round(b.cumulativeQty))); }}
+                      onClick={() => { setSimSide('sell'); setSimSizeDraft(b.cumulativeQty >= 100 ? String(Math.round(b.cumulativeQty)) : String(Number(b.cumulativeQty.toFixed(6)))); }}
                       className="tabular-mono relative flex w-full items-center justify-between overflow-hidden rounded px-2 py-1 text-[11px] transition hover:opacity-100"
                       style={{ outline: consumed ? '1px solid rgba(61,214,140,0.45)' : 'none' }}
                     >
@@ -1322,7 +1322,7 @@ export const DeepBookPanel: React.FC = () => {
                     <button
                       key={`ask-${i}`}
                       type="button"
-                      onClick={() => { setSimSide('buy'); setSimSizeDraft(String(Math.round(a.cumulativeQty))); }}
+                      onClick={() => { setSimSide('buy'); setSimSizeDraft(a.cumulativeQty >= 100 ? String(Math.round(a.cumulativeQty)) : String(Number(a.cumulativeQty.toFixed(6)))); }}
                       className="tabular-mono relative flex w-full items-center justify-between overflow-hidden rounded px-2 py-1 text-[11px] transition hover:opacity-100"
                       style={{ outline: consumed ? '1px solid rgba(255,107,107,0.45)' : 'none' }}
                     >

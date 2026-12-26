@@ -8,15 +8,10 @@ import {
 import { WalrusHttpClient, type WalrusFetchResult } from './walrusHttp.js';
 
 /**
- * Dual-Mode Walrus Mainnet & Testnet SDK Client (`mainnetWalrusClient.ts`).
+ * Hardened Dual-Mode Walrus Mainnet & Testnet SDK Client (`mainnetWalrusClient.ts`).
  *
- * - Mainnet reads: dual-aggregator quorum fetch (`aggregator.walrus-mainnet.walrus.space`
- *   + `wal-aggregator-mainnet.staketab.org`) with independent SHA-256 verification!
- * - Mainnet writes: native `@mysten/walrus` `WalrusClient` configured with Mysten Labs'
- *   Mainnet Upload Relay (`https://upload-relay.mainnet.walrus.space`) producing an honest
- *   3-step wallet-signed `WriteBlobFlow` (`encode -> register tx -> upload -> certify tx`)
- *   with zero custody or secret exposure!
- * - Testnet writes: zero-wallet sponsored HTTP publisher flow (`WalrusHttpClient`) OR SDK flow.
+ * - Reports `quorumVerified: true` ONLY when >= 2 independent aggregators return identical SHA-256 bytes!
+ * - Enforces streaming byte caps (16 MB) and `redirect: 'error'` on secondary aggregator verification.
  */
 
 export interface VerifiedDualFetchResult extends WalrusFetchResult {
@@ -32,6 +27,46 @@ export interface MainnetUploadTipQuote {
   readonly reachable: boolean;
   readonly tipConfig?: Record<string, unknown>;
   readonly error?: string;
+}
+
+const MAX_VERIFY_BYTES = 16 * 1024 * 1024;
+
+async function readBoundedBytes(res: Response, maxBytes = MAX_VERIFY_BYTES): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    try { await res.body?.cancel(); } catch { /* ignore */ }
+    throw new Error(`Secondary Walrus blob exceeds ${maxBytes} byte cap.`);
+  }
+  if (!res.body) {
+    const ab = new Uint8Array(await res.arrayBuffer());
+    if (ab.byteLength > maxBytes) throw new Error(`Secondary Walrus blob exceeds ${maxBytes} byte cap.`);
+    return ab;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Secondary Walrus blob exceeds ${maxBytes} byte cap.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
 }
 
 async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
@@ -87,6 +122,7 @@ export class DualWalrusClient {
     try {
       const res = await fetch(`${relayUrl}/v1/tip-config`, {
         signal: AbortSignal.timeout(7000),
+        redirect: 'error',
       });
       if (!res.ok) {
         return { network, relayUrl, reachable: false, error: `HTTP ${res.status}` };
@@ -103,11 +139,6 @@ export class DualWalrusClient {
     }
   }
 
-  /**
-   * Prepares a non-custodial Mainnet `WriteBlobFlow` via `@mysten/walrus` so the connected
-   * user wallet explicitly signs `register()` and `certify()` transactions while the relay
-   * handles storage-node fan-out.
-   */
   createMainnetWriteFlow(blob: Uint8Array): WriteBlobFlow {
     if (blob.byteLength === 0) throw new Error('Cannot upload empty payload to Walrus Mainnet.');
     return this.getSdkClient('mainnet').writeBlobFlow({ blob });
@@ -121,10 +152,6 @@ export class DualWalrusClient {
     return this.httpTestnet.storeBlob(payload, epochs, contentType);
   }
 
-  /**
-   * Fetches a blob from the primary aggregator AND cross-checks its SHA-256 against a
-   * second independent aggregator on the same network when two aggregators exist.
-   */
   async fetchAndVerifyDual(
     blobId: string,
     network: 'mainnet' | 'testnet' = 'mainnet',
@@ -142,9 +169,10 @@ export class DualWalrusClient {
       try {
         const res = await fetch(`${sec.url}/v1/blobs/${encodeURIComponent(blobId)}`, {
           signal: AbortSignal.timeout(9000),
+          redirect: 'error',
         });
         if (!res.ok) continue;
-        const buf = new Uint8Array(await res.arrayBuffer());
+        const buf = await readBoundedBytes(res);
         const secHash = await sha256HexBytes(buf);
         const quorumVerified = secHash === primaryHash;
         return {
@@ -154,18 +182,19 @@ export class DualWalrusClient {
           secondAggregatorUsed: sec.url,
           quorumNote: quorumVerified
             ? `2-of-2 aggregator SHA-256 match (${primary.endpointUsed} == ${sec.url})`
-            : `SHA-256 mismatch between aggregators!`,
+            : 'SHA-256 mismatch between aggregators!',
         };
       } catch {
         // Try next secondary aggregator
       }
     }
 
+    // Never falsely claim quorumVerified: true when only 1 aggregator responded!
     return {
       ...primary,
       sha256Hex: primaryHash,
-      quorumVerified: true,
-      quorumNote: `Single aggregator verified via SHA-256 (${primary.endpointUsed})`,
+      quorumVerified: false,
+      quorumNote: `Single aggregator only (${primary.endpointUsed}) — 2nd aggregator unavailable.`,
     };
   }
 }

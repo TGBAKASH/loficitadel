@@ -67,10 +67,22 @@ function normalizeIconUrl(raw?: string | null): string | null {
   if (!trimmed) return null;
   if (trimmed.startsWith('ipfs://')) {
     const cid = trimmed.slice('ipfs://'.length).replace(/^ipfs\//, '');
-    return cid ? `https://ipfs.io/ipfs/${cid}` : null;
+    return cid && /^[a-zA-Z0-9._\-/]+$/.test(cid) ? `https://ipfs.io/ipfs/${cid}` : null;
   }
-  if (trimmed.startsWith('/') || trimmed.startsWith('https://') || trimmed.startsWith('data:image/')) {
+  // Block protocol-relative `//evil.example` URLs while permitting local root paths.
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return trimmed;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('https://')) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
   }
   return null;
 }

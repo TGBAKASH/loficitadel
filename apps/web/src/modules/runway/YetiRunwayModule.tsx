@@ -109,7 +109,7 @@ function wrapAngle(a: number): number {
  * 5s autoplay progress ticks, FLIP lightbox with numbered hot-linked pins, inline variant pickers,
  * localStorage loadout bag, and direct sync to the 3D Studio / Holo-Vault loadout.
  */
-export const YetiRunwayModule: React.FC = () => {
+export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ onOpenChamber3D }) => {
   const applyYetiArchetype = useCitadelStore((s) => s.applyYetiArchetype);
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const pushToast = useCitadelStore((s) => s.pushToast);
@@ -665,6 +665,10 @@ export const YetiRunwayModule: React.FC = () => {
             onPointerLeave={() => {
               cursorRef.current?.classList.remove('is-on', 'is-link', 'is-view');
               cursorStateRef.current.active = false;
+              if (cursorStateRef.current.raf) {
+                cancelAnimationFrame(cursorStateRef.current.raf);
+                cursorStateRef.current.raf = 0;
+              }
             }}
             onWheel={handleWheel}
             onKeyDown={(e) => {
@@ -1007,12 +1011,16 @@ export const YetiRunwayModule: React.FC = () => {
                     type="button"
                     onClick={() => {
                       applyYetiArchetype(activeLook.archetypeId, `${activeLook.tier} · ${activeLook.name}`);
-                      setDistrict('flurry');
+                      if (onOpenChamber3D) {
+                        onOpenChamber3D();
+                      } else {
+                        setDistrict('squad');
+                      }
                     }}
                     className="rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2.5 text-xs font-medium text-[#1B2430] transition hover:border-[#8D959C]"
-                    title="Open this Yeti inside Photo Studio"
+                    title="View this equipped Yeti in the 3D Chamber"
                   >
-                    3D Studio
+                    3D Chamber
                   </button>
                 </div>
               </div>

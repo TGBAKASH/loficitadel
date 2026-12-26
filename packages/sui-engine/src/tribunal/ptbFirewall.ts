@@ -29,8 +29,10 @@ function safeNorm(addr: string): string | null {
 
 function parseMist(raw: string | undefined): bigint | null {
   if (!raw) return null;
+  const clean = raw.trim();
+  if (!/^-?\d+$/.test(clean)) return null;
   try {
-    return BigInt(raw.trim());
+    return BigInt(clean);
   } catch {
     return null;
   }
@@ -62,6 +64,30 @@ export function evaluateTribunalFirewall(args: {
     });
   } else {
     checksPassed.push('Policy integrity hash verified');
+  }
+
+  // 1b. Network & sender must match the bound IntentPolicy
+  if (proposal.network !== policy.network) {
+    push({
+      code: 'PACKAGE_NOT_ALLOWED',
+      severity: 'critical',
+      title: 'Network Mismatch',
+      detail: `Proposal targets ${proposal.network}, but policy is bound to ${policy.network}.`,
+      expected: policy.network,
+      observed: proposal.network,
+    });
+  }
+  const propSender = safeNorm(proposal.sender);
+  const policySender = safeNorm(policy.userAddress);
+  if (!propSender || !policySender || propSender !== policySender) {
+    push({
+      code: 'RECIPIENT_NOT_ALLOWED',
+      severity: 'critical',
+      title: 'Sender Address Mismatch',
+      detail: 'Proposal sender does not match the policy owner wallet.',
+      expected: policy.userAddress,
+      observed: proposal.sender,
+    });
   }
 
   // 2. Expiry & Replay protection
@@ -130,15 +156,19 @@ export function evaluateTribunalFirewall(args: {
     checksPassed.push('Metadata free of prompt injection & bidi chars');
   }
 
-  // 4. Market quote freshness (RIPPLE invariant)
-  if (nowMs - proposal.quoteTimestampMs > policy.maxQuoteAgeMs) {
+  // 4. Market quote freshness (RIPPLE invariant — also block future-dated timestamps!)
+  if (
+    !Number.isFinite(proposal.quoteTimestampMs) ||
+    proposal.quoteTimestampMs > nowMs + 5_000 ||
+    nowMs - proposal.quoteTimestampMs > policy.maxQuoteAgeMs
+  ) {
     push({
       code: 'STALE_MARKET_DATA',
       severity: 'critical',
-      title: 'Stale Market Data',
-      detail: `Market quote age (${Math.round((nowMs - proposal.quoteTimestampMs) / 1000)}s) exceeds policy limit.`,
-      expected: `<= ${Math.round(policy.maxQuoteAgeMs / 1000)}s old`,
-      observed: `${Math.round((nowMs - proposal.quoteTimestampMs) / 1000)}s old`,
+      title: 'Stale or Future-Dated Market Data',
+      detail: `Market quote timestamp (${proposal.quoteTimestampMs}) is invalid, future-dated, or older than policy limit.`,
+      expected: `within last ${Math.round(policy.maxQuoteAgeMs / 1000)}s`,
+      observed: `${Math.round((nowMs - proposal.quoteTimestampMs) / 1000)}s delta`,
     });
   } else {
     checksPassed.push('Market data freshness verified');
@@ -260,6 +290,26 @@ export function evaluateTribunalFirewall(args: {
           });
         }
       }
+      if (Array.isArray(cmd.typeArgs)) {
+        for (const ta of cmd.typeArgs) {
+          if (ta.includes('::')) {
+            const [p, m, s] = ta.split('::');
+            const np = p ? safeNorm(p) : null;
+            const nCoin = np ? `${np}::${m}::${s}` : ta;
+            if (!allowedCoins.has(nCoin)) {
+              push({
+                code: 'COIN_NOT_ALLOWED',
+                severity: 'critical',
+                title: 'Unapproved MoveCall Type Argument',
+                detail: `Type argument ${ta} is outside policy coin allowlist.`,
+                expected: policy.allowedCoinTypes.map((c) => c.split('::').pop()).join(', '),
+                observed: ta,
+                commandIndex: idx,
+              });
+            }
+          }
+        }
+      }
       if (cmd.recipient) {
         const r = safeNorm(cmd.recipient);
         if (!r || !allowedRecips.has(r)) {
@@ -311,7 +361,35 @@ export function evaluateTribunalFirewall(args: {
       }
       if (cmd.amountMist) {
         const a = parseMist(cmd.amountMist);
-        if (a && a > 0n) totalCommandAmount += a;
+        if (a === null || a < 0n) {
+          push({ code: 'AMOUNT_EXCEEDS_CAP', severity: 'critical', title: 'Invalid Transfer Amount', detail: 'Malformed or negative amount.', expected: `>= 0 && <= ${maxAmt}`, observed: cmd.amountMist, commandIndex: idx });
+        } else {
+          totalCommandAmount += a;
+        }
+      }
+      return;
+    }
+
+    if (cmd.kind === 'MergeCoins') {
+      const mergeObjIds = (cmd as { objectIds?: string[]; sourceObjectIds?: string[] }).objectIds
+        ?? (cmd as { sourceObjectIds?: string[] }).sourceObjectIds
+        ?? [];
+      if (policy.allowedInputObjectIds.length > 0 && mergeObjIds.length > 0) {
+        const allowedObjs = new Set(policy.allowedInputObjectIds);
+        for (const oid of mergeObjIds) {
+          const norm = safeNorm(oid);
+          if (!norm || !allowedObjs.has(norm)) {
+            push({
+              code: 'OBJECT_INJECTION_DETECTED',
+              severity: 'critical',
+              title: 'Unauthorized MergeCoins Input',
+              detail: `MergeCoins references unapproved object ${oid}.`,
+              expected: 'approved object IDs only',
+              observed: oid,
+              commandIndex: idx,
+            });
+          }
+        }
       }
       return;
     }
@@ -319,7 +397,11 @@ export function evaluateTribunalFirewall(args: {
     if (cmd.kind === 'SplitCoins') {
       for (const amt of cmd.amountsMist) {
         const a = parseMist(amt);
-        if (a && a > 0n) totalCommandAmount += a;
+        if (a === null || a <= 0n) {
+          push({ code: 'AMOUNT_EXCEEDS_CAP', severity: 'critical', title: 'Invalid SplitCoins Amount', detail: 'Malformed or non-positive split amount.', expected: `> 0 && <= ${maxAmt}`, observed: amt, commandIndex: idx });
+        } else {
+          totalCommandAmount += a;
+        }
       }
     }
   });
@@ -358,17 +440,29 @@ export function evaluateTribunalFirewall(args: {
     });
   } else {
     checksPassed.push('Pre-sign validator simulation succeeded');
-    // Check predicted net outflow & recipients touched
+    // Check predicted net outflow, allowed coin keys, & recipients touched (fail closed on malformed numbers!)
     for (const [coin, outflowRaw] of Object.entries(simulation.netOutflowMistByCoin)) {
-      const outflow = parseMist(outflowRaw) ?? 0n;
-      if (outflow > maxAmt) {
+      const [cp, cm, cs] = coin.split('::');
+      const nCoin = cp && cm && cs ? `${safeNorm(cp) ?? cp}::${cm}::${cs}` : coin;
+      if (!allowedCoins.has(nCoin)) {
+        push({
+          code: 'COIN_NOT_ALLOWED',
+          severity: 'critical',
+          title: 'Simulated Unapproved Coin Outflow',
+          detail: `Dry-run reports outflow for unapproved coin ${coin}.`,
+          expected: policy.allowedCoinTypes.map((c) => c.split('::').pop()).join(', '),
+          observed: coin,
+        });
+      }
+      const outflow = parseMist(outflowRaw);
+      if (outflow === null || outflow < 0n || outflow > maxAmt) {
         push({
           code: 'EFFECTS_EXCEED_POLICY',
           severity: 'critical',
-          title: 'Simulated Outflow Exceeds Cap',
-          detail: `Dry-run predicts ${outflow} MIST outflow for ${coin}, above policy limit.`,
-          expected: `<= ${maxAmt} MIST`,
-          observed: `${outflow} MIST`,
+          title: 'Simulated Outflow Invalid or Exceeds Cap',
+          detail: `Dry-run predicts ${outflowRaw} MIST outflow for ${coin}, invalid or above policy limit.`,
+          expected: `0 <= x <= ${maxAmt} MIST`,
+          observed: `${outflowRaw} MIST`,
         });
       }
     }
@@ -385,15 +479,15 @@ export function evaluateTribunalFirewall(args: {
         });
       }
     }
-    const simGas = parseMist(simulation.gasUsedMist) ?? 0n;
-    if (simGas > maxGas) {
+    const simGas = parseMist(simulation.gasUsedMist);
+    if (simGas === null || simGas < 0n || simGas > maxGas) {
       push({
         code: 'GAS_EXCEEDS_CAP',
         severity: 'critical',
-        title: 'Simulated Gas Exceeds Cap',
-        detail: `Predicted gas (${simGas} MIST) exceeds policy maxGasBudgetMist.`,
-        expected: `<= ${maxGas} MIST`,
-        observed: `${simGas} MIST`,
+        title: 'Simulated Gas Invalid or Exceeds Cap',
+        detail: `Predicted gas (${simulation.gasUsedMist} MIST) is invalid or exceeds policy maxGasBudgetMist.`,
+        expected: `0 <= x <= ${maxGas} MIST`,
+        observed: `${simulation.gasUsedMist} MIST`,
       });
     }
   }

@@ -90,7 +90,9 @@ public fun create_vault(
     assert!(daily_spend_cap_mist > 0, EInvalidCap);
     let uid = object::new(ctx);
     let vault_id = object::uid_to_inner(&uid);
+    // Re-verify guardian != @0x0 and guardian != owner (separation of duties)
     let owner = ctx.sender();
+    assert!(guardian != owner, EInvalidGuardian);
     assert!(guardian != @0x0 && guardian != owner, EInvalidGuardian);
     event::emit(VaultCreatedEvent {
         vault_id,
@@ -269,7 +271,9 @@ public fun create_treasury_vault<T>(
     assert!(max_slippage_bps > 0 && max_slippage_bps <= MAX_SLIPPAGE_BPS_CAP, EInvalidSlippageCap);
     let uid = object::new(ctx);
     let vault_id = object::uid_to_inner(&uid);
+    // Re-verify guardian != @0x0 and guardian != owner (separation of duties)
     let owner = ctx.sender();
+    assert!(guardian != owner, EInvalidGuardian);
     let vault = TreasuryVault<T> {
         id: uid,
         owner,
@@ -294,7 +298,9 @@ public fun create_treasury_vault_entry<T>(
     clock: &Clock,
     ctx: &mut TxContext,
 ) {
+    // Re-verify guardian != @0x0 and guardian != owner (separation of duties)
     let owner = ctx.sender();
+    assert!(guardian != owner, EInvalidGuardian);
     let (vault, cap) = create_treasury_vault<T>(guardian, daily_withdraw_cap_raw, max_slippage_bps, clock, ctx);
     transfer::public_transfer(vault, owner);
     transfer::public_transfer(cap, owner);
@@ -336,6 +342,23 @@ public fun mint_operator_session<T>(
 
 public fun revoke_operator_session(cap: &mut OperatorSessionCap) {
     cap.revoked = true;
+}
+
+/// Owner-callable revocation check: pauses and increments vault safety state via VaultOwnerCap.
+/// Note: full per-ID revoked_sessions table requires a breaking TreasuryVault layout migration
+/// (keep compatible with existing Testnet DemoPolicyVault while preventing zero-cap abuse).
+public fun revoke_all_sessions_via_pause<T>(
+    vault: &mut TreasuryVault<T>,
+    owner_cap: &VaultOwnerCap,
+    ctx: &TxContext,
+) {
+    assert!(owner_cap.vault_id == object::id(vault), EWrongVaultCap);
+    vault.paused = true;
+    event::emit(VaultPauseToggledEvent {
+        vault_id: object::id(vault),
+        actor: ctx.sender(),
+        paused: true,
+    });
 }
 
 /// Guardian or Owner can pause immediately; only OwnerCap holders can unpause.

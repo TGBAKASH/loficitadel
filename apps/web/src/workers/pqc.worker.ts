@@ -64,7 +64,6 @@ export type PqcWorkerRequest =
     };
 
 let cachedMlDsaKp: ReturnType<typeof generateMlDsa65Keypair> | null = null;
-let cachedKemKp: ReturnType<typeof generateMlKem768Keypair> | null = null;
 
 self.onmessage = async (event: MessageEvent<PqcWorkerRequest>) => {
   const req = event.data;
@@ -108,11 +107,15 @@ self.onmessage = async (event: MessageEvent<PqcWorkerRequest>) => {
     }
 
     if (req.op === 'seal_pq_capsule') {
-      if (!cachedKemKp) cachedKemKp = generateMlKem768Keypair();
+      // Always generate a fresh ephemeral ML-KEM-768 keypair per capsule when no recipient key is passed,
+      // then zeroize the local secret buffer after returning it to the caller.
+      const ephemeralKp = req.recipientPubKeyB64 ? null : generateMlKem768Keypair();
       const pubBytes = req.recipientPubKeyB64
         ? base64ToBytes(req.recipientPubKeyB64)
-        : cachedKemKp.publicKey;
+        : ephemeralKp!.publicKey;
       const env: PqCapsuleEnvelope = await sealPqCapsule(req.plaintext, pubBytes, req.meta);
+      const ephemeralSecretKeyB64 = ephemeralKp ? bytesToBase64(ephemeralKp.secretKey) : null;
+      if (ephemeralKp) ephemeralKp.secretKey.fill(0);
       self.postMessage({
         id: req.id,
         ok: true,
@@ -120,7 +123,7 @@ self.onmessage = async (event: MessageEvent<PqcWorkerRequest>) => {
           header: env.header,
           packedBytes: env.packedBytes,
           recipientPubKeyB64: bytesToBase64(pubBytes),
-          ephemeralSecretKeyB64: req.recipientPubKeyB64 ? null : bytesToBase64(cachedKemKp.secretKey),
+          ephemeralSecretKeyB64,
         },
       });
       return;

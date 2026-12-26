@@ -23,7 +23,6 @@ export const TRUSTED_SUI_DOMAINS: readonly TrustedDomainSpec[] = [
   { domain: 'hackathon.lofitheyeti.com', label: 'CLAY Hackathon', category: 'lofi' },
   { domain: 'loficitadel.tgbakash64.workers.dev', label: 'LOFI CITADEL', category: 'lofi' },
   { domain: 'walrus.space', label: 'Walrus Protocol', category: 'storage' },
-  { domain: 'walrus.site', label: 'Walrus Sites', category: 'storage' },
   { domain: 'cetus.zone', label: 'Cetus DEX', category: 'dex' },
   { domain: 'aftermath.finance', label: 'Aftermath Finance', category: 'dex' },
   { domain: 'deepbook.tech', label: 'DeepBook v3', category: 'dex' },
@@ -80,9 +79,16 @@ function getRegisteredDomain(hostname: string): string {
   const clean = hostname.toLowerCase().replace(/\.$/, '');
   const parts = clean.split('.');
   if (parts.length <= 2) return clean;
-  // Handle workers.dev / pages.dev / github.io multi-label public suffixes honestly
+  // Handle workers.dev / pages.dev / github.io / walrus.site multi-label public suffixes honestly
   const last2 = parts.slice(-2).join('.');
-  if (last2 === 'workers.dev' || last2 === 'pages.dev' || last2 === 'github.io' || last2 === 'vercel.app' || last2 === 'netlify.app') {
+  if (
+    last2 === 'workers.dev' ||
+    last2 === 'pages.dev' ||
+    last2 === 'github.io' ||
+    last2 === 'vercel.app' ||
+    last2 === 'netlify.app' ||
+    last2 === 'walrus.site'
+  ) {
     return parts.slice(-3).join('.');
   }
   return last2;
@@ -208,11 +214,22 @@ export function scanWebsiteUrlSafety(rawInput: string): UrlSafetyReport {
     });
   }
 
-  // 4. Official trusted Sui domain check (exact host OR clean subdomain)
+  // 4. Official trusted Sui domain check (exact host OR clean subdomain) — still checks phishing path keywords!
   const officialHit = TRUSTED_SUI_DOMAINS.find(
     (t) => hostname === t.domain || hostname.endsWith(`.${t.domain}`),
   );
   if (officialHit && !parsed.username && !trimmed.includes('@') && !NON_ASCII_RE.test(trimmed)) {
+    const pathCheck = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (PHISH_PATH_RE.test(pathCheck)) {
+      score -= 22;
+      findings.push({
+        id: 'phish-path',
+        severity: 'warn',
+        title: 'Suspicious Path / Query Keywords',
+        detail: `Contains phishing-prone terms inside "${pathCheck.slice(0, 60)}" — verify exact route before connecting.`,
+        scoreDelta: -22,
+      });
+    }
     findings.push({
       id: 'official-match',
       severity: 'pass',

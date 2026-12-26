@@ -353,6 +353,7 @@ export const CopilotDock: React.FC = () => {
       },
       onSimulateSwapPtb: (card) => {
         const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
+        const waterBps = useCitadelStore.getState().waterSplitBps;
         useCitadelStore.getState().openTxProposal({
           id: `bot_swap_${Date.now()}`,
           title: `Swap ${card.amountIn} ${card.fromSymbol} → ${card.toSymbol}`,
@@ -363,6 +364,7 @@ export const CopilotDock: React.FC = () => {
             'Input': `${card.amountIn} ${card.fromSymbol}`,
             'Est Out': `${card.bestOut.toFixed(4)} ${card.toSymbol}`,
             'Venue': card.bestVenue,
+            ...(waterBps > 0 ? { 'Water Opt-In': `${(waterBps / 100).toFixed(2)}%` } : {}),
           },
           buildTx: async (senderAddress) => {
             const compiled = await compileAndSimulateSwapPtb({
@@ -372,7 +374,7 @@ export const CopilotDock: React.FC = () => {
               amountIn: card.amountIn,
               slippageBps: 100,
               preferredQuote: card.result.quotes.find((q) => q.ok && q.amountOut > 0),
-              waterSplitBps: useCitadelStore.getState().waterSplitBps,
+              waterSplitBps: waterBps,
             });
             if (!compiled.ok || !compiled.tx) {
               throw new Error(compiled.error ?? compiled.simulationError ?? 'Swap PTB build failed');
@@ -390,7 +392,6 @@ export const CopilotDock: React.FC = () => {
           kind: 'water_donate',
           network: net,
           expectedRecipient: LOFI_FOUNDATION_TREASURY,
-          actualRecipient: LOFI_FOUNDATION_TREASURY,
           metadataSummary: { Amount: `${amount} ${symbol}`, Recipient: 'LOFI_FOUNDATION_TREASURY' },
           buildTx: async (senderAddress) => {
             const built = await buildDirectWaterDonationPtb({ senderAddress, amountUi: amount, coinSymbol: symbol }, net);
@@ -415,7 +416,12 @@ export const CopilotDock: React.FC = () => {
   );
 
   const handleCopyTranscript = () => {
-    const md = entries.map((e) => `> ${e.query}\n[${e.card.provenance}] ${e.card.kind}`).join('\n\n');
+    const md = entries
+      .map((e) => {
+        const summary = JSON.stringify(e.card);
+        return `> ${e.query}\n[${e.card.provenance}] ${e.card.kind}\n${summary}`;
+      })
+      .join('\n\n');
     void navigator.clipboard?.writeText(md);
     pushToast({ tone: 'success', title: 'Transcript copied', message: `${entries.length} command(s) copied.` });
   };

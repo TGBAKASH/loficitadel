@@ -12,8 +12,11 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use zeroize::Zeroizing;
+
+const MAX_USED_NONCES: usize = 10_000;
+const MIN_NONCE_LEN: usize = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnclavePolicy {
@@ -72,6 +75,7 @@ pub struct TribunalEnclaveSigner {
     signing_key: Zeroizing<[u8; 32]>,
     verifying_key: VerifyingKey,
     used_nonces: HashSet<String>,
+    nonce_order: VecDeque<String>,
 }
 
 impl TribunalEnclaveSigner {
@@ -83,6 +87,7 @@ impl TribunalEnclaveSigner {
             signing_key: secret,
             verifying_key,
             used_nonces: HashSet::new(),
+            nonce_order: VecDeque::new(),
         }
     }
 
@@ -105,7 +110,7 @@ impl TribunalEnclaveSigner {
         if req.now_ms > policy.expires_at_ms {
             return Err(RejectReason::PolicyExpired);
         }
-        if self.used_nonces.contains(&req.nonce) {
+        if req.nonce.len() < MIN_NONCE_LEN || self.used_nonces.contains(&req.nonce) {
             return Err(RejectReason::NonceReplayed);
         }
         if !req.target_package.eq_ignore_ascii_case(&policy.allowed_package) {
@@ -130,24 +135,32 @@ impl TribunalEnclaveSigner {
             return Err(RejectReason::InvalidDigestHex);
         }
 
-        // Canonical binding over digest + policy hash + nonce + amount + recipient
+        // Canonical domain-separated length-prefixed binding (prevents delimiter-collision malleability).
         let mut hasher = Sha256::new();
-        hasher.update(req.policy_hash_hex.as_bytes());
-        hasher.update(b"|");
-        hasher.update(req.tx_digest_hex.as_bytes());
-        hasher.update(b"|");
-        hasher.update(req.nonce.as_bytes());
-        hasher.update(b"|");
-        hasher.update(req.recipient.as_bytes());
-        hasher.update(b"|");
+        hasher.update(b"YETI_TRIBUNAL_ENCLAVE_V2");
+        for field in [
+            req.policy_hash_hex.as_bytes(),
+            req.tx_digest_hex.as_bytes(),
+            req.nonce.as_bytes(),
+            req.recipient.as_bytes(),
+        ] {
+            hasher.update((field.len() as u32).to_le_bytes());
+            hasher.update(field);
+        }
         hasher.update(req.amount_mist.to_le_bytes());
         let payload_hash = hasher.finalize();
 
         let signing = SigningKey::from_bytes(&self.signing_key);
         let sig: Signature = signing.sign(&payload_hash);
 
-        // Consume nonce strictly after signature generation succeeds
+        // Consume nonce with bounded memory FIFO eviction strictly after signing succeeds.
+        if self.nonce_order.len() >= MAX_USED_NONCES {
+            if let Some(evicted) = self.nonce_order.pop_front() {
+                self.used_nonces.remove(&evicted);
+            }
+        }
         self.used_nonces.insert(req.nonce.clone());
+        self.nonce_order.push_back(req.nonce.clone());
 
         Ok(SignedAuthorization {
             tx_digest_hex: req.tx_digest_hex.clone(),

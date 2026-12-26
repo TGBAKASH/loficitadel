@@ -138,6 +138,11 @@ export const IncineratorPanel: React.FC = () => {
   }, [address, net]);
 
   const initRef = React.useRef(false);
+  const initialUrlNet: 'mainnet' | 'testnet' = React.useMemo(() => {
+    if (typeof window === 'undefined') return 'mainnet';
+    const raw = new URLSearchParams(window.location.search).get('net');
+    return raw === 'testnet' ? 'testnet' : 'mainnet';
+  }, []);
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
@@ -145,16 +150,17 @@ export const IncineratorPanel: React.FC = () => {
     setUsingExample(!pendingRefundAddress && !connectedAddress);
     if (pendingRefundAddress) setPendingRefundAddress(null);
     setAddress(target);
-    void runScan(target, 'mainnet');
-  }, [pendingRefundAddress, connectedAddress, setPendingRefundAddress, runScan]);
+    if (initialUrlNet !== net) setNet(initialUrlNet);
+    void runScan(target, initialUrlNet);
+  }, [pendingRefundAddress, connectedAddress, setPendingRefundAddress, runScan, initialUrlNet, net]);
 
   React.useEffect(() => {
     if (!pendingRefundAddress || !initRef.current) return;
     setUsingExample(false);
     setAddress(pendingRefundAddress);
     setPendingRefundAddress(null);
-    void runScan(pendingRefundAddress, 'mainnet');
-  }, [pendingRefundAddress, setPendingRefundAddress, runScan]);
+    void runScan(pendingRefundAddress, initialUrlNet);
+  }, [pendingRefundAddress, setPendingRefundAddress, runScan, initialUrlNet]);
 
   const toggleInSet = (
     setter: React.Dispatch<React.SetStateAction<Set<string>>>,

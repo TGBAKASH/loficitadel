@@ -1,10 +1,14 @@
-import { getWallets, type Wallet } from '@mysten/wallet-standard';
+import { getWallets, type Wallet, type WalletAccount } from '@mysten/wallet-standard';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 
 /**
- * Lightweight Sui Wallet Standard helper (`walletStandard.ts`).
- * Zero Radix/React-version bloat — discovers Slush, Sui Wallet, Phantom, Nightly, etc.
- * directly when installed, and gracefully falls back to Read-Only / Guest Sandbox!
+ * Hardened Sui Wallet Standard helper (`walletStandard.ts`).
+ * - Discovers Slush, Sui Wallet, Phantom, Nightly, Backpack, etc. directly via Wallet Standard.
+ * - Passes the REAL `WalletAccount` object (`publicKey`, `chains`, `features`) during signing.
+ * - Supports both v2 `sui:signAndExecuteTransaction` and v1 `sui:signAndExecuteTransactionBlock`.
+ * - Verifies wallet account ownership, declared chain membership, and optional SHA-256 byte equality.
+ * - Subscribes to `standard:events` so account switches/disconnects inside extensions stay in sync.
  */
 
 export interface DiscoveredSuiWallet {
@@ -13,6 +17,8 @@ export interface DiscoveredSuiWallet {
   wallet: Wallet;
 }
 
+const SUI_ADDR_RE = /^0x[0-9a-fA-F]{1,64}$/;
+
 export function discoverSuiWallets(): DiscoveredSuiWallet[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -20,7 +26,9 @@ export function discoverSuiWallets(): DiscoveredSuiWallet[] {
     return all
       .filter((w) =>
         w.chains.some((c) => c.startsWith('sui:')) ||
-        'sui:signTransaction' in w.features,
+        'sui:signTransaction' in w.features ||
+        'sui:signAndExecuteTransaction' in w.features ||
+        'sui:signAndExecuteTransactionBlock' in w.features,
       )
       .map((w) => ({
         name: w.name,
@@ -29,6 +37,43 @@ export function discoverSuiWallets(): DiscoveredSuiWallet[] {
       }));
   } catch {
     return [];
+  }
+}
+
+export function findConnectedWalletAccount(
+  entry: DiscoveredSuiWallet | null | undefined,
+  address: string | null | undefined,
+): WalletAccount | null {
+  if (!entry || !address) return null;
+  const target = normalizeSuiAddress(address);
+  if (!target) return null;
+  for (const acct of entry.wallet.accounts ?? []) {
+    if (normalizeSuiAddress(acct.address) === target) {
+      return acct;
+    }
+  }
+  return null;
+}
+
+export function subscribeWalletEvents(
+  entry: DiscoveredSuiWallet,
+  onChange: (accounts: readonly WalletAccount[], chains: readonly string[]) => void,
+): () => void {
+  const eventsFeat = entry.wallet.features['standard:events'] as
+    | {
+        on: (
+          event: 'change',
+          listener: (props: { accounts?: readonly WalletAccount[]; chains?: readonly string[] }) => void,
+        ) => () => void;
+      }
+    | undefined;
+  if (!eventsFeat?.on) return () => {};
+  try {
+    return eventsFeat.on('change', (props) => {
+      onChange(props.accounts ?? entry.wallet.accounts, props.chains ?? entry.wallet.chains);
+    });
+  } catch {
+    return () => {};
   }
 }
 
@@ -41,8 +86,6 @@ export async function connectSuiWallet(entry: DiscoveredSuiWallet): Promise<stri
   return res.accounts[0]?.address ?? null;
 }
 
-const SUI_ADDR_RE = /^0x[0-9a-fA-F]{1,64}$/;
-
 export function normalizeSuiAddress(address: string): string | null {
   const clean = address.trim().toLowerCase();
   if (!SUI_ADDR_RE.test(clean)) return null;
@@ -51,6 +94,15 @@ export function normalizeSuiAddress(address: string): string | null {
 
 export function isValidSuiAddress(address: string): boolean {
   return normalizeSuiAddress(address) !== null;
+}
+
+export function sha256Hex(bytes: Uint8Array): string {
+  const digest = sha256(bytes);
+  let hex = '';
+  for (let i = 0; i < digest.length; i += 1) {
+    hex += digest[i]!.toString(16).padStart(2, '0');
+  }
+  return hex;
 }
 
 /**
@@ -75,13 +127,15 @@ export function detectAddressPoisoning(expectedAddress: string, candidateAddress
 }
 
 /**
- * Pre-flight clear-signing guard defending against Bybit-style UI-spoofed / blind-signing requests.
+ * Pre-flight clear-signing guard defending against Bybit/WazirX-style UI-spoofed / blind-signing requests.
  */
 export function verifyClearSigningPayload(input: {
   expectedChain: `sui:${'mainnet' | 'testnet'}`;
   targetChain: string;
   txBytesB64: string;
   dryRunVerified: boolean;
+  expectedTxBytesSha256?: string;
+  actualTxBytesSha256?: string;
 }): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
   if (input.targetChain !== input.expectedChain) {
@@ -92,6 +146,12 @@ export function verifyClearSigningPayload(input: {
   }
   if (!input.txBytesB64 || input.txBytesB64.length < 16 || !/^[A-Za-z0-9+/=]+$/.test(input.txBytesB64)) {
     errors.push('Malformed transaction payload bytes.');
+  }
+  if (
+    input.expectedTxBytesSha256 &&
+    (!input.actualTxBytesSha256 || input.expectedTxBytesSha256 !== input.actualTxBytesSha256)
+  ) {
+    errors.push('Transaction bytes changed after dry-run simulation — re-simulate before signing.');
   }
   return { ok: errors.length === 0, errors };
 }
@@ -121,10 +181,11 @@ export function detectWalletChains(entry: DiscoveredSuiWallet): string[] {
 }
 
 /**
- * Executes a Wallet Standard `sui:signAndExecuteTransaction` request ONLY after
- * passing the strict Clear Signing guard (`expectedChain === targetChain`, dry-run verified, valid base64).
- * Requires a real Wallet Standard `transactionObject` (e.g. `@mysten/sui` `Transaction`) when
- * submitting to browser wallets so raw BCS bytes are never disguised as `toJSON()`.
+ * Executes a Wallet Standard `sui:signAndExecuteTransaction` (v2) or
+ * `sui:signAndExecuteTransactionBlock` (v1) request ONLY after passing:
+ *   1. Strict Clear Signing guard (chain, dry-run verified, base64, optional SHA-256 byte equality)
+ *   2. Exact connected `WalletAccount` lookup in `entry.wallet.accounts`
+ *   3. Wallet declared chain compatibility check (when wallet declares Sui chains)
  */
 export async function signAndExecuteSuiTransaction(params: {
   entry: DiscoveredSuiWallet;
@@ -133,6 +194,8 @@ export async function signAndExecuteSuiTransaction(params: {
   txBytesB64: string;
   dryRunVerified: boolean;
   accountAddress: string;
+  expectedTxBytesSha256?: string;
+  actualTxBytesSha256?: string;
   transactionObject?: { toJSON: () => Promise<string> };
 }): Promise<{ ok: boolean; digest?: string; errors: string[] }> {
   const guard = verifyClearSigningPayload({
@@ -140,6 +203,8 @@ export async function signAndExecuteSuiTransaction(params: {
     targetChain: params.targetChain,
     txBytesB64: params.txBytesB64,
     dryRunVerified: params.dryRunVerified,
+    expectedTxBytesSha256: params.expectedTxBytesSha256,
+    actualTxBytesSha256: params.actualTxBytesSha256,
   });
   if (!guard.ok) return { ok: false, errors: guard.errors };
   if (!params.transactionObject) {
@@ -149,25 +214,64 @@ export async function signAndExecuteSuiTransaction(params: {
     };
   }
 
-  const feat = params.entry.wallet.features['sui:signAndExecuteTransaction'] as
+  const realAccount = findConnectedWalletAccount(params.entry, params.accountAddress);
+  if (!realAccount) {
+    return {
+      ok: false,
+      errors: [`Account ${params.accountAddress.slice(0, 8)}… is not connected in ${params.entry.name}. Connect it first.`],
+    };
+  }
+
+  const declaredSuiChains = detectWalletChains(params.entry);
+  if (declaredSuiChains.length > 0 && !declaredSuiChains.includes(params.targetChain)) {
+    return {
+      ok: false,
+      errors: [`${params.entry.name} does not expose ${params.targetChain} (declared: ${declaredSuiChains.join(', ')}). Switch network inside your wallet.`],
+    };
+  }
+
+  const v2Feat = params.entry.wallet.features['sui:signAndExecuteTransaction'] as
     | {
         signAndExecuteTransaction: (input: {
           transaction: { toJSON: () => Promise<string> };
-          account: { address: string };
+          account: WalletAccount;
           chain: string;
         }) => Promise<{ digest?: string }>;
       }
     | undefined;
-  if (!feat) {
-    return { ok: false, errors: ['Connected wallet does not implement sui:signAndExecuteTransaction.'] };
+
+  const v1Feat = params.entry.wallet.features['sui:signAndExecuteTransactionBlock'] as
+    | {
+        signAndExecuteTransactionBlock: (input: {
+          transactionBlock: { toJSON: () => Promise<string> };
+          account: WalletAccount;
+          chain: string;
+        }) => Promise<{ digest?: string }>;
+      }
+    | undefined;
+
+  if (!v2Feat && !v1Feat) {
+    return {
+      ok: false,
+      errors: ['Connected wallet does not implement sui:signAndExecuteTransaction or v1 fallback.'],
+    };
   }
+
   try {
-    const res = await feat.signAndExecuteTransaction({
-      transaction: params.transactionObject,
-      account: { address: params.accountAddress },
-      chain: params.targetChain,
-    });
-    return res.digest ? { ok: true, digest: res.digest, errors: [] } : { ok: false, errors: ['Wallet returned no transaction digest.'] };
+    const res = v2Feat
+      ? await v2Feat.signAndExecuteTransaction({
+          transaction: params.transactionObject,
+          account: realAccount,
+          chain: params.targetChain,
+        })
+      : await v1Feat!.signAndExecuteTransactionBlock({
+          transactionBlock: params.transactionObject,
+          account: realAccount,
+          chain: params.targetChain,
+        });
+    return res.digest
+      ? { ok: true, digest: res.digest, errors: [] }
+      : { ok: false, errors: ['Wallet returned no transaction digest.'] };
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : 'Wallet signature rejected.'] };
   }

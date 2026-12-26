@@ -26,12 +26,25 @@ export async function auditCoinPackage(
   });
 }
 
+function escapeHtmlAttr(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function renderShieldBadgeHtml(audit: MoveCapabilityAudit): string {
+  const score = Number.isFinite(audit.overallScore)
+    ? Math.max(0, Math.min(100, Math.round(audit.overallScore)))
+    : 0;
+  const safeGrade = escapeHtmlAttr(String(audit.grade ?? 'N/A').slice(0, 4));
   const color =
-    audit.overallScore >= 85
+    score >= 85
       ? '#2DD4BF'
-      : audit.overallScore >= 60
+      : score >= 60
         ? '#F59E0B'
         : '#F43F5E';
-  return `<span data-yeti-shield-grade="${audit.grade}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#0B121D;border:1px solid ${color}55;color:${color};font-family:JetBrains Mono,monospace;font-size:12px;">YETI SHIELD ${audit.grade} · ${audit.overallScore}/100</span>`;
+  return `<span data-yeti-shield-grade="${safeGrade}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#0B121D;border:1px solid ${color}55;color:${color};font-family:JetBrains Mono,monospace;font-size:12px;">YETI SHIELD ${safeGrade} · ${score}/100</span>`;
 }

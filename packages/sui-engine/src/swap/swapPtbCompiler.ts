@@ -91,8 +91,8 @@ function appendOptInWaterSplit(
   amountInRaw: bigint,
   waterSplitBps: number,
 ): number {
-  const safeBps = waterSplitBps === 0 ? 0 : Math.max(100, Math.min(500, Math.round(waterSplitBps)));
-  if (safeBps <= 0) return 0;
+  if (!Number.isFinite(waterSplitBps) || waterSplitBps <= 0) return 0;
+  const safeBps = Math.max(100, Math.min(500, Math.round(waterSplitBps)));
   // When paying with SUI, split exact bps cleanly from tx.gas into Lofi Foundation Treasury.
   if (normalizeCoinTypeLookupKey(from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)) {
     const donationMist = (amountInRaw * BigInt(safeBps)) / 10_000n;
@@ -103,6 +103,47 @@ function appendOptInWaterSplit(
     }
   }
   return 0;
+}
+
+const FORBIDDEN_ROUTER_CMD_RE =
+  /(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|KioskOwnerCap|transfer_cap|make_immutable)/i;
+
+function verifyAftermathTxCommandsAndMinOut(params: {
+  tx: Transaction;
+  senderAddress: string;
+  toCoinType: string;
+  toDecimals: number;
+  minOut: number;
+  sim: { success: boolean; balanceChanges: Array<{ owner: string; coinType: string; amount: string }> };
+}): string | null {
+  for (const cmd of params.tx.getData().commands) {
+    if (cmd.$kind === 'MoveCall') {
+      const mc = cmd.MoveCall;
+      const sig = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
+      if (FORBIDDEN_ROUTER_CMD_RE.test(sig)) {
+        return `Blocked suspicious external router MoveCall: ${mc.module}::${mc.function}`;
+      }
+    }
+  }
+  if (!params.sim.success) {
+    return null; // handled by caller via sim.error
+  }
+  if (params.minOut > 0) {
+    const senderNorm = params.senderAddress.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    const toNorm = normalizeCoinTypeLookupKey(params.toCoinType);
+    const outDeltaRaw = params.sim.balanceChanges
+      .filter((bc) => {
+        const ownerNorm = bc.owner.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
+        return ownerNorm === senderNorm && normalizeCoinTypeLookupKey(bc.coinType) === toNorm;
+      })
+      .reduce((acc, bc) => (/^-?\d+$/.test(bc.amount.trim()) ? acc + BigInt(bc.amount.trim()) : acc), 0n);
+    const minOutRaw = toRawUnits(params.minOut, params.toDecimals);
+    // Allow 1% tolerance strictly for gas/rounding dust on extreme micro-decimals only when raw > 0
+    if (outDeltaRaw <= 0n || outDeltaRaw < (minOutRaw * 99n) / 100n) {
+      return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${params.minOut}).`;
+    }
+  }
+  return null;
 }
 
 async function fetchAftermathRouteAndTxKind(params: {
@@ -186,9 +227,31 @@ export async function compileAndSimulateSwapPtb(
     };
   }
 
-  const safeSlippageBps = Math.max(5, Math.min(1000, Math.round(req.slippageBps || 50)));
+  // Cap slippage at 500 bps (5%) and reject negative waterSplitBps (never silently turn negative into 1% donation!).
+  const safeSlippageBps = Math.max(5, Math.min(500, Math.round(req.slippageBps || 50)));
   const slippageDecimal = safeSlippageBps / 10_000;
-  const waterSplitBps = req.waterSplitBps ?? 0;
+  const rawWater = Number(req.waterSplitBps ?? 0);
+  if (!Number.isFinite(rawWater) || rawWater < 0 || rawWater > 500) {
+    return {
+      ok: false,
+      venueUsed: 'None',
+      builderKind: 'aftermath_v1',
+      txBytesB64: '',
+      expectedOut: 0,
+      minOut: 0,
+      slippageBps: safeSlippageBps,
+      waterSplitBps: 0,
+      waterDonationSui: 0,
+      simulatedSuccess: false,
+      computationCostMist: '0',
+      storageCostMist: '0',
+      storageRebateMist: '0',
+      netGasMist: '0',
+      balanceChanges: [],
+      error: 'Invalid water split bps — must be 0 or between 100 and 500.',
+    };
+  }
+  const waterSplitBps = rawWater === 0 ? 0 : Math.max(100, Math.min(500, Math.round(rawWater)));
   const amountInRaw = toRawUnits(req.amountIn, req.from.decimals);
   if (amountInRaw <= 0n) {
     return {
@@ -246,7 +309,31 @@ export async function compileAndSimulateSwapPtb(
         ? Math.max(0.0001, req.amountIn - waterSui)
         : req.amountIn;
 
-      const minOutFloat = expectedOut > 0 ? expectedOut * (1 - slippageDecimal) : 0;
+      // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
+      // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.
+      const ratio = req.amountIn > 0 ? effectiveAmount / req.amountIn : 0;
+      const adjustedExpectedOut = expectedOut * ratio;
+      const minOutFloat = adjustedExpectedOut > 0 ? adjustedExpectedOut * (1 - slippageDecimal) : 0;
+      if (minOutFloat <= 0) {
+        return {
+          ok: false,
+          venueUsed,
+          builderKind,
+          txBytesB64: '',
+          expectedOut: 0,
+          minOut: 0,
+          slippageBps: safeSlippageBps,
+          waterSplitBps,
+          waterDonationSui: waterSui,
+          simulatedSuccess: false,
+          computationCostMist: '0',
+          storageCostMist: '0',
+          storageRebateMist: '0',
+          netGasMist: '0',
+          balanceChanges: [],
+          error: 'Missing live quote — refusing to compile a swap with zero slippage protection (minOut=0).',
+        };
+      }
       const [baseOut, quoteOut, deepOut] = dbPoolMatch.isBaseToQuote
         ? tx.add(
             dbClient.deepBook.swapExactBaseForQuote({
@@ -266,16 +353,16 @@ export async function compileAndSimulateSwapPtb(
           );
       tx.transferObjects([baseOut, quoteOut, deepOut], cleanAddr);
 
-      const minOut = Number((expectedOut * (1 - slippageDecimal)).toFixed(6));
+      const minOut = Number(minOutFloat.toFixed(6));
       const builtBytes = await tx.build({ client });
       const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
       return {
-        ok: true,
+        ok: sim.success,
         venueUsed,
         builderKind,
-        tx,
+        tx: sim.success ? tx : undefined,
         txBytesB64: toBase64(builtBytes),
-        expectedOut,
+        expectedOut: Number(adjustedExpectedOut.toFixed(6)),
         minOut,
         slippageBps: safeSlippageBps,
         waterSplitBps,
@@ -287,6 +374,7 @@ export async function compileAndSimulateSwapPtb(
         netGasMist: sim.netGasMist,
         balanceChanges: sim.balanceChanges,
         simulationError: sim.error,
+        error: sim.success ? undefined : (sim.error ?? 'Swap simulation failed.'),
       };
     }
 
@@ -318,12 +406,21 @@ export async function compileAndSimulateSwapPtb(
 
     const builtBytes = await tx.build({ client });
     const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
+    const guardError = verifyAftermathTxCommandsAndMinOut({
+      tx,
+      senderAddress: cleanAddr,
+      toCoinType: req.to.coinType,
+      toDecimals: req.to.decimals,
+      minOut,
+      sim,
+    });
+    const ok = sim.success && !guardError;
 
     return {
-      ok: true,
+      ok,
       venueUsed,
       builderKind,
-      tx,
+      tx: ok ? tx : undefined,
       txBytesB64: toBase64(builtBytes),
       expectedOut,
       minOut,
@@ -336,7 +433,8 @@ export async function compileAndSimulateSwapPtb(
       storageRebateMist: sim.gasRebateMist,
       netGasMist: sim.netGasMist,
       balanceChanges: sim.balanceChanges,
-      simulationError: sim.error,
+      simulationError: guardError ?? sim.error,
+      error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
     };
   } catch (err) {
     return {

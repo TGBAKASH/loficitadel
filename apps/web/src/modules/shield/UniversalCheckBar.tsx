@@ -292,10 +292,12 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     }
   }, []);
 
+  const lastTargetRef = React.useRef<string>('');
   const runCheck = React.useCallback(
     async (raw: string, overrideNet?: 'mainnet' | 'testnet') => {
       const clean = raw.trim();
       if (!clean) return;
+      lastTargetRef.current = clean;
       const seq = ++checkSeqRef.current;
       const useNet = overrideNet ?? net;
       setInput(clean);
@@ -517,7 +519,6 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     [net, setLastLiveAuditReport, runExitCliffTest, loadWalletHoldings],
   );
 
-  const lastTargetRef = React.useRef<string>('');
   React.useEffect(() => {
     const param = readInitialScanParam();
     const seed = activeScanTarget || param || '';

@@ -521,7 +521,14 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   scanRunId: 0,
   swarmInvestigation: IDLE_SWARM_STATE,
 
-  setDistrict: (activeDistrict) => {
+  setDistrict: (rawDistrict) => {
+    // Remap removed legacy district IDs so zero buttons ever render a blank screen.
+    const activeDistrict: CitadelDistrictId =
+      rawDistrict === 'flurry'
+        ? 'vault'
+        : rawDistrict === 'trials'
+          ? 'squad'
+          : rawDistrict;
     set({ activeDistrict, tourActive: false });
     acousticDirector.transitionToDistrict(activeDistrict);
     citadelBus.emit({ type: 'district.changed', district: activeDistrict });
@@ -630,13 +637,13 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       get().pushToast({
         tone: 'warning',
         title: 'Circuit Breaker ACTIVE',
-        message: reason || 'Citadel safety dome locked to alert state.',
+        message: reason || 'Glacier safety dome locked to alert state.',
       });
     } else {
       acousticDirector.playCrystalChime(0.75);
       get().pushToast({
         tone: 'success',
-        title: 'Citadel Resumed',
+        title: 'Glacier Resumed',
         message: 'Circuit breaker cleared — normal operation active.',
       });
     }

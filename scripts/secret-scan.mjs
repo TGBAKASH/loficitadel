@@ -51,6 +51,9 @@ const SECRET_PATTERNS = [
   { name: 'npm Automation Token', regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
   { name: 'GitLab Personal Access Token', regex: /\bglpat-[A-Za-z0-9\-_]{20,}\b/g },
   { name: 'Discord Webhook URL', regex: /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9\-_]{30,}/g },
+  { name: 'Inodra PAT', regex: /\bindr_pat_[A-Za-z0-9_-]{32,}\b/g },
+  { name: 'Tide API Key', regex: /\btide_(?:live|test)_[A-Za-z0-9_-]{24,}\b/g },
+  { name: 'Gemini AQ Token', regex: /\bAQ\.[A-Za-z0-9_-]{32,}\b/g },
   { name: 'npmrc Auth Token', regex: /_authToken\s*=\s*(?!\$\{)[^\s]+/g },
 ];
 

@@ -480,7 +480,7 @@ export const WalrusArchivePanel: React.FC = () => {
                 <button
                   type="button"
                   disabled={uploadBusy}
-                  onClick={() => void performWalrusUpload(utf8ToBytes(uploadText), 'application/json', 'Citadel Evidence Upload')}
+                  onClick={() => void performWalrusUpload(utf8ToBytes(uploadText), 'application/json', 'Glacier Evidence Upload')}
                   className="btn-secondary shrink-0 rounded-[4px] px-2.5 py-1 text-[10px] font-medium disabled:opacity-50"
                 >
                   {uploadBusy ? 'Sending…' : 'Testnet Free'}
@@ -527,7 +527,6 @@ export const WalrusArchivePanel: React.FC = () => {
                   </button>
                 </div>
               )}
-              {verifyNote && <p className="tabular-mono text-[9px]" style={{ color: 'var(--ok)' }}>{verifyNote}</p>}
             </div>
             <div>
               <div className="mb-1 flex justify-between text-[10px]" style={{ color: 'var(--text-secondary)' }}>
@@ -623,7 +622,7 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'threats' && (
           <div className="space-y-2 text-xs">
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with `ML-DSA-65`, anti-poison quorum dispute enabled.
+              Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with ML-DSA-65, anti-poison quorum dispute enabled.
             </p>
             <button
               type="button"

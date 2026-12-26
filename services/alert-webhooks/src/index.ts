@@ -69,7 +69,8 @@ export function signWebhookBody(secret: string, timestampMs: number, bodyJson: s
 } {
   const ts = String(timestampMs);
   const effectiveNonce = nonce ?? crypto.randomBytes(16).toString('hex');
-  const material = nonce ? `${ts}.${effectiveNonce}.${bodyJson}` : `${ts}.${bodyJson}`;
+  // Always bind effectiveNonce into the HMAC input so X-Citadel-Nonce cannot be swapped in transit.
+  const material = `${ts}.${effectiveNonce}.${bodyJson}`;
   const digest = crypto.createHmac('sha256', secret).update(material).digest('hex');
   const signature = `sha256=${digest}`;
   return {

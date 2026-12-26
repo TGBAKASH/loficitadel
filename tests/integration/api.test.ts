@@ -331,8 +331,10 @@ describe('API Gateway Integration & Security', () => {
     const bodyJson = JSON.stringify({ ok: true });
     const ts = Date.now();
     const signed = signWebhookBody('secret-key', ts, bodyJson);
-    expect(verifyWebhookSignature('secret-key', String(ts), bodyJson, signed.signature)).toBe(true);
-    expect(verifyWebhookSignature('wrong-key', String(ts), bodyJson, signed.signature)).toBe(false);
+    expect(verifyWebhookSignature('secret-key', String(ts), bodyJson, signed.signature, 300_000, signed.nonce)).toBe(true);
+    expect(verifyWebhookSignature('wrong-key', String(ts), bodyJson, signed.signature, 300_000, signed.nonce)).toBe(false);
+    // Stripping nonce header MUST fail verification (anti-nonce-downgrade!)
+    expect(verifyWebhookSignature('secret-key', String(ts), bodyJson, signed.signature)).toBe(false);
   });
 
   it('supports quantum_audit & red_team squad presets, guards empty poolKey, and rejects CSWSH WebSocket origins with 1008', async () => {

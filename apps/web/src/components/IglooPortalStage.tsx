@@ -139,7 +139,12 @@ export const IglooPortalStage: React.FC<{
             dpr={lowPower ? [1, 1.25] : [1, 1.75]}
             gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
             onCreated={({ gl }) => {
-              gl.domElement.addEventListener('webglcontextlost', () => setWebglReady(false), { once: true });
+              const canvas = gl.domElement;
+              const onLost = (e: Event) => {
+                e.preventDefault();
+                setWebglReady(false);
+              };
+              canvas.addEventListener('webglcontextlost', onLost, { once: true });
             }}
           >
             <React.Suspense fallback={null}>

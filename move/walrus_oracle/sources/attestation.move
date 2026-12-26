@@ -264,6 +264,8 @@ public fun vote_attestation(
         round.approvers.insert(voter);
         round.approver_caps.insert(cap_id);
     } else {
+        // Track cap ID on reject votes too so transferring 1 CuratorCap across wallets cannot unilaterally veto a round!
+        round.approver_caps.insert(cap_id);
         round.rejectors.insert(voter);
         let active_total = blob_proof::active_curator_count(registry);
         // Mark rejected once remaining possible approvals can never reach quorum.

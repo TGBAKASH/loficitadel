@@ -3,8 +3,8 @@ import { WalrusNodePool } from './nodePool.js';
 
 /**
  * Hardened Walrus HTTP Client (`PUT /v1/blobs`, `GET /v1/blobs/:id`)
- * with strict base64url Blob ID validation, byte caps, AbortController timeouts,
- * and automatic failover across verified Walrus Publishers & Aggregators.
+ * with strict base64url Blob ID validation, epoch bounds, streaming byte caps,
+ * `redirect: 'error'`, AbortController timeouts, and automatic failover.
  */
 
 export interface WalrusStoreResult {
@@ -30,6 +30,44 @@ export interface WalrusHttpOptions {
   pool?: WalrusNodePool;
 }
 
+async function readBoundedStream(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const contentLen = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+    try { await res.body?.cancel(); } catch { /* ignore */ }
+    throw new Error(`Blob exceeds ${maxBytes} byte cap.`);
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new Error(`Downloaded blob exceeds ${maxBytes} byte cap.`);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Downloaded blob exceeds ${maxBytes} byte cap.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export class WalrusHttpClient {
   private readonly network: 'testnet' | 'mainnet';
   private readonly timeoutMs: number;
@@ -52,6 +90,9 @@ export class WalrusHttpClient {
     if (payload.byteLength > this.maxBytes) {
       throw new Error(`Payload exceeds ${this.maxBytes} byte safety cap.`);
     }
+    if (!Number.isInteger(epochs) || epochs < 1 || epochs > 53) {
+      throw new Error('Walrus storage epochs must be an integer between 1 and 53.');
+    }
 
     const endpoints = this.pool.getRankedEndpoints(this.network, 'publisher');
     let lastError: unknown = new Error('No Walrus publishers configured.');
@@ -66,6 +107,7 @@ export class WalrusHttpClient {
           headers: { 'Content-Type': contentType },
           body: new Uint8Array(payload),
           signal: controller.signal,
+          redirect: 'error',
         });
         if (!res.ok) {
           throw new Error(`Walrus publisher HTTP ${res.status}`);
@@ -116,16 +158,10 @@ export class WalrusHttpClient {
         const res = await fetch(`${ep.url}/v1/blobs/${encodeURIComponent(parsed.data)}`, {
           method: 'GET',
           signal: controller.signal,
+          redirect: 'error',
         });
         if (!res.ok) throw new Error(`Walrus aggregator HTTP ${res.status}`);
-        const contentLen = Number(res.headers.get('content-length') ?? '0');
-        if (contentLen > this.maxBytes) {
-          throw new Error(`Blob exceeds ${this.maxBytes} byte cap.`);
-        }
-        const buf = new Uint8Array(await res.arrayBuffer());
-        if (buf.byteLength > this.maxBytes) {
-          throw new Error(`Downloaded blob exceeds ${this.maxBytes} byte cap.`);
-        }
+        const buf = await readBoundedStream(res, this.maxBytes);
         const latencyMs = Date.now() - started;
         this.pool.recordSuccess(ep.id, latencyMs);
         return {

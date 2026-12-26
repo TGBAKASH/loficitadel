@@ -1,13 +1,14 @@
 /**
- * LOFI CITADEL / GLACIER — Cloudflare Edge Worker (`apps/web/worker/index.ts`).
+ * GLACIER (`LOFI CITADEL`) — Hardened Cloudflare Edge Worker (`apps/web/worker/index.ts`).
  *
- * Serves the static SPA dist bundle via `env.ASSETS.fetch(request)` while adding:
- *   - Edge-cached JSON proxy endpoints (`/api/edge/health`, `/api/edge/deepbook/*`,
- *     `/api/edge/dex-cache`, `/api/edge/intel/*`)
- *   - Strictly server-side API keys (`env.TIDE_API_KEY`, `env.INODRA_API_KEY`) — NEVER
- *     exposed to browser bundles or logged; Tide works keyless until `TIDE_API_KEY` is set
- *   - Strict CSP, X-Frame-Options, Referrer-Policy & X-Content-Type-Options headers
- *   - Strict allowlist outbound hosts only
+ * Serves static SPA assets via `env.ASSETS.fetch(request)` while enforcing:
+ *   - Per-IP sliding-window rate limits (stricter on paid `/api/edge/intel/*` routes)
+ *   - Strict same-origin / allowlisted CORS (zero `Access-Control-Allow-Origin: *`)
+ *   - Canonical allowlisted cache keys + `balances-at` caching + 404/429 negative caching
+ *   - Upstream `AbortSignal.timeout(8000)` + 2 MB bounded streaming payload cap
+ *   - Unified CSP, HSTS, X-Frame-Options, X-Content-Type-Options on ALL responses
+ *   - Real `404` (`Cache-Control: no-store`) for superseded `/assets/*` hashed chunks
+ *   - Strictly server-side API keys (`env.TIDE_API_KEY`, `env.INODRA_API_KEY`) — NEVER leaked
  */
 
 export interface Env {
@@ -19,22 +20,139 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+
+const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
+const UPSTREAM_TIMEOUT_MS = 8_000;
+const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
+const NEGATIVE_CACHE_TTL_SEC = 45;
+
+const PAID_RATE_LIMIT = { maxRequests: 30, windowMs: 60_000 };
+const PUBLIC_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 };
+const MAX_RATE_BUCKETS = 2_048;
+
+const STATIC_ALLOWED_ORIGINS = new Set<string>([
+  'https://loficitadel.tgbakash64.workers.dev',
+  'https://citadel.blockchain-games.site',
+]);
 
 const COIN_TYPE_RE = /^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/;
 const SUI_ADDR_RE = /^0x[0-9a-fA-F]{1,64}$/;
+const POOL_NAME_RE = /^[A-Za-z0-9_]{3,40}$/;
+const ISO_8601_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const AFTERMATH_USDC_TYPE =
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
 
-function applySecurityHeaders(res: Response): Response {
-  const headers = new Headers(res.headers);
+class UpstreamPayloadTooLargeError extends Error {
+  constructor() {
+    super('upstream_payload_too_large');
+  }
+}
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateBuckets = new Map<string, RateBucket>();
+
+export function _resetEdgeRateLimiterForTests(): void {
+  rateBuckets.clear();
+}
+
+export function checkEdgeRateLimit(
+  clientIp: string,
+  bucketName: 'paid' | 'public',
+  nowMs = Date.now(),
+): { allowed: boolean; retryAfterSec: number } {
+  const cfg = bucketName === 'paid' ? PAID_RATE_LIMIT : PUBLIC_RATE_LIMIT;
+  const key = `${bucketName}:${clientIp || 'unknown'}`;
+  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (v.resetAt <= nowMs) rateBuckets.delete(k);
+    }
+    if (rateBuckets.size > MAX_RATE_BUCKETS) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey) rateBuckets.delete(oldestKey);
+    }
+  }
+  const existing = rateBuckets.get(key);
+  if (!existing || existing.resetAt <= nowMs) {
+    rateBuckets.set(key, { count: 1, resetAt: nowMs + cfg.windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= cfg.maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000)),
+    };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function isAllowedOrigin(origin: string | null, requestUrl: URL): boolean {
+  if (!origin) return true; // same-origin navigation / direct curl without Origin header
+  if (origin === requestUrl.origin) return true;
+  if (STATIC_ALLOWED_ORIGINS.has(origin)) return true;
+  if (requestUrl.hostname === '127.0.0.1' || requestUrl.hostname === 'localhost') {
+    try {
+      const o = new URL(origin);
+      return (o.hostname === '127.0.0.1' || o.hostname === 'localhost') && o.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function normalizeCanonicalCoinType(raw: string): string {
+  const parts = raw.trim().split('::');
+  if (parts.length !== 3) return raw.trim().toLowerCase();
+  const addrHex = parts[0]!.replace(/^0x/i, '').toLowerCase().padStart(64, '0');
+  return `0x${addrHex}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+export function buildCanonicalCacheKey(
+  origin: string,
+  pathname: string,
+  params: ReadonlyArray<readonly [string, string]>,
+): string {
+  const sp = new URLSearchParams();
+  const sorted = [...params].sort(([a], [b]) => a.localeCompare(b));
+  for (const [k, v] of sorted) sp.set(k, v);
+  const qs = sp.toString();
+  return qs ? `${origin}${pathname}?${qs}` : `${origin}${pathname}`;
+}
+
+function baseSecurityHeaders(isHtml: boolean): Headers {
+  const headers = new Headers();
+  headers.set('Strict-Transport-Security', HSTS_HEADER);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  if ((headers.get('content-type') ?? '').includes('text/html')) {
+  headers.set('Content-Security-Policy', isHtml ? EDGE_CSP : JSON_CSP);
+  return headers;
+}
+
+function applySecurityHeaders(res: Response, extraHeaders?: Record<string, string>): Response {
+  const headers = new Headers(res.headers);
+  const isHtml = (headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+  headers.set('Strict-Transport-Security', HSTS_HEADER);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (isHtml) {
     headers.set('Content-Security-Policy', EDGE_CSP);
+    headers.set('Cache-Control', 'no-cache');
+  }
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
   }
   return new Response(res.body, {
     status: res.status,
@@ -43,41 +161,146 @@ function applySecurityHeaders(res: Response): Response {
   });
 }
 
+function edgeJsonResponse(
+  payload: unknown,
+  status: number,
+  requestOrigin: string | null,
+  cacheControl = 'no-store',
+  extraHeaders?: Record<string, string>,
+): Response {
+  const headers = baseSecurityHeaders(false);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('Cache-Control', cacheControl);
+  headers.set('Vary', 'Origin');
+  if (requestOrigin) {
+    headers.set('Access-Control-Allow-Origin', requestOrigin);
+  }
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
+  }
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function edgeErrorCode(err: unknown, fallback = 'upstream_error'): { code: string; status: number } {
+  if (err instanceof UpstreamPayloadTooLargeError) {
+    return { code: 'upstream_payload_too_large', status: 502 };
+  }
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+    return { code: 'upstream_timeout', status: 504 };
+  }
+  return { code: fallback, status: 502 };
+}
+
+async function readBoundedResponseText(res: Response, maxBytes = MAX_UPSTREAM_BYTES): Promise<string> {
+  const declaredLen = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    try {
+      await res.body?.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+    throw new UpstreamPayloadTooLargeError();
+  }
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new UpstreamPayloadTooLargeError();
+    }
+    return text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new UpstreamPayloadTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8').decode(merged);
+}
+
+function getCacheStore(): Cache | undefined {
+  return typeof caches !== 'undefined'
+    ? (caches as unknown as { default?: Cache }).default
+    : undefined;
+}
+
+function withCorsHeaders(res: Response, requestOrigin: string | null): Response {
+  const headers = baseSecurityHeaders(false);
+  headers.set('Content-Type', res.headers.get('content-type') ?? 'application/json; charset=utf-8');
+  headers.set('Cache-Control', res.headers.get('cache-control') ?? 'no-store');
+  headers.set('Vary', 'Origin');
+  if (requestOrigin) headers.set('Access-Control-Allow-Origin', requestOrigin);
+  return new Response(res.body, { status: res.status, headers });
+}
+
 async function cachedUpstreamJson(
   cacheKeyUrl: string,
   upstreamUrl: string,
+  requestOrigin: string | null,
   ttlSec = 10,
-  init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; cacheTag?: string } = {},
+  init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {},
 ): Promise<Response> {
-  const cacheStore =
-    typeof caches !== 'undefined'
-      ? (caches as unknown as { default?: Cache }).default
-      : undefined;
+  const cacheStore = getCacheStore();
   const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
   if (cacheStore) {
     const cached = await cacheStore.match(reqKey);
-    if (cached) return cached;
+    if (cached) return withCorsHeaders(cached, requestOrigin);
   }
 
   const upstreamRes = await fetch(upstreamUrl, {
     method: init.method ?? 'GET',
     headers: { Accept: 'application/json', ...(init.headers ?? {}) },
     ...(init.body ? { body: init.body } : {}),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    redirect: 'error',
   });
-  const body = await upstreamRes.text();
-  const out = new Response(body, {
+  const body = await readBoundedResponseText(upstreamRes);
+  const isNegCacheable = upstreamRes.status === 404 || upstreamRes.status === 429;
+  const effectiveTtl = upstreamRes.ok ? ttlSec : isNegCacheable ? NEGATIVE_CACHE_TTL_SEC : 0;
+  const cacheControl =
+    effectiveTtl > 0 ? `public, max-age=${effectiveTtl}, s-maxage=${effectiveTtl}` : 'no-store';
+
+  const safeBody = upstreamRes.ok
+    ? body
+    : JSON.stringify({
+        error:
+          upstreamRes.status === 404
+            ? 'not_found'
+            : upstreamRes.status === 429
+              ? 'upstream_rate_limited'
+              : 'upstream_error',
+      });
+
+  const baseHeaders = baseSecurityHeaders(false);
+  baseHeaders.set('Content-Type', 'application/json; charset=utf-8');
+  baseHeaders.set('Cache-Control', cacheControl);
+  baseHeaders.set('Vary', 'Origin');
+
+  const cacheableRes = new Response(safeBody, {
     status: upstreamRes.status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': `public, max-age=${ttlSec}, s-maxage=${ttlSec}`,
-      'Access-Control-Allow-Origin': '*',
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers: baseHeaders,
   });
-  if (cacheStore && upstreamRes.ok) {
-    await cacheStore.put(reqKey, out.clone());
+  if (cacheStore && effectiveTtl > 0) {
+    await cacheStore.put(reqKey, cacheableRes.clone());
   }
-  return out;
+  return withCorsHeaders(cacheableRes, requestOrigin);
 }
 
 function tideHeaders(env: Env): Record<string, string> {
@@ -88,105 +311,182 @@ function tideHeaders(env: Env): Record<string, string> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const originHeader = request.headers.get('Origin');
+    const isEdgeApi = url.pathname.startsWith('/api/edge/');
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/health') {
-      return Response.json(
+    if (isEdgeApi) {
+      if (!isAllowedOrigin(originHeader, url)) {
+        return edgeJsonResponse({ error: 'origin_not_allowed' }, 403, null);
+      }
+
+      if (request.method === 'OPTIONS') {
+        const headers = baseSecurityHeaders(false);
+        headers.set('Vary', 'Origin');
+        headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        headers.set('Access-Control-Allow-Headers', 'Content-Type');
+        headers.set('Access-Control-Max-Age', '600');
+        if (originHeader) headers.set('Access-Control-Allow-Origin', originHeader);
+        return new Response(null, { status: 204, headers });
+      }
+
+      if (request.method !== 'GET') {
+        return edgeJsonResponse({ error: 'method_not_allowed' }, 405, originHeader);
+      }
+
+      if (url.pathname !== '/api/edge/health') {
+        const isPaid =
+          url.pathname === '/api/edge/intel/wallet/balances-at' ||
+          url.pathname === '/api/edge/intel/protocols' ||
+          url.pathname === '/api/edge/intel/coin-holders' ||
+          url.pathname === '/api/edge/intel/coin' ||
+          url.pathname === '/api/edge/intel/coin-security';
+        const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
+        const rl = checkEdgeRateLimit(clientIp, isPaid ? 'paid' : 'public');
+        if (!rl.allowed) {
+          return edgeJsonResponse(
+            { error: 'rate_limited', retryAfterSec: rl.retryAfterSec },
+            429,
+            originHeader,
+            'no-store',
+            { 'Retry-After': String(rl.retryAfterSec) },
+          );
+        }
+      }
+    }
+
+    if (url.pathname === '/api/edge/health') {
+      return edgeJsonResponse(
         {
           ok: true,
           service: 'glacier-edge',
           runtime: 'cloudflare-workers',
           timestampIso: new Date().toISOString(),
         },
-        {
-          headers: {
-            'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        },
+        200,
+        originHeader,
       );
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/status') {
-      return Response.json(
+    if (url.pathname === '/api/edge/intel/status') {
+      // Do not expose API key presence flags publicly (prevents targeted credit-exhaustion recon).
+      return edgeJsonResponse(
         {
           ok: true,
-          tideKeyConfigured: Boolean(env.TIDE_API_KEY?.trim()),
-          inodraKeyConfigured: Boolean(env.INODRA_API_KEY?.trim()),
-          tideMode: env.TIDE_API_KEY?.trim() ? 'keyed' : 'keyless_1000_day',
-          keylessSources: ['official_sui_graphql', 'official_sui_grpc', 'deepbook_v3', 'aftermath_perps', 'navi_open_api'],
+          intelAvailable: Boolean(env.INODRA_API_KEY?.trim() || env.TIDE_API_KEY?.trim()),
+          keylessSources: [
+            'official_sui_graphql',
+            'official_sui_grpc',
+            'deepbook_v3',
+            'aftermath_perps',
+            'navi_open_api',
+          ],
           timestampIso: new Date().toISOString(),
         },
-        {
-          headers: {
-            'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        },
+        200,
+        originHeader,
       );
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/coin') {
+    if (url.pathname === '/api/edge/intel/coin') {
       const coinType = (url.searchParams.get('type') ?? '').trim();
       if (!COIN_TYPE_RE.test(coinType)) {
-        return Response.json({ error: 'invalid_coin_type' }, { status: 400 });
+        return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['type', normalizeCanonicalCoinType(coinType)],
+      ]);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}`,
+          originHeader,
           300,
           { headers: tideHeaders(env) },
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/coin-security') {
+    if (url.pathname === '/api/edge/intel/coin-security') {
       const coinType = (url.searchParams.get('type') ?? '').trim();
       if (!COIN_TYPE_RE.test(coinType)) {
-        return Response.json({ error: 'invalid_coin_type' }, { status: 400 });
+        return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['type', normalizeCanonicalCoinType(coinType)],
+      ]);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/security`,
+          originHeader,
           300,
           { headers: tideHeaders(env) },
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/wallet/balances-at') {
+    if (url.pathname === '/api/edge/intel/wallet/balances-at') {
       const address = (url.searchParams.get('address') ?? '').trim();
       const at = (url.searchParams.get('at') ?? '').trim();
       const inodraKey = env.INODRA_API_KEY?.trim();
       if (!SUI_ADDR_RE.test(address)) {
-        return Response.json({ error: 'invalid_address' }, { status: 400 });
+        return edgeJsonResponse({ error: 'invalid_address' }, 400, originHeader);
       }
-      const reqMs = Date.parse(at);
-      if (!at || !Number.isFinite(reqMs)) {
-        return Response.json({ error: 'invalid_at_timestamp' }, { status: 400 });
+      const reqMs = ISO_8601_RE.test(at) ? Date.parse(at) : Number.NaN;
+      if (!Number.isFinite(reqMs) || reqMs > Date.now() + 60_000) {
+        return edgeJsonResponse({ error: 'invalid_at_timestamp' }, 400, originHeader);
       }
       if (!inodraKey) {
-        return Response.json({ error: 'inodra_key_not_configured', configured: false }, { status: 503 });
+        return edgeJsonResponse({ error: 'intel_source_unavailable' }, 503, originHeader);
+      }
+      const normAddr = `0x${address.replace(/^0x/i, '').toLowerCase().padStart(64, '0')}`;
+      const normAt = new Date(reqMs).toISOString();
+      const isHistorical = Date.now() - reqMs > 3_600_000;
+      const ttlSec = isHistorical ? 3_600 : 300;
+      const cacheKeyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['address', normAddr],
+        ['at', normAt],
+      ]);
+      const cacheStore = getCacheStore();
+      const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
+      if (cacheStore) {
+        const cached = await cacheStore.match(reqKey);
+        if (cached) return withCorsHeaders(cached, originHeader);
       }
       try {
         // Strictly pass `?at=` (NEVER `?timestamp=`, which Inodra silently ignores and falls back to live tip!).
         const upstream = await fetch(
-          `https://mainnet-api.inodra.com/v1/accounts/${encodeURIComponent(address)}/balances-at?at=${encodeURIComponent(at)}`,
+          `https://mainnet-api.inodra.com/v1/accounts/${encodeURIComponent(address)}/balances-at?at=${encodeURIComponent(normAt)}`,
           {
             headers: { Accept: 'application/json', Authorization: `Bearer ${inodraKey}` },
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'error',
           },
         );
-        const text = await upstream.text();
+        const text = await readBoundedResponseText(upstream);
         if (!upstream.ok) {
-          return new Response(text, {
-            status: upstream.status,
-            headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
-          });
+          const negTtl = upstream.status === 404 || upstream.status === 429 ? NEGATIVE_CACHE_TTL_SEC : 0;
+          const res = edgeJsonResponse(
+            {
+              error:
+                upstream.status === 404
+                  ? 'not_found'
+                  : upstream.status === 429
+                    ? 'upstream_rate_limited'
+                    : 'upstream_error',
+            },
+            upstream.status,
+            originHeader,
+            negTtl > 0 ? `public, max-age=${negTtl}, s-maxage=${negTtl}` : 'no-store',
+          );
+          if (cacheStore && negTtl > 0) await cacheStore.put(reqKey, res.clone());
+          return res;
         }
         const parsed = JSON.parse(text) as Record<string, unknown>;
         const inner =
@@ -197,21 +497,22 @@ export default {
         const asOfMs = asOfRaw ? Date.parse(asOfRaw) : Number.NaN;
         const driftSec = Number.isFinite(asOfMs) ? Math.round(Math.abs(asOfMs - reqMs) / 1000) : null;
         if (driftSec === null || driftSec > 3600) {
-          return Response.json(
+          return edgeJsonResponse(
             {
               error: 'as_of_timestamp_mismatch',
-              requestedAt: at,
+              requestedAt: normAt,
               asOfTimestamp: asOfRaw,
               driftSeconds: driftSec,
             },
-            { status: 502 },
+            502,
+            originHeader,
           );
         }
         const balancesArr = Array.isArray(inner.balances)
           ? (inner.balances as Array<{ coinType?: string; balance?: string }>)
           : [];
-        const suiEntry = balancesArr.find((b) =>
-          typeof b?.coinType === 'string' && b.coinType.toLowerCase().endsWith('::sui::sui'),
+        const suiEntry = balancesArr.find(
+          (b) => typeof b?.coinType === 'string' && b.coinType.toLowerCase().endsWith('::sui::sui'),
         );
         const suiBalanceRaw =
           typeof inner.balance === 'string'
@@ -219,7 +520,7 @@ export default {
             : typeof suiEntry?.balance === 'string'
               ? suiEntry.balance
               : '0';
-        return Response.json(
+        const out = edgeJsonResponse(
           {
             address: inner.address ?? address,
             asOfCheckpoint: inner.asOfCheckpoint ?? null,
@@ -228,40 +529,45 @@ export default {
             balances: balancesArr,
             verifiedAsOfDriftSeconds: driftSec,
           },
-          {
-            headers: {
-              'Cache-Control': 'public, max-age=300, s-maxage=300',
-              'X-Content-Type-Options': 'nosniff',
-            },
-          },
+          200,
+          originHeader,
+          `public, max-age=${ttlSec}, s-maxage=${ttlSec}`,
         );
+        if (cacheStore) await cacheStore.put(reqKey, out.clone());
+        return out;
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/protocols') {
+    if (url.pathname === '/api/edge/intel/protocols') {
       const inodraKey = env.INODRA_API_KEY?.trim();
       if (!inodraKey) {
-        return Response.json({ error: 'inodra_key_not_configured', configured: false }, { status: 503 });
+        return edgeJsonResponse({ error: 'intel_source_unavailable' }, 503, originHeader);
       }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           'https://mainnet-api.inodra.com/v1/chain/stats/protocols',
+          originHeader,
           300,
           { headers: { Authorization: `Bearer ${inodraKey}` } },
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/perps') {
+    if (url.pathname === '/api/edge/intel/perps') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           'https://aftermath.finance/api/perpetuals/all-markets',
+          originHeader,
           30,
           {
             method: 'POST',
@@ -270,133 +576,182 @@ export default {
           },
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/navi-pools') {
+    if (url.pathname === '/api/edge/intel/navi-pools') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           'https://open-api.naviprotocol.io/api/navi/pools?env=prod',
+          originHeader,
           60,
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/deepbook-margin') {
+    if (url.pathname === '/api/edge/intel/deepbook-margin') {
       const maxRiskRaw = Number(url.searchParams.get('maxRiskRatio') ?? '100');
-      const maxRisk = Number.isFinite(maxRiskRaw) ? Math.max(1, Math.min(1000, maxRiskRaw)) : 100;
+      const maxRisk = Number.isFinite(maxRiskRaw) ? Math.max(1, Math.min(1000, Math.round(maxRiskRaw))) : 100;
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['maxRiskRatio', String(maxRisk)],
+      ]);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           `https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=${maxRisk}`,
+          originHeader,
           30,
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/deepbook-ohclv') {
-      const pool = (url.searchParams.get('pool') ?? 'SUI_USDC').replace(/[^A-Za-z0-9_]/g, '');
+    if (url.pathname === '/api/edge/intel/deepbook-ohclv') {
+      const pool = (url.searchParams.get('pool') ?? 'SUI_USDC').trim();
+      if (!POOL_NAME_RE.test(pool)) {
+        return edgeJsonResponse({ error: 'invalid_pool' }, 400, originHeader);
+      }
       const intervalRaw = url.searchParams.get('interval') ?? '1h';
       const interval = ['1m', '5m', '15m', '1h', '4h', '1d'].includes(intervalRaw) ? intervalRaw : '1h';
       const limitRaw = Number(url.searchParams.get('limit') ?? '72');
       const limit = Number.isFinite(limitRaw) ? Math.max(5, Math.min(500, Math.round(limitRaw))) : 72;
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['pool', pool.toUpperCase()],
+        ['interval', interval],
+        ['limit', String(limit)],
+      ]);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           `https://deepbook-indexer.mainnet.mystenlabs.com/ohclv/${encodeURIComponent(pool)}?interval=${encodeURIComponent(interval)}&limit=${limit}`,
+          originHeader,
           60,
         );
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/deepbook/summary') {
+    if (url.pathname === '/api/edge/deepbook/summary') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
+          originHeader,
           10,
         );
       } catch (err) {
-        return Response.json(
-          { error: err instanceof Error ? err.message : 'upstream_error' },
-          { status: 502 },
-        );
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/deepbook/pools') {
+    if (url.pathname === '/api/edge/deepbook/pools') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
         return await cachedUpstreamJson(
-          url.toString(),
+          keyUrl,
           'https://deepbook-indexer.mainnet.mystenlabs.com/get_pools',
+          originHeader,
           60,
         );
       } catch (err) {
-        return Response.json(
-          { error: err instanceof Error ? err.message : 'upstream_error' },
-          { status: 502 },
-        );
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/intel/coin-holders') {
+    if (url.pathname === '/api/edge/intel/coin-holders') {
       const coinType = (url.searchParams.get('type') ?? '').trim();
       const limitRaw = Number(url.searchParams.get('limit') ?? '25');
       const limit = Number.isFinite(limitRaw) ? Math.max(5, Math.min(50, Math.round(limitRaw))) : 25;
       if (!COIN_TYPE_RE.test(coinType)) {
-        return Response.json({ error: 'invalid_coin_type' }, { status: 400 });
+        return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
+      const normType = normalizeCanonicalCoinType(coinType);
       const inodraKey = env.INODRA_API_KEY?.trim();
       if (inodraKey) {
         try {
           const r = await cachedUpstreamJson(
-            `${url.origin}/api/edge/intel/coin-holders?src=inodra&type=${encodeURIComponent(coinType)}&limit=${limit}`,
+            buildCanonicalCacheKey(url.origin, url.pathname, [
+              ['limit', String(limit)],
+              ['src', 'inodra'],
+              ['type', normType],
+            ]),
             `https://mainnet-api.inodra.com/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
+            originHeader,
             300,
             { headers: { Authorization: `Bearer ${inodraKey}` } },
           );
-          if (r.ok) return r;
+          if (r.ok || r.status === 404) return r;
         } catch {
-          // Fall through cleanly to Tide holders endpoint
+          // Fall through to Tide only on upstream failure/timeout (not cached 404s)
         }
       }
       try {
-        const tideRes = await cachedUpstreamJson(
-          `${url.origin}/api/edge/intel/coin-holders?src=tide&type=${encodeURIComponent(coinType)}&limit=${limit}`,
+        return await cachedUpstreamJson(
+          buildCanonicalCacheKey(url.origin, url.pathname, [
+            ['limit', String(limit)],
+            ['src', 'tide'],
+            ['type', normType],
+          ]),
           `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
+          originHeader,
           300,
           { headers: tideHeaders(env) },
         );
-        return tideRes;
       } catch (err) {
-        return Response.json({ error: err instanceof Error ? err.message : 'holders_upstream_error' }, { status: 502 });
+        const mapped = edgeErrorCode(err, 'holders_upstream_error');
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/edge/dex-cache') {
+    if (url.pathname === '/api/edge/dex-cache') {
       const q = (url.searchParams.get('q') ?? '').trim();
       if (!q || q.length > 160) {
-        return Response.json({ error: 'invalid_query' }, { status: 400 });
+        return edgeJsonResponse({ error: 'invalid_query' }, 400, originHeader);
       }
+      const isCoinLookup = q.includes('::');
+      if (isCoinLookup && !COIN_TYPE_RE.test(q)) {
+        return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
+      }
+      const canonicalQ = isCoinLookup ? normalizeCanonicalCoinType(q) : q.toLowerCase();
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['q', canonicalQ]]);
       try {
-        const upstream = q.includes('::')
+        const upstream = isCoinLookup
           ? `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(q)}`
           : `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`;
-        return await cachedUpstreamJson(url.toString(), upstream, 10);
+        return await cachedUpstreamJson(keyUrl, upstream, originHeader, 10);
       } catch (err) {
-        return Response.json(
-          { error: err instanceof Error ? err.message : 'upstream_error' },
-          { status: 502 },
-        );
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
+    }
+
+    // Intercept `/assets/*` so superseded hashed chunks after a deploy return real 404 (not SPA index.html).
+    if (url.pathname.startsWith('/assets/')) {
+      const assetRes = await env.ASSETS.fetch(request);
+      const ct = (assetRes.headers.get('content-type') ?? '').toLowerCase();
+      if (assetRes.status === 404 || ct.includes('text/html')) {
+        const headers = baseSecurityHeaders(false);
+        headers.set('Content-Type', 'text/plain; charset=utf-8');
+        headers.set('Cache-Control', 'no-store');
+        return new Response('Asset not found', { status: 404, headers });
+      }
+      return applySecurityHeaders(assetRes, {
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      });
     }
 
     const assetRes = await env.ASSETS.fetch(request);

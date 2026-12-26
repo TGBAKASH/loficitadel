@@ -4,22 +4,24 @@ import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   detectAddressPoisoning,
   normalizeSuiAddress,
+  sha256Hex,
   signAndExecuteSuiTransaction,
   type DiscoveredSuiWallet,
 } from './walletStandard';
 
 /**
  * Real `@mysten/sui` v3.2 PTB Transaction Builder & GraphQL Dry-Run Firewall (`suiTxBuilder.ts`).
- * Uses `SuiGraphQLClient` (live 2026 transport; public JSON-RPC fullnodes are deprecated).
- * Builds authentic Sui programmable transactions, simulates them via GraphQL
- * for human-readable balance-diff inspection, and hands the real `Transaction` instance
- * to `signAndExecuteSuiTransaction` ONLY after explicit Clear Signing verification.
+ * - Simulates via Sui GraphQL `simulateTransaction`
+ * - Pins `txBytesSha256` from the exact simulated bytes
+ * - Re-verifies `tx.getData().sender === accountAddress` AND SHA-256 byte equality before signing
  */
 
 export interface DryRunSummary {
   ok: boolean;
   network: 'mainnet' | 'testnet';
   txBytesB64: string;
+  txBytesSha256: string;
+  senderAddress: string;
   gasComputationMist: string;
   gasStorageMist: string;
   netGasMist: string;
@@ -57,11 +59,18 @@ export function buildMoveCallTx(params: {
   packageId: string;
   module: string;
   fn: string;
+  allowedPackageIds?: readonly string[];
   typeArguments?: string[];
   pureArgs?: string[];
 }): { ok: true; tx: Transaction } | { ok: false; error: string } {
   const pkg = normalizeSuiAddress(params.packageId);
   if (!pkg) return { ok: false, error: 'Invalid Move package ID.' };
+  if (params.allowedPackageIds && params.allowedPackageIds.length > 0) {
+    const normAllowed = params.allowedPackageIds.map((id) => normalizeSuiAddress(id)).filter(Boolean);
+    if (!normAllowed.includes(pkg)) {
+      return { ok: false, error: `Package ${pkg.slice(0, 10)}… is not in the allowed Move package list.` };
+    }
+  }
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(params.module) || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(params.fn)) {
     return { ok: false, error: 'Invalid Move module or function identifier.' };
   }
@@ -85,6 +94,8 @@ export async function dryRunSuiTransaction(
       ok: false,
       network,
       txBytesB64: '',
+      txBytesSha256: '',
+      senderAddress: '',
       gasComputationMist: '0',
       gasStorageMist: '0',
       netGasMist: '0',
@@ -97,6 +108,7 @@ export async function dryRunSuiTransaction(
     const client = sharedSuiTransport.getGraphQLClient(network);
     const bytes = await tx.build({ client });
     const b64 = bytesToBase64(bytes);
+    const digestHex = sha256Hex(bytes);
     const sim = await client.simulateTransaction({
       transaction: bytes,
       include: { effects: true, balanceChanges: true },
@@ -111,6 +123,8 @@ export async function dryRunSuiTransaction(
       ok,
       network,
       txBytesB64: b64,
+      txBytesSha256: digestHex,
+      senderAddress: cleanSender,
       gasComputationMist: comp.toString(),
       gasStorageMist: stor.toString(),
       netGasMist: (comp + stor - reb).toString(),
@@ -126,6 +140,8 @@ export async function dryRunSuiTransaction(
       ok: false,
       network,
       txBytesB64: '',
+      txBytesSha256: '',
+      senderAddress: cleanSender,
       gasComputationMist: '0',
       gasStorageMist: '0',
       netGasMist: '0',
@@ -142,6 +158,35 @@ export async function clearSignAndSubmitBuiltTx(params: {
   dryRun: DryRunSummary;
   accountAddress: string;
 }) {
+  const normAccount = normalizeSuiAddress(params.accountAddress);
+  const normTxSender = normalizeSuiAddress(params.tx.getData().sender ?? '');
+  if (!normAccount || !normTxSender || normAccount !== normTxSender) {
+    return {
+      ok: false,
+      errors: [
+        `Sender mismatch: transaction was built for ${normTxSender ? `${normTxSender.slice(0, 8)}…` : 'unset'}, connected account is ${normAccount ? `${normAccount.slice(0, 8)}…` : 'invalid'}. Re-simulate before signing.`,
+      ],
+    };
+  }
+  if (params.dryRun.senderAddress && normalizeSuiAddress(params.dryRun.senderAddress) !== normAccount) {
+    return {
+      ok: false,
+      errors: ['Dry-run simulation belongs to a different wallet address. Re-simulate before signing.'],
+    };
+  }
+
+  let actualSha256 = '';
+  try {
+    const client = sharedSuiTransport.getGraphQLClient(params.network);
+    const rebuilt = await params.tx.build({ client });
+    actualSha256 = sha256Hex(rebuilt);
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [err instanceof Error ? err.message : 'Could not re-verify transaction bytes before signing.'],
+    };
+  }
+
   return signAndExecuteSuiTransaction({
     entry: params.entry,
     expectedChain: `sui:${params.network}`,
@@ -149,6 +194,8 @@ export async function clearSignAndSubmitBuiltTx(params: {
     txBytesB64: params.dryRun.txBytesB64,
     dryRunVerified: params.dryRun.ok && params.dryRun.txBytesB64.length >= 16,
     accountAddress: params.accountAddress,
+    expectedTxBytesSha256: params.dryRun.txBytesSha256,
+    actualTxBytesSha256: actualSha256,
     transactionObject: params.tx,
   });
 }

@@ -21,6 +21,10 @@ export interface CrystalWidgetHandle {
   dispose(): void;
 }
 
+function safeHex6(raw: string, fallback: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : fallback;
+}
+
 export function mountWalrusCrystal(
   container: HTMLElement,
   options: MountCrystalOptions,
@@ -51,9 +55,12 @@ export function mountWalrusCrystal(
     const cy = h * 0.5;
     ctx.clearRect(0, 0, w, h);
 
+    const emissive = safeHex6(blueprint.emissiveColorHex, '#7CC4DF');
+    const primary = safeHex6(blueprint.primaryColorHex, '#0F4C75');
+    const secondary = safeHex6(blueprint.secondaryColorHex, '#38BDF8');
     const grad = ctx.createRadialGradient(cx, cy, w * 0.04, cx, cy, w * 0.45);
-    grad.addColorStop(0, `${blueprint.emissiveColorHex}55`);
-    grad.addColorStop(0.55, `${blueprint.primaryColorHex}22`);
+    grad.addColorStop(0, `${emissive}55`);
+    grad.addColorStop(0.55, `${primary}22`);
     grad.addColorStop(1, 'transparent');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
@@ -76,7 +83,7 @@ export function mountWalrusCrystal(
       ctx.lineTo(0, len * 0.48);
       ctx.lineTo(-len * 0.32, 0);
       ctx.closePath();
-      ctx.fillStyle = idx % 2 === 0 ? `${blueprint.primaryColorHex}aa` : `${blueprint.secondaryColorHex}88`;
+      ctx.fillStyle = idx % 2 === 0 ? `${primary}aa` : `${secondary}88`;
       ctx.strokeStyle = '#EDF4FC88';
       ctx.lineWidth = 2;
       ctx.fill();

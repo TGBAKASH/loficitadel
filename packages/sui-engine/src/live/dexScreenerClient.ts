@@ -1,4 +1,4 @@
-import { padSuiHex64 } from './protocolRegistry.js';
+import { padSuiHex64, safeHttpsUrl } from './protocolRegistry.js';
 
 /**
  * Live Zero-Key DexScreener Sui Market Data Client (`dexScreenerClient.ts`).
@@ -129,12 +129,12 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
   if (!Number.isFinite(liq) || liq <= 0) return null;
   const addr = p.baseToken?.address ?? '';
   if (!addr) return null;
-  const rawImg = p.info?.imageUrl ? String(p.info.imageUrl).trim() : '';
+  const rawImg = safeHttpsUrl(p.info?.imageUrl ? String(p.info.imageUrl) : '');
   return {
     chainId: 'sui',
     dexId: String(p.dexId ?? 'dex'),
     pairAddress: String(p.pairAddress ?? ''),
-    url: String(p.url ?? ''),
+    url: safeHttpsUrl(p.url ? String(p.url) : ''),
     baseSymbol: String(p.baseToken?.symbol ?? 'COIN'),
     baseName: String(p.baseToken?.name ?? p.baseToken?.symbol ?? 'Coin'),
     baseAddress: addr,
@@ -229,7 +229,7 @@ export function deduplicateDexScreenerPairs(
     if (!Number.isFinite(liq) || liq <= 0) continue;
     const dexId = String(rp.dexId ?? 'dex');
     const pairAddress = String(rp.pairAddress ?? '');
-    const url = String(rp.url ?? '');
+    const url = safeHttpsUrl(rp.url ? String(rp.url) : '');
     const vol = Number(rp.volume?.h24 ?? 0) || 0;
     const buys24h = Number(rp.txns?.h24?.buys ?? 0) || 0;
     const sells24h = Number(rp.txns?.h24?.sells ?? 0) || 0;
@@ -279,7 +279,7 @@ export function deduplicateDexScreenerPairs(
       if (seenPairPerToken.has(pairDedupeKey)) continue;
       seenPairPerToken.add(pairDedupeKey);
 
-      const iconUrl = c.side === 'base' && rp.info?.imageUrl ? String(rp.info.imageUrl) : undefined;
+      const iconUrl = c.side === 'base' && rp.info?.imageUrl ? safeHttpsUrl(String(rp.info.imageUrl)) || undefined : undefined;
       const venue: DexScreenerPoolVenue = {
         dexId,
         pairAddress,

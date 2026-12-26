@@ -24,6 +24,8 @@ import {
 import {
   connectSuiWallet,
   discoverSuiWallets,
+  findConnectedWalletAccount,
+  subscribeWalletEvents,
   type DiscoveredSuiWallet,
 } from '../lib/walletStandard';
 import { useCitadelStore } from '../stores/useCitadelStore';
@@ -69,7 +71,7 @@ export interface TxExecutionRequest {
   }) => void;
 }
 
-type StageId = 'building' | 'simulating' | 'firewall' | 'ready' | 'signing' | 'finalizing' | 'confirmed' | 'error';
+type StageId = 'building' | 'simulating' | 'firewall' | 'ready' | 'signing' | 'finalizing' | 'pending' | 'confirmed' | 'error';
 
 export const TxExecutionModal: React.FC = () => {
   const proposal = useCitadelStore((s) => s.pendingTxProposal);
@@ -89,20 +91,56 @@ export const TxExecutionModal: React.FC = () => {
   const [overrideWarn, setOverrideWarn] = React.useState(false);
   const [digest, setDigest] = React.useState<string | null>(null);
   const [errMsg, setErrMsg] = React.useState<string | null>(null);
+  const runSeqRef = React.useRef(0);
 
   React.useEffect(() => {
     const found = discoverSuiWallets();
     setWallets(found);
-    if (found.length > 0) {
-      const matched =
-        (connectedWalletName && found.find((w) => w.name === connectedWalletName)) || found[0]!;
-      setSelectedWallet(matched);
-    }
-  }, [connectedWalletName, proposal?.id]);
+    // Only bind an extension wallet that actually owns the connected `walletAddress`
+    // (prevents "Read-Only Watch" / "Guest Sandbox" from pretending to be a signer!).
+    const matched =
+      connectedWalletName && walletAddress
+        ? found.find(
+            (w) =>
+              w.name === connectedWalletName &&
+              findConnectedWalletAccount(w, walletAddress) !== null,
+          ) ?? null
+        : null;
+    setSelectedWallet(matched);
+  }, [connectedWalletName, walletAddress, proposal?.id]);
+
+  // Listen for live wallet extension account switches / disconnects
+  React.useEffect(() => {
+    if (!selectedWallet) return;
+    return subscribeWalletEvents(selectedWallet, (accounts) => {
+      if (!accounts || accounts.length === 0) {
+        setConnectedWallet(null, null);
+        setSelectedWallet(null);
+      } else if (walletAddress && !findConnectedWalletAccount(selectedWallet, walletAddress)) {
+        setConnectedWallet(accounts[0]!.address, selectedWallet.name);
+      }
+    });
+  }, [selectedWallet, walletAddress, setConnectedWallet]);
+
+  // Escape closes dialog except during active signing / finalizing
+  React.useEffect(() => {
+    if (!proposal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && stage !== 'signing' && stage !== 'finalizing') {
+        closeTxProposal();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [proposal, stage, closeTxProposal]);
 
   const runBuildAndSimulate = React.useCallback(async () => {
     if (!proposal) return;
+    const seq = ++runSeqRef.current;
     setStage('building');
+    setBuiltTx(null);
+    setDryRun(null);
+    setFirewall(null);
     setErrMsg(null);
     setDigest(null);
     setOverrideWarn(false);
@@ -114,10 +152,12 @@ export const TxExecutionModal: React.FC = () => {
 
     try {
       const tx = await proposal.buildTx(simSender);
+      if (seq !== runSeqRef.current) return;
       setBuiltTx(tx);
       setStage('simulating');
 
       const sim = await dryRunSuiTransaction(tx, simSender, proposal.network);
+      if (seq !== runSeqRef.current) return;
       setDryRun(sim);
       setStage('firewall');
 
@@ -133,6 +173,7 @@ export const TxExecutionModal: React.FC = () => {
       setFirewall(fw);
       setStage('ready');
     } catch (err) {
+      if (seq !== runSeqRef.current) return;
       setErrMsg(err instanceof Error ? err.message : 'PTB construction failed.');
       setStage('error');
     }
@@ -145,12 +186,19 @@ export const TxExecutionModal: React.FC = () => {
 
   if (!proposal) return null;
 
-  const hasWallet = Boolean(walletAddress && selectedWallet);
+  const isLockedBusy = stage === 'signing' || stage === 'finalizing';
+  const hasRealConnectedSigner = Boolean(
+    walletAddress && selectedWallet && findConnectedWalletAccount(selectedWallet, walletAddress),
+  );
   const fwBlocked =
     !dryRun?.ok ||
     firewall?.action === 'DENY' ||
     (firewall?.action === 'WARN' && !overrideWarn);
-  const canSign = stage === 'ready' && hasWallet && builtTx && dryRun && !fwBlocked;
+  const canSign = stage === 'ready' && hasRealConnectedSigner && builtTx && dryRun && !fwBlocked;
+
+  const handleCloseSafe = () => {
+    if (!isLockedBusy) closeTxProposal();
+  };
 
   const handleConnectWallet = async (entry: DiscoveredSuiWallet) => {
     try {
@@ -162,6 +210,35 @@ export const TxExecutionModal: React.FC = () => {
       }
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Wallet connection canceled.');
+    }
+  };
+
+  const handleRecheckFinality = async () => {
+    if (!digest || !proposal || !dryRun) return;
+    setStage('finalizing');
+    const finality = await sharedSuiTransport.waitForTxFinality(proposal.network, digest, 12_000);
+    if (finality.status === 'SUCCESS') {
+      setStage('confirmed');
+      recordTxHistory({
+        id: `${proposal.id}_done_${Date.now()}`,
+        network: proposal.network,
+        kind: 'wallet_tx',
+        label: proposal.title,
+        digest,
+        status: 'success',
+        createdAtMs: Date.now(),
+      });
+      pushToast({
+        tone: 'success',
+        title: `${proposal.title} confirmed`,
+        message: `Digest ${digest.slice(0, 10)}… finalized on Sui ${proposal.network}.`,
+      });
+      proposal.onConfirmed?.({ digest, balanceChanges: dryRun.balanceChanges });
+    } else if (finality.status === 'FAILURE') {
+      setErrMsg(finality.error ?? 'Transaction failed on-chain.');
+      setStage('error');
+    } else {
+      setStage('pending');
     }
   };
 
@@ -205,6 +282,16 @@ export const TxExecutionModal: React.FC = () => {
         setStage('error');
         return;
       }
+      if (finality.status !== 'SUCCESS') {
+        // Never mark timed-out PENDING transactions as Confirmed or trigger onConfirmed()!
+        setStage('pending');
+        pushToast({
+          tone: 'warning',
+          title: `${proposal.title} still confirming`,
+          message: `Digest ${res.digest.slice(0, 10)}… submitted. Check finality before continuing.`,
+        });
+        return;
+      }
 
       setStage('confirmed');
       recordTxHistory({
@@ -236,7 +323,7 @@ export const TxExecutionModal: React.FC = () => {
     <div
       className="fixed inset-0 z-[95] flex items-center justify-center p-4"
       style={{ background: 'rgba(10, 12, 16, 0.78)' }}
-      onClick={closeTxProposal}
+      onClick={handleCloseSafe}
       role="dialog"
       aria-modal="true"
       aria-labelledby="tx-clear-sign-title"
@@ -279,9 +366,10 @@ export const TxExecutionModal: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={closeTxProposal}
+            disabled={isLockedBusy}
+            onClick={handleCloseSafe}
             aria-label="Close transaction clear-signing dialog"
-            className="rounded-[4px] p-1.5 transition hover:bg-white/5"
+            className="rounded-[4px] p-1.5 transition hover:opacity-75 disabled:opacity-30"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X className="h-4 w-4" />
@@ -304,6 +392,7 @@ export const TxExecutionModal: React.FC = () => {
               ready: 3,
               signing: 3,
               finalizing: 4,
+              pending: 4,
               confirmed: 5,
               error: 2,
             };
@@ -503,7 +592,7 @@ export const TxExecutionModal: React.FC = () => {
           className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3"
           style={{ borderTop: '1px solid var(--line)' }}
         >
-          {!hasWallet ? (
+          {!hasRealConnectedSigner ? (
             <div className="flex flex-wrap items-center gap-2">
               {wallets.length > 0 ? (
                 wallets.map((w) => (
@@ -529,10 +618,20 @@ export const TxExecutionModal: React.FC = () => {
           )}
 
           <div className="ml-auto flex items-center gap-2">
+            {stage === 'pending' && (
+              <button
+                type="button"
+                onClick={() => void handleRecheckFinality()}
+                className="btn-secondary h-8 rounded-[4px] px-3 text-[12px] font-medium"
+              >
+                Check Finality
+              </button>
+            )}
             <button
               type="button"
+              disabled={isLockedBusy}
               onClick={() => void runBuildAndSimulate()}
-              className="btn-secondary h-8 rounded-[4px] px-3 text-[12px] font-medium"
+              className="btn-secondary h-8 rounded-[4px] px-3 text-[12px] font-medium disabled:opacity-40"
             >
               Re-Simulate
             </button>
@@ -543,6 +642,14 @@ export const TxExecutionModal: React.FC = () => {
                 className="btn-primary h-8 rounded-[4px] px-4 text-[12px] font-medium"
               >
                 Done
+              </button>
+            ) : stage === 'pending' ? (
+              <button
+                type="button"
+                onClick={closeTxProposal}
+                className="btn-primary h-8 rounded-[4px] px-4 text-[12px] font-medium"
+              >
+                Close (Still Confirming)
               </button>
             ) : (
               <button

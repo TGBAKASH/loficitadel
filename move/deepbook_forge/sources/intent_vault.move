@@ -82,14 +82,14 @@ module deepbook_forge::intent_vault {
         escrowed
     }
 
-    public fun reclaim_expired<T>(intent: SwapIntent<T>, clock: &Clock): (address, Coin<T>) {
+    public(package) fun reclaim_expired<T>(intent: SwapIntent<T>, clock: &Clock): (address, Coin<T>) {
         assert!(clock::timestamp_ms(clock) >= intent.expiry_ms, E_NOT_EXPIRED);
         let SwapIntent { id, owner, escrowed, target_price_scaled: _, max_slippage_bps: _, water_split_bps: _, expiry_ms: _ } = intent;
         object::delete(id);
         (owner, escrowed)
     }
 
-    /// Safe wrapper returning expired escrowed funds directly to the original owner.
+    /// Safe entry wrapper returning expired escrowed funds directly to the original owner.
     public fun reclaim_expired_to_owner<T>(intent: SwapIntent<T>, clock: &Clock) {
         let (owner, escrowed) = reclaim_expired(intent, clock);
         transfer::public_transfer(escrowed, owner);

@@ -208,7 +208,8 @@ module water_steward::steward_badge {
         let treasury = config::treasury_address(cfg);
         let donor = tx_context::sender(ctx);
         transfer::public_transfer(payment, treasury);
-        registry.total_liters_funded = registry.total_liters_funded + (estimated_liters as u128);
+        // Do NOT trust caller-supplied `estimated_liters` for global verified impact counters!
+        // Emit the claimed estimate inside the event for off-chain oracle verification instead.
         registry.total_donors = registry.total_donors + 1;
         event::emit(MultiCoinWaterDonated<T> {
             donor,

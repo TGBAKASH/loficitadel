@@ -260,17 +260,20 @@ describe('Plan 2 — 7-Wallet Mirror Benchmark Classifier (7/7 accuracy)', () =>
 describe('Plan 2 — Cloudflare Edge Worker /api/edge/intel/* guards', () => {
   const mockEnv = { ASSETS: { fetch: async () => new Response('ok') } };
 
-  it('reports config flags without ever exposing secret values', async () => {
+  it('reports generic intel availability without leaking secret values or key config flags', async () => {
     const res = await edgeWorker.fetch(
       new Request('https://example.workers.dev/api/edge/intel/status'),
       { ...mockEnv, INODRA_API_KEY: 'super_secret_should_never_leak' },
     );
     expect(res.status).toBe(200);
+    expect(res.headers.get('Strict-Transport-Security')).toContain('max-age=');
+    expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
     const bodyText = await res.text();
     expect(bodyText).not.toContain('super_secret_should_never_leak');
-    const json = JSON.parse(bodyText) as { tideKeyConfigured: boolean; inodraKeyConfigured: boolean };
-    expect(json.tideKeyConfigured).toBe(false);
-    expect(json.inodraKeyConfigured).toBe(true);
+    const json = JSON.parse(bodyText) as Record<string, unknown>;
+    expect(json.intelAvailable).toBe(true);
+    expect(json.tideKeyConfigured).toBeUndefined();
+    expect(json.inodraKeyConfigured).toBeUndefined();
   });
 
   it('returns 503 when INODRA_API_KEY is missing and 502 on silent timestamp mismatch', async () => {

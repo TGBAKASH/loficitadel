@@ -88,8 +88,12 @@ export async function runSwarmInvestigation(
 
   if (options?.updateUrl !== false && typeof window !== 'undefined') {
     const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.set('scan', clean);
-    window.history.replaceState(null, '', nextUrl.toString());
+    // Preserve history.state (glacierDepth) and only update ?q= on /check so /squad or /markets aren't polluted.
+    if (nextUrl.pathname === '/check' || nextUrl.pathname === '/shield') {
+      nextUrl.searchParams.delete('scan');
+      nextUrl.searchParams.set('q', clean);
+      window.history.replaceState(window.history.state, '', nextUrl.toString());
+    }
   }
 
   const runId = store.beginScanRun(clean, network, kind);

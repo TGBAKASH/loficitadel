@@ -42,6 +42,7 @@ export interface MoveBytecodeAuditReport {
   readonly packageId: string;
   readonly version: number;
   readonly totalBytes: number;
+  readonly truncated?: boolean;
   readonly modules: InspectedMoveModule[];
   readonly mintCapabilityEntryFns: string[];
   readonly freezeCapabilityEntryFns: string[];
@@ -193,11 +194,13 @@ export async function inspectMoveBytecodeLive(
       package?: {
         version?: number;
         modules?: {
+          pageInfo?: { hasNextPage?: boolean };
           nodes?: Array<{
             name: string;
             bytes?: string | null;
             fileFormatVersion?: number;
             structs?: {
+              pageInfo?: { hasNextPage?: boolean };
               nodes?: Array<{
                 name: string;
                 abilities?: string[];
@@ -205,6 +208,7 @@ export async function inspectMoveBytecodeLive(
               }>;
             };
             functions?: {
+              pageInfo?: { hasNextPage?: boolean };
               nodes?: Array<{
                 name: string;
                 isEntry?: boolean;
@@ -221,12 +225,14 @@ export async function inspectMoveBytecodeLive(
       `query BytecodeInspect($id: SuiAddress!) {
         package(address: $id) {
           version
-          modules(first: 25) {
+          modules(first: 50) {
+            pageInfo { hasNextPage }
             nodes {
               name
               bytes
               fileFormatVersion
-              structs(first: 30) {
+              structs(first: 50) {
+                pageInfo { hasNextPage }
                 nodes {
                   name
                   abilities
@@ -236,7 +242,8 @@ export async function inspectMoveBytecodeLive(
                   }
                 }
               }
-              functions(first: 40) {
+              functions(first: 100) {
+                pageInfo { hasNextPage }
                 nodes {
                   name
                   isEntry
@@ -271,7 +278,12 @@ export async function inspectMoveBytecodeLive(
       };
     }
 
-    return await analyzeFn({
+    const truncated = Boolean(
+      res.data?.package?.modules?.pageInfo?.hasNextPage ||
+      modNodes.some((m) => m.structs?.pageInfo?.hasNextPage || m.functions?.pageInfo?.hasNextPage),
+    );
+
+    const report = await analyzeFn({
       packageId: cleanPkg,
       network,
       version: Number(res.data?.package?.version ?? 1),
@@ -287,6 +299,7 @@ export async function inspectMoveBytecodeLive(
         functions: m.functions?.nodes ?? [],
       })),
     });
+    return truncated ? { ...report, truncated: true } : report;
   } catch {
     return {
       live: false,

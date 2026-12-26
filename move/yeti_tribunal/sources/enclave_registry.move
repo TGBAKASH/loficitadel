@@ -16,7 +16,6 @@ use sui::nitro_attestation::{Self, NitroAttestationDocument};
 
 const PCR_LEN_SHA384: u64 = 48;
 
-const ENotAdmin: u64 = 1;
 const EInvalidPcrLength: u64 = 2;
 const EPcrMismatch: u64 = 3;
 const EMissingPublicKey: u64 = 4;
@@ -83,15 +82,15 @@ fun init(ctx: &mut TxContext) {
 }
 
 /// Pin or rotate expected AWS Nitro SHA-384 PCR0/PCR1/PCR2 measurements.
+/// Authorization is governed by holding `RegistryAdminCap` (safe for multisig / hardware custody).
 public fun update_pcrs(
     config: &mut EnclaveConfig,
     _admin: &RegistryAdminCap,
     pcr0: vector<u8>,
     pcr1: vector<u8>,
     pcr2: vector<u8>,
-    ctx: &TxContext,
+    _ctx: &TxContext,
 ) {
-    assert!(ctx.sender() == config.admin, ENotAdmin);
     assert!(pcr0.length() == PCR_LEN_SHA384, EInvalidPcrLength);
     assert!(pcr1.length() == PCR_LEN_SHA384, EInvalidPcrLength);
     assert!(pcr2.length() == PCR_LEN_SHA384, EInvalidPcrLength);
@@ -140,6 +139,7 @@ public fun register_from_verified_doc(
     let pk_opt = nitro_attestation::public_key(&doc);
     assert!(pk_opt.is_some(), EMissingPublicKey);
     let enclave_pk = *pk_opt.borrow();
+    assert!(enclave_pk.length() == 32, EMissingPublicKey);
 
     let uid = object::new(ctx);
     let enclave_id = object::uid_to_inner(&uid);

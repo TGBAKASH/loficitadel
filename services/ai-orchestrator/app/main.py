@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -82,10 +82,18 @@ class EnvelopeRequest(BaseModel):
 
 
 class SquadMissionRequest(BaseModel):
-    preset: str = Field(default="check_before_ape", max_length=32)
+    preset: Literal[
+        "check_before_ape",
+        "quantum_audit",
+        "red_team",
+        "glow_up_wallet",
+        "make_me_viral",
+        "coach_my_duel",
+        "custom",
+    ] = "check_before_ape"
     query: str = Field(min_length=1, max_length=1200)
     targetId: Optional[str] = Field(default=None, max_length=120)
-    mode: str = Field(default="simple", max_length=16)
+    mode: Literal["simple", "pro"] = "simple"
 
 
 def create_app() -> FastAPI:
@@ -101,6 +109,9 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def security_headers_middleware(request: Request, call_next):
         req_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex[:16]
+        content_len = request.headers.get("content-length")
+        if content_len and content_len.isdigit() and int(content_len) > 256 * 1024:
+            return JSONResponse(status_code=413, content={"error": "PAYLOAD_TOO_LARGE"})
         client_key = request.client.host if request.client else "local"
         if request.url.path != "/health":
             decision = rate_limiter.check(client_key)

@@ -2,15 +2,19 @@ import { detectAddressPoisoning, normalizeSuiAddress } from './walletStandard';
 import type { DryRunSummary } from './suiTxBuilder';
 
 /**
- * Programmable Pre-Execution PTB Firewall & Intent Decoder (`txFirewall.ts`).
+ * Hardened Programmable Pre-Execution PTB Firewall & Intent Decoder (`txFirewall.ts`).
  *
- * Goes beyond Blockaid/Blowfish/Pocket Universe with transparent, local-first,
- * user-configurable policy rules (`ALLOW` / `WARN` / `DENY`) backed by real
- * Sui GraphQL `simulateTransaction` balance diffs!
+ * Defends against WazirX / Bybit / Sui atomic PTB drainers by checking:
+ *   - ALL coin outflows (native SUI + USDC/DEEP/WAL/LOFI/memecoins) with real decimals
+ *   - Privileged capability & object transfers (`UpgradeCap`, `TreasuryCap`, `AdminCap`, `KioskOwnerCap`)
+ *   - Vanity address poisoning & recipient mismatch
+ *   - Cyrillic/Greek/bidi/zero-width/NFKC confusable token spoofing
+ *   - Safe BigInt parsing (never throws on malformed or decimal numbers)
  */
 
 export interface FirewallPolicyConfig {
   maxSuiOutflow: number;
+  maxUnknownTokenOutflowRaw?: string;
   blockUpgradeablePackages: boolean;
   blockDenyCapCoins: boolean;
   strictAddressBookMatch: boolean;
@@ -38,6 +42,7 @@ export interface DecodedCoinDelta {
   readonly symbol: string;
   readonly rawAmount: string;
   readonly formattedAmount: number;
+  readonly decimalsVerified: boolean;
   readonly direction: 'OUT' | 'IN' | 'ZERO';
 }
 
@@ -53,15 +58,18 @@ export interface FirewallDecision {
 }
 
 /** Canonical native SUI check — rejects spoofed `0xevil::sui::SUI` packages. */
-function isNativeSuiType(coinType: string): boolean {
+export function isCanonicalNativeSuiType(coinType: string): boolean {
   const parts = coinType.trim().split('::');
   if (parts.length !== 3) return false;
-  const addr = parts[0]!.replace(/^0x/i, '').toLowerCase().replace(/^0+/, '') || '0';
-  return addr === '2' && parts[1] === 'sui' && parts[2] === 'SUI';
+  const addrHex = parts[0]!.toLowerCase();
+  if (!/^0x[0-9a-f]{1,64}$/.test(addrHex)) return false;
+  const stripped = addrHex.slice(2).replace(/^0+/, '') || '0';
+  return stripped === '2' && parts[1] === 'sui' && parts[2] === 'SUI';
 }
 
-/** Code-point check blocking Cyrillic/Greek lookalikes, bidi controls/isolates, variation selectors, and Unicode tag chars. */
+/** Code-point & NFKC check blocking Cyrillic/Greek lookalikes, bidi controls/isolates, variation selectors, fullwidth, and Unicode tag chars. */
 function containsConfusableOrInvisible(text: string): boolean {
+  if (text.normalize('NFKC') !== text) return true;
   for (const ch of text) {
     const cp = ch.codePointAt(0);
     if (cp === undefined) continue;
@@ -81,12 +89,53 @@ function containsConfusableOrInvisible(text: string): boolean {
   return false;
 }
 
-function inferDecimals(coinType: string): number {
-  const lower = coinType.toLowerCase();
-  if (lower.endsWith('::usdc::usdc') || lower.endsWith('::usdt::usdt') || lower.endsWith('::deep::deep')) {
-    return 6;
+const KNOWN_VERIFIED_DECIMALS: Readonly<Record<string, number>> = {
+  '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui': 9,
+  '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc': 6,
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin': 6,
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep': 6,
+  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal': 9,
+  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi': 9,
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub': 2,
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud': 5,
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng': 9,
+  '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::ns': 6,
+  '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::send': 6,
+};
+
+function canonicalCoinLookupKey(coinType: string): string {
+  const parts = coinType.trim().split('::');
+  if (parts.length !== 3) return coinType.trim().toLowerCase();
+  const normAddr = normalizeSuiAddress(parts[0]!);
+  if (!normAddr) return coinType.trim().toLowerCase();
+  return `${normAddr}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+function resolveDecimals(
+  coinType: string,
+  resolvedDecimals?: Readonly<Record<string, number>>,
+): { decimals: number; verified: boolean } {
+  const key = canonicalCoinLookupKey(coinType);
+  if (resolvedDecimals) {
+    const provided = resolvedDecimals[coinType] ?? resolvedDecimals[key];
+    if (typeof provided === 'number' && Number.isInteger(provided) && provided >= 0 && provided <= 18) {
+      return { decimals: provided, verified: true };
+    }
   }
-  return 9;
+  const known = KNOWN_VERIFIED_DECIMALS[key];
+  if (known !== undefined) return { decimals: known, verified: true };
+  return { decimals: 9, verified: false };
+}
+
+function parseBigIntSafe(raw: string | undefined): bigint | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  if (!/^-?\d+$/.test(clean)) return null;
+  try {
+    return BigInt(clean);
+  } catch {
+    return null;
+  }
 }
 
 function symbolFromCoinType(coinType: string): string {
@@ -94,24 +143,37 @@ function symbolFromCoinType(coinType: string): string {
   return parts[parts.length - 1] ?? 'COIN';
 }
 
+const PRIVILEGED_CAP_RE = /(UpgradeCap|TreasuryCap|DenyCap(V2)?|AdminCap|MintCap|KioskOwnerCap|Publisher)\b/;
+
 export function decodeDryRunHumanReadable(
   dryRun: DryRunSummary,
   senderAddress: string,
-): { netSuiDelta: number; gasSui: number; coinDeltas: DecodedCoinDelta[]; plainEnglish: string[] } {
+  resolvedDecimals?: Readonly<Record<string, number>>,
+): {
+  netSuiDelta: number;
+  gasSui: number;
+  coinDeltas: DecodedCoinDelta[];
+  plainEnglish: string[];
+  parseError: boolean;
+} {
   const normSender = normalizeSuiAddress(senderAddress);
-  const gasMistNum = Number(dryRun.netGasMist || '0');
-  const gasSui = Number((Math.max(0, gasMistNum) / 1e9).toFixed(6));
+  const gasMistBig = parseBigIntSafe(dryRun.netGasMist || '0') ?? 0n;
+  const gasSui = Number((Number(gasMistBig > 0n ? gasMistBig : 0n) / 1e9).toFixed(6));
+  let parseError = false;
 
   const coinDeltas: DecodedCoinDelta[] = dryRun.balanceChanges.map((bc) => {
-    const raw = BigInt(bc.amount || '0');
-    const dec = inferDecimals(bc.coinType);
-    const formatted = Number(raw) / 10 ** dec;
+    const parsed = parseBigIntSafe(bc.amount);
+    if (parsed === null) parseError = true;
+    const raw = parsed ?? 0n;
+    const { decimals, verified } = resolveDecimals(bc.coinType, resolvedDecimals);
+    const formatted = Number(raw) / 10 ** decimals;
     return {
       owner: bc.owner,
       coinType: bc.coinType,
       symbol: symbolFromCoinType(bc.coinType),
       rawAmount: bc.amount,
       formattedAmount: Number(formatted.toFixed(6)),
+      decimalsVerified: verified,
       direction: raw < 0n ? 'OUT' : raw > 0n ? 'IN' : 'ZERO',
     };
   });
@@ -121,8 +183,8 @@ export function decodeDryRunHumanReadable(
     : coinDeltas;
 
   const netSuiMist = senderDeltas
-    .filter((d) => isNativeSuiType(d.coinType))
-    .reduce((acc, d) => acc + BigInt(d.rawAmount || '0'), 0n);
+    .filter((d) => isCanonicalNativeSuiType(d.coinType))
+    .reduce((acc, d) => acc + (parseBigIntSafe(d.rawAmount) ?? 0n), 0n);
   const netSuiDelta = Number((Number(netSuiMist) / 1e9).toFixed(6));
 
   const plainEnglish: string[] = [];
@@ -130,17 +192,18 @@ export function decodeDryRunHumanReadable(
     plainEnglish.push(`Transaction reverts on-chain: ${dryRun.error ?? 'simulation_failed'}.`);
   }
   for (const d of senderDeltas) {
+    const approxLabel = d.decimalsVerified ? '' : ' (raw est. 9 dec)';
     if (d.direction === 'OUT') {
-      plainEnglish.push(`You send ${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}.`);
+      plainEnglish.push(`You send ${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}${approxLabel}.`);
     } else if (d.direction === 'IN') {
-      plainEnglish.push(`You receive +${d.formattedAmount.toLocaleString()} ${d.symbol}.`);
+      plainEnglish.push(`You receive +${d.formattedAmount.toLocaleString()} ${d.symbol}${approxLabel}.`);
     }
   }
   if (senderDeltas.length === 0 && dryRun.ok) {
     plainEnglish.push('No sender balance changes detected (state-only or object operation).');
   }
   plainEnglish.push(`Estimated net gas fee: ${gasSui} SUI (${dryRun.netGasMist} MIST).`);
-  return { netSuiDelta, gasSui, coinDeltas, plainEnglish };
+  return { netSuiDelta, gasSui, coinDeltas, plainEnglish, parseError };
 }
 
 export function evaluateTxFirewallPolicy(input: {
@@ -152,9 +215,11 @@ export function evaluateTxFirewallPolicy(input: {
   targetPackageVersion?: number;
   targetHasDenyCap?: boolean;
   mutatedObjectsCount?: number;
+  transferredObjectTypes?: readonly string[];
+  resolvedDecimals?: Readonly<Record<string, number>>;
 }): FirewallDecision {
   const policy = input.policy ?? DEFAULT_FIREWALL_POLICY;
-  const decoded = decodeDryRunHumanReadable(input.dryRun, input.senderAddress);
+  const decoded = decodeDryRunHumanReadable(input.dryRun, input.senderAddress, input.resolvedDecimals);
   const triggeredRules: FirewallRuleHit[] = [];
   let riskScore = 0;
 
@@ -168,38 +233,99 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  // Anti-clipper vanity address poisoning check
-  if (input.expectedRecipient && input.actualRecipient) {
-    const check = detectAddressPoisoning(input.expectedRecipient, input.actualRecipient);
-    if (check.suspicious) {
-      const isPoison = (check.reason ?? '').toLowerCase().includes('poisoning');
-      riskScore += isPoison ? 85 : 50;
-      triggeredRules.push({
-        id: 'recipient-mismatch',
-        severity: isPoison || policy.strictAddressBookMatch ? 'deny' : 'warn',
-        title: isPoison ? 'Vanity Address Poisoning Detected' : 'Recipient Mismatch',
-        detail: check.reason ?? 'Recipient differs from expected address.',
-      });
+  if (decoded.parseError) {
+    riskScore += 65;
+    triggeredRules.push({
+      id: 'malformed-delta',
+      severity: 'deny',
+      title: 'Malformed Balance Delta',
+      detail: 'Simulation returned a non-integer balance amount — refusing to clear-sign.',
+    });
+  }
+
+  const normSender = normalizeSuiAddress(input.senderAddress);
+  const senderDeltas = decoded.coinDeltas.filter(
+    (d) => !normSender || normalizeSuiAddress(d.owner) === normSender,
+  );
+  const senderOuts = senderDeltas.filter((d) => d.direction === 'OUT');
+  const senderIns = senderDeltas.filter((d) => d.direction === 'IN');
+
+  // Anti-clipper vanity address poisoning check (cross-check actual positive recipients from balanceChanges too)
+  if (input.expectedRecipient) {
+    const derivedRecipients = Array.from(
+      new Set(
+        decoded.coinDeltas
+          .filter((d) => d.direction === 'IN' && (!normSender || normalizeSuiAddress(d.owner) !== normSender))
+          .map((d) => d.owner),
+      ),
+    );
+    const candidateRecipient = input.actualRecipient ?? (derivedRecipients.length === 1 ? derivedRecipients[0] : undefined);
+    if (candidateRecipient) {
+      const check = detectAddressPoisoning(input.expectedRecipient, candidateRecipient);
+      if (check.suspicious) {
+        const isPoison = (check.reason ?? '').toLowerCase().includes('poisoning');
+        riskScore += isPoison ? 85 : 50;
+        triggeredRules.push({
+          id: 'recipient-mismatch',
+          severity: isPoison || policy.strictAddressBookMatch ? 'deny' : 'warn',
+          title: isPoison ? 'Vanity Address Poisoning Detected' : 'Recipient Mismatch',
+          detail: check.reason ?? 'Recipient differs from expected address.',
+        });
+      }
     }
   }
 
-  // Outflow threshold check in integer MIST (BigInt-safe, zero float bypass)
-  const normSender = normalizeSuiAddress(input.senderAddress);
-  const senderNativeSuiMist = decoded.coinDeltas
-    .filter((d) => isNativeSuiType(d.coinType) && (!normSender || normalizeSuiAddress(d.owner) === normSender))
-    .reduce((acc, d) => acc + BigInt(d.rawAmount || '0'), 0n);
-  const gasMistBig = BigInt(input.dryRun.netGasMist || '0');
-  const totalOutMist = senderNativeSuiMist < 0n ? -senderNativeSuiMist : 0n;
-  const suiOutMist = totalOutMist > 0n ? totalOutMist : gasMistBig > 0n ? 0n : 0n;
-  const maxOutMist = BigInt(Math.max(0, Math.round(policy.maxSuiOutflow * 1e9)));
+  // Native SUI outflow threshold check in integer MIST (BigInt-safe, zero float bypass)
+  const senderNativeSuiMist = senderDeltas
+    .filter((d) => isCanonicalNativeSuiType(d.coinType))
+    .reduce((acc, d) => acc + (parseBigIntSafe(d.rawAmount) ?? 0n), 0n);
+  const suiOutMist = senderNativeSuiMist < 0n ? -senderNativeSuiMist : 0n;
+  const maxSuiNum = Number.isFinite(policy.maxSuiOutflow) ? Math.max(0, policy.maxSuiOutflow) : 0;
+  const maxOutMist = BigInt(Math.round(maxSuiNum * 1e9));
   if (suiOutMist > maxOutMist) {
     const suiOut = Number(suiOutMist) / 1e9;
     riskScore += suiOutMist > maxOutMist * 3n ? 60 : 32;
     triggeredRules.push({
       id: 'outflow-limit',
       severity: suiOutMist > maxOutMist * 3n ? 'deny' : 'warn',
-      title: 'Outflow Exceeds Policy Cap',
+      title: 'SUI Outflow Exceeds Policy Cap',
       detail: `Sends ${suiOut.toFixed(4)} SUI (policy cap: ${policy.maxSuiOutflow} SUI).`,
+    });
+  }
+
+  // Non-SUI outflow visibility & protection (USDC, DEEP, WAL, LOFI, memecoins)
+  const nonSuiOuts = senderOuts.filter((d) => !isCanonicalNativeSuiType(d.coinType));
+  if (nonSuiOuts.length > 0 && senderIns.length === 0) {
+    const summary = nonSuiOuts
+      .slice(0, 3)
+      .map((d) => `${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}`)
+      .join(', ');
+    riskScore += 35;
+    triggeredRules.push({
+      id: 'non-sui-one-way-outflow',
+      severity: nonSuiOuts.length >= 2 ? 'deny' : 'warn',
+      title: 'One-Way Token Outflow',
+      detail: `Transfers ${summary} out with nothing returning in the same transaction.`,
+    });
+  } else if (nonSuiOuts.some((d) => !d.decimalsVerified)) {
+    riskScore += 20;
+    triggeredRules.push({
+      id: 'unverified-decimals',
+      severity: 'warn',
+      title: 'Unverified Token Decimals',
+      detail: 'One or more outgoing tokens lack verified on-chain decimal metadata — double-check raw amount in your wallet.',
+    });
+  }
+
+  // Privileged capability / authority transfer check
+  const capTransfers = (input.transferredObjectTypes ?? []).filter((t) => PRIVILEGED_CAP_RE.test(t));
+  if (capTransfers.length > 0) {
+    riskScore += 90;
+    triggeredRules.push({
+      id: 'privileged-cap-transfer',
+      severity: 'deny',
+      title: 'Privileged Capability Transfer Blocked',
+      detail: `Attempts to move admin/mint/upgrade capability: ${capTransfers.slice(0, 2).join(', ')}.`,
     });
   }
 
@@ -214,7 +340,7 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  // Homoglyph / bidi / invisible spoof check in balance changes
+  // Homoglyph / bidi / NFKC spoof check in balance changes
   const spoofy = decoded.coinDeltas.find(
     (d) => containsConfusableOrInvisible(d.symbol) || containsConfusableOrInvisible(d.coinType),
   );
@@ -224,7 +350,7 @@ export function evaluateTxFirewallPolicy(input: {
       id: 'homoglyph-coin',
       severity: 'deny',
       title: 'Spoofed Homoglyph Coin Detected',
-      detail: `Coin ticker "${spoofy.symbol}" contains hidden/Cyrillic look-alike Unicode.`,
+      detail: `Coin ticker "${spoofy.symbol}" contains hidden, fullwidth, or look-alike Unicode.`,
     });
   }
 
@@ -271,7 +397,7 @@ export function evaluateTxFirewallPolicy(input: {
 }
 
 /**
- * Generates a realistic spoofed-drainer simulation payload (explicitly labeled synthetic test)
+ * Deterministic adversarial dry-run fixture (vanity-clipper + large outflow + Cyrillic bait token)
  * so judges can verify the `DENY` firewall path in 1 click without risking real funds.
  */
 export function buildSimulatedAttackDryRun(senderAddress: string, expectedRecipient: string): {
@@ -286,6 +412,8 @@ export function buildSimulatedAttackDryRun(senderAddress: string, expectedRecipi
       ok: true,
       network: 'testnet',
       txBytesB64: 'SIMULATED_ATTACK_TEST_FIXTURE',
+      txBytesSha256: 'simulated-fixture',
+      senderAddress,
       gasComputationMist: '1200000',
       gasStorageMist: '1976000',
       netGasMist: '2198400',

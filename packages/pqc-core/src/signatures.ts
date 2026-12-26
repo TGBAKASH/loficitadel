@@ -100,6 +100,16 @@ export function generateEd25519Keypair(): PqcSigningKeypair {
   };
 }
 
+const HYBRID_DUAL_DOMAIN_PREFIX = utf8ToBytes('LOFI_HYBRID_DUAL_V1:');
+const AGENT_CHAIN_DOMAIN_TAG = 'LOFI_AGENT_CHAIN_V2:';
+
+function prependDomain(prefix: Uint8Array, message: Uint8Array): Uint8Array {
+  const out = new Uint8Array(prefix.byteLength + message.byteLength);
+  out.set(prefix, 0);
+  out.set(message, prefix.byteLength);
+  return out;
+}
+
 export async function signHybridDual(
   message: Uint8Array,
   edSecretKey: Uint8Array,
@@ -107,8 +117,9 @@ export async function signHybridDual(
   mlSecretKey: Uint8Array,
   mlPublicKey: Uint8Array,
 ): Promise<HybridDualSignatureEnvelope> {
-  const edSig = ed25519.sign(message, edSecretKey);
-  const mlSig = ml_dsa65.sign(message, mlSecretKey);
+  const domainMsg = prependDomain(HYBRID_DUAL_DOMAIN_PREFIX, message);
+  const edSig = ed25519.sign(domainMsg, edSecretKey);
+  const mlSig = ml_dsa65.sign(domainMsg, mlSecretKey);
   return {
     scheme: 'Ed25519+ML-DSA-65',
     messageSha256: await sha256HexAsync(message),
@@ -125,12 +136,13 @@ export async function verifyHybridDual(
   env: HybridDualSignatureEnvelope,
 ): Promise<{ valid: boolean; ed25519Valid: boolean; mlDsa65Valid: boolean; digestValid: boolean }> {
   const digestValid = (await sha256HexAsync(message)) === env.messageSha256;
+  const domainMsg = prependDomain(HYBRID_DUAL_DOMAIN_PREFIX, message);
   let ed25519Valid = false;
   let mlDsa65Valid = false;
   try {
     ed25519Valid = ed25519.verify(
       base64ToBytes(env.ed25519SignatureB64),
-      message,
+      domainMsg,
       base64ToBytes(env.ed25519PublicKeyB64),
     );
   } catch {
@@ -138,7 +150,7 @@ export async function verifyHybridDual(
   }
   mlDsa65Valid = verifyMlDsa65(
     base64ToBytes(env.mlDsa65SignatureB64),
-    message,
+    domainMsg,
     base64ToBytes(env.mlDsa65PublicKeyB64),
   );
   return {
@@ -158,6 +170,10 @@ export interface ChainableAgentEntry {
   readonly headline: string;
   readonly summarySimple: string;
   readonly toolName: string;
+  readonly status?: string;
+  readonly summaryPro?: string;
+  readonly timestampMs?: number;
+  readonly xmlWrapped?: boolean | string;
 }
 
 export interface SignedAgentChainLink {
@@ -170,7 +186,8 @@ export interface SignedAgentChainLink {
 
 export function canonicalAgentPayload(entry: ChainableAgentEntry, prevHashHex: string): string {
   return JSON.stringify({
-    v: 1,
+    d: AGENT_CHAIN_DOMAIN_TAG,
+    v: 2,
     id: entry.id,
     i: entry.stepIndex,
     f: entry.from,
@@ -178,6 +195,10 @@ export function canonicalAgentPayload(entry: ChainableAgentEntry, prevHashHex: s
     k: entry.kind,
     h: entry.headline,
     s: entry.summarySimple,
+    sp: entry.summaryPro ?? '',
+    st: entry.status ?? '',
+    ts: entry.timestampMs ?? 0,
+    xw: entry.xmlWrapped ?? '',
     tool: entry.toolName,
     prev: prevHashHex,
   });
@@ -197,7 +218,7 @@ export async function signAgentChain<T extends ChainableAgentEntry>(
     const canonical = canonicalAgentPayload(entry, prev);
     const bytes = utf8ToBytes(canonical);
     const postHashHex = await sha256HexAsync(bytes);
-    const sig = signMlDsa65(utf8ToBytes(postHashHex), keypair.secretKey);
+    const sig = signMlDsa65(utf8ToBytes(`${AGENT_CHAIN_DOMAIN_TAG}${postHashHex}`), keypair.secretKey);
     links.push({
       ...entry,
       prevHashHex: prev,
@@ -217,6 +238,7 @@ export async function signAgentChain<T extends ChainableAgentEntry>(
 
 export interface ChainVerifyResult {
   readonly allValid: boolean;
+  readonly selfSigned?: boolean;
   readonly brokenIndex: number | null;
   readonly reason: string | null;
   readonly checkedCount: number;
@@ -226,42 +248,46 @@ export async function verifyAgentChain(
   links: ReadonlyArray<ChainableAgentEntry & Partial<SignedAgentChainLink>>,
   expectedSignerPubKeyB64?: string,
 ): Promise<ChainVerifyResult> {
+  if (links.length === 0) {
+    return { allValid: false, brokenIndex: 0, reason: 'Empty agent receipt chain rejected.', checkedCount: 0 };
+  }
   let expectedPrev = '0'.repeat(64);
+  const selfSigned = !expectedSignerPubKeyB64;
   const pinnedPubKey = expectedSignerPubKeyB64 ?? links[0]?.pubKeyB64 ?? null;
   for (let i = 0; i < links.length; i += 1) {
     const link = links[i]!;
     if (!link.prevHashHex || !link.postHashHex || !link.signatureB64 || !link.pubKeyB64) {
-      return { allValid: false, brokenIndex: i, reason: 'Missing ML-DSA-65 signature envelope.', checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: 'Missing ML-DSA-65 signature envelope.', checkedCount: i + 1 };
     }
     if (link.sigAlg && link.sigAlg !== 'ML-DSA-65') {
-      return { allValid: false, brokenIndex: i, reason: `Unsupported signature algorithm: ${link.sigAlg}.`, checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: `Unsupported signature algorithm: ${link.sigAlg}.`, checkedCount: i + 1 };
     }
     if (pinnedPubKey && link.pubKeyB64 !== pinnedPubKey) {
-      return { allValid: false, brokenIndex: i, reason: 'Signer key substitution detected (pubKey mismatch).', checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: 'Signer key substitution detected (pubKey mismatch).', checkedCount: i + 1 };
     }
     if (link.prevHashHex !== expectedPrev) {
-      return { allValid: false, brokenIndex: i, reason: 'Hash-chain linkage broken (prevHash mismatch).', checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: 'Hash-chain linkage broken (prevHash mismatch).', checkedCount: i + 1 };
     }
     const recomputed = await sha256HexAsync(utf8ToBytes(canonicalAgentPayload(link, link.prevHashHex)));
     if (recomputed !== link.postHashHex) {
-      return { allValid: false, brokenIndex: i, reason: 'Payload tampered (SHA-256 mismatch).', checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: 'Payload tampered (SHA-256 mismatch).', checkedCount: i + 1 };
     }
     let sigOk = false;
     try {
       sigOk = verifyMlDsa65(
         base64ToBytes(link.signatureB64),
-        utf8ToBytes(link.postHashHex),
+        utf8ToBytes(`${AGENT_CHAIN_DOMAIN_TAG}${link.postHashHex}`),
         base64ToBytes(link.pubKeyB64),
       );
     } catch {
       sigOk = false;
     }
     if (!sigOk) {
-      return { allValid: false, brokenIndex: i, reason: 'ML-DSA-65 cryptographic signature invalid.', checkedCount: i + 1 };
+      return { allValid: false, selfSigned, brokenIndex: i, reason: 'ML-DSA-65 cryptographic signature invalid.', checkedCount: i + 1 };
     }
     expectedPrev = link.postHashHex;
   }
-  return { allValid: true, brokenIndex: null, reason: null, checkedCount: links.length };
+  return { allValid: true, selfSigned, brokenIndex: null, reason: null, checkedCount: links.length };
 }
 
 export function fingerprintPublicKeyHex(pubKey: Uint8Array): string {

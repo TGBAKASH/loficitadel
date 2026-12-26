@@ -1,13 +1,18 @@
 import type { EncryptedCapsuleHeader } from '@lofi-citadel/shared-types';
 
 /**
- * Client-Side AES-256-GCM Encrypted Private Walrus Capsules (`capsuleCipher.ts`).
- * Uses native WebCrypto (`globalThis.crypto.subtle`) — works identically in
- * browsers and Node 20+ with zero server key custody.
+ * Hardened Client-Side AES-256-GCM Encrypted Private Walrus Capsules (`capsuleCipher.ts`).
+ * - Header JSON bytes bound as AES-GCM `additionalData` (AAD) so metadata cannot be swapped!
+ * - `MAX_HEADER_BYTES = 16_384` & PBKDF2 iterations strictly bounded `100_000..2_000_000` (DoS protection).
+ * - Default 600,000 PBKDF2-SHA256 iterations (OWASP 2023+ recommendation) & 12-char min passphrase.
  */
 
 const MAGIC = new Uint8Array([0x4c, 0x4f, 0x46, 0x49, 0x5f, 0x43, 0x41, 0x50]); // "LOFI_CAP"
-const DEFAULT_ITERATIONS = 150_000;
+const DEFAULT_ITERATIONS = 600_000;
+const MIN_ITERATIONS = 100_000;
+const MAX_ITERATIONS = 2_000_000;
+const MAX_HEADER_BYTES = 16_384;
+const MIN_PASSPHRASE_LEN = 12;
 
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -30,11 +35,36 @@ function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function constantTimeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', copy);
   return toHex(new Uint8Array(digest));
+}
+
+function buildAadBytes(header: Omit<EncryptedCapsuleHeader, 'ciphertextSha256'>): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify([
+      'LOFI_CAP_AAD_V1',
+      header.version,
+      header.cipher,
+      header.kdf,
+      header.iterations,
+      header.saltB64,
+      header.ivB64,
+      header.originalMime,
+      header.originalName,
+      header.originalByteSize,
+      header.createdAtIso,
+    ]),
+  );
 }
 
 async function deriveAesKey(
@@ -77,34 +107,51 @@ export async function encryptCapsule(
   passphrase: string,
   meta: { originalName: string; originalMime?: string; iterations?: number },
 ): Promise<EncryptedCapsuleEnvelope> {
-  if (!passphrase || passphrase.length < 6) {
-    throw new Error('Capsule passphrase must be at least 6 characters.');
+  if (!passphrase || passphrase.length < MIN_PASSPHRASE_LEN) {
+    throw new Error(`Capsule passphrase must be at least ${MIN_PASSPHRASE_LEN} characters.`);
   }
-  const iterations = Math.max(100_000, meta.iterations ?? DEFAULT_ITERATIONS);
+  const reqIter = meta.iterations ?? DEFAULT_ITERATIONS;
+  if (!Number.isInteger(reqIter) || reqIter < MIN_ITERATIONS || reqIter > MAX_ITERATIONS) {
+    throw new Error(`PBKDF2 iterations must be between ${MIN_ITERATIONS} and ${MAX_ITERATIONS}.`);
+  }
+
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKey(passphrase, salt, iterations, ['encrypt']);
-  const plainCopy = new Uint8Array(plaintext.byteLength);
-  plainCopy.set(plaintext);
-  const cipherBuf = new Uint8Array(
-    await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainCopy),
-  );
-
-  const header: EncryptedCapsuleHeader = {
+  const partialHeader: Omit<EncryptedCapsuleHeader, 'ciphertextSha256'> = {
     version: 1,
     cipher: 'AES-256-GCM',
     kdf: 'PBKDF2-SHA256',
-    iterations,
+    iterations: reqIter,
     saltB64: toBase64(salt),
     ivB64: toBase64(iv),
-    originalMime: meta.originalMime ?? 'application/octet-stream',
+    originalMime: (meta.originalMime ?? 'application/octet-stream').slice(0, 120),
     originalName: meta.originalName.slice(0, 180),
     originalByteSize: plaintext.byteLength,
-    ciphertextSha256: await sha256Hex(cipherBuf),
     createdAtIso: new Date().toISOString(),
+  };
+  const aad = buildAadBytes(partialHeader);
+  const key = await deriveAesKey(passphrase, salt, reqIter, ['encrypt']);
+  const plainCopy = new Uint8Array(plaintext.byteLength);
+  plainCopy.set(plaintext);
+  const aadCopy = new Uint8Array(aad.byteLength);
+  aadCopy.set(aad);
+  const cipherBuf = new Uint8Array(
+    await globalThis.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: aadCopy },
+      key,
+      plainCopy,
+    ),
+  );
+
+  const header: EncryptedCapsuleHeader = {
+    ...partialHeader,
+    ciphertextSha256: await sha256Hex(cipherBuf),
   };
 
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+  if (headerBytes.byteLength > MAX_HEADER_BYTES) {
+    throw new Error('Encrypted capsule header exceeds 16 KB safety cap.');
+  }
   const packed = new Uint8Array(MAGIC.byteLength + 4 + headerBytes.byteLength + cipherBuf.byteLength);
   packed.set(MAGIC, 0);
   new DataView(packed.buffer).setUint32(MAGIC.byteLength, headerBytes.byteLength, true);
@@ -131,6 +178,9 @@ export async function decryptCapsule(
     packedBytes.byteOffset,
     packedBytes.byteLength,
   ).getUint32(MAGIC.byteLength, true);
+  if (headerLen === 0 || headerLen > MAX_HEADER_BYTES) {
+    throw new Error('Corrupted encrypted capsule header length (exceeds 16 KB cap).');
+  }
   const headerStart = MAGIC.byteLength + 4;
   const headerEnd = headerStart + headerLen;
   if (headerEnd >= packedBytes.byteLength) {
@@ -139,23 +189,37 @@ export async function decryptCapsule(
   const header = JSON.parse(
     new TextDecoder().decode(packedBytes.subarray(headerStart, headerEnd)),
   ) as EncryptedCapsuleHeader;
-  const ciphertext = packedBytes.subarray(headerEnd);
 
+  if (
+    !Number.isInteger(header.iterations) ||
+    header.iterations < MIN_ITERATIONS ||
+    header.iterations > MAX_ITERATIONS
+  ) {
+    throw new Error(`Unsafe capsule PBKDF2 iteration count rejected (${header.iterations}).`);
+  }
+
+  const ciphertext = packedBytes.subarray(headerEnd);
   const actualHash = await sha256Hex(ciphertext);
-  if (actualHash !== header.ciphertextSha256) {
+  if (!constantTimeEqualHex(actualHash, header.ciphertextSha256)) {
     throw new Error('Capsule ciphertext integrity check failed (SHA-256 mismatch).');
   }
 
   const salt = fromBase64(header.saltB64);
   const iv = fromBase64(header.ivB64);
+  if (salt.byteLength < 16 || iv.byteLength !== 12) {
+    throw new Error('Invalid capsule salt/IV length.');
+  }
   const ivCopy = new Uint8Array(iv.byteLength);
   ivCopy.set(iv);
+  const aad = buildAadBytes(header);
+  const aadCopy = new Uint8Array(aad.byteLength);
+  aadCopy.set(aad);
   const key = await deriveAesKey(passphrase, salt, header.iterations, ['decrypt']);
   const cipherCopy = new Uint8Array(ciphertext.byteLength);
   cipherCopy.set(ciphertext);
 
   const plainBuf = await globalThis.crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: ivCopy },
+    { name: 'AES-GCM', iv: ivCopy, additionalData: aadCopy },
     key,
     cipherCopy,
   );

@@ -28,9 +28,21 @@ export interface OfficialProtocolEntry {
 }
 
 export function padSuiHex64(raw: string): string {
-  const m = /^0x([0-9a-fA-F]+)/.exec(raw.trim());
+  const m = /^0x([0-9a-fA-F]{1,64})$/.exec(raw.trim());
   if (!m) return raw.trim().toLowerCase();
   return `0x${m[1]!.toLowerCase().padStart(64, '0')}`;
+}
+
+export function safeHttpsUrl(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
 }
 
 export function extractPackageIdFromTypeOrId(raw: string): string {
@@ -159,7 +171,7 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     id: 'momentum',
     name: 'Momentum Finance',
     category: 'dex',
-    officialUrl: 'https://app.mmt.finance/swap',
+    officialUrl: 'https://app.mmt.finance/trade',
     packageIds: [
       padSuiHex64('0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860'),
     ],
@@ -177,7 +189,7 @@ export const OFFICIAL_DEX_URLS: Record<string, string> = {
   aftermath_sor: 'https://aftermath.finance/trade',
   aftermath: 'https://aftermath.finance/trade',
   sevenk: 'https://7k.ag/swap',
-  momentum: 'https://app.mmt.finance/swap',
+  momentum: 'https://app.mmt.finance/trade',
 };
 
 /**
@@ -232,7 +244,7 @@ export function buildOfficialDexSwapUrl(
   if (v.includes('momentum') || v.includes('mmt')) {
     return {
       label: 'Momentum',
-      url: 'https://app.mmt.finance/swap',
+      url: 'https://app.mmt.finance/trade',
     };
   }
   return {
