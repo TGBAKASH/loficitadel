@@ -264,10 +264,11 @@ export async function buildDirectWaterDonationPtb(
     const [splitCoin] = tx.splitCoins(tx.gas, [tx.pure.u64(rawAmount)]);
     tx.transferObjects([splitCoin], tx.pure.address(LOFI_FOUNDATION_TREASURY));
   } else {
-    // Select live user coins of target type via GraphQL
-    const q = `query UserCoins($owner: SuiAddress!, $type: String!) {
+    // Paginate live user coins of target type via GraphQL (supports wallets holding >20 splits).
+    const q = `query UserCoins($owner: SuiAddress!, $type: String!, $cursor: String) {
       address(address: $owner) {
-        objects(first: 20, filter: { type: $type }) {
+        objects(first: 50, after: $cursor, filter: { type: $type }) {
+          pageInfo { hasNextPage endCursor }
           nodes {
             address
             version
@@ -277,21 +278,45 @@ export async function buildDirectWaterDonationPtb(
         }
       }
     }`;
-    const res = await sharedSuiTransport.graphql<{
-      address?: {
-        objects?: {
-          nodes?: Array<{
-            address: string;
-            version: string | number;
-            digest: string;
-            contents?: { json?: { balance?: string } } | null;
-          }>;
-        } | null;
-      } | null;
-    }>(network, q, { owner: args.senderAddress, type: `0x2::coin::Coin<${coinType}>` });
+    const allNodes: Array<{
+      address: string;
+      version: string | number;
+      digest: string;
+      contents?: { json?: { balance?: string } } | null;
+    }> = [];
+    let cursor: string | null = null;
+    let totalAvail = 0n;
+    for (let page = 0; page < 5; page += 1) {
+      const res: {
+        data: {
+          address?: {
+            objects?: {
+              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+              nodes?: Array<{
+                address: string;
+                version: string | number;
+                digest: string;
+                contents?: { json?: { balance?: string } } | null;
+              }>;
+            } | null;
+          } | null;
+        };
+      } = await sharedSuiTransport.graphql(network, q, {
+        owner: args.senderAddress,
+        type: `0x2::coin::Coin<${coinType}>`,
+        cursor,
+      });
+      const objs = res.data.address?.objects;
+      const batch = (objs?.nodes ?? []).filter((c) => BigInt(c.contents?.json?.balance ?? '0') > 0n);
+      for (const c of batch) {
+        allNodes.push(c);
+        totalAvail += BigInt(c.contents?.json?.balance ?? '0');
+      }
+      if (totalAvail >= rawAmount || !objs?.pageInfo?.hasNextPage || !objs.pageInfo.endCursor) break;
+      cursor = objs.pageInfo.endCursor;
+    }
 
-    const coins = (res.data.address?.objects?.nodes ?? []).filter((c) => BigInt(c.contents?.json?.balance ?? '0') > 0n);
-    const totalAvail = coins.reduce((acc, c) => acc + BigInt(c.contents?.json?.balance ?? '0'), 0n);
+    const coins = allNodes;
     if (totalAvail < rawAmount || coins.length === 0) {
       throw new Error(`Insufficient ${args.coinSymbol} balance in wallet for this donation.`);
     }

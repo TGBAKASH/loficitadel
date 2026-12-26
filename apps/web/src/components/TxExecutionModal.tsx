@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import { getCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   clearSignAndSubmitBuiltTx,
   dryRunSuiTransaction,
@@ -161,6 +161,37 @@ export const TxExecutionModal: React.FC = () => {
       setDryRun(sim);
       setStage('firewall');
 
+      // Resolve authoritative on-chain decimals & inspect transferred object types so
+      // `privileged-cap-transfer` and decimal-accurate outflow rules are LIVE inside the modal!
+      const uniqueCoins = Array.from(new Set(sim.balanceChanges.map((b) => b.coinType))).slice(0, 12);
+      const resolvedDecimals: Record<string, number> = {};
+      await Promise.all(
+        uniqueCoins.map(async (ct) => {
+          try {
+            const meta = await getCoinMetadataLive(ct, proposal.network);
+            if (meta && Number.isInteger(meta.decimals)) resolvedDecimals[ct] = meta.decimals;
+          } catch {
+            // leaves unverified decimals warning active in txFirewall
+          }
+        }),
+      );
+      if (seq !== runSeqRef.current) return;
+      const transferredObjectTypes: string[] = [];
+      try {
+        const txData = tx.getData();
+        for (const cmd of txData.commands) {
+          if (cmd.$kind === 'MoveCall') {
+            const mc = cmd.MoveCall;
+            if (mc.typeArguments?.length) transferredObjectTypes.push(...mc.typeArguments);
+            if (/transfer.*cap|upgrade_cap|treasury_cap|deny_cap/i.test(`${mc.module}::${mc.function}`)) {
+              transferredObjectTypes.push(`${mc.module}::${mc.function}`);
+            }
+          }
+        }
+      } catch {
+        // ignore serialization quirks
+      }
+
       const fw = evaluateTxFirewallPolicy({
         dryRun: sim,
         senderAddress: simSender,
@@ -169,6 +200,8 @@ export const TxExecutionModal: React.FC = () => {
         actualRecipient: proposal.actualRecipient,
         targetHasDenyCap: proposal.targetHasDenyCap,
         targetPackageVersion: proposal.targetPackageVersion,
+        resolvedDecimals,
+        transferredObjectTypes,
       });
       setFirewall(fw);
       setStage('ready');
@@ -179,8 +212,22 @@ export const TxExecutionModal: React.FC = () => {
     }
   }, [proposal, walletAddress]);
 
+  const stageRef = React.useRef<StageId>(stage);
+  stageRef.current = stage;
+  const activeHistoryIdRef = React.useRef<string | null>(null);
+  const activeProposalIdRef = React.useRef<string | null>(null);
+
   React.useEffect(() => {
     if (!proposal) return;
+    // Do NOT abort or reset an active wallet signature / finality poll if the wallet emits an account refresh!
+    if (
+      activeProposalIdRef.current === proposal.id &&
+      (stageRef.current === 'signing' || stageRef.current === 'finalizing')
+    ) {
+      return;
+    }
+    activeProposalIdRef.current = proposal.id;
+    activeHistoryIdRef.current = null;
     void runBuildAndSimulate();
   }, [proposal?.id, walletAddress]);
 
@@ -215,12 +262,17 @@ export const TxExecutionModal: React.FC = () => {
 
   const handleRecheckFinality = async () => {
     if (!digest || !proposal || !dryRun) return;
+    const seq = runSeqRef.current;
+    const lockedId = proposal.id;
+    const histId = activeHistoryIdRef.current ?? `${lockedId}_${digest.slice(0, 8)}`;
+    activeHistoryIdRef.current = histId;
     setStage('finalizing');
     const finality = await sharedSuiTransport.waitForTxFinality(proposal.network, digest, 12_000);
+    if (seq !== runSeqRef.current || activeProposalIdRef.current !== lockedId) return;
     if (finality.status === 'SUCCESS') {
       setStage('confirmed');
       recordTxHistory({
-        id: `${proposal.id}_done_${Date.now()}`,
+        id: histId,
         network: proposal.network,
         kind: 'wallet_tx',
         label: proposal.title,
@@ -235,6 +287,15 @@ export const TxExecutionModal: React.FC = () => {
       });
       proposal.onConfirmed?.({ digest, balanceChanges: dryRun.balanceChanges });
     } else if (finality.status === 'FAILURE') {
+      recordTxHistory({
+        id: histId,
+        network: proposal.network,
+        kind: 'wallet_tx',
+        label: proposal.title,
+        digest,
+        status: 'failed',
+        createdAtMs: Date.now(),
+      });
       setErrMsg(finality.error ?? 'Transaction failed on-chain.');
       setStage('error');
     } else {
@@ -243,7 +304,9 @@ export const TxExecutionModal: React.FC = () => {
   };
 
   const handleSignAndBroadcast = async () => {
-    if (!selectedWallet || !walletAddress || !builtTx || !dryRun) return;
+    if (!selectedWallet || !walletAddress || !builtTx || !dryRun || !proposal) return;
+    const seq = runSeqRef.current;
+    const lockedId = proposal.id;
     setStage('signing');
     setErrMsg(null);
     try {
@@ -254,16 +317,19 @@ export const TxExecutionModal: React.FC = () => {
         dryRun,
         accountAddress: walletAddress,
       });
+      if (seq !== runSeqRef.current || activeProposalIdRef.current !== lockedId) return;
       if (!res.ok || !res.digest) {
         setErrMsg(res.errors.join(' ') || 'Wallet did not submit transaction.');
         setStage('error');
         return;
       }
 
+      const histId = `${lockedId}_${res.digest.slice(0, 8)}`;
+      activeHistoryIdRef.current = histId;
       setDigest(res.digest);
       setStage('finalizing');
       recordTxHistory({
-        id: `${proposal.id}_${Date.now()}`,
+        id: histId,
         network: proposal.network,
         kind: 'wallet_tx',
         label: proposal.title,
@@ -277,7 +343,17 @@ export const TxExecutionModal: React.FC = () => {
         res.digest,
         18_000,
       );
+      if (seq !== runSeqRef.current || activeProposalIdRef.current !== lockedId) return;
       if (finality.status === 'FAILURE') {
+        recordTxHistory({
+          id: histId,
+          network: proposal.network,
+          kind: 'wallet_tx',
+          label: proposal.title,
+          digest: res.digest,
+          status: 'failed',
+          createdAtMs: Date.now(),
+        });
         setErrMsg(finality.error ?? 'Transaction failed on-chain.');
         setStage('error');
         return;
@@ -295,7 +371,7 @@ export const TxExecutionModal: React.FC = () => {
 
       setStage('confirmed');
       recordTxHistory({
-        id: `${proposal.id}_done_${Date.now()}`,
+        id: histId,
         network: proposal.network,
         kind: 'wallet_tx',
         label: proposal.title,
@@ -310,6 +386,7 @@ export const TxExecutionModal: React.FC = () => {
       });
       proposal.onConfirmed?.({ digest: res.digest, balanceChanges: dryRun.balanceChanges });
     } catch (err) {
+      if (seq !== runSeqRef.current || activeProposalIdRef.current !== lockedId) return;
       setErrMsg(err instanceof Error ? err.message : 'Transaction broadcast failed.');
       setStage('error');
     }
@@ -439,7 +516,7 @@ export const TxExecutionModal: React.FC = () => {
               className="rounded-[4px] px-3 py-4 text-[12px]"
               style={{ background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
             >
-              Running live Sui {proposal.network} GraphQL `simulateTransaction` & Sentinel checks…
+              Running live Sui {proposal.network} GraphQL <code className="tabular-mono">simulateTransaction</code> &amp; Sentinel checks…
             </div>
           ) : null}
 

@@ -215,9 +215,17 @@ export async function fetchLiveSuiUsdPrice(): Promise<{ price: number; live: boo
       return { price: Number(book.midPrice.toFixed(4)), live: true };
     }
   } catch {
-    // ignore & try fallback below
+    // Fallback to DexScreener SUI/USDC aggregated feed below
   }
-  return { price: 0.56, live: false };
+  try {
+    const ds = await fetchDexScreenerTokenLive('0x2::sui::SUI');
+    if (ds?.found && ds.priceUsd > 0.01 && ds.priceUsd < 1000) {
+      return { price: Number(ds.priceUsd.toFixed(4)), live: true };
+    }
+  } catch {
+    // Never invent a hardcoded SUI fallback price!
+  }
+  return { price: 0, live: false };
 }
 
 export async function fetchMultiDexDirect(params: {

@@ -409,7 +409,7 @@ export const CopilotDock: React.FC = () => {
         const blobId = `bot_${Date.now().toString(36)}`;
         pinArtifact({ blobId, title, kind: 'audit', entropyScore: 0.72 });
         void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2)).catch(() => {});
-        pushToast({ tone: 'success', title: 'Pinned to Archive', message: `${blobId} saved to Walrus Archive.` });
+        pushToast({ tone: 'success', title: 'Pinned Locally in Archive', message: `${blobId} saved locally (publish live in Archive tab).` });
       },
     }),
     [requestCheckTarget, setDistrict, setPendingRefundAddress, setShieldTab, setPendingSwapCoinType, setPendingDeepBookPool, pushToast, pinArtifact, runPrompt],

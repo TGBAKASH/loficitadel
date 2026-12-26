@@ -21,8 +21,34 @@ export const LOFI_FOUNDATION_TREASURY =
   '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c' as const;
 
 export const SUI_COIN_TYPE = '0x2::sui::SUI' as const;
+export const SUI_COIN_TYPE_CANONICAL =
+  '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI' as const;
 export const SUI_DECIMALS = 9 as const;
 export const MIST_PER_SUI = 1_000_000_000n;
+
+/**
+ * Normalizes any Sui Move coin type (`0x2::sui::SUI` or 64-hex padded form) to
+ * canonical lowercase 64-hex package address + preserved module/struct casing.
+ */
+export function normalizeSuiCoinType(raw: string): string {
+  const parts = raw.trim().split('::');
+  if (parts.length !== 3) return raw.trim().toLowerCase();
+  const hex = parts[0]!.replace(/^0x/i, '').toLowerCase();
+  if (!/^[0-9a-f]{1,64}$/.test(hex)) return raw.trim().toLowerCase();
+  return `0x${hex.padStart(64, '0')}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+/** True iff `raw` is the exact canonical native Sui gas coin (never a fake `0xdead::sui::SUI`). */
+export function isCanonicalSuiCoinType(raw: string): boolean {
+  return normalizeSuiCoinType(raw) === normalizeSuiCoinType(SUI_COIN_TYPE_CANONICAL);
+}
+
+/** Converts canonical native SUI (`0x000...002::sui::SUI`) to short `0x2::sui::SUI` for DEX URLs. */
+export function toShortSuiCoinType(raw: string): string {
+  const trimmed = raw.trim();
+  if (isCanonicalSuiCoinType(trimmed)) return SUI_COIN_TYPE;
+  return trimmed;
+}
 
 export const USDC_MAINNET_TYPE =
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC' as const;

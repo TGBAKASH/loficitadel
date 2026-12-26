@@ -106,14 +106,14 @@ function appendOptInWaterSplit(
 }
 
 const FORBIDDEN_ROUTER_CMD_RE =
-  /(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|KioskOwnerCap|transfer_cap|make_immutable)/i;
+  /(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|transfer_cap|make_immutable)/i;
 
 function verifyAftermathTxCommandsAndMinOut(params: {
   tx: Transaction;
   senderAddress: string;
   toCoinType: string;
   toDecimals: number;
-  minOut: number;
+  minOutRaw: bigint;
   sim: { success: boolean; balanceChanges: Array<{ owner: string; coinType: string; amount: string }> };
 }): string | null {
   for (const cmd of params.tx.getData().commands) {
@@ -128,7 +128,7 @@ function verifyAftermathTxCommandsAndMinOut(params: {
   if (!params.sim.success) {
     return null; // handled by caller via sim.error
   }
-  if (params.minOut > 0) {
+  if (params.minOutRaw > 0n) {
     const senderNorm = params.senderAddress.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
     const toNorm = normalizeCoinTypeLookupKey(params.toCoinType);
     const outDeltaRaw = params.sim.balanceChanges
@@ -137,13 +137,20 @@ function verifyAftermathTxCommandsAndMinOut(params: {
         return ownerNorm === senderNorm && normalizeCoinTypeLookupKey(bc.coinType) === toNorm;
       })
       .reduce((acc, bc) => (/^-?\d+$/.test(bc.amount.trim()) ? acc + BigInt(bc.amount.trim()) : acc), 0n);
-    const minOutRaw = toRawUnits(params.minOut, params.toDecimals);
-    // Allow 1% tolerance strictly for gas/rounding dust on extreme micro-decimals only when raw > 0
-    if (outDeltaRaw <= 0n || outDeltaRaw < (minOutRaw * 99n) / 100n) {
-      return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${params.minOut}).`;
+    // Strict BigInt minOut check (zero +1% slack, zero micro-decimal .toFixed(6) truncation!)
+    if (outDeltaRaw <= 0n || outDeltaRaw < params.minOutRaw) {
+      return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${fromRawUnits(params.minOutRaw, params.toDecimals)}).`;
     }
   }
   return null;
+}
+
+async function readBoundedJson(res: Response, maxBytes = 1024 * 1024): Promise<unknown> {
+  const len = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(len) && len > maxBytes) throw new Error('Router payload exceeded safety cap.');
+  const text = await res.text();
+  if (text.length > maxBytes) throw new Error('Router payload exceeded safety cap.');
+  return JSON.parse(text);
 }
 
 async function fetchAftermathRouteAndTxKind(params: {
@@ -164,10 +171,11 @@ async function fetchAftermathRouteAndTxKind(params: {
         coinOutType: params.to.coinType,
         coinInAmount: params.amountInRaw.toString(),
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });
     if (!rRes.ok) throw new Error(`Aftermath route HTTP ${rRes.status}`);
-    route = await rRes.json();
+    route = await readBoundedJson(rRes);
   }
 
   const routeRec = route as { coinOut?: { amount?: string } };
@@ -305,9 +313,10 @@ export async function compileAndSimulateSwapPtb(
         network: 'mainnet',
       });
       const waterSui = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
-      const effectiveAmount = waterSui > 0 && req.from.coinType === SUI_COIN_TYPE
-        ? Math.max(0.0001, req.amountIn - waterSui)
-        : req.amountIn;
+      const effectiveAmount =
+        waterSui > 0 && normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)
+          ? Math.max(0.0001, req.amountIn - waterSui)
+          : req.amountIn;
 
       // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
       // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.
@@ -400,8 +409,10 @@ export async function compileAndSimulateSwapPtb(
     tx = Transaction.fromKind(aft.txKind);
     tx.setSender(cleanAddr);
     const actualWater = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
+    const slipBpsBig = BigInt(Math.round(slippageDecimal * 10_000));
+    const minOutRaw = (aft.expectedOutRaw * (10_000n - slipBpsBig)) / 10_000n;
     expectedOut = Number(fromRawUnits(aft.expectedOutRaw, req.to.decimals).toFixed(6));
-    const minOut = Number((expectedOut * (1 - slippageDecimal)).toFixed(6));
+    const minOut = Number(fromRawUnits(minOutRaw, req.to.decimals).toFixed(Math.min(req.to.decimals, 9)));
     venueUsed = 'Aftermath Smart-Order Router';
 
     const builtBytes = await tx.build({ client });
@@ -411,7 +422,7 @@ export async function compileAndSimulateSwapPtb(
       senderAddress: cleanAddr,
       toCoinType: req.to.coinType,
       toDecimals: req.to.decimals,
-      minOut,
+      minOutRaw,
       sim,
     });
     const ok = sim.success && !guardError;

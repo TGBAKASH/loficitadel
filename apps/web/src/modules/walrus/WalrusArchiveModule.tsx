@@ -72,7 +72,7 @@ export const WalrusArchivePanel: React.FC = () => {
   const [capsuleDigest, setCapsuleDigest] = React.useState<string | null>(null);
   const [pqStatus, setPqStatus] = React.useState<string | null>(null);
   const [liveWalrusMsg, setLiveWalrusMsg] = React.useState<string | null>(null);
-  const [uploadText, setUploadText] = React.useState('{"app":"lofi-citadel","kind":"evidence"}');
+  const [uploadText, setUploadText] = React.useState('{"app":"glacier","kind":"evidence"}');
   const [uploadBusy, setUploadBusy] = React.useState(false);
   const [lastUpload, setLastUpload] = React.useState<{ blobId: string; sha256: string; title: string; sizeBytes: number } | null>(null);
   const [verifyNote, setVerifyNote] = React.useState<string | null>(null);
@@ -234,13 +234,13 @@ export const WalrusArchivePanel: React.FC = () => {
 
   const crystal = React.useMemo(() => compileBlobCrystal(blobId), [blobId]);
   const [matrix, setMatrix] = React.useState(() =>
-    simulateRedStuff(blobId, new TextEncoder().encode(`walrus::citadel::archive::${blobId}`), { offlineNodes }),
+    simulateRedStuff(blobId, new TextEncoder().encode(`walrus::glacier::archive::${blobId}`), { offlineNodes }),
   );
   React.useEffect(() => {
     let alive = true;
     void simulateRedStuffOffThread(
       blobId,
-      new TextEncoder().encode(`walrus::citadel::archive::${blobId}`),
+      new TextEncoder().encode(`walrus::glacier::archive::${blobId}`),
       offlineNodes,
     ).then((m) => {
       if (alive) setMatrix(m);
@@ -251,25 +251,29 @@ export const WalrusArchivePanel: React.FC = () => {
   }, [blobId, offlineNodes]);
 
   const handleQuorumVerify = async () => {
-    setVerifyNote('Cross-checking SHA-256 across 2 Walrus Mainnet aggregators…');
+    if (blobId.startsWith('demo_blob_') || blobId.startsWith('msn_') || blobId.startsWith('cap_') || blobId.startsWith('pqcap_')) {
+      setVerifyNote('Demo/local fixture — upload a real blob or paste a live Walrus Blob ID to verify Mainnet quorum.');
+      return;
+    }
+    setVerifyNote('Cross-checking SHA-256 across 2 Walrus aggregators…');
     try {
       const res = await sharedDualWalrusClient.fetchAndVerifyDual(blobId, networkMode === 'testnet' ? 'testnet' : 'mainnet');
       setVerifyNote(`${res.quorumNote} · sha=${res.sha256Hex.slice(0, 14)}… (${res.bytes.byteLength}B)`);
     } catch (err) {
-      setVerifyNote(`Quorum fetch: ${err instanceof Error ? err.message : 'unavailable for demo blob'}`);
+      setVerifyNote(`Quorum fetch failed: ${err instanceof Error ? err.message : 'blob unavailable'}`);
     }
   };
   const crystalDiff = React.useMemo(
     () =>
       diffCrystalBlobs(
-        new TextEncoder().encode(JSON.stringify({ id: blobId, version: 1, grade: 'A', pqc: 'classical' })),
-        new TextEncoder().encode(JSON.stringify({ id: compareBlobId, version: 2, grade: 'A+', pqc: 'ML-KEM-768' })),
+        new TextEncoder().encode(JSON.stringify({ id: blobId, kind: 'selected', entropyBuckets: crystal.entropyBuckets64.slice(0, 8) })),
+        new TextEncoder().encode(JSON.stringify({ id: compareBlobId, kind: 'baseline', version: 2 })),
       ),
-    [blobId, compareBlobId],
+    [blobId, compareBlobId, crystal.entropyBuckets64],
   );
 
   const handleSealQuilt = () => {
-    const packed = packQuilt('Citadel Research Pack', [
+    const packed = packQuilt('Glacier Research Pack', [
       { path: 'audit.json', mimeType: 'application/json', bytes: new TextEncoder().encode(JSON.stringify({ blobId, grade: 'A+' })) },
       { path: 'notes.md', mimeType: 'text/markdown', bytes: new TextEncoder().encode('# Walrus Archive Quilt') },
     ]);
@@ -357,7 +361,7 @@ export const WalrusArchivePanel: React.FC = () => {
 
   const handleEncryptDemo = async () => {
     try {
-      const sample = new TextEncoder().encode(`Private Lofi Citadel capsule for ${blobId}`);
+      const sample = new TextEncoder().encode(`Private Glacier capsule for ${blobId}`);
       const env = await encryptCapsule(sample, passphrase, { originalName: 'audit-note.txt' });
       setCapsuleDigest(env.header.ciphertextSha256.slice(0, 18));
       pinArtifact({
@@ -549,14 +553,14 @@ export const WalrusArchivePanel: React.FC = () => {
               {showCrystalDiff ? 'Hide v1 → v2 Lineage Diff' : 'Compare v1 → v2 Crystal Diff'}
             </button>
             {showCrystalDiff && (
-              <div className="tabular-mono space-y-1 rounded-[4px] border p-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+              <div className="tabular-mono space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
                 <p style={{ color: 'var(--text-primary)' }}>{crystalDiff.summary}</p>
-                <div className="flex flex-wrap gap-2">
-                  {crystalDiff.addedBytes > 0 && <span style={{ color: 'var(--ok)' }}>+{crystalDiff.addedBytes}B</span>}
-                  {crystalDiff.removedBytes > 0 && <span style={{ color: 'var(--danger)' }}>-{crystalDiff.removedBytes}B</span>}
-                  {crystalDiff.addedBytes === 0 && crystalDiff.removedBytes === 0 && <span style={{ color: 'var(--text-muted)' }}>same len</span>}
-                  <span style={{ color: 'var(--accent)' }}>sim {(crystalDiff.similarityScore * 100).toFixed(0)}%</span>
-                  <span style={{ color: 'var(--warn)' }}>ΔH {crystalDiff.entropyDelta.toFixed(2)}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {crystalDiff.addedBytes > 0 && <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}>+{crystalDiff.addedBytes}B</span>}
+                  {crystalDiff.removedBytes > 0 && <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>-{crystalDiff.removedBytes}B</span>}
+                  {crystalDiff.addedBytes === 0 && crystalDiff.removedBytes === 0 && <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}>same len</span>}
+                  <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>sim {(crystalDiff.similarityScore * 100).toFixed(0)}%</span>
+                  <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>ΔH {crystalDiff.entropyDelta.toFixed(2)}</span>
                 </div>
                 {crystalDiff.changedKeys.length > 0 && (
                   <p style={{ color: 'var(--text-muted)' }}>keys: {crystalDiff.changedKeys.join(', ')}</p>
@@ -681,7 +685,9 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'capsule' && (
           <div className="space-y-2">
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Upgrade classical AES-256-GCM to real NIST **`ML-KEM-768` + `AES-256-GCM`** (`.lofi.pqcap`) — harvest-now-decrypt-later resistant.
+              Upgrade classical AES-256-GCM to real NIST{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>ML-KEM-768 + AES-256-GCM</strong>{' '}
+              (<code className="tabular-mono">.lofi.pqcap</code>) — harvest-now-decrypt-later resistant.
             </p>
             <button type="button" onClick={() => void handleSealPqCapsule()} className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-xs font-medium">
               <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 PQ Capsule

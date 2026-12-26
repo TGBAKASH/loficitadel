@@ -59,7 +59,7 @@ export const HolderDistributionBar: React.FC<{ report: LiveHolderAndLpReport }> 
         </span>
         <span className="tabular-mono inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-[2px]" style={{ background: 'var(--accent)' }} />
-          Independent {topOtherShare.toFixed(1)}%
+          Other / Unsampled Holders {topOtherShare.toFixed(1)}%
         </span>
       </div>
     </div>

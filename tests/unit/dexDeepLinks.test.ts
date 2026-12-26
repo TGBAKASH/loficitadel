@@ -6,27 +6,27 @@ const SUI = '0x2::sui::SUI';
 const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
 
 describe('buildOfficialDexSwapUrl', () => {
-  it('encodes exact from/to coinTypes for Cetus, Aftermath, 7K, Turbos, Bluefin, and FlowX', () => {
-    const f = encodeURIComponent(SUI);
-    const t = encodeURIComponent(LOFI);
-
+  it('uses browser-verified URL formats for Cetus, Aftermath, Turbos, Bluefin, FlowX, DeepBook, and Momentum', () => {
     expect(buildOfficialDexSwapUrl('cetus_meta', SUI, LOFI).url).toBe(
-      `https://app.cetus.zone/swap?from=${f}&to=${t}`,
+      `https://app.cetus.zone/swap/${SUI}/${LOFI}`,
     );
     expect(buildOfficialDexSwapUrl('aftermath_sor', SUI, LOFI).url).toBe(
-      `https://aftermath.finance/trade?from=${f}&to=${t}`,
-    );
-    expect(buildOfficialDexSwapUrl('sevenk', SUI, LOFI).url).toBe(
-      `https://7k.ag/swap/${f}-${t}`,
+      'https://aftermath.finance/trade?from=SUI&to=LOFI',
     );
     expect(buildOfficialDexSwapUrl('turbos', SUI, LOFI).url).toBe(
-      `https://app.turbos.finance/#/trade?input=${f}&output=${t}`,
+      `https://app.turbos.finance/#/trade?input=${SUI}&output=${LOFI}`,
     );
     expect(buildOfficialDexSwapUrl('bluefin', SUI, LOFI).url).toBe(
-      `https://trade.bluefin.io/swap/${f}-${t}`,
+      'https://trade.bluefin.io/swap/SUI-LOFI',
     );
     expect(buildOfficialDexSwapUrl('flowx', SUI, LOFI).url).toBe(
-      `https://flowx.finance/swap?coinIn=${f}&coinOut=${t}`,
+      'https://flowx.finance/swap/SUI-LOFI',
+    );
+    expect(buildOfficialDexSwapUrl('deepbook', SUI, LOFI).url).toBe(
+      'https://deepbook.tech',
+    );
+    expect(buildOfficialDexSwapUrl('momentum', SUI, LOFI).url).toBe(
+      'https://app.mmt.finance/trade',
     );
   });
 });

@@ -47,7 +47,7 @@ const REBATE_PRESETS: ReadonlyArray<{
   network: 'mainnet' | 'testnet';
 }> = [
   { label: 'Lofi Foundation Treasury (Live Mainnet)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
-  { label: 'Citadel Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
+  { label: 'Glacier Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
 ];
 
 /**
@@ -137,6 +137,11 @@ export const IncineratorPanel: React.FC = () => {
     }
   }, [address, net]);
 
+  const queueTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => () => {
+    if (queueTimerRef.current !== null) window.clearTimeout(queueTimerRef.current);
+  }, []);
+
   const initRef = React.useRef(false);
   const initialUrlNet: 'mainnet' | 'testnet' = React.useMemo(() => {
     if (typeof window === 'undefined') return 'mainnet';
@@ -159,8 +164,8 @@ export const IncineratorPanel: React.FC = () => {
     setUsingExample(false);
     setAddress(pendingRefundAddress);
     setPendingRefundAddress(null);
-    void runScan(pendingRefundAddress, initialUrlNet);
-  }, [pendingRefundAddress, setPendingRefundAddress, runScan, initialUrlNet]);
+    void runScan(pendingRefundAddress, net);
+  }, [pendingRefundAddress, setPendingRefundAddress, runScan, net]);
 
   const toggleInSet = (
     setter: React.Dispatch<React.SetStateAction<Set<string>>>,
@@ -305,7 +310,7 @@ export const IncineratorPanel: React.FC = () => {
           .reduce((acc, b) => acc + BigInt(b.amount || '0'), 0n);
         const nextTotalMist = runningMist + (suiDelta > 0n ? suiDelta : 0n);
         if (batchIdx + 1 < total) {
-          window.setTimeout(() => launchClaimQueue(batchIdx + 1, nextTotalMist), 350);
+          queueTimerRef.current = window.setTimeout(() => launchClaimQueue(batchIdx + 1, nextTotalMist), 350);
         } else {
           setClaimProgress({ currentBatch: total, totalBatches: total, reclaimedMist: nextTotalMist, completed: true });
           void runScan(report.address, report.network);
@@ -471,7 +476,9 @@ export const IncineratorPanel: React.FC = () => {
                   +{report.reclaimableRebateSui.toFixed(5)} SUI
                 </p>
                 <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Est. Net: +{report.netEstimatedRebateSui.toFixed(5)} SUI
+                  {dryRunReceipt?.ok
+                    ? `Verified Net: ${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui) >= 0 ? '+' : ''}${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui).toFixed(5)} SUI`
+                    : `Est. Net: ${estNetSui >= 0 ? '+' : ''}${estNetSui.toFixed(5)} SUI`}
                 </p>
               </div>
               <div>

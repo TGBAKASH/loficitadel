@@ -250,7 +250,7 @@ export function evaluateTxFirewallPolicy(input: {
   const senderOuts = senderDeltas.filter((d) => d.direction === 'OUT');
   const senderIns = senderDeltas.filter((d) => d.direction === 'IN');
 
-  // Anti-clipper vanity address poisoning check (cross-check actual positive recipients from balanceChanges too)
+  // Anti-clipper vanity address poisoning check (inspect EVERY external recipient when 2+ recipients exist!)
   if (input.expectedRecipient) {
     const derivedRecipients = Array.from(
       new Set(
@@ -259,8 +259,8 @@ export function evaluateTxFirewallPolicy(input: {
           .map((d) => d.owner),
       ),
     );
-    const candidateRecipient = input.actualRecipient ?? (derivedRecipients.length === 1 ? derivedRecipients[0] : undefined);
-    if (candidateRecipient) {
+    const recipientsToCheck = input.actualRecipient ? [input.actualRecipient] : derivedRecipients;
+    for (const candidateRecipient of recipientsToCheck) {
       const check = detectAddressPoisoning(input.expectedRecipient, candidateRecipient);
       if (check.suspicious) {
         const isPoison = (check.reason ?? '').toLowerCase().includes('poisoning');
@@ -271,16 +271,17 @@ export function evaluateTxFirewallPolicy(input: {
           title: isPoison ? 'Vanity Address Poisoning Detected' : 'Recipient Mismatch',
           detail: check.reason ?? 'Recipient differs from expected address.',
         });
+        break;
       }
     }
   }
 
-  // Native SUI outflow threshold check in integer MIST (BigInt-safe, zero float bypass)
+  // Native SUI outflow threshold check in integer MIST (BigInt-safe, zero RangeError on huge floats)
   const senderNativeSuiMist = senderDeltas
     .filter((d) => isCanonicalNativeSuiType(d.coinType))
     .reduce((acc, d) => acc + (parseBigIntSafe(d.rawAmount) ?? 0n), 0n);
   const suiOutMist = senderNativeSuiMist < 0n ? -senderNativeSuiMist : 0n;
-  const maxSuiNum = Number.isFinite(policy.maxSuiOutflow) ? Math.max(0, policy.maxSuiOutflow) : 0;
+  const maxSuiNum = Number.isFinite(policy.maxSuiOutflow) ? Math.max(0, Math.min(1e12, policy.maxSuiOutflow)) : 0;
   const maxOutMist = BigInt(Math.round(maxSuiNum * 1e9));
   if (suiOutMist > maxOutMist) {
     const suiOut = Number(suiOutMist) / 1e9;
@@ -293,9 +294,13 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  // Non-SUI outflow visibility & protection (USDC, DEEP, WAL, LOFI, memecoins)
+  // Non-SUI outflow visibility & protection (ignore dust bait <= 10,000 raw units so 1 MIST cannot bypass!)
   const nonSuiOuts = senderOuts.filter((d) => !isCanonicalNativeSuiType(d.coinType));
-  if (nonSuiOuts.length > 0 && senderIns.length === 0) {
+  const meaningfulSenderIns = senderIns.filter((d) => {
+    const raw = parseBigIntSafe(d.rawAmount) ?? 0n;
+    return raw > 10_000n;
+  });
+  if (nonSuiOuts.length > 0 && meaningfulSenderIns.length === 0) {
     const summary = nonSuiOuts
       .slice(0, 3)
       .map((d) => `${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}`)

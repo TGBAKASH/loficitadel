@@ -252,7 +252,7 @@ select:focus-visible {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  opacity: calc(var(--dusk-t, 0) * 0.92);
+  opacity: calc(var(--dusk-t, 0) * 0.94);
   background:
     radial-gradient(960px 420px at 78% 14%, rgba(124, 196, 223, 0.11), transparent 68%),
     radial-gradient(640px 360px at 84% 72%, rgba(229, 154, 60, 0.08), transparent 72%),
@@ -267,6 +267,29 @@ html[data-theme='dark'] .igloo-photo-day {
 }
 html[data-theme='dark'] .igloo-photo-dusk {
   opacity: 1 !important;
+}
+
+html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf,
+html[data-theme='light'][data-scrolled-dusk='1'] #elevation-table {
+  color: #f1f5fa;
+  --text-primary: #f1f5fa;
+  --text-secondary: #b4c7dc;
+  --text-muted: #849bb5;
+  --surface: rgba(14, 27, 45, 0.88);
+  --surface-raised: rgba(19, 36, 59, 0.94);
+  --surface-inset: rgba(7, 16, 29, 0.86);
+  --surface-hover: rgba(27, 48, 76, 0.78);
+  --line: rgba(188, 214, 236, 0.16);
+  --line-strong: rgba(188, 214, 236, 0.28);
+  --accent: #7cc4df;
+  --accent-line: rgba(124, 196, 223, 0.36);
+  --hearth-amber: #e59a3c;
+  --ok: #5ec29f;
+  --warn: #e5a44c;
+  --danger: #f07d92;
+  --btn-bg: #f1f5fa;
+  --btn-fg: #07101d;
+  --btn-hover: #d8e5f2;
 }
 
 /* Header flips cleanly between Snow Daylight & Twilight Dusk with guaranteed AAA contrast */

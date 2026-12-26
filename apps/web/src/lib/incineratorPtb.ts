@@ -8,6 +8,7 @@ import {
   fetchWalletCoinInventory,
   mistToSui,
   normalizeCoinTypeLookupKey,
+  sharedSuiTransport,
   type EmptyKioskItem,
   type FragmentedCoinGroup,
   type OwnedCoinObject,
@@ -203,8 +204,8 @@ export function chunkIncineratorPlan(plan: IncineratorSelectionPlan): Incinerato
     quarantineObjectIds: b.quarantineObjectIds,
     emptyKiosks: idx === 0 ? plan.emptyKiosks : undefined,
     ownerAddress: plan.ownerAddress,
-    // Preserve explicit non-zero SUI gas coins across every batch so destroy_zero<SUI> never collides.
-    explicitGasCoins: plan.explicitGasCoins,
+    // Never reuse batch 0's explicitGasCoins refs in batch 1+ (object versions mutate after batch 0 executes!).
+    explicitGasCoins: idx === 0 ? plan.explicitGasCoins : undefined,
     // Apply water split only once (batch 0) so multi-batch cleanups never over-donate
     waterLegacyPct: idx === 0 ? plan.waterLegacyPct : 0,
   }));
@@ -712,8 +713,48 @@ export async function buildDustSweepToSuiPtb(params: {
 
     const tx = Transaction.fromKind(txJson.txKind);
     tx.setSender(cleanAddr);
+    // Inspect decoded router commands (fail closed on privileged cap calls)
+    for (const cmd of tx.getData().commands) {
+      if (cmd.$kind === 'MoveCall') {
+        const mc = cmd.MoveCall;
+        const sig = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
+        if (/(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|transfer_cap|make_immutable)/i.test(sig)) {
+          return {
+            ok: false,
+            txBytesB64: '',
+            expectedSuiOut: 0,
+            error: `Blocked suspicious dust-sweep command: ${mc.module}::${mc.function}`,
+          };
+        }
+      }
+    }
     const client = new SuiGraphQLClient({ url: getSuiGraphqlUrl('mainnet'), network: 'mainnet' });
     const bytes = await tx.build({ client });
+    const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', bytes);
+    if (!sim.success) {
+      return {
+        ok: false,
+        txBytesB64: '',
+        expectedSuiOut: 0,
+        error: sim.error ?? 'Dust sweep simulation failed.',
+      };
+    }
+    const minOutMist = (outMist * BigInt(Math.round((1 - safeSlippage) * 10_000))) / 10_000n;
+    const suiDeltaMist = sim.balanceChanges
+      .filter((bc) => {
+        const ownerNorm = normalizeSuiAddress(bc.owner);
+        const isSui = /^0x0*2::sui::sui$/i.test(bc.coinType.trim());
+        return ownerNorm === cleanAddr && isSui && /^-?\d+$/.test(bc.amount.trim());
+      })
+      .reduce((acc, bc) => acc + BigInt(bc.amount.trim()), 0n);
+    if (suiDeltaMist <= 0n || suiDeltaMist < minOutMist) {
+      return {
+        ok: false,
+        txBytesB64: '',
+        expectedSuiOut: 0,
+        error: `Dust sweep simulation net SUI delta (${Number(suiDeltaMist) / 1e9}) is below minimum expected (${Number(minOutMist) / 1e9}).`,
+      };
+    }
     return {
       ok: true,
       tx,

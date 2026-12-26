@@ -138,8 +138,13 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
   // Panel / picker / bag state
   const [openPickers, setOpenPickers] = React.useState<Record<string, boolean>>({});
   const [selectedOpts, setSelectedOpts] = React.useState<Record<string, string>>({});
-  const [addedIds, setAddedIds] = React.useState<Record<string, boolean>>({});
   const [bag, setBag] = React.useState<BagEntry[]>(() => (typeof window !== 'undefined' ? readBag() : []));
+  const [addedIds, setAddedIds] = React.useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    const initial: Record<string, boolean> = {};
+    for (const item of readBag()) initial[item.pieceId] = true;
+    return initial;
+  });
   const [bagOpen, setBagOpen] = React.useState(false);
 
   // Live animation refs (no React re-render per frame!)
@@ -933,7 +938,7 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
                       <div className="rw__info">
                         <span className="rw__type">{piece.category}</span>
                         <span className="rw__name">{piece.name}</span>
-                        <span className="rw__price">{piece.points} Citadel XP · {currentOpt}</span>
+                        <span className="rw__price">{piece.points} Glacier XP · {currentOpt}</span>
                       </div>
                       <button
                         type="button"
@@ -951,9 +956,9 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
 
                       {isPicking && (
                         <div className="rw__picker">
-                          <p className="text-[11px] leading-snug text-[#43505C]">{piece.description}</p>
+                          <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>{piece.description}</p>
                           <fieldset className="m-0 border-0 p-0">
-                            <legend className="mb-1.5 text-[11px] font-medium text-[#1B2430]">
+                            <legend className="mb-1.5 text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
                               {piece.optionLabel}
                             </legend>
                             <div className="flex flex-wrap gap-1.5">
@@ -991,19 +996,19 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
               <div className="rw__bundle">
                 <div className="mb-2.5 flex items-baseline justify-between">
                   <div>
-                    <p className="text-xs font-medium text-[#1B2430]">Complete the look</p>
-                    <p className="text-[10px] text-[#43505C]">Bundle all 3 traits · 10% XP bonus</p>
+                    <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>Complete the look</p>
+                    <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>Bundle all 3 traits · 10% XP bonus</p>
                   </div>
                   <div className="text-right tabular-mono">
-                    <s className="mr-1.5 text-[11px] text-[#43505C]">{activeLook.bundlePoints} XP</s>
-                    <strong className="text-sm font-semibold text-[#3B6794]">{activeLook.bundleDiscountedPoints} XP</strong>
+                    <s className="mr-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>{activeLook.bundlePoints} XP</s>
+                    <strong className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{activeLook.bundleDiscountedPoints} XP</strong>
                   </div>
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => addFullLook(activeLook)}
-                    className="gold-cta flex-1 rounded-lg py-2.5 text-xs font-semibold transition"
+                    className="btn-primary flex-1 rounded-lg py-2.5 text-xs font-semibold transition"
                   >
                     Equip full look
                   </button>
@@ -1017,7 +1022,7 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
                         setDistrict('squad');
                       }
                     }}
-                    className="rounded-lg border border-[#D4CFC2] bg-[#FFFDF7] px-3 py-2.5 text-xs font-medium text-[#1B2430] transition hover:border-[#8D959C]"
+                    className="btn-secondary rounded-lg px-3 py-2.5 text-xs font-medium transition"
                     title="View this equipped Yeti in the 3D Chamber"
                   >
                     3D Chamber

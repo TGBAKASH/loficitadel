@@ -357,18 +357,24 @@ export const SanctuaryOverview: React.FC<{
 
   const tickerStrip = React.useMemo(() => {
     const pick = (sym: string) => curatedRows.find((r) => r.symbol.toUpperCase() === sym);
+    const suiSum = poolSummaries.get('SUI_USDC');
     const lofi = pick('LOFI');
     const wal = pick('WAL');
     const deep = pick('DEEP');
     const cetus = pick('CETUS');
     return [
-      { symbol: 'SUI', coinType: SUI_COIN_TYPE, price: suiUsd ?? 0, change24h: null as number | null },
+      {
+        symbol: 'SUI',
+        coinType: SUI_COIN_TYPE,
+        price: suiUsd ?? 0,
+        change24h: suiSum ? suiSum.priceChangePercent24h : null,
+      },
       { symbol: 'LOFI', coinType: LOFI_COIN_TYPE, price: lofi?.priceUsd ?? 0, change24h: lofi ? lofi.change24h : null },
       { symbol: 'WAL', coinType: wal?.coinType, price: wal?.priceUsd ?? 0, change24h: wal ? wal.change24h : null },
       { symbol: 'DEEP', coinType: deep?.coinType, price: deep?.priceUsd ?? 0, change24h: deep ? deep.change24h : null },
       { symbol: 'CETUS', coinType: cetus?.coinType, price: cetus?.priceUsd ?? 0, change24h: cetus ? cetus.change24h : null },
     ];
-  }, [suiUsd, curatedRows]);
+  }, [suiUsd, curatedRows, poolSummaries]);
 
   const submitQuery = (e: React.FormEvent) => {
     e.preventDefault();
@@ -407,7 +413,27 @@ export const SanctuaryOverview: React.FC<{
     return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
   };
 
-  const discoveryTrending = React.useMemo(() => activeRows.slice(0, 5), [activeRows]);
+  const discoveryTrending = React.useMemo<ScreenerRow[]>(() => {
+    if (geckoTrending.length > 0) {
+      return geckoTrending.slice(0, 5).map((r) => ({
+        key: r.normalizedCoinType,
+        coinType: r.coinType,
+        symbol: r.symbol,
+        name: r.name,
+        iconUrl: r.iconUrl,
+        priceUsd: r.priceUsd,
+        change1h: r.priceChange1h,
+        change24h: r.priceChange24h,
+        volume24hUsd: r.volume24hUsd,
+        liquidityUsd: r.liquidityUsd,
+        buys24h: r.buys24h,
+        sells24h: r.sells24h,
+        dexId: r.dexId,
+        ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+      }));
+    }
+    return curatedRows.slice(0, 5);
+  }, [geckoTrending, curatedRows]);
   const discoveryInflow = React.useMemo(() => {
     const pool = geckoTrending.length > 0
       ? geckoTrending.map((r) => ({

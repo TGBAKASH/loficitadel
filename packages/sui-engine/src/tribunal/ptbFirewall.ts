@@ -332,13 +332,13 @@ export function evaluateTribunalFirewall(args: {
           totalCommandAmount += a;
         }
       }
-      if (cmd.slippageBps !== undefined && cmd.slippageBps > policy.maxSlippageBps) {
+      if (cmd.slippageBps !== undefined && (!Number.isFinite(cmd.slippageBps) || cmd.slippageBps < 0 || cmd.slippageBps > policy.maxSlippageBps)) {
         push({
           code: 'SLIPPAGE_EXCEEDS_CAP',
           severity: 'critical',
           title: 'Slippage Manipulation Blocked',
-          detail: `Proposed slippage (${cmd.slippageBps} bps) exceeds authorized cap (${policy.maxSlippageBps} bps).`,
-          expected: `<= ${policy.maxSlippageBps} bps`,
+          detail: `Proposed slippage (${cmd.slippageBps} bps) is invalid or exceeds authorized cap (${policy.maxSlippageBps} bps).`,
+          expected: `0..${policy.maxSlippageBps} bps`,
           observed: `${cmd.slippageBps} bps`,
           commandIndex: idx,
         });
@@ -359,6 +359,24 @@ export function evaluateTribunalFirewall(args: {
           commandIndex: idx,
         });
       }
+      const xferIds = cmd.objectIds ?? [];
+      if (policy.allowedInputObjectIds.length > 0 && xferIds.length > 0) {
+        const allowedObjs = new Set(policy.allowedInputObjectIds);
+        for (const oid of xferIds) {
+          const norm = safeNorm(oid);
+          if (!norm || !allowedObjs.has(norm)) {
+            push({
+              code: 'OBJECT_INJECTION_DETECTED',
+              severity: 'critical',
+              title: 'Unauthorized TransferObjects Item',
+              detail: `TransferObjects moves unapproved object ${oid}.`,
+              expected: 'approved object IDs only',
+              observed: oid,
+              commandIndex: idx,
+            });
+          }
+        }
+      }
       if (cmd.amountMist) {
         const a = parseMist(cmd.amountMist);
         if (a === null || a < 0n) {
@@ -371,9 +389,32 @@ export function evaluateTribunalFirewall(args: {
     }
 
     if (cmd.kind === 'MergeCoins') {
-      const mergeObjIds = (cmd as { objectIds?: string[]; sourceObjectIds?: string[] }).objectIds
-        ?? (cmd as { sourceObjectIds?: string[] }).sourceObjectIds
-        ?? [];
+      const mCmd = cmd as {
+        objectIds?: string[];
+        sourceObjectIds?: string[];
+        destObjectId?: string;
+        coinType?: string;
+      };
+      if (mCmd.coinType) {
+        const [p, m, s] = mCmd.coinType.split('::');
+        const np = p ? safeNorm(p) : null;
+        const nCoin = np ? `${np}::${m}::${s}` : mCmd.coinType;
+        if (!allowedCoins.has(nCoin)) {
+          push({
+            code: 'COIN_NOT_ALLOWED',
+            severity: 'critical',
+            title: 'Unapproved MergeCoins Type',
+            detail: `MergeCoins coinType ${mCmd.coinType} is outside policy allowlist.`,
+            expected: policy.allowedCoinTypes.map((c) => c.split('::').pop()).join(', '),
+            observed: mCmd.coinType,
+            commandIndex: idx,
+          });
+        }
+      }
+      const mergeObjIds = [
+        ...(mCmd.destObjectId ? [mCmd.destObjectId] : []),
+        ...(mCmd.objectIds ?? mCmd.sourceObjectIds ?? []),
+      ];
       if (policy.allowedInputObjectIds.length > 0 && mergeObjIds.length > 0) {
         const allowedObjs = new Set(policy.allowedInputObjectIds);
         for (const oid of mergeObjIds) {
@@ -395,6 +436,23 @@ export function evaluateTribunalFirewall(args: {
     }
 
     if (cmd.kind === 'SplitCoins') {
+      const sCoin = (cmd as { coinType?: string }).coinType;
+      if (sCoin) {
+        const [p, m, s] = sCoin.split('::');
+        const np = p ? safeNorm(p) : null;
+        const nCoin = np ? `${np}::${m}::${s}` : sCoin;
+        if (!allowedCoins.has(nCoin)) {
+          push({
+            code: 'COIN_NOT_ALLOWED',
+            severity: 'critical',
+            title: 'Unapproved SplitCoins Type',
+            detail: `SplitCoins coinType ${sCoin} is outside policy allowlist.`,
+            expected: policy.allowedCoinTypes.map((c) => c.split('::').pop()).join(', '),
+            observed: sCoin,
+            commandIndex: idx,
+          });
+        }
+      }
       for (const amt of cmd.amountsMist) {
         const a = parseMist(amt);
         if (a === null || a <= 0n) {

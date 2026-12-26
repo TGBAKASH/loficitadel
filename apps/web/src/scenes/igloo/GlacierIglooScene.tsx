@@ -75,6 +75,15 @@ export const GlacierIglooScene: React.FC<{
     });
     return () => {
       iceMat.dispose();
+      cloned.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          if (mesh.material && mesh.material !== iceMat) {
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => m.dispose());
+          }
+        }
+      });
     };
   }, [cloned, iceMat]);
 
@@ -91,6 +100,7 @@ export const GlacierIglooScene: React.FC<{
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
   }, [snowCount]);
+  React.useEffect(() => () => snowGeo.dispose(), [snowGeo]);
 
   const snowRef = React.useRef<THREE.Points>(null);
 

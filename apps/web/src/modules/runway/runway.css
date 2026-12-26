@@ -287,9 +287,9 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--rw-c-text);
+  color: #f1f5fa;
   border: 1px solid rgba(212, 168, 79, 0.42);
-  background: rgba(18, 15, 11, 0.58);
+  background: rgba(18, 15, 11, 0.72);
   backdrop-filter: blur(6px);
   opacity: 0;
   transform: scale(0.3);
@@ -732,9 +732,9 @@
   overflow: hidden;
   min-height: 40px;
   border: 0;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #c8ff4c 0%, #a2ea19 100%);
-  color: var(--rw-c-on-accent);
+  border-radius: 6px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -774,8 +774,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(243, 239, 230, 0.92);
-  color: var(--rw-c-on-accent);
+  background: rgba(243, 239, 230, 0.94);
+  color: #0b1626;
   font-size: 11px;
   font-weight: 700;
   box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.65);
@@ -819,7 +819,7 @@
   border-radius: 999px;
   background: rgba(16, 14, 11, 0.92);
   border: 1px solid var(--rw-c-accent);
-  color: var(--rw-c-text);
+  color: #f1f5fa;
   font-size: 11px;
   font-weight: 500;
   opacity: 0;

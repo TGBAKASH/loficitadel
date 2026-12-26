@@ -13,6 +13,18 @@ function isNativeCandle(c: OhlcvCandle | NativeOhlcvCandle): c is NativeOhlcvCan
   return 'outlierFlagged' in c;
 }
 
+function formatCandlePrice(val: number, pairLabel: string): string {
+  const parts = pairLabel.split(/[/_]/).map((s) => s.trim().toUpperCase());
+  const quote = parts[1] ?? 'USD';
+  const isUsdQuote = quote === 'USD' || quote === 'USDC' || quote === 'USDT' || quote === 'BUCK' || quote === 'AUSD';
+  if (isUsdQuote) return formatTokenPriceUsd(val);
+  if (!Number.isFinite(val) || val <= 0) return `0 ${quote}`;
+  if (val >= 100) return `${val.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${quote}`;
+  if (val >= 1) return `${val.toFixed(4)} ${quote}`;
+  if (val >= 0.0001) return `${val.toFixed(6).replace(/0+$/, '')} ${quote}`;
+  return `${val.toPrecision(3)} ${quote}`;
+}
+
 export const TradesAndCandlesCanvas: React.FC<{
   candles: readonly (OhlcvCandle | NativeOhlcvCandle)[];
   pairLabel: string;
@@ -94,7 +106,7 @@ export const TradesAndCandlesCanvas: React.FC<{
       ctx.lineTo(w - pad.r, gy);
       ctx.stroke();
       const val = maxP - (pSpan * i) / 2;
-      ctx.fillText(formatTokenPriceUsd(val), w - pad.r + 6, gy + 3);
+      ctx.fillText(formatCandlePrice(val, pairLabel), w - pad.r + 6, gy + 3);
     }
 
     const slotW = plotW / Math.max(1, candles.length);
@@ -137,7 +149,7 @@ export const TradesAndCandlesCanvas: React.FC<{
       ctx.fillStyle = up ? 'rgba(70,168,116,0.45)' : 'rgba(217,90,102,0.45)';
       ctx.fillRect(cx - bodyW / 2, volAreaTop + (volAreaH - vh), bodyW, vh);
     });
-  }, [candles]);
+  }, [candles, pairLabel]);
 
   const handleMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (candles.length === 0) return;
@@ -195,7 +207,7 @@ export const TradesAndCandlesCanvas: React.FC<{
       {active && (
         <div className="tabular-mono mb-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px]" style={{ color: 'var(--text-primary)' }}>
           <span>
-            O {formatTokenPriceUsd(active.open)} · H {formatTokenPriceUsd(active.high)} · L {formatTokenPriceUsd(active.low)} · C {formatTokenPriceUsd(active.close)} · Vol {active.volumeBase >= 1000 ? active.volumeBase.toLocaleString(undefined, { maximumFractionDigits: 0 }) : active.volumeBase.toFixed(2)}
+            O {formatCandlePrice(active.open, pairLabel)} · H {formatCandlePrice(active.high, pairLabel)} · L {formatCandlePrice(active.low, pairLabel)} · C {formatCandlePrice(active.close, pairLabel)} · Vol {active.volumeBase >= 1000 ? active.volumeBase.toLocaleString(undefined, { maximumFractionDigits: 0 }) : active.volumeBase.toFixed(2)}
           </span>
           {activeFlagged && (
             <span style={{ color: 'var(--warn)' }}>

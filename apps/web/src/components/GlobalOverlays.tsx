@@ -319,10 +319,9 @@ export const ShortcutsModal: React.FC = () => {
   if (!open) return null;
 
   const rows: Array<[string, string]> = [
-    ['1 – 9 / 0 / -', 'Switch between workspace pages'],
+    ['1 – 7 / 0 / -', 'Switch between workspace pages'],
     ['⌘K / Ctrl+K', 'Open Command Palette search'],
     ['H', 'Toggle Cinema Mode (3D view)'],
-    ['C', 'Toggle 3D callout labels'],
     ['P', 'Switch Simple / Pro mode'],
     ['M', 'Mute / unmute audio'],
     ['?', 'Show keyboard shortcuts'],

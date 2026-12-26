@@ -425,6 +425,8 @@ export const DeepBookPanel: React.FC = () => {
     [book, simSide, simSizeDraft],
   );
 
+  const amountDraftRef = React.useRef(amountDraft);
+  amountDraftRef.current = amountDraft;
   const runCounterRef = React.useRef(0);
   const abortRef = React.useRef<AbortController | null>(null);
 
@@ -491,11 +493,11 @@ export const DeepBookPanel: React.FC = () => {
     setLadderBusy(true);
     try {
       const steps = [
-        { label: '0.5×', amt: Math.max(0.1, Number((baseAmt * 0.5).toFixed(4))) },
+        { label: '0.5×', amt: Number((baseAmt * 0.5).toPrecision(6)) },
         { label: '1×', amt: baseAmt },
-        { label: '5×', amt: Number((baseAmt * 5).toFixed(4)) },
-        { label: '10×', amt: Number((baseAmt * 10).toFixed(4)) },
-      ];
+        { label: '5×', amt: Number((baseAmt * 5).toPrecision(6)) },
+        { label: '10×', amt: Number((baseAmt * 10).toPrecision(6)) },
+      ].filter((s) => Number.isFinite(s.amt) && s.amt > 0);
       const quotes = await Promise.all(
         steps.map((s) => fetchMultiDexDirect({ from: fromToken, to: toToken, amountIn: s.amt })),
       );
@@ -561,9 +563,12 @@ export const DeepBookPanel: React.FC = () => {
       if (ohlcvRes && ohlcvRes.candles.length > 0) {
         setOhlcvCandles(ohlcvRes.candles);
         setCandleSourceLabel('DeepBook v3 Candles');
-      } else {
+      } else if (tradesRes.length > 0) {
         setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, 5 * 60_000));
-        setCandleSourceLabel('Trade tape fallback');
+        setCandleSourceLabel(`Derived from last ${tradesRes.length} trades`);
+      } else {
+        setOhlcvCandles([]);
+        setCandleSourceLabel('No live candles available');
       }
       setRecentTrades(tradesRes.slice(0, 18));
       if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
@@ -608,7 +613,7 @@ export const DeepBookPanel: React.FC = () => {
         setFromToken(nextFrom);
         setToToken(match);
         setTab('router');
-        void runLiveMultiDex(nextFrom, match, amountDraft);
+        void runLiveMultiDex(nextFrom, match, amountDraftRef.current);
         return () => abortRef.current?.abort();
       }
       if (targetCoin.includes('::')) {
@@ -620,14 +625,14 @@ export const DeepBookPanel: React.FC = () => {
             const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
             setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
             setToToken(customTok);
-            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraft);
+            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraftRef.current);
           });
         return () => abortRef.current?.abort();
       }
     }
     void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, SUPPORTED_SWAP_TOKENS[3]!, '10');
     return () => abortRef.current?.abort();
-  }, [runLiveMultiDex, handleRefreshLiveBook, pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, amountDraft]);
+  }, [runLiveMultiDex, handleRefreshLiveBook, pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey]);
 
   React.useEffect(() => {
     if (!initRef.current) return;
@@ -648,7 +653,7 @@ export const DeepBookPanel: React.FC = () => {
         setFromToken(nextFrom);
         setToToken(match);
         setTab('router');
-        void runLiveMultiDex(nextFrom, match, amountDraft);
+        void runLiveMultiDex(nextFrom, match, amountDraftRef.current);
       } else if (targetCoin.includes('::')) {
         setTab('router');
         void getCoinMetadataLive(targetCoin, 'mainnet')
@@ -658,11 +663,11 @@ export const DeepBookPanel: React.FC = () => {
             const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
             setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
             setToToken(customTok);
-            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraft);
+            void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraftRef.current);
           });
       }
     }
-  }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex, amountDraft]);
+  }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex]);
 
   const filteredPools = allPools.filter((p) =>
     !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_')),
@@ -883,20 +888,37 @@ export const DeepBookPanel: React.FC = () => {
               const bestQuote = quotedVenues.find((q) => q.isBest) ?? quotedVenues[0];
               const worstOut = saneVenues.length >= 2 ? Math.min(...saneVenues.map((q) => q.amountOut)) : liveRoute.bestAmountOut;
               const savingsOut = Math.max(0, liveRoute.bestAmountOut - worstOut);
+              const fromUpper = fromToken.symbol.toUpperCase();
+              const isUsdStable = ['USDC', 'USDT', 'BUCK', 'AUSD', 'USDSUI'].includes(fromUpper);
+              const fromUnitUsd =
+                fromUpper === 'SUI'
+                  ? (liveSuiUsd > 0 ? liveSuiUsd : 0)
+                  : isUsdStable
+                    ? 1
+                    : marketInfo?.found && marketInfo.coinType.toLowerCase() === fromToken.coinType.toLowerCase()
+                      ? marketInfo.priceUsd
+                      : marketInfo?.found && liveRoute.bestAmountOut > 0 && Number(amountDraft) > 0
+                        ? (liveRoute.bestAmountOut * marketInfo.priceUsd) / Number(amountDraft)
+                        : 0;
               const advisor = analyzeSwapExecutionRisk({
                 route: liveRoute,
-                tradeUsd: Number(amountDraft) * (fromToken.symbol === 'SUI' && liveSuiUsd > 0 ? liveSuiUsd : 1),
+                tradeUsd: fromUnitUsd > 0 ? Number(amountDraft) * fromUnitUsd : 0,
                 totalPoolLiquidityUsd: marketInfo?.totalLiquidityUsd,
                 volatility24hPct: marketInfo?.priceChange24h,
               });
-              const bestLink = buildOfficialDexSwapUrl(bestQuote?.venueId ?? 'cetus', fromToken.coinType, toToken.coinType);
+              const bestLink = buildOfficialDexSwapUrl(
+                bestQuote?.venueId ?? 'cetus',
+                fromToken.coinType,
+                toToken.coinType,
+                { fromSymbol: fromToken.symbol, toSymbol: toToken.symbol },
+              );
               const quickDexes: ReadonlyArray<{ id: string; label: string }> = [
                 { id: 'cetus', label: 'Cetus' },
                 { id: 'aftermath', label: 'Aftermath' },
-                { id: 'sevenk', label: '7K Aggregator' },
                 { id: 'turbos', label: 'Turbos' },
                 { id: 'bluefin', label: 'Bluefin' },
                 { id: 'flowx', label: 'FlowX' },
+                { id: 'momentum', label: 'Momentum' },
               ];
               return (
                 <div
@@ -935,7 +957,10 @@ export const DeepBookPanel: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="mr-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Launch pair directly:</span>
                     {quickDexes.map((dx) => {
-                      const dest = buildOfficialDexSwapUrl(dx.id, fromToken.coinType, toToken.coinType);
+                      const dest = buildOfficialDexSwapUrl(dx.id, fromToken.coinType, toToken.coinType, {
+                        fromSymbol: fromToken.symbol,
+                        toSymbol: toToken.symbol,
+                      });
                       return (
                         <a
                           key={dx.id}
@@ -955,11 +980,104 @@ export const DeepBookPanel: React.FC = () => {
               );
             })()}
 
-            {/* Borderless Quote Comparison Table (only quoted venues; failures tucked neatly below) */}
+            {/* Grouped Quote Comparison Table: Meta-Aggregators vs Direct Single-Pool Depth */}
             {(() => {
               const allQuotes = liveRoute?.quotes ?? [];
               const quotedRows = allQuotes.filter((q) => q.ok && q.amountOut > 0);
+              const saneRows = quotedRows.filter((q) => !q.isOutlier);
+              const outlierRows = quotedRows.filter((q) => q.isOutlier);
+              const aggregatorRows = saneRows.filter((q) => q.venueTier === 'aggregator' || q.venueId === 'cetus_meta' || q.venueId === 'aftermath_sor');
+              const directPoolRows = saneRows.filter((q) => !(q.venueTier === 'aggregator' || q.venueId === 'cetus_meta' || q.venueId === 'aftermath_sor'));
               const unquotedRows = allQuotes.filter((q) => !q.ok || q.amountOut <= 0);
+              const renderQuoteRow = (q: (typeof quotedRows)[number], showSinglePoolNote = false) => {
+                const isExpanded = expandedVenue === q.venueId;
+                const dexLink = buildOfficialDexSwapUrl(q.venueId, fromToken.coinType, toToken.coinType, {
+                  fromSymbol: fromToken.symbol,
+                  toSymbol: toToken.symbol,
+                });
+                const deepBookPoolMatch =
+                  q.venueId === 'deepbook'
+                    ? allPools.find(
+                        (p) =>
+                          p.toUpperCase() === `${fromToken.symbol.toUpperCase()}_${toToken.symbol.toUpperCase()}` ||
+                          p.toUpperCase() === `${toToken.symbol.toUpperCase()}_${fromToken.symbol.toUpperCase()}`,
+                      )
+                    : undefined;
+                return (
+                  <div
+                    key={q.venueId}
+                    style={{
+                      background: q.isBest ? 'var(--accent-soft)' : 'transparent',
+                      borderColor: 'var(--line)',
+                    }}
+                  >
+                    <div className="grid h-11 grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] items-center gap-2 px-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
+                        className="flex min-w-0 items-center gap-2 text-left"
+                      >
+                        <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {q.venueLabel}
+                          {showSinglePoolNote ? ' (pool)' : ''}
+                        </span>
+                        {q.isBest && (
+                          <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
+                        )}
+                      </button>
+                      <span className="tabular-mono text-right font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                      </span>
+                      <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        {q.avgFeeBps}bps
+                      </span>
+                      <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {q.latencyMs}ms
+                      </span>
+                      <div className="text-right">
+                        {deepBookPoolMatch ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPoolKey(deepBookPoolMatch);
+                              setTab('canyon');
+                              void handleRefreshLiveBook(deepBookPoolMatch);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-medium transition hover:opacity-80"
+                            style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)', color: 'var(--accent)' }}
+                          >
+                            Book
+                          </button>
+                        ) : (
+                          <a
+                            href={dexLink.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-medium transition hover:opacity-80"
+                            style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)', color: 'var(--accent)' }}
+                          >
+                            Trade <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {isExpanded && q.hops.length > 0 && (
+                      <div className="space-y-1 px-2 pb-2.5 pt-1 text-[10px]" style={{ borderTop: '1px solid var(--line)' }}>
+                        {q.hops.map((h, i) => (
+                          <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap justify-between gap-2" style={{ color: 'var(--text-secondary)' }}>
+                            <span>{h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong style={{ color: 'var(--text-primary)' }}>{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})</span>
+                            <span>fee {h.feeBps}bps</span>
+                          </div>
+                        ))}
+                        <p className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                          1 {fromToken.symbol} = {q.effectivePrice} {toToken.symbol} · Est. gas {q.gasEstimateSui} SUI{liveSuiUsd > 0 ? ` · SUI $${liveSuiUsd}` : ''}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              };
               return (
                 <>
                   <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
@@ -971,7 +1089,7 @@ export const DeepBookPanel: React.FC = () => {
                       <span className="text-right">Output ({toToken.symbol})</span>
                       <span className="text-right">Fee</span>
                       <span className="text-right">Time</span>
-                      <span className="text-right">Official DEX</span>
+                      <span className="text-right">Open</span>
                     </div>
 
                     {routingBusy && !liveRoute && (
@@ -986,76 +1104,38 @@ export const DeepBookPanel: React.FC = () => {
                       </p>
                     )}
 
-                    {quotedRows.map((q) => {
-                      const isExpanded = expandedVenue === q.venueId;
-                      const dexLink = buildOfficialDexSwapUrl(q.venueId, fromToken.coinType, toToken.coinType);
-                      return (
-                        <div
-                          key={q.venueId}
-                          style={{
-                            background: q.isBest ? 'var(--accent-soft)' : 'transparent',
-                            borderColor: 'var(--line)',
-                          }}
-                        >
-                          <div className="grid h-11 grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] items-center gap-2 px-2 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
-                              className="flex min-w-0 items-center gap-2 text-left"
-                            >
-                              <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{q.venueLabel}</span>
-                              {q.isBest && (
-                                <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
-                              )}
-                              {q.isOutlier && (
-                                <span
-                                  className="tabular-mono shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                  style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
-                                  title={q.outlierReason}
-                                >
-                                  OUTLIER
-                                </span>
-                              )}
-                            </button>
-                            <span className="tabular-mono text-right font-medium" style={{ color: 'var(--text-primary)' }}>
-                              {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })}
-                            </span>
-                            <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                              {q.avgFeeBps}bps
-                            </span>
-                            <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {q.latencyMs}ms
-                            </span>
-                            <div className="text-right">
-                              <a
-                                href={dexLink.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-medium transition hover:opacity-80"
-                                style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)', color: 'var(--accent)' }}
-                              >
-                                Trade <ExternalLink className="h-2.5 w-2.5" />
-                              </a>
-                            </div>
-                          </div>
+                    {aggregatorRows.length > 0 && (
+                      <div className="bg-[var(--surface-inset)] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'var(--text-secondary)' }}>
+                        Meta-Aggregators (matches DEX website default routing)
+                      </div>
+                    )}
+                    {aggregatorRows.map((q) => renderQuoteRow(q, false))}
 
-                          {isExpanded && q.hops.length > 0 && (
-                            <div className="space-y-1 px-2 pb-2.5 pt-1 text-[10px]" style={{ borderTop: '1px solid var(--line)' }}>
-                              {q.hops.map((h, i) => (
-                                <div key={`${q.venueId}-hop-${i}`} className="tabular-mono flex flex-wrap justify-between gap-2" style={{ color: 'var(--text-secondary)' }}>
-                                  <span>{h.splitPct > 0 ? `${h.splitPct}%` : 'hop'} · <strong style={{ color: 'var(--text-primary)' }}>{h.protocol}</strong> ({h.fromCoin} → {h.toCoin})</span>
-                                  <span>fee {h.feeBps}bps</span>
-                                </div>
-                              ))}
-                              <p className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
-                                1 {fromToken.symbol} = {q.effectivePrice} {toToken.symbol} · Est. gas {q.gasEstimateSui} SUI{liveSuiUsd > 0 ? ` · SUI $${liveSuiUsd}` : ''}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {directPoolRows.length > 0 && (
+                      <div className="bg-[var(--surface-inset)] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'var(--text-secondary)' }}>
+                        Single-Venue Direct Pools (excludes cross-DEX aggregator hops)
+                      </div>
+                    )}
+                    {directPoolRows.map((q) => renderQuoteRow(q, true))}
                   </div>
+
+                  {outlierRows.length > 0 && (
+                    <details className="rounded-md px-3 py-2 text-[11px]" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}>
+                      <summary className="cursor-pointer font-medium" style={{ color: 'var(--warn)' }}>
+                        {outlierRows.length} thin single-pool quote(s) hidden ({outlierRows.map((o) => o.venueLabel).join(', ')}) — their websites route via aggregators
+                      </summary>
+                      <div className="mt-2 divide-y" style={{ borderColor: 'var(--line)' }}>
+                        {outlierRows.map((q) => (
+                          <div key={q.venueId} className="flex items-center justify-between py-1.5">
+                            <span>{q.venueLabel} (single pool only)</span>
+                            <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>
+                              {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol} · {q.outlierReason}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
 
                   {unquotedRows.length > 0 && (
                     <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>

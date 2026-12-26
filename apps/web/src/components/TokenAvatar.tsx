@@ -5,7 +5,7 @@ import { getCoinMetadataLive, fetchDexScreenerTokenLive, padSuiHex64 } from '@lo
  * Live Sui Token Avatar (`TokenAvatar.tsx`):
  *  1. Displays explicit `iconUrl` (from GeckoTerminal / DexScreener) if passed
  *  2. Uses instant verified CDN icon map for all major Sui ecosystem coins & memecoins
- *  3. Resolves live on-chain `CoinMetadata.iconUrl` (rewriting `ipfs://` -> `https://ipfs.io/ipfs/`)
+ *  3. Resolves live on-chain `CoinMetadata.iconUrl` (rewriting `ipfs://` across HTTPS IPFS gateways)
  *  4. Falls back to DexScreener `info.imageUrl` when on-chain metadata lacks an image
  *  5. Falls back gracefully to a tinted monogram only if all image sources fail
  */
@@ -61,30 +61,42 @@ const VERIFIED_BY_COINTYPE: Readonly<Record<string, string>> = {
 const LOFI_CDN_FALLBACK =
   'https://cdn.dexscreener.com/cms/images/af69e4eebc3ebb04d6440799c415e2640107fe923411c3b39a55563745553460?width=256&height=256&quality=90&format=auto';
 
-function normalizeIconUrl(raw?: string | null): string | null {
-  if (!raw) return null;
+const IPFS_GATEWAYS = [
+  'https://cloudflare-ipfs.com/ipfs/',
+  'https://dweb.link/ipfs/',
+  'https://ipfs.io/ipfs/',
+] as const;
+
+function normalizeIconUrls(raw?: string | null): string[] {
+  if (!raw) return [];
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return [];
   if (trimmed.startsWith('ipfs://')) {
     const cid = trimmed.slice('ipfs://'.length).replace(/^ipfs\//, '');
-    return cid && /^[a-zA-Z0-9._\-/]+$/.test(cid) ? `https://ipfs.io/ipfs/${cid}` : null;
+    return cid && /^[a-zA-Z0-9._\-/]+$/.test(cid)
+      ? IPFS_GATEWAYS.map((gw) => `${gw}${cid}`)
+      : [];
   }
   // Block protocol-relative `//evil.example` URLs while permitting local root paths.
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return trimmed;
+    return [trimmed];
   }
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
-    return trimmed;
+    return [trimmed];
   }
   if (trimmed.startsWith('https://')) {
     try {
       const parsed = new URL(trimmed);
-      return parsed.protocol === 'https:' ? parsed.toString() : null;
+      return parsed.protocol === 'https:' ? [parsed.toString()] : [];
     } catch {
-      return null;
+      return [];
     }
   }
-  return null;
+  return [];
+}
+
+function normalizeIconUrl(raw?: string | null): string | null {
+  return normalizeIconUrls(raw)[0] ?? null;
 }
 
 const BRAND_COLORS: Record<string, { bg: string; fg: string }> = {
@@ -194,8 +206,9 @@ export const TokenAvatar: React.FC<{
   const symUpper = symbol.trim().toUpperCase();
   const candidates = React.useMemo(() => {
     const list: string[] = [];
-    const explicit = normalizeIconUrl(iconUrl);
-    if (explicit) list.push(explicit);
+    for (const u of normalizeIconUrls(iconUrl)) {
+      if (!list.includes(u)) list.push(u);
+    }
     const known = getKnownIcon(symUpper, coinType);
     if (known && !list.includes(known)) list.push(known);
     if (symUpper === 'LOFI' && !list.includes(LOFI_CDN_FALLBACK)) list.push(LOFI_CDN_FALLBACK);
@@ -250,7 +263,7 @@ export const TokenAvatar: React.FC<{
           width: size,
           height: size,
           border: '1px solid var(--line)',
-          background: symUpper === 'DEEP' || symUpper === 'WAL' || symUpper === 'SBLUB' ? '#0f172a' : 'var(--surface-inset)',
+          background: symUpper === 'DEEP' || symUpper === 'WAL' || symUpper === 'BLUB' ? '#0f172a' : 'var(--surface-inset)',
         }}
       />
     );

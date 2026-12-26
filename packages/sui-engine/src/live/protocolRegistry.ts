@@ -4,6 +4,8 @@ import {
   LOFI_PACKAGE_ID,
   SUI_COIN_TYPE,
   USDC_MAINNET_TYPE,
+  isCanonicalSuiCoinType,
+  toShortSuiCoinType,
 } from '@lofi-citadel/shared-types';
 
 /**
@@ -182,63 +184,93 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
 export const OFFICIAL_DEX_URLS: Record<string, string> = {
   cetus_meta: 'https://app.cetus.zone/swap',
   cetus: 'https://app.cetus.zone/swap',
-  turbos: 'https://app.turbos.finance',
+  turbos: 'https://app.turbos.finance/#/trade',
   bluefin: 'https://trade.bluefin.io/swap',
   deepbook: 'https://deepbook.tech',
   flowx: 'https://flowx.finance/swap',
   aftermath_sor: 'https://aftermath.finance/trade',
   aftermath: 'https://aftermath.finance/trade',
-  sevenk: 'https://7k.ag/swap',
   momentum: 'https://app.mmt.finance/trade',
 };
 
+const KNOWN_DEX_SYMBOL_BY_SHORT_TYPE: Readonly<Record<string, string>> = {
+  [SUI_COIN_TYPE.toLowerCase()]: 'SUI',
+  [USDC_MAINNET_TYPE.toLowerCase()]: 'USDC',
+  [DEEP_MAINNET_TYPE.toLowerCase()]: 'DEEP',
+  [LOFI_COIN_TYPE.toLowerCase()]: 'LOFI',
+  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal': 'WAL',
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::cetus': 'CETUS',
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin': 'USDT',
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub': 'BLUB',
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng': 'HIPPO',
+};
+
+function resolveVenueCoinParam(coinType: string, mode: 'short_type' | 'symbol_or_type', fallbackSymbol?: string): string {
+  const short = toShortSuiCoinType(coinType);
+  if (mode === 'short_type') return short;
+  if (isCanonicalSuiCoinType(short)) return 'SUI';
+  const known = KNOWN_DEX_SYMBOL_BY_SHORT_TYPE[short.toLowerCase()];
+  if (known) return known;
+  if (fallbackSymbol && /^[A-Za-z0-9]{1,12}$/.test(fallbackSymbol.trim())) {
+    return fallbackSymbol.trim().toUpperCase();
+  }
+  return short;
+}
+
 /**
- * Builds pre-filled Official DEX deep-links so users trade directly on Cetus, Aftermath,
- * 7K, Turbos, Bluefin, or FlowX without ever signing swaps through a third-party router.
+ * Builds pre-filled Official DEX deep-links using each venue's real URL format
+ * (short `0x2::sui::SUI`, unencoded `::` for Turbos hash router, and ticker slugs
+ * for Aftermath/Bluefin/FlowX) so users never land on wrong default `USDC -> SUI` pairs.
  */
 export function buildOfficialDexSwapUrl(
   venueId: string,
   fromCoinType: string,
   toCoinType: string,
+  opts?: { fromSymbol?: string; toSymbol?: string },
 ): { label: string; url: string } {
-  const fromEnc = encodeURIComponent(fromCoinType.trim());
-  const toEnc = encodeURIComponent(toCoinType.trim());
+  const fromShort = toShortSuiCoinType(fromCoinType);
+  const toShort = toShortSuiCoinType(toCoinType);
+  const fromSlug = resolveVenueCoinParam(fromShort, 'symbol_or_type', opts?.fromSymbol);
+  const toSlug = resolveVenueCoinParam(toShort, 'symbol_or_type', opts?.toSymbol);
+  const fromKnown = isCanonicalSuiCoinType(fromShort) ? 'SUI' : KNOWN_DEX_SYMBOL_BY_SHORT_TYPE[fromShort.toLowerCase()];
+  const toKnown = isCanonicalSuiCoinType(toShort) ? 'SUI' : KNOWN_DEX_SYMBOL_BY_SHORT_TYPE[toShort.toLowerCase()];
   const v = venueId.trim().toLowerCase();
 
-  if (v.includes('cetus') || v.includes('deepbook')) {
+  if (v.includes('deepbook')) {
     return {
-      label: v.includes('deepbook') ? 'Cetus (DeepBook v3)' : 'Cetus',
-      url: `https://app.cetus.zone/swap?from=${fromEnc}&to=${toEnc}`,
+      label: 'DeepBook v3',
+      url: 'https://deepbook.tech',
     };
   }
   if (v.includes('aftermath')) {
     return {
       label: 'Aftermath',
-      url: `https://aftermath.finance/trade?from=${fromEnc}&to=${toEnc}`,
-    };
-  }
-  if (v === '7k' || v.includes('sevenk')) {
-    return {
-      label: '7K Aggregator',
-      url: `https://7k.ag/swap/${fromEnc}-${toEnc}`,
+      url: `https://aftermath.finance/trade?from=${fromKnown ?? encodeURIComponent(fromShort)}&to=${toKnown ?? encodeURIComponent(toShort)}`,
     };
   }
   if (v.includes('turbos')) {
+    // Keep raw `::` inside hash query — Turbos SPA fails to parse `%3A%3A`.
     return {
       label: 'Turbos',
-      url: `https://app.turbos.finance/#/trade?input=${fromEnc}&output=${toEnc}`,
+      url: `https://app.turbos.finance/#/trade?input=${fromShort}&output=${toShort}`,
     };
   }
   if (v.includes('bluefin')) {
     return {
       label: 'Bluefin',
-      url: `https://trade.bluefin.io/swap/${fromEnc}-${toEnc}`,
+      url:
+        fromKnown && toKnown
+          ? `https://trade.bluefin.io/swap/${fromKnown}-${toKnown}`
+          : `https://trade.bluefin.io/swap/${encodeURIComponent(fromShort)}-${encodeURIComponent(toShort)}`,
     };
   }
   if (v.includes('flowx')) {
     return {
       label: 'FlowX',
-      url: `https://flowx.finance/swap?coinIn=${fromEnc}&coinOut=${toEnc}`,
+      url:
+        fromKnown && toKnown
+          ? `https://flowx.finance/swap/${fromKnown}-${toKnown}`
+          : `https://flowx.finance/swap?coinIn=${encodeURIComponent(fromShort)}&coinOut=${encodeURIComponent(toShort)}`,
     };
   }
   if (v.includes('momentum') || v.includes('mmt')) {
@@ -247,9 +279,13 @@ export function buildOfficialDexSwapUrl(
       url: 'https://app.mmt.finance/trade',
     };
   }
+  // Cetus web router uses `/swap/<shortFromCoinType>/<shortToCoinType>` with unencoded `::`
+  // (query params like `?from=&to=` are stripped back to default USDC -> SUI).
+  void fromSlug;
+  void toSlug;
   return {
     label: 'Cetus',
-    url: `https://app.cetus.zone/swap?from=${fromEnc}&to=${toEnc}`,
+    url: `https://app.cetus.zone/swap/${fromShort}/${toShort}`,
   };
 }
 

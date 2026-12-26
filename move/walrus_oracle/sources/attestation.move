@@ -54,6 +54,7 @@ public struct AttestationRound has key {
     approvers: VecSet<address>,
     approver_caps: VecSet<ID>,
     rejectors: VecSet<address>,
+    rejector_caps: VecSet<ID>,
     finalized: bool,
     rejected: bool,
     created_at_ms: u64,
@@ -214,6 +215,7 @@ public fun open_attestation_round(
         approvers: vec_set::empty(),
         approver_caps: vec_set::empty(),
         rejectors: vec_set::empty(),
+        rejector_caps: vec_set::empty(),
         finalized: false,
         rejected: false,
         created_at_ms: now,
@@ -259,13 +261,15 @@ public fun vote_attestation(
     assert!(!round.approvers.contains(&voter), EAlreadyVoted);
     assert!(!round.approver_caps.contains(&cap_id), EAlreadyVoted);
     assert!(!round.rejectors.contains(&voter), EAlreadyVoted);
+    assert!(!round.rejector_caps.contains(&cap_id), EAlreadyVoted);
 
     if (approve) {
         round.approvers.insert(voter);
         round.approver_caps.insert(cap_id);
     } else {
-        // Track cap ID on reject votes too so transferring 1 CuratorCap across wallets cannot unilaterally veto a round!
-        round.approver_caps.insert(cap_id);
+        // Track rejector cap IDs separately so approver_caps stays strictly approvals
+        // while still preventing 1 CuratorCap from casting multiple votes!
+        round.rejector_caps.insert(cap_id);
         round.rejectors.insert(voter);
         let active_total = blob_proof::active_curator_count(registry);
         // Mark rejected once remaining possible approvals can never reach quorum.

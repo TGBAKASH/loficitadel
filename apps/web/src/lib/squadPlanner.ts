@@ -759,7 +759,16 @@ export async function signSquadMissionPqc(mission: SquadMissionResult): Promise<
 }
 
 export async function verifySquadMissionPqc(mission: SquadMissionResult) {
-  return verifyAgentChain(mission.posts);
+  if (!mission.agentPubKeyB64) {
+    return {
+      allValid: false,
+      selfSigned: false,
+      brokenIndex: 0,
+      reason: 'Missing pinned agent public key — refusing unverified self-signed chain.',
+      checkedCount: 0,
+    };
+  }
+  return verifyAgentChain(mission.posts, mission.agentPubKeyB64);
 }
 
 export function tamperSquadMission(mission: SquadMissionResult, index = 1): SquadMissionResult {

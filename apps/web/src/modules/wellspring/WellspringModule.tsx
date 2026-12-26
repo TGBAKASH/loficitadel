@@ -100,10 +100,11 @@ export const WellspringPanel: React.FC = () => {
 
   const handleTestnetDryRun = async () => {
     setDryRunning(true);
-    setDryRunNote('Building real @mysten/sui Transaction & simulating via Sui Testnet GraphQL…');
+    const probeSui = 0.1;
+    setDryRunNote(`Building Testnet probe (${probeSui} SUI, capped for faucet safety) & simulating via Sui Testnet GraphQL…`);
     try {
       const sender = walletAddress ?? '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
-      const mist = BigInt(Math.max(100_000_000, Math.round(Math.min(0.25, donateSui * 0.01) * 1e9)));
+      const mist = BigInt(Math.round(probeSui * 1e9));
       const built = buildSuiDonationTx({
         recipient: LOFI_FOUNDATION_TREASURY,
         expectedRecipient: LOFI_FOUNDATION_TREASURY,
@@ -115,7 +116,7 @@ export const WellspringPanel: React.FC = () => {
       }
       const sim = await dryRunSuiTransaction(built.tx, sender, 'testnet');
       if (sim.ok) {
-        setDryRunNote(`DRY-RUN PASS (Testnet) · compGas=${sim.gasComputationMist} MIST · storage=${sim.gasStorageMist} MIST · changes=${sim.balanceChanges.length}`);
+        setDryRunNote(`DRY-RUN PASS (Testnet 0.10 SUI probe) · compGas=${sim.gasComputationMist} MIST · storage=${sim.gasStorageMist} MIST · changes=${sim.balanceChanges.length}`);
         pushToast({ tone: 'success', title: 'Sui Testnet Dry-Run Passed', message: `Real gas simulated: ${(Number(sim.netGasMist) / 1e9).toFixed(5)} SUI` });
       } else {
         setDryRunNote(`Testnet dry-run failed: ${sim.error ?? 'insufficient testnet balance or RPC error'}`);
@@ -132,7 +133,7 @@ export const WellspringPanel: React.FC = () => {
       <text x="72" y="106" fill="#d49a3a" font-family="monospace" font-size="16" letter-spacing="3">LOFI FOUNDATION · CLEAN WATER CERTIFICATE (DEMO)</text>
       <text x="72" y="182" fill="#f0f1ed" font-family="sans-serif" font-size="48" font-weight="700">${escapeXml(liters.toLocaleString())} Liters</text>
       <text x="72" y="232" fill="#a0a6ad" font-family="sans-serif" font-size="22">${escapeXml(site.country)} — ${escapeXml(site.region)}</text>
-      <text x="72" y="302" fill="#6ea8e0" font-family="monospace" font-size="18">Contribution: ${donateSui} SUI  ·  Treasury: ${LOFI_FOUNDATION_TREASURY.slice(0, 14)}…69c</text>
+      <text x="72" y="302" fill="#6ea8e0" font-family="monospace" font-size="18">Contribution: ${donateSui} ${escapeXml(donateCoin)}  ·  Treasury: ${LOFI_FOUNDATION_TREASURY.slice(0, 14)}…69c</text>
       <text x="72" y="346" fill="#a0a6ad" font-family="monospace" font-size="14">Timestamp: ${new Date().toISOString()}</text>
       <text x="72" y="454" fill="#d49a3a" font-family="monospace" font-size="15">DEMO PRESET — NOT AN ON-CHAIN RECEIPT</text>
     </svg>`;
@@ -140,18 +141,26 @@ export const WellspringPanel: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lofi-water-cert-${site.id}-${donateSui}sui.svg`;
+    a.download = `lofi-water-cert-${site.id}-${donateSui}${donateCoin.toLowerCase()}.svg`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handleFireDonationAndCert = () => {
+    const suiEquivalent =
+      donateCoin === 'SUI'
+        ? donateSui
+        : donateCoin === 'USDC' && liveSuiUsd > 0
+          ? donateSui / liveSuiUsd
+          : donateCoin === 'LOFI' && liveSuiUsd > 0 && liveLofiUsd > 0
+            ? (donateSui * liveLofiUsd) / liveSuiUsd
+            : 0;
     recordDonation({
       siteId: site.id,
-      amountSui: donateSui,
+      amountSui: Number(suiEquivalent.toFixed(4)),
       litersFunded: liters,
       source: 'direct',
-      donorLabel: 'citadel-guest.sui',
+      donorLabel: 'glacier-guest.sui',
     });
     const blobId = `wat_${site.id.replace('-', '')}_${Date.now().toString(36)}`;
     pinArtifact({
@@ -164,8 +173,8 @@ export const WellspringPanel: React.FC = () => {
     downloadCertificateSvg();
     pushToast({
       tone: 'success',
-      title: 'Certificate Downloaded & Pinned',
-      message: `${donateSui} SUI arc fired to ${site.country} (~${liters.toLocaleString()} L).`,
+      title: 'Demo Certificate Downloaded & Pinned Locally',
+      message: `${donateSui} ${donateCoin} demo estimate for ${site.country} (~${liters.toLocaleString()} L).`,
     });
   };
 
@@ -220,7 +229,16 @@ export const WellspringPanel: React.FC = () => {
             label="Treasury (Live SUI)"
             value={liveLedger ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI` : '—'}
             accent="gold"
+            caption={liveLedger ? `+$${Number(liveLedger.usdcBalance).toFixed(2)} USDC · ex. wWAL` : undefined}
           />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+          <a href="https://www.lofifoundation.com/project" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: 'var(--accent)' }}>
+            Official project sites (Umerkot, Kharan, Jacobabad, Puerto Rico) ↗
+          </a>
+          <a href="https://donate.lofifoundation.com" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: 'var(--accent)' }}>
+            Live impact dashboard ↗
+          </a>
         </div>
 
         {/* UTC Solar Terminator Control */}

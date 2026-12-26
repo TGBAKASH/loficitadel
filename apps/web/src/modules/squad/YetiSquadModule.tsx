@@ -886,7 +886,7 @@ export const YetiSquadPanel: React.FC<{
               setDrawerOpen(true);
             }
           }}
-          className="pointer-events-auto absolute bottom-5 left-4 z-20 inline-flex h-9 items-center gap-1.5 border px-3.5 text-[12px] font-medium transition hover:brightness-110 sm:left-6"
+          className="pointer-events-auto absolute bottom-28 left-4 z-20 inline-flex h-9 items-center gap-1.5 border px-3.5 text-[12px] font-medium transition hover:brightness-110 sm:left-6 xl:bottom-5"
           style={{
             background: 'rgba(7, 16, 29, 0.86)',
             borderColor: 'rgba(229, 154, 60, 0.42)',

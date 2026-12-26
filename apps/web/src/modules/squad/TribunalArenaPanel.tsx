@@ -122,6 +122,7 @@ export const TribunalArenaPanel: React.FC = () => {
     const { policy, proposal, simulation } = createBaseScenario(now);
     const sim = simulateOutage ? { ...simulation, available: false, error: 'Simulated validator RPC outage' } : simulation;
     const res = runRedTeamScenario(id, { policy, baseProposal: proposal, baseSimulation: sim, nowMs: now });
+    setSuiteSummary(null);
     setSingleResult(res);
     setEvents([
       { type: 'AI_PROPOSAL_CREATED', timestampMs: now, actor: 'router', summary: `Baseline valid PTB drafted for policy ${policy.policyId}.` },
@@ -186,6 +187,7 @@ export const TribunalArenaPanel: React.FC = () => {
       nowMs: now,
     });
     setSingleResult(null);
+    setSuiteSummary(null);
     setEvents(trace.events);
     const rec = buildTribunalEvidenceReceipt({
       missionId: `tribunal_clean_${now}`,
@@ -248,7 +250,7 @@ export const TribunalArenaPanel: React.FC = () => {
             >
               {TRIBUNAL.packageId.slice(0, 8)}…{TRIBUNAL.packageId.slice(-4)}
             </a>
-            , <strong style={{ color: 'var(--text-primary)' }}>9/9 tests passed</strong>). Rust crate (
+            , <strong style={{ color: 'var(--text-primary)' }}>10/10 Move unit tests passed</strong>). Rust crate (
             <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
             <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>.eif</code> PCR0/1/2 pinning — zero fake attestations claimed.
           </p>
@@ -348,7 +350,7 @@ export const TribunalArenaPanel: React.FC = () => {
         <div className="rounded-[4px] border p-3" style={{ borderColor: 'var(--warn)', background: 'var(--bg)' }}>
           <div className="mb-2 flex items-center justify-between">
             <span className="font-medium" style={{ color: 'var(--text-primary)' }}>Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
-            <span className="tabular-mono text-[10px]" style={{ color: 'var(--warn)' }}>RTX 4050 · AgX · OptiX Denoised</span>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--warn)' }}>Pre-rendered Offline · AgX Denoised</span>
           </div>
           <video
             src="/cinematics/the_trial_begins.webm"

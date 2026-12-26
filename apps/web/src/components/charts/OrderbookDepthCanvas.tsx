@@ -7,6 +7,14 @@ import type { OrderbookLevel } from '@lofi-citadel/shared-types';
  * crosshair price/notional inspection, and Matte Precision colors.
  */
 
+function formatOrderbookPrice(val: number): string {
+  if (!Number.isFinite(val) || val <= 0) return '—';
+  if (val >= 1000) return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (val >= 1) return val.toFixed(4);
+  if (val >= 0.0001) return val.toFixed(6).replace(/0+$/, '');
+  return val.toPrecision(3);
+}
+
 export const OrderbookDepthCanvas: React.FC<{
   bids: readonly OrderbookLevel[];
   asks: readonly OrderbookLevel[];
@@ -173,10 +181,10 @@ export const OrderbookDepthCanvas: React.FC<{
       // Footer labels
       ctx.fillStyle = textMuted;
       ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillText(points.minP.toFixed(4), pad.l, h - 6);
-      const midStr = midPrice > 0 ? midPrice.toFixed(4) : '—';
+      ctx.fillText(formatOrderbookPrice(points.minP), pad.l, h - 6);
+      const midStr = midPrice > 0 ? formatOrderbookPrice(midPrice) : '—';
       ctx.fillText(`Mid ${midStr}`, Math.max(pad.l + 40, w / 2 - 28), h - 6);
-      const maxStr = points.maxP.toFixed(4);
+      const maxStr = formatOrderbookPrice(points.maxP);
       ctx.fillText(maxStr, Math.max(pad.l + 80, w - pad.r - maxStr.length * 6.2), h - 6);
 
       if (mouseX !== null) {

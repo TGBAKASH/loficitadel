@@ -129,6 +129,7 @@ export interface LiveRouteHop {
 export interface LiveDexQuote {
   readonly venueId: string;
   readonly venueLabel: string;
+  readonly venueTier?: 'aggregator' | 'direct_pool';
   readonly source: 'cetus_v3' | 'aftermath_sor';
   readonly ok: boolean;
   readonly error?: string;
@@ -290,6 +291,7 @@ export function parseCetusV3Response(params: {
   return {
     venueId: params.venueId,
     venueLabel: params.venueLabel,
+    venueTier: params.venueId === 'cetus_meta' ? 'aggregator' : 'direct_pool',
     source: 'cetus_v3',
     ok: true,
     amountInRaw: params.amountInRaw.toString(),
@@ -398,6 +400,7 @@ export function parseAftermathSorResponse(params: {
   return {
     venueId: 'aftermath_sor',
     venueLabel: 'Aftermath SOR',
+    venueTier: 'aggregator',
     source: 'aftermath_sor',
     ok: true,
     amountInRaw: params.amountInRaw.toString(),

@@ -1,5 +1,6 @@
 import React from 'react';
 import { CalendarClock, ExternalLink, Layers, UserCheck } from 'lucide-react';
+import type { EdgeErrorCode } from '@lofi-citadel/shared-types';
 import {
   classifyWalletMirror,
   computeShannonEntropyBits,
@@ -164,9 +165,9 @@ export const WalletMirrorCard: React.FC<{
         balance?: string;
         asOfCheckpoint?: number;
         verifiedAsOfDriftSeconds?: number;
-        error?: string;
+        error?: EdgeErrorCode;
       };
-      if (res.status === 503 && data.error === 'inodra_key_not_configured') {
+      if (res.status === 503 && data.error === 'intel_source_unavailable') {
         setArchiveMsg('Past-date archive requires INODRA_API_KEY configured on the Cloudflare Worker.');
       } else if (!res.ok) {
         setArchiveMsg(`Archive lookup failed: ${data.error ?? `HTTP ${res.status}`}`);

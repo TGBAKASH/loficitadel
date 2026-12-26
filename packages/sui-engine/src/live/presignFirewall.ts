@@ -102,11 +102,12 @@ function base64ToBytes(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(clean, 'base64'));
 }
 
-function parseBigIntSafe(raw: string): bigint {
-  return /^-?\d+$/.test(raw.trim()) ? BigInt(raw.trim()) : 0n;
+function parseBigIntSafe(raw: string): bigint | null {
+  const clean = raw.trim();
+  return /^-?\d+$/.test(clean) ? BigInt(clean) : null;
 }
 
-function inspectDecodedCommandRisks(bytes: Uint8Array): { hasCapCall: boolean; transferCount: number } {
+function inspectDecodedCommandRisks(bytes: Uint8Array): { hasCapCall: boolean; transferCount: number; parseError: boolean } {
   try {
     const parsed = Transaction.from(bytes);
     const data = parsed.getData();
@@ -118,14 +119,15 @@ function inspectDecodedCommandRisks(bytes: Uint8Array): { hasCapCall: boolean; t
       } else if (cmd.$kind === 'MoveCall') {
         const mc = cmd.MoveCall;
         const text = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
-        if (/(UpgradeCap|TreasuryCap|DenyCap|AdminCap|KioskOwnerCap|set_authorized|transfer_cap)/i.test(text)) {
+        if (/(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|set_authorized|transfer_cap)/i.test(text)) {
           hasCapCall = true;
         }
       }
     }
-    return { hasCapCall, transferCount };
+    return { hasCapCall, transferCount, parseError: false };
   } catch {
-    return { hasCapCall: false, transferCount: 0 };
+    // Fail closed if bytes cannot be parsed into structured PTB commands!
+    return { hasCapCall: false, transferCount: 0, parseError: true };
   }
 }
 
@@ -189,7 +191,7 @@ export async function analyzeUnsignedTxBlastRadius(params: {
 
   try {
     const sim = await sharedSuiTransport.simulateRawTransaction(network, bytes);
-    const netGasSui = Number(parseBigIntSafe(sim.netGasMist)) / 1e9;
+    const netGasSui = Number(parseBigIntSafe(sim.netGasMist) ?? 0n) / 1e9;
 
     // Fetch real on-chain decimals for unknown coins in parallel (best-effort; marks unverified if missing)
     const uniqueTypes = Array.from(new Set(sim.balanceChanges.map((bc) => bc.coinType)));
@@ -222,7 +224,7 @@ export async function analyzeUnsignedTxBlastRadius(params: {
 
     const deltas: FirewallBalanceDelta[] = sim.balanceChanges.map((bc) => {
       const meta = metaMap.get(bc.coinType) ?? { symbol: 'COIN', decimals: 9, verified: false };
-      const rawBig = parseBigIntSafe(bc.amount);
+      const rawBig = parseBigIntSafe(bc.amount) ?? 0n;
       const val = Number(rawBig) / Math.pow(10, meta.decimals);
       return {
         owner: bc.owner,
@@ -242,14 +244,14 @@ export async function analyzeUnsignedTxBlastRadius(params: {
     const relevantIns = deltas.filter(
       (d) => d.direction === 'IN' && (!senderFilter || d.owner.toLowerCase() === senderFilter),
     );
-    // Only verified major ecosystem coins count as legitimate value received (blocks 1-unit bait-token bypass!)
-    const verifiedMajorIns = relevantIns.filter((d) =>
-      VERIFIED_MAJOR_COINS.has(canonicalizeCoinType(d.coinType)),
-    );
+    // Require meaningful incoming value (prevents 1-raw-unit major-coin bait flipping drain verdict to SAFE!).
+    const verifiedMajorIns = relevantIns.filter((d) => {
+      if (!VERIFIED_MAJOR_COINS.has(canonicalizeCoinType(d.coinType))) return false;
+      const raw = parseBigIntSafe(d.amountRaw) ?? 0n;
+      return raw >= 10_000n;
+    });
     const suspiciousBaitIns = relevantIns.filter(
-      (d) =>
-        !VERIFIED_MAJOR_COINS.has(canonicalizeCoinType(d.coinType)) &&
-        parseBigIntSafe(d.amountRaw) <= 1_000n,
+      (d) => (parseBigIntSafe(d.amountRaw) ?? 0n) > 0n && (parseBigIntSafe(d.amountRaw) ?? 0n) < 10_000n,
     );
     const suiOut = relevantOuts
       .filter((d) => isCanonicalNativeSui(d.coinType))
@@ -287,6 +289,21 @@ export async function analyzeUnsignedTxBlastRadius(params: {
         simulationSuccess: true,
         verdict: 'HIGH_RISK',
         headline: 'Spoofed / look-alike coin detected',
+        plainEnglish: lines,
+        netGasSui,
+        balanceDeltas: deltas,
+        latencyMs: sim.latencyMs,
+      };
+    }
+
+    if (cmdRisk.parseError) {
+      lines.push('Could not decode raw PTB commands locally for capability inspection — review every line carefully before signing.');
+      return {
+        live: true,
+        network,
+        simulationSuccess: true,
+        verdict: 'HIGH_RISK',
+        headline: 'Unparsed transaction commands (fail-closed)',
         plainEnglish: lines,
         netGasSui,
         balanceDeltas: deltas,

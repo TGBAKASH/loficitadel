@@ -222,7 +222,7 @@ export const ToastStack: React.FC<{
   if (toasts.length === 0 || typeof document === 'undefined') return null;
   const visible = toasts.slice(-2);
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-3 bottom-4 z-[2600] flex flex-col gap-2 sm:left-auto sm:right-5 sm:bottom-5 sm:w-80">
+    <div className="pointer-events-none fixed inset-x-3 top-16 z-[2600] flex flex-col gap-2 sm:left-auto sm:right-5 sm:top-16 sm:w-80">
       {visible.map((t) => {
         const dot =
           t.tone === 'success'

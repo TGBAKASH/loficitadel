@@ -87,7 +87,7 @@ export async function inspectDirectOnChainPoolsLive(params: {
 }): Promise<DirectPoolXrayReport> {
   const network = params.network ?? 'mainnet';
   const coinFull = normCoinFull(params.coinType);
-  const suiUsd = params.suiUsd > 0 ? params.suiUsd : 0.59;
+  const suiUsd = Number.isFinite(params.suiUsd) && params.suiUsd > 0 ? params.suiUsd : 0;
   const quoteTargets: ReadonlyArray<{ sym: 'SUI' | 'USDC'; coinType: string; dec: number; usd: number }> = [
     { sym: 'SUI', coinType: SUI_NORM, dec: 9, usd: suiUsd },
     { sym: 'USDC', coinType: USDC_MAINNET, dec: 6, usd: 1 },

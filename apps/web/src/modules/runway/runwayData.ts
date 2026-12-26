@@ -301,7 +301,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
       {
         id: 'glitch-board',
         pinNumber: 2,
-        name: 'Citadel Carving Deck',
+        name: 'Glacier Carving Deck',
         category: 'Back Gear',
         points: 220,
         pinX: 68,
@@ -444,7 +444,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
           { id: 'sov-crown-brass', available: true, option: 'Burnished Brass' },
         ],
         thumbIcon: 'crown',
-        description: 'Sculpted five-point crown reserved for Citadel elders.',
+        description: 'Sculpted five-point crown reserved for Glacier elders.',
         equipKey: 'crown',
       },
       {
@@ -469,7 +469,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
       {
         id: 'sov-chain',
         pinNumber: 3,
-        name: 'Citadel Heirloom Chain',
+        name: 'Glacier Heirloom Chain',
         category: 'Medallion',
         points: 220,
         pinX: 50,
@@ -482,7 +482,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
           { id: 'sov-chain-pair', available: true, option: 'Stacked Pair' },
         ],
         thumbIcon: 'link',
-        description: 'Heavy brushed link bearing the verified Citadel seal.',
+        description: 'Heavy brushed link bearing the verified Glacier seal.',
       },
     ],
   },

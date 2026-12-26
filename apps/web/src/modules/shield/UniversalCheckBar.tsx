@@ -331,16 +331,24 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const sym = res.report.metadata?.symbol ?? res.market?.symbol ?? 'COIN';
             const decimals = res.report.metadata?.decimals ?? 9;
 
-            void inspectUpgradeCapAndVersionsLive(pkg, coinNet)
-              .catch(() => null)
-              .then((up) => {
-                if (checkSeqRef.current === seq && up) setUpgradeCapInfo(up);
-              });
-            void inspectMoveBytecodeLive(pkg, coinNet, runMoveBytecodeAnalysisOffThread)
-              .catch(() => null)
-              .then((abi) => {
-                if (checkSeqRef.current === seq && abi) setAbiReport(abi);
-              });
+            if (res.report.upgradeCap?.live) {
+              setUpgradeCapInfo(res.report.upgradeCap);
+            } else {
+              void inspectUpgradeCapAndVersionsLive(pkg, coinNet)
+                .catch(() => null)
+                .then((up) => {
+                  if (checkSeqRef.current === seq && up) setUpgradeCapInfo(up);
+                });
+            }
+            if (res.report.bytecodeAudit?.live) {
+              setAbiReport(res.report.bytecodeAudit);
+            } else {
+              void inspectMoveBytecodeLive(pkg, coinNet, runMoveBytecodeAnalysisOffThread)
+                .catch(() => null)
+                .then((abi) => {
+                  if (checkSeqRef.current === seq && abi) setAbiReport(abi);
+                });
+            }
 
             if (coinType) {
               setHoldersBusy(true);
@@ -497,7 +505,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   inspectDirectPoolsDirect({
                     coinType,
                     decimals,
-                    suiUsd: suiPx.price > 0 ? suiPx.price : 0.59,
+                    suiUsd: suiPx.price > 0 ? suiPx.price : 0,
                     network: coinNet,
                   }),
                 )
@@ -653,19 +661,31 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
             const supplyLocked = !tCap || tCap.ownerKind === 'Immutable' || tCap.wrappedImmutableBurnOnly === true;
             const freezeNone = !dCap || dCap.ownerKind === 'Immutable';
-            const canSell = rep.honeypot.tested && rep.honeypot.sellable;
+            const cliffFallback = exitCliff.find((r) => r.ok && r.usdSize <= 250);
+            const canSell = (rep.honeypot.tested && rep.honeypot.sellable) || Boolean(cliffFallback);
+            const sellTested = rep.honeypot.tested || Boolean(cliffFallback);
+            const sellRetentionPct = rep.honeypot.tested
+              ? rep.honeypot.retentionPct
+              : (cliffFallback?.retentionPct ?? 0);
             const liqText = result.market?.found ? formatUsdCompact(result.market.totalLiquidityUsd) : 'No indexed pool';
+            const isVerifiedOfficial = result.authenticity.status === 'verified_official';
+            const upgradeWarning =
+              upgradeCapInfo?.status === 'HOT_EOA_UPGRADEABLE'
+                ? isVerifiedOfficial
+                  ? ' Note: official deployer wallet holds UpgradeCap.'
+                  : ' Caution: unlisted deployer hot wallet holds UpgradeCap and can alter contract logic.'
+                : '';
 
             explanation =
               rep.honeypot.verdict === 'HONEYPOT_RISK'
                 ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
-                : `${result.authenticity.status === 'verified_official' ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${rep.honeypot.retentionPct}% retained in round-trip test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}${upgradeCapInfo?.status === 'HOT_EOA_UPGRADEABLE' ? ' Verified official token; deployer wallet holds UpgradeCap.' : ''}`;
+                : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
 
             pills = [
               {
                 label: 'Can You Sell?',
-                value: rep.honeypot.tested ? (canSell ? `Yes (${rep.honeypot.retentionPct}%)` : 'Blocked / Low') : 'Unquoted',
-                tone: canSell ? 'ok' : rep.honeypot.tested ? 'risk' : 'neutral',
+                value: sellTested ? (canSell ? `Yes (${sellRetentionPct}%)` : 'Blocked / Low') : 'Unquoted',
+                tone: canSell ? 'ok' : sellTested ? 'risk' : 'neutral',
               },
               {
                 label: 'Supply Fixed?',
@@ -761,9 +781,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         const coinType = rep.coinType ?? rep.packageId;
         const dexLinks = rep.coinType
           ? [
-              buildOfficialDexSwapUrl('cetus', suiTok.coinType, rep.coinType),
-              buildOfficialDexSwapUrl('aftermath', suiTok.coinType, rep.coinType),
-              buildOfficialDexSwapUrl('sevenk', suiTok.coinType, rep.coinType),
+              buildOfficialDexSwapUrl('cetus', suiTok.coinType, rep.coinType, { fromSymbol: 'SUI', toSymbol: sym }),
+              buildOfficialDexSwapUrl('aftermath', suiTok.coinType, rep.coinType, { fromSymbol: 'SUI', toSymbol: sym }),
+              buildOfficialDexSwapUrl('flowx', suiTok.coinType, rep.coinType, { fromSymbol: 'SUI', toSymbol: sym }),
+              buildOfficialDexSwapUrl('momentum', suiTok.coinType, rep.coinType, { fromSymbol: 'SUI', toSymbol: sym }),
             ]
           : [];
         const totalTxns = (mkt?.buys24h ?? 0) + (mkt?.sells24h ?? 0);
@@ -772,7 +793,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         const totalDirectCash = directPools?.totalRealQuoteUsd ?? 0;
         const totalDirectPaper = directPools?.totalPaperTokenUsd ?? 0;
         const cashDenom = totalDirectCash + totalDirectPaper;
-        const realCashPct = cashDenom > 0 ? (totalDirectCash / cashDenom) * 100 : (mkt?.totalLiquidityUsd ? 50 : 0);
+        const realCashPct = cashDenom > 0 ? (totalDirectCash / cashDenom) * 100 : 0;
 
         return (
           <div

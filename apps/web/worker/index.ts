@@ -11,6 +11,8 @@
  *   - Strictly server-side API keys (`env.TIDE_API_KEY`, `env.INODRA_API_KEY`) — NEVER leaked
  */
 
+import type { EdgeErrorCode } from '@lofi-citadel/shared-types';
+
 export interface Env {
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
@@ -20,7 +22,7 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -67,14 +69,23 @@ export function checkEdgeRateLimit(
   nowMs = Date.now(),
 ): { allowed: boolean; retryAfterSec: number } {
   const cfg = bucketName === 'paid' ? PAID_RATE_LIMIT : PUBLIC_RATE_LIMIT;
-  const key = `${bucketName}:${clientIp || 'unknown'}`;
+  const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
+  const key = `${bucketName}:${safeIp}`;
   if (rateBuckets.size > MAX_RATE_BUCKETS) {
     for (const [k, v] of rateBuckets.entries()) {
       if (v.resetAt <= nowMs) rateBuckets.delete(k);
     }
     if (rateBuckets.size > MAX_RATE_BUCKETS) {
-      const oldestKey = rateBuckets.keys().next().value;
-      if (oldestKey) rateBuckets.delete(oldestKey);
+      // Evict the bucket closest to expiring instead of dropping an active hot bucket blindly.
+      let evictKey: string | null = null;
+      let soonestReset = Infinity;
+      for (const [k, v] of rateBuckets.entries()) {
+        if (v.resetAt < soonestReset) {
+          soonestReset = v.resetAt;
+          evictKey = k;
+        }
+      }
+      if (evictKey) rateBuckets.delete(evictKey);
     }
   }
   const existing = rateBuckets.get(key);
@@ -438,12 +449,13 @@ export default {
       if (!SUI_ADDR_RE.test(address)) {
         return edgeJsonResponse({ error: 'invalid_address' }, 400, originHeader);
       }
+      const SUI_GENESIS_MS = Date.parse('2023-05-03T00:00:00Z');
       const reqMs = ISO_8601_RE.test(at) ? Date.parse(at) : Number.NaN;
-      if (!Number.isFinite(reqMs) || reqMs > Date.now() + 60_000) {
-        return edgeJsonResponse({ error: 'invalid_at_timestamp' }, 400, originHeader);
+      if (!Number.isFinite(reqMs) || reqMs < SUI_GENESIS_MS || reqMs > Date.now() + 60_000) {
+        return edgeJsonResponse({ error: 'invalid_at_timestamp' satisfies EdgeErrorCode }, 400, originHeader);
       }
       if (!inodraKey) {
-        return edgeJsonResponse({ error: 'intel_source_unavailable' }, 503, originHeader);
+        return edgeJsonResponse({ error: 'intel_source_unavailable' satisfies EdgeErrorCode }, 503, originHeader);
       }
       const normAddr = `0x${address.replace(/^0x/i, '').toLowerCase().padStart(64, '0')}`;
       const normAt = new Date(reqMs).toISOString();
@@ -471,7 +483,7 @@ export default {
         );
         const text = await readBoundedResponseText(upstream);
         if (!upstream.ok) {
-          const negTtl = upstream.status === 404 || upstream.status === 429 ? NEGATIVE_CACHE_TTL_SEC : 0;
+          const negTtl = [401, 403, 404, 429, 502].includes(upstream.status) ? NEGATIVE_CACHE_TTL_SEC : 0;
           const res = edgeJsonResponse(
             {
               error:
@@ -512,7 +524,10 @@ export default {
           ? (inner.balances as Array<{ coinType?: string; balance?: string }>)
           : [];
         const suiEntry = balancesArr.find(
-          (b) => typeof b?.coinType === 'string' && b.coinType.toLowerCase().endsWith('::sui::sui'),
+          (b) =>
+            typeof b?.coinType === 'string' &&
+            normalizeCanonicalCoinType(b.coinType) ===
+              '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
         );
         const suiBalanceRaw =
           typeof inner.balance === 'string'
@@ -694,9 +709,10 @@ export default {
             300,
             { headers: { Authorization: `Bearer ${inodraKey}` } },
           );
-          if (r.ok || r.status === 404) return r;
+          if (r.ok) return r;
+          // On 404 from Inodra, fall through to Tide so valid coin-holder data isn't hidden!
         } catch {
-          // Fall through to Tide only on upstream failure/timeout (not cached 404s)
+          // Fall through to Tide on upstream failure/timeout or 404
         }
       }
       try {

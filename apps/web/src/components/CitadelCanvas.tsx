@@ -381,19 +381,10 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
     [lastLiveAuditReport, presetAudit],
   );
   const liveClusters = React.useMemo(() => {
-    const pools = swarm.pools;
-    if (pools.length > 0) {
-      return buildHolderClusterReport(
-        swarm.target || '0x0',
-        pools.map((p, i) => ({
-          address: `0x${p.dexId.slice(0, 8)}${String(i).padStart(4, '0')}`,
-          balance: Math.max(1, Math.round(p.liquidityUsd)),
-          funder: p.dexId,
-        })),
-      );
-    }
+    // NEVER convert DEX liquidity pools into fake whale holder clusters!
+    // Use real holder/cluster data only when supplied by an actual holder-forensics scan.
     return buildHolderClusterReport(swarm.target || '0x0', []);
-  }, [swarm.target, swarm.pools]);
+  }, [swarm.target]);
 
   React.useEffect(() => {
     sharedQualityGovernor.setPreset(qualityPreset);

@@ -20,7 +20,7 @@ export const MOVE_ABORT_CODES: Record<string, CitadelErrorDescriptor> = {
     symbol: 'ENotAdmin',
     module: 'citadel_core::config',
     httpStatus: 403,
-    simpleMessage: 'Only protocol stewards can change Citadel settings.',
+    simpleMessage: 'Only protocol stewards can change Glacier settings.',
     proMessage: 'Caller lacks citadel_core::config::AdminCap capability.',
     retryable: false,
   },
@@ -56,7 +56,7 @@ export const MOVE_ABORT_CODES: Record<string, CitadelErrorDescriptor> = {
     symbol: 'EVersionMismatch',
     module: 'citadel_core::config',
     httpStatus: 409,
-    simpleMessage: 'Please refresh — a newer version of the Citadel contract is active.',
+    simpleMessage: 'Please refresh — a newer version of the Glacier contract is active.',
     proMessage: 'config.version != CURRENT_PACKAGE_VERSION; migration gate aborted execution.',
     retryable: false,
   },
@@ -65,7 +65,7 @@ export const MOVE_ABORT_CODES: Record<string, CitadelErrorDescriptor> = {
     symbol: 'EUnauthorizedModule',
     module: 'citadel_core::registry',
     httpStatus: 403,
-    simpleMessage: 'This module is not approved to write to the Citadel registry.',
+    simpleMessage: 'This module is not approved to write to the Glacier registry.',
     proMessage: 'Module witness/address absent from ModuleRegistry allowlist.',
     retryable: false,
   },
@@ -141,7 +141,7 @@ export const MOVE_ABORT_CODES: Record<string, CitadelErrorDescriptor> = {
     symbol: 'EUnauthorizedXpSource',
     module: 'yeti_legends::yeti_pass',
     httpStatus: 403,
-    simpleMessage: 'XP can only come from verified Citadel modules.',
+    simpleMessage: 'XP can only come from verified Glacier modules.',
     proMessage: 'Missing authorized XP source witness in YetiLegendsRegistry.',
     retryable: false,
   },
@@ -261,13 +261,37 @@ export const API_ERROR_CODES = {
   NOT_FOUND: { code: 'NOT_FOUND', status: 404, simple: 'Requested resource was not found.' },
   RATE_LIMITED: { code: 'RATE_LIMITED', status: 429, simple: 'Too many requests — pause a moment and retry.' },
   UPSTREAM_UNAVAILABLE: { code: 'UPSTREAM_UNAVAILABLE', status: 502, simple: 'Sui or Walrus node is temporarily busy.' },
-  INTERNAL_ERROR: { code: 'INTERNAL_ERROR', status: 500, simple: 'Something went wrong inside the Citadel.' },
+  INTERNAL_ERROR: { code: 'INTERNAL_ERROR', status: 500, simple: 'Something went wrong inside Glacier.' },
   PROMPT_INJECTION_BLOCKED: { code: 'PROMPT_INJECTION_BLOCKED', status: 400, simple: 'Unsafe instruction detected and quarantined.' },
   SIGNATURE_REPLAY: { code: 'SIGNATURE_REPLAY', status: 401, simple: 'Expired or replayed signature rejected.' },
   GAS_RELAY_CAP_REACHED: { code: 'GAS_RELAY_CAP_REACHED', status: 429, simple: 'Daily testnet gas relay limit reached.' },
 } as const;
 
 export type ApiErrorCode = keyof typeof API_ERROR_CODES;
+
+/**
+ * Shared Cloudflare Edge Worker error contract imported by BOTH `apps/web/worker/index.ts`
+ * and browser callers (`WalletMirrorCard.tsx`, etc.) so string drift fails TypeScript immediately.
+ */
+export const EDGE_ERROR_CODES = [
+  'intel_source_unavailable',
+  'invalid_address',
+  'invalid_at_timestamp',
+  'invalid_coin_type',
+  'invalid_pool',
+  'invalid_query',
+  'not_found',
+  'upstream_rate_limited',
+  'upstream_timeout',
+  'upstream_payload_too_large',
+  'upstream_error',
+  'holders_upstream_error',
+  'as_of_timestamp_mismatch',
+  'origin_not_allowed',
+  'rate_limit_exceeded',
+] as const;
+
+export type EdgeErrorCode = (typeof EDGE_ERROR_CODES)[number];
 
 export function lookupMoveError(code: number): CitadelErrorDescriptor | undefined {
   return Object.values(MOVE_ABORT_CODES).find((entry) => entry.code === code);

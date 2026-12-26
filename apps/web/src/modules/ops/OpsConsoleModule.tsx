@@ -21,6 +21,8 @@ export const OpsConsolePanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
   const fps = useCitadelStore((s) => s.fps);
   const p95Ms = useCitadelStore((s) => s.p95Ms);
+  const qualityPreset = useCitadelStore((s) => s.qualityPreset);
+  const is2DMode = qualityPreset === '2d';
   const backendMode = useCitadelStore((s) => s.backendMode);
   const backendLatencyMs = useCitadelStore((s) => s.backendLatencyMs);
   const setBackendStatus = useCitadelStore((s) => s.setBackendStatus);
@@ -79,7 +81,7 @@ export const OpsConsolePanel: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lofi-citadel-diagnostics-${Date.now()}.json`;
+    a.download = `glacier-diagnostics-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     pushToast({ tone: 'success', title: 'Diagnostics Exported', message: 'Saved JSON snapshot of telemetry & bus history.' });
@@ -106,8 +108,19 @@ export const OpsConsolePanel: React.FC = () => {
         }
       >
         <div className="grid grid-cols-2 gap-2">
-          <TelemetryMetric label="Render FPS" value={fps} accent="aqua" />
-          <TelemetryMetric label="p95 Frame" value={p95Ms} unit="ms" accent="ice" />
+          <TelemetryMetric
+            label="Render FPS"
+            value={is2DMode ? '2D' : fps}
+            accent="aqua"
+            caption={is2DMode ? 'WebGL off' : undefined}
+          />
+          <TelemetryMetric
+            label="p95 Frame"
+            value={is2DMode ? '—' : p95Ms}
+            unit={is2DMode ? undefined : 'ms'}
+            accent="ice"
+            caption={is2DMode ? 'No canvas' : undefined}
+          />
           <TelemetryMetric label="Gateway" value={serverMem} accent="aqua" caption={IS_GATEWAY_CONFIGURED ? 'SQLite WAL' : 'Optional VITE_API_BASE_URL'} />
           <TelemetryMetric label="Posture" value={pqcPosture.toUpperCase()} accent="aqua" caption="Client crypto active" />
         </div>

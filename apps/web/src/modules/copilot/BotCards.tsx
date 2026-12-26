@@ -14,6 +14,21 @@ import {
 import { formatUsdCompact } from '@lofi-citadel/sui-engine';
 import type { BotCard, BotProvenance } from '../../lib/copilotEngine';
 
+function fmtDepthSize(val: number): string {
+  if (!Number.isFinite(val) || val <= 0) return '0';
+  if (val >= 1000) return Math.round(val).toLocaleString();
+  if (val >= 1) return val.toFixed(2).replace(/\.?0+$/, '');
+  return val.toPrecision(3);
+}
+
+function fmtBookPrice(val: number): string {
+  if (!Number.isFinite(val) || val <= 0) return '—';
+  if (val >= 1000) return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (val >= 1) return val.toFixed(4);
+  if (val >= 0.0001) return val.toFixed(6).replace(/0+$/, '');
+  return val.toPrecision(3);
+}
+
 export interface BotCardActions {
   onOpenInspector: (target: string, network: 'mainnet' | 'testnet') => void;
   onOpenSwarm: (target: string, network: 'mainnet' | 'testnet') => void;
@@ -338,7 +353,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
             <div key={i} className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 text-[10px]">
               <div className="flex items-center justify-end gap-1">
                 <span className="tabular-mono" style={{ color: 'var(--ok)' }}>
-                  {r.bidBps !== null ? `${Math.round(r.bidCum).toLocaleString()}` : '—'}
+                  {r.bidBps !== null ? fmtDepthSize(r.bidCum) : '—'}
                 </span>
                 <div className="flex h-1.5 w-14 justify-end overflow-hidden rounded-[2px]" style={{ background: 'var(--bg)' }}>
                   <div className="h-full" style={{ width: `${(r.bidCum / maxCum) * 100}%`, background: 'var(--ok)' }} />
@@ -352,7 +367,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
                   <div className="h-full" style={{ width: `${(r.askCum / maxCum) * 100}%`, background: 'var(--danger)' }} />
                 </div>
                 <span className="tabular-mono" style={{ color: 'var(--danger)' }}>
-                  {r.askBps !== null ? `${Math.round(r.askCum).toLocaleString()}` : '—'}
+                  {r.askBps !== null ? fmtDepthSize(r.askCum) : '—'}
                 </span>
               </div>
             </div>
@@ -522,8 +537,8 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
             <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Bids</div>
             {card.bids.map((b, i) => (
               <div key={i} className="tabular-mono flex justify-between">
-                <span style={{ color: 'var(--ok)' }}>{b.price.toFixed(4)}</span>
-                <span style={{ color: 'var(--text-muted)' }}>{b.size.toFixed(0)}</span>
+                <span style={{ color: 'var(--ok)' }}>{fmtBookPrice(b.price)}</span>
+                <span style={{ color: 'var(--text-muted)' }}>{fmtDepthSize(b.size)}</span>
               </div>
             ))}
           </div>
@@ -531,8 +546,8 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
             <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Asks</div>
             {card.asks.map((a, i) => (
               <div key={i} className="tabular-mono flex justify-between">
-                <span style={{ color: 'var(--danger)' }}>{a.price.toFixed(4)}</span>
-                <span style={{ color: 'var(--text-muted)' }}>{a.size.toFixed(0)}</span>
+                <span style={{ color: 'var(--danger)' }}>{fmtBookPrice(a.price)}</span>
+                <span style={{ color: 'var(--text-muted)' }}>{fmtDepthSize(a.size)}</span>
               </div>
             ))}
           </div>

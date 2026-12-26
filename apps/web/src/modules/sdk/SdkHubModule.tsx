@@ -15,13 +15,13 @@ export const SdkHubPanel: React.FC = () => {
   const [explode, setExplode] = React.useState(0.25);
 
   // HMAC Verifier state
-  const [hmacSecret, setHmacSecret] = React.useState('citadel-demo-secret');
+  const [hmacSecret, setHmacSecret] = React.useState('glacier-demo-secret');
   const [hmacBody, setHmacBody] = React.useState('{"event":"waterDonation","liters":21250}');
   const [hmacSig, setHmacSig] = React.useState('');
   const [hmacStatus, setHmacStatus] = React.useState<string | null>(null);
 
-  // OpenAPI Tester state
-  const [endpoint, setEndpoint] = React.useState('/api/health');
+  // OpenAPI & Edge Tester state (defaults to live Cloudflare Edge routes when no local gateway is set)
+  const [endpoint, setEndpoint] = React.useState('/api/intel/status');
   const [apiOut, setApiOut] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -98,8 +98,12 @@ export const SdkHubPanel: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
+                if (!hmacSig.trim()) {
+                  setHmacStatus('Click Sign first (or paste an HMAC signature) before verifying.');
+                  return;
+                }
                 const expected = await hmacSha256HexBrowser(hmacSecret, hmacBody);
-                setHmacStatus(expected === hmacSig ? 'VERIFIED MATCH' : 'TAMPER DETECTED');
+                setHmacStatus(expected === hmacSig.trim() ? 'VERIFIED MATCH' : 'TAMPER DETECTED');
               }}
               className="btn-secondary rounded-[4px] px-2.5 py-1"
             >
@@ -108,24 +112,37 @@ export const SdkHubPanel: React.FC = () => {
           </div>
           {hmacSig && <p className="tabular-mono truncate" style={{ color: 'var(--text-muted)' }}>sig={hmacSig}</p>}
           {hmacStatus && (
-            <p className="font-medium" style={{ color: hmacStatus === 'TAMPER DETECTED' ? 'var(--danger)' : 'var(--ok)' }}>{hmacStatus}</p>
+            <p className="font-medium" style={{ color: hmacStatus === 'TAMPER DETECTED' ? 'var(--danger)' : hmacStatus.startsWith('Click Sign') ? 'var(--warn)' : 'var(--ok)' }}>{hmacStatus}</p>
           )}
         </div>
 
-        {/* Live OpenAPI Endpoint Tester */}
+        {/* Live Edge & OpenAPI Endpoint Tester */}
         <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
-          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>OpenAPI Gateway Tester</p>
+          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Edge &amp; OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
             <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
-              <option value="/api/health">GET /api/health</option>
-              <option value="/api/openapi.json">GET /api/openapi.json</option>
-              <option value="/api/squad/presets">GET /api/squad/presets</option>
-              <option value="/api/foundation/summary">GET /api/foundation/summary</option>
-              <option value="/api/walrus/blobs">GET /api/walrus/blobs</option>
+              <option value="/api/intel/status">GET /api/intel/status (Edge Live)</option>
+              <option value="/api/edge/deepbook/pools">GET /api/edge/deepbook/pools (Edge Live)</option>
+              <option value="/api/edge/deepbook/summary">GET /api/edge/deepbook/summary (Edge Live)</option>
+              <option value="/api/edge/intel/navi-pools">GET /api/edge/intel/navi-pools (Edge Live)</option>
+              <option value="/api/edge/intel/perps">GET /api/edge/intel/perps (Edge Live)</option>
+              <option value="/api/health">GET /api/health (Optional Gateway)</option>
+              <option value="/api/openapi.json">GET /api/openapi.json (Optional Gateway)</option>
             </select>
             <button
               type="button"
               onClick={async () => {
+                if (endpoint.startsWith('/api/edge/') || endpoint === '/api/intel/status') {
+                  const t0 = performance.now();
+                  try {
+                    const r = await fetch(endpoint);
+                    const data = await r.json();
+                    setApiOut(`${r.status} · ${Math.round(performance.now() - t0)}ms\n${JSON.stringify(data, null, 2).slice(0, 320)}`);
+                  } catch (err) {
+                    setApiOut(`EDGE ERROR · ${err instanceof Error ? err.message : 'unreachable'}`);
+                  }
+                  return;
+                }
                 const res = await probeOpenApiEndpoint(endpoint, 'GET');
                 setApiOut(`${res.status || 'OFFLINE'} · ${res.latencyMs}ms\n${JSON.stringify(res.data, null, 2).slice(0, 320)}`);
               }}
