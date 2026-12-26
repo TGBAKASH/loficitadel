@@ -143,12 +143,10 @@ export const SanctuaryOverview: React.FC<{
   onOpen3D?: () => void;
   onOpenTribunal?: () => void;
   isSplitPane?: boolean;
-  duskProgress?: number;
 }> = ({
   onOpen3D,
   onOpenTribunal,
   isSplitPane = false,
-  duskProgress = 0,
 }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
@@ -514,7 +512,7 @@ export const SanctuaryOverview: React.FC<{
           }
         >
           {/* Left Column: Editorial Serif Voice + Frameless Sui Omnibar */}
-          <div className="min-w-0 space-y-6">
+          <div className={isSplitPane ? 'min-w-0 space-y-6' : 'hero-parallax-copy min-w-0 space-y-6'}>
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <span className="eyebrow-label">Arctic Sui Sanctuary</span>
@@ -616,7 +614,7 @@ export const SanctuaryOverview: React.FC<{
 
           {/* Right Column: Minimal Hearth Entrance over the Full-Viewport Scroll-Darkening Igloo */}
           {!isSplitPane && (
-            <div className="min-w-0">
+            <div className="hero-parallax-hearth min-w-0">
               <IglooHearthPortalCard
                 onOpenRentRefund={() => openRefund(walletAddress ?? undefined)}
                 onOpenFirewall={() => {
@@ -833,6 +831,7 @@ export const SanctuaryOverview: React.FC<{
             : 'mx-auto w-full max-w-[1380px] px-4 pb-16 pt-8 sm:px-8 lg:px-12'
         }
       >
+        <ScrollReveal variant="scale" delayMs={60}>
         <div
           className="space-y-5 rounded-md p-5 sm:p-7"
           style={{
@@ -1134,12 +1133,13 @@ export const SanctuaryOverview: React.FC<{
           </div>
         )}
         </div>
+        </ScrollReveal>
       </section>
 
       {/* ================================================================
        * PARALLAX GLACIER CROSSING (Sunlit -> Deep Twilight Dusk)
        * ================================================================ */}
-      {!isSplitPane && <ParallaxGlacierDivider duskProgress={duskProgress} />}
+      {!isSplitPane && <ParallaxGlacierDivider />}
 
       {/* ================================================================
        * ELEVATION -240m — TWILIGHT FJORD HEARTH (Always Crisp Midnight!)
@@ -1224,6 +1224,7 @@ export const SanctuaryOverview: React.FC<{
                     src="/arctic/citadel_exterior_dusk.webp"
                     alt="Arctic twilight fortress exterior rendered in Blender Cycles"
                     aspectClass="aspect-[16/10]"
+                    priority
                     mask
                   />
                   <div className="flex items-center justify-between text-[13px]">
@@ -1240,6 +1241,7 @@ export const SanctuaryOverview: React.FC<{
                     src="/arctic/macro_ice_crystal.webp"
                     alt="Refracting hexagonal glacier ice crystals with amber bounce"
                     aspectClass="aspect-[16/10]"
+                    priority
                     mask
                   />
                   <div className="flex items-center justify-between text-[13px]">

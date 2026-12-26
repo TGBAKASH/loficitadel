@@ -99,7 +99,7 @@ test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
       document.documentElement.setAttribute('data-scrolled-dusk', '1');
       document.documentElement.style.setProperty('--dusk-t', '1');
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(600);
     const colors = await page.evaluate(() => {
       const tbl = document.querySelector('#elevation-table');
       const cs = tbl ? getComputedStyle(tbl) : null;

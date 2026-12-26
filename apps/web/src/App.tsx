@@ -61,6 +61,7 @@ import {
   pushAppRoute,
   syncDepthFromPopState,
 } from './lib/router';
+import { attachScrollEngine, type ScrollEngineHandle } from './lib/scrollEngine';
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
@@ -220,84 +221,96 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   const [surfaceMode, setSurfaceMode] = React.useState<ViewSurfaceMode>('terminal');
+  const [lensSweepKey, setLensSweepKey] = React.useState<number>(0);
   const [splitRatio, setSplitRatio] = React.useState<number>(0.48);
-  const [duskProgress, setDuskProgress] = React.useState<number>(0);
+  const [scrollZone, setScrollZone] = React.useState<number>(0);
   const [squadSubTab, setSquadSubTab] = React.useState<'chamber' | 'tribunal'>('chamber');
   const mainScrollRef = React.useRef<HTMLDivElement>(null);
-  const rafScrollRef = React.useRef<number | null>(null);
+  const scrollEngineRef = React.useRef<ScrollEngineHandle | null>(null);
   const view3D = surfaceMode !== 'terminal';
+  const switchSurfaceMode = React.useCallback((next: ViewSurfaceMode) => {
+    setSurfaceMode((cur) => {
+      if (cur !== next) setLensSweepKey((k) => k + 1);
+      return next;
+    });
+  }, []);
   const setView3D = React.useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setSurfaceMode((cur) => {
       const resolved = typeof next === 'function' ? next(cur !== 'terminal') : next;
-      return resolved ? 'stage' : 'terminal';
+      const target: ViewSurfaceMode = resolved ? 'stage' : 'terminal';
+      if (cur !== target) setLensSweepKey((k) => k + 1);
+      return target;
     });
   }, []);
 
-  const handleMainScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
-    const top = el.scrollTop;
-    const progress = Math.min(1, Math.max(0, top / maxScroll));
-    // Daylight -> Dusk transition ramps smoothly on Home; Check & Markets stay locked steady
-    if (district === 'sanctuary') {
-      const duskT = Math.min(1, Math.max(0, (progress - 0.34) / 0.44));
-      lastHomeDuskTRef.current = duskT;
-      if (rafScrollRef.current !== null) return;
-      rafScrollRef.current = window.requestAnimationFrame(() => {
-        rafScrollRef.current = null;
-        document.documentElement.style.setProperty('--sy', progress.toFixed(3));
-        document.documentElement.style.setProperty('--dusk-t', duskT.toFixed(3));
-        document.documentElement.setAttribute('data-scrolled-dusk', duskT >= 0.5 ? '1' : '0');
-        setDuskProgress(progress);
-      });
+  const isIglooAmbientPage = district === 'shield' || district === 'deepbook';
+  const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
+  const effectiveTheme: 'dark' | 'light' = isIglooAmbientPage ? (carriedMood ?? theme) : theme;
+
+  // Attach zero-re-render damped-spring GPU scroll driver (runs at native 60/120Hz outside React!)
+  React.useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el || surfaceMode === 'split' || (view3D && supports3D) || district === 'vault') {
+      scrollEngineRef.current?.destroy();
+      scrollEngineRef.current = null;
       return;
     }
-    if (rafScrollRef.current !== null) return;
-    rafScrollRef.current = window.requestAnimationFrame(() => {
-      rafScrollRef.current = null;
-      document.documentElement.style.setProperty('--sy', progress.toFixed(3));
-      setDuskProgress(progress);
+    const engine = attachScrollEngine(el, {
+      isHome: district === 'sanctuary',
+      isDark: effectiveTheme === 'dark',
+      onZoneChange: (z) => {
+        if (district === 'sanctuary') {
+          lastHomeDuskTRef.current = z.duskT;
+          setScrollZone(z.zoneIndex);
+        }
+      },
     });
-  }, [district]);
-
-  const isIglooAmbientPage = district === 'shield' || district === 'deepbook';
-  const effectiveTheme: 'dark' | 'light' = isIglooAmbientPage ? (carriedMood ?? theme) : theme;
+    scrollEngineRef.current = engine;
+    return () => {
+      engine.destroy();
+      if (scrollEngineRef.current === engine) scrollEngineRef.current = null;
+    };
+    // Re-attach cleanly when scrolling container remounts on route/view switches
+  }, [district, squadSubTab, surfaceMode, view3D, supports3D, effectiveTheme]);
 
   React.useEffect(() => {
     const prev = prevDistrictRef.current;
     prevDistrictRef.current = district;
     // Leaving Home -> carry whatever sky the user was currently viewing into Check / Markets
     if (prev === 'sanctuary' && (district === 'shield' || district === 'deepbook')) {
-      const homeLookedDark = theme === 'dark' || lastHomeDuskTRef.current >= 0.45;
+      const liveDusk = scrollEngineRef.current?.getDuskT() ?? lastHomeDuskTRef.current;
+      const homeLookedDark = theme === 'dark' || liveDusk >= 0.45;
       setCarriedMood(homeLookedDark ? 'dark' : 'light');
+    } else if (prev === 'squad' && (district === 'shield' || district === 'deepbook')) {
+      // Fix Full Report / Swap from 3D Squad Chamber: ALWAYS exit 3D stage to readable Terminal report!
+      setCarriedMood('dark');
+      switchSurfaceMode('terminal');
     } else if (district === 'sanctuary') {
       // Returning to Home always opens cleanly at top (0m) following the user's saved theme
       setCarriedMood(null);
       lastHomeDuskTRef.current = theme === 'dark' ? 1 : 0;
+      setScrollZone(theme === 'dark' ? 3 : 0);
     }
-  }, [district, theme]);
+  }, [district, theme, switchSurfaceMode]);
 
   React.useEffect(() => {
     // Keep DOM theme & dusk tokens synchronized immediately with zero flash
-    document.documentElement.style.setProperty('--sy', '0');
-    document.documentElement.style.setProperty('--dusk-t', effectiveTheme === 'dark' ? '1' : '0');
     document.documentElement.setAttribute('data-theme', effectiveTheme);
     document.documentElement.setAttribute('data-scrolled-dusk', effectiveTheme === 'dark' ? '1' : '0');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', effectiveTheme === 'dark' ? '#07101D' : '#F6F8FB');
-    setDuskProgress(0);
     if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+    scrollEngineRef.current?.reset({ isDark: effectiveTheme === 'dark', isHome: district === 'sanctuary' });
   }, [district, effectiveTheme]);
-
-  React.useEffect(() => {
-    return () => {
-      if (rafScrollRef.current !== null) window.cancelAnimationFrame(rafScrollRef.current);
-    };
-  }, []);
 
   const handleJumpElevation = React.useCallback((stopId: string) => {
     const el = document.getElementById(`elevation-${stopId}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!el) return;
+    if (scrollEngineRef.current) {
+      scrollEngineRef.current.scrollToElement(el, 12, 820);
+    } else {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }, []);
 
   React.useEffect(() => {
@@ -314,8 +327,6 @@ export const App: React.FC = () => {
     setCarriedMood(next);
     lastHomeDuskTRef.current = next === 'dark' ? 1 : 0;
   };
-
-  const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
 
   // Unlock Web Audio smoothly on the user's very first interaction (Chrome autoplay rule)
   React.useEffect(() => {
@@ -472,7 +483,8 @@ export const App: React.FC = () => {
   ) => {
     // Snapshot Home's sky darkness synchronously before district switches (prevents any 1-frame flash)
     if (district === 'sanctuary' && (id === 'shield' || id === 'deepbook')) {
-      const homeLookedDark = theme === 'dark' || lastHomeDuskTRef.current >= 0.45;
+      const liveDusk = scrollEngineRef.current?.getDuskT() ?? lastHomeDuskTRef.current;
+      const homeLookedDark = theme === 'dark' || liveDusk >= 0.45;
       setCarriedMood(homeLookedDark ? 'dark' : 'light');
     } else if (id === 'sanctuary') {
       setCarriedMood(null);
@@ -498,7 +510,6 @@ export const App: React.FC = () => {
       {(district === 'sanctuary' || district === 'shield' || district === 'deepbook') && !view3D ? (
         <IglooScrollBackdrop
           variant={district === 'sanctuary' ? 'hero-scroll' : 'ambient-page'}
-          duskProgress={effectiveTheme === 'dark' ? 1 : duskProgress}
           isDark={effectiveTheme === 'dark'}
         />
       ) : (
@@ -577,7 +588,7 @@ export const App: React.FC = () => {
             <ViewModeToggle
               mode={surfaceMode}
               supports3D={supports3D}
-              onChange={(m) => setSurfaceMode(m)}
+              onChange={switchSurfaceMode}
             />
             <button
               type="button"
@@ -819,19 +830,21 @@ export const App: React.FC = () => {
 
       {/* Main Content Stage */}
       <main className="relative z-10 flex-1 overflow-hidden">
+        {lensSweepKey > 0 && <div key={lensSweepKey} className="ice-lens-sweep" aria-hidden="true" />}
         {surfaceMode === 'split' && supports3D ? (
+          <div key="surface-split" className="mode-stage-enter h-full w-full">
           <SplitWorkspaceContainer
             splitRatio={splitRatio}
             onResize={setSplitRatio}
             leftPane={
               <RouteErrorBoundary resetKey={`${district}-split`}>
                 <React.Suspense fallback={<PanelFallback />}>
-                  {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => setSurfaceMode('stage')} isSplitPane />}
-                  {district === 'squad' && <YetiSquadPanel onOpen3D={() => setSurfaceMode('stage')} />}
+                  {district === 'sanctuary' && <SanctuaryOverview onOpen3D={() => switchSurfaceMode('stage')} isSplitPane />}
+                  {district === 'squad' && <YetiSquadPanel onOpen3D={() => switchSurfaceMode('stage')} />}
                   {district === 'walrus' && <WalrusArchivePanel />}
                   {district === 'deepbook' && <DeepBookPanel />}
                   {district === 'shield' && (
-                    <YetiShieldPanel onOpenSwarm3D={() => { setDistrict('squad'); setSurfaceMode('split'); }} />
+                    <YetiShieldPanel onOpenSwarm3D={() => { setDistrict('squad'); switchSurfaceMode('split'); }} />
                   )}
                   {district === 'wellspring' && <WellspringPanel />}
                 </React.Suspense>
@@ -872,6 +885,7 @@ export const App: React.FC = () => {
               </div>
             }
           />
+          </div>
         ) : (
           <>
             {view3D && supports3D && (
@@ -891,7 +905,7 @@ export const App: React.FC = () => {
               </div>
             ) : district === 'squad' && squadSubTab === 'chamber' && view3D && supports3D ? (
               !cinemaMode && (
-                <div className="glass-scope pointer-events-none absolute inset-0 z-20 overflow-hidden">
+                <div key="surface-squad-3d" className="glass-scope mode-stage-enter pointer-events-none absolute inset-0 z-20 overflow-hidden">
                   <React.Suspense fallback={<PanelFallback />}>
                     <YetiSquadPanel
                       is3DOverlay
@@ -902,12 +916,24 @@ export const App: React.FC = () => {
               )
             ) : view3D && supports3D ? (
               !cinemaMode && (
-                <div className="pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4 sm:p-6">
-                  <div className="glass-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1">
+                <div key={`surface-stage-${district}`} className="mode-stage-enter pointer-events-none relative z-20 flex h-full items-start justify-start overflow-hidden p-4 sm:p-6">
+                  <div className={`glass-scope pointer-events-auto max-h-[calc(100vh-110px)] overflow-y-auto pr-1 ${district === 'sanctuary' ? '' : 'stage-3d-overlay-panel p-5'}`}>
+                    {district !== 'sanctuary' && (
+                      <div className="mb-2 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => switchSurfaceMode('terminal')}
+                          className="inline-flex h-6 items-center gap-1 rounded-[4px] border px-2 text-[10.5px] font-medium text-[#b4c7dc] transition hover:bg-white/10 hover:text-white"
+                          style={{ borderColor: 'rgba(188, 214, 236, 0.22)' }}
+                        >
+                          ← Exit 3D Stage
+                        </button>
+                      </div>
+                    )}
                     <React.Suspense fallback={<PanelFallback />}>
                       {district === 'sanctuary' && (
                         <Overview3DHud
-                          onBack={() => setSurfaceMode('terminal')}
+                          onBack={() => switchSurfaceMode('terminal')}
                           onLaunchSwarm={(raw) => {
                             useCitadelStore.getState().requestCheckTarget(raw);
                           }}
@@ -917,7 +943,7 @@ export const App: React.FC = () => {
                       {district === 'deepbook' && <DeepBookPanel />}
                       {district === 'shield' && (
                         <YetiShieldPanel
-                          onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
+                          onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); switchSurfaceMode('stage'); }}
                         />
                       )}
                       {district === 'wellspring' && <WellspringPanel />}
@@ -928,19 +954,17 @@ export const App: React.FC = () => {
             ) : (
               <div
                 ref={mainScrollRef}
-                key={`${district}-${squadSubTab}`}
-                onScroll={handleMainScroll}
-                className="workspace-pane frost-route-enter relative z-10 h-full w-full overflow-y-auto"
+                key={`${district}-${squadSubTab}-${surfaceMode}`}
+                className="workspace-pane mode-stage-enter relative z-10 h-full w-full overflow-y-auto"
               >
                 {district === 'sanctuary' && !cinemaMode && (
-                  <ElevationRuler progress={duskProgress} onJump={handleJumpElevation} />
+                  <ElevationRuler activeZone={scrollZone} onJump={handleJumpElevation} />
                 )}
                 <RouteErrorBoundary resetKey={`${district}-${squadSubTab}`}>
                   <React.Suspense fallback={<PanelFallback />}>
                     {district === 'sanctuary' ? (
                       <SanctuaryOverview
-                        duskProgress={theme === 'dark' ? 1 : duskProgress}
-                        onOpen3D={() => setSurfaceMode('stage')}
+                        onOpen3D={() => switchSurfaceMode('stage')}
                         onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
                       />
                     ) : (
@@ -961,7 +985,7 @@ export const App: React.FC = () => {
                         {district === 'shield' && (
                           <div className="igloo-glass-panel mx-auto max-w-[1180px] p-5 sm:p-7">
                             <YetiShieldPanel
-                              onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
+                              onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); switchSurfaceMode('stage'); }}
                             />
                           </div>
                         )}

@@ -13,30 +13,26 @@ import { acousticDirector } from '../engine';
  *   with a gentle `2.5px` blur so charts, orderbooks, and audit rows stay razor-sharp.
  */
 export const IglooScrollBackdrop: React.FC<{
-  duskProgress: number;
   isDark: boolean;
   variant?: 'hero-scroll' | 'ambient-page';
-}> = ({ duskProgress, isDark, variant = 'hero-scroll' }) => {
+}> = ({ isDark, variant = 'hero-scroll' }) => {
   const isAmbient = variant === 'ambient-page';
-  const clamped = Math.max(0, Math.min(1, duskProgress));
-  // Smooth cross-fade from bright sunlit plate to glowing twilight plate on Home; locked steady on Check/Markets
-  const effectiveDusk = isAmbient
-    ? isDark ? 1 : 0
-    : isDark ? 1 : Math.min(1, Math.max(0, (clamped - 0.1) / 0.45));
-  const nightDarken = isAmbient
-    ? isDark ? 0.24 : 0
-    : isDark ? Math.max(0.28, clamped * 0.46) : Math.max(0, (clamped - 0.5) * 0.92);
-  const scale = isAmbient ? 1.03 : 1.0 + clamped * 0.045;
-  const hearthBoost = isAmbient
-    ? isDark ? 0.56 : 0
-    : isDark ? 0.55 + clamped * 0.25 : Math.min(0.82, Math.max(0, (clamped - 0.22) * 0.95));
+  // Pure GPU CSS-variable driven layers (zero React re-renders on scroll!).
+  // Home reads spring-smoothed --igloo-fade / --igloo-night / --igloo-hearth / --igloo-scale / --sy.
+  // Check & Markets lock steady to isDark with a gentle 2.5px blur so charts stay razor-sharp.
+  const imgTransform = isAmbient
+    ? 'translate3d(0, 0, 0) scale(1.03)'
+    : 'translate3d(0, calc(var(--sy, 0) * -28px), 0) scale(var(--igloo-scale, 1))';
   const blurStyle = isAmbient ? 'blur(2.5px)' : undefined;
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      style={{ backgroundColor: effectiveDusk > 0.5 ? '#07101d' : '#dfe9f3' }}
+      style={{
+        backgroundColor: isDark ? '#07101d' : '#dfe9f3',
+        contain: 'strict',
+      }}
     >
       {/* Bright sunlit Arctic snow igloo */}
       <img
@@ -46,12 +42,12 @@ export const IglooScrollBackdrop: React.FC<{
         decoding="async"
         className="igloo-photo-day absolute inset-0 h-full w-full object-cover object-[72%_52%]"
         style={{
-          opacity: 1 - effectiveDusk,
-          transform: `scale(${scale.toFixed(4)})`,
+          opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
+          transform: imgTransform,
           transformOrigin: isAmbient ? 'center center' : '72% 60%',
           filter: blurStyle,
-          transition: 'opacity 300ms ease-out',
-          willChange: 'opacity, transform',
+          willChange: isAmbient ? 'opacity' : 'opacity, transform',
+          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
 
@@ -63,34 +59,40 @@ export const IglooScrollBackdrop: React.FC<{
         decoding="async"
         className="igloo-photo-dusk absolute inset-0 h-full w-full object-cover object-[72%_52%]"
         style={{
-          opacity: effectiveDusk,
-          transform: `scale(${scale.toFixed(4)})`,
+          opacity: isAmbient ? (isDark ? 1 : 0) : 'var(--igloo-fade, 0)',
+          transform: imgTransform,
           transformOrigin: isAmbient ? 'center center' : '72% 60%',
           filter: blurStyle,
-          transition: 'opacity 300ms ease-out',
-          willChange: 'opacity, transform',
+          willChange: isAmbient ? 'opacity' : 'opacity, transform',
+          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
 
       {/* Subtle readability veil in Daylight */}
       <div
-        className="absolute inset-0 transition-opacity duration-300"
+        className="absolute inset-0"
         style={{
-          opacity: 1 - effectiveDusk,
+          opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
           background: isAmbient
             ? 'linear-gradient(180deg, rgba(246, 248, 251, 0.34) 0%, rgba(235, 243, 250, 0.24) 55%, rgba(226, 237, 247, 0.38) 100%)'
             : 'linear-gradient(90deg, rgba(246, 248, 251, 0.88) 0%, rgba(246, 248, 251, 0.72) 40%, rgba(246, 248, 251, 0.14) 72%, rgba(246, 248, 251, 0.04) 100%)',
+          willChange: 'opacity',
+          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
 
       {/* Subtle depth veil in Twilight/Dusk so frosted glass panels stay super crisp */}
       <div
-        className="absolute inset-0 transition-opacity duration-300"
+        className="absolute inset-0"
         style={{
-          opacity: Math.min(1, effectiveDusk * (isAmbient ? 0.42 : 0.92) + nightDarken * 0.5),
+          opacity: isAmbient
+            ? isDark ? 0.54 : 0
+            : 'clamp(0, calc(var(--igloo-fade, 0) * 0.92 + var(--igloo-night, 0) * 0.5), 1)',
           background: isAmbient
             ? 'linear-gradient(180deg, rgba(7, 16, 29, 0.42) 0%, rgba(7, 16, 29, 0.28) 52%, rgba(7, 16, 29, 0.52) 100%)'
             : 'linear-gradient(90deg, rgba(7, 16, 29, 0.84) 0%, rgba(7, 16, 29, 0.58) 44%, rgba(7, 16, 29, 0.24) 76%, rgba(7, 16, 29, 0.36) 100%)',
+          willChange: 'opacity',
+          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
 
@@ -98,20 +100,25 @@ export const IglooScrollBackdrop: React.FC<{
       <div
         className="absolute inset-0"
         style={{
-          opacity: nightDarken,
+          opacity: isAmbient ? (isDark ? 0.24 : 0) : 'var(--igloo-night, 0)',
           background:
             'linear-gradient(180deg, rgba(4, 9, 18, 0.35) 0%, rgba(4, 9, 18, 0.62) 52%, rgba(4, 9, 18, 0.88) 100%)',
+          willChange: 'opacity',
         }}
       />
 
-      {/* Warm amber doorway radiance intensifying softly in dusk/midnight */}
+      {/* Warm amber doorway radiance intensifying smoothly with scroll & reacting gently to velocity */}
       <div
         className="absolute inset-0"
         style={{
-          opacity: hearthBoost,
+          opacity: isAmbient ? (isDark ? 0.56 : 0) : 'var(--igloo-hearth, 0)',
+          transform: isAmbient
+            ? undefined
+            : 'translate3d(0, calc(var(--sy, 0) * -18px), 0) scale(calc(1 + var(--igloo-hearth, 0) * 0.08))',
           mixBlendMode: 'screen',
           background:
             'radial-gradient(520px circle at 67% 68%, rgba(242, 174, 78, 0.34), rgba(229, 154, 60, 0.11) 44%, transparent 72%)',
+          willChange: isAmbient ? 'opacity' : 'opacity, transform',
         }}
       />
     </div>

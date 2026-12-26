@@ -37,7 +37,7 @@ import {
   verifySquadMissionPqc,
 } from '../../lib/squadPlanner';
 import { useCitadelStore } from '../../stores/useCitadelStore';
-import { VerdictSummaryCard } from '../../components/VerdictSummaryCard';
+import { SwarmLiveConsole } from '../../components/SwarmLiveConsole';
 import { TribunalArenaPanel } from './TribunalArenaPanel';
 
 const AGENT_PLAIN_PURPOSE: Record<string, string> = {
@@ -740,114 +740,56 @@ export const YetiSquadPanel: React.FC<{
   if (is3DOverlay) {
     return (
       <div className="pointer-events-none relative h-full w-full">
-        {/* Live Swarm plain-English summary & progress card */}
-        <div className="pointer-events-none absolute left-4 top-4 z-20 flex w-[calc(100%-2rem)] max-w-[360px] flex-col gap-2.5 sm:left-6 sm:top-5">
-          {(swarm.status === 'running' || swarm.status === 'done') && (() => {
-            const atFinal = swarm.status === 'done';
-            const tone = !atFinal
-              ? 'loading'
-              : swarm.verdict === 'risk'
-                ? 'risk'
-                : swarm.verdict === 'caution'
-                  ? 'caution'
-                  : 'verified';
-            const badge = !atFinal
-              ? `Checking · ${swarm.activeAgent ?? 'glacier'}`
-              : swarm.verdict === 'risk'
-                ? 'High Risk'
-                : swarm.verdict === 'caution'
-                  ? 'Review Permissions'
-                  : swarm.verdict === 'verified'
-                    ? 'Verified Official'
-                    : 'Tradeable';
-            const explanation = !atFinal
-              ? 'Checking Sui Mainnet contract caps, live DEX pools, and round-trip exit quote…'
-              : swarm.summaryLines.join(' · ');
-            return (
-              <div className="pointer-events-auto">
-                <VerdictSummaryCard
-                  compact
-                  tone={tone}
-                  badge={badge}
-                  title={swarm.title}
-                  explanation={explanation}
-                  pills={atFinal ? [
-                    ...(swarm.exitRetentionPct !== null
-                      ? [{
-                          label: 'Sell Test',
-                          value: `${swarm.exitRetentionPct}%`,
-                          tone: (swarm.exitRetentionPct >= 92 ? 'ok' : 'warn') as 'ok' | 'warn',
-                        }]
-                      : []),
-                    ...(swarm.pools.length > 0
-                      ? [{ label: 'Pools', value: `${swarm.pools.length} live`, tone: 'ok' as const }]
-                      : []),
-                    ...(swarm.handoffs.length > 0
-                      ? [{ label: 'Step', value: `${Math.min(swarm.activeHandoffIndex + 1, swarm.handoffs.length)}/${swarm.handoffs.length}`, tone: 'neutral' as const }]
-                      : []),
-                  ] : undefined}
-                  actions={atFinal ? [
-                    ...(swarm.kind === 'coin_type' || swarm.kind === 'ticker'
-                      ? [{
-                          label: 'Swap',
-                          variant: 'accent' as const,
-                          onClick: () => {
-                            if (swarm.target.includes('::')) {
-                              useCitadelStore.getState().setPendingSwapCoinType(swarm.target);
-                            }
-                            setDistrict('deepbook');
-                          },
-                        }]
-                      : []),
-                    {
-                      label: 'Full Report',
-                      variant: 'secondary' as const,
-                      onClick: () => useCitadelStore.getState().requestCheckTarget(swarm.target, swarm.network),
-                    },
-                    ...(swarm.handoffs.length > 0
-                      ? [{
-                          label: 'Replay',
-                          variant: 'ghost' as const,
-                          onClick: () => setSwarmHandoffCursor(0, true),
-                        }]
-                      : []),
-                  ] : undefined}
-                />
-                {swarm.selectedPoolIndex !== null && swarm.pools[swarm.selectedPoolIndex] && (() => {
-                  const sp = swarm.pools[swarm.selectedPoolIndex]!;
-                  return (
-                    <div
-                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px] shadow-md"
-                      style={{ background: 'var(--surface)', border: '1px solid var(--warn)', color: 'var(--text-primary)' }}
-                    >
-                      <div>
-                        <p className="font-semibold">{sp.dexId.toUpperCase()} · {sp.pairLabel}</p>
-                        <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                          Liq ${(sp.liquidityUsd >= 1e6 ? `${(sp.liquidityUsd / 1e6).toFixed(2)}M` : `${(sp.liquidityUsd / 1e3).toFixed(1)}K`)} · 24h Vol ${(sp.volume24hUsd >= 1e6 ? `${(sp.volume24hUsd / 1e6).toFixed(2)}M` : `${(sp.volume24hUsd / 1e3).toFixed(1)}K`)}
-                        </p>
-                      </div>
-                      {sp.url && (
-                        <a
-                          href={sp.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold"
-                          style={{ background: 'var(--warn)', color: '#0f172a' }}
-                        >
-                          Open Pool ↗
-                        </a>
-                      )}
+        {/* Live Swarm Detailed Investigation & Transfer Console (richer than 3D speech popup) */}
+        <div className="pointer-events-none absolute left-4 top-4 z-20 flex w-[calc(100%-2rem)] max-w-[388px] flex-col gap-2 sm:left-6 sm:top-5">
+          {(swarm.status === 'running' || swarm.status === 'done') && (
+            <div className="pointer-events-auto">
+              <SwarmLiveConsole
+                swarm={swarm}
+                onSelectStep={(idx) => setSwarmHandoffCursor(idx, false)}
+                onReplay={() => setSwarmHandoffCursor(0, true)}
+                onSwap={() => {
+                  if (swarm.target.includes('::')) {
+                    useCitadelStore.getState().setPendingSwapCoinType(swarm.target);
+                  }
+                  setDistrict('deepbook');
+                }}
+                onFullReport={() => useCitadelStore.getState().requestCheckTarget(swarm.target, swarm.network)}
+              />
+              {swarm.selectedPoolIndex !== null && swarm.pools[swarm.selectedPoolIndex] && (() => {
+                const sp = swarm.pools[swarm.selectedPoolIndex]!;
+                return (
+                  <div
+                    className="swarm-transfer-enter mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px] shadow-md"
+                    style={{ background: 'rgba(9, 16, 28, 0.88)', border: '1px solid rgba(229, 154, 60, 0.5)', color: '#f1f5fa', backdropFilter: 'blur(14px)' }}
+                  >
+                    <div>
+                      <p className="font-semibold">{sp.dexId.toUpperCase()} · {sp.pairLabel}</p>
+                      <p className="tabular-mono text-[10px]" style={{ color: '#b4c7dc' }}>
+                        Liq ${(sp.liquidityUsd >= 1e6 ? `${(sp.liquidityUsd / 1e6).toFixed(2)}M` : `${(sp.liquidityUsd / 1e3).toFixed(1)}K`)} · 24h Vol ${(sp.volume24hUsd >= 1e6 ? `${(sp.volume24hUsd / 1e6).toFixed(2)}M` : `${(sp.volume24hUsd / 1e3).toFixed(1)}K`)}
+                      </p>
                     </div>
-                  );
-                })()}
-                {swarm.pools.length > 0 && (
-                  <p className="tabular-mono mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px]" style={{ background: 'rgba(11,17,30,0.78)', color: '#bae6fd' }}>
-                    {Math.min(6, swarm.pools.length)} live 3D pool pillar{swarm.pools.length === 1 ? '' : 's'} · click a pillar to inspect
-                  </p>
-                )}
-              </div>
-            );
-          })()}
+                    {sp.url && (
+                      <a
+                        href={sp.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-md px-2.5 py-1 text-[10px] font-semibold"
+                        style={{ background: '#e59a3c', color: '#07101d' }}
+                      >
+                        Open Pool ↗
+                      </a>
+                    )}
+                  </div>
+                );
+              })()}
+              {swarm.pools.length > 0 && (
+                <p className="tabular-mono mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px]" style={{ background: 'rgba(11,17,30,0.78)', color: '#bae6fd' }}>
+                  {Math.min(6, swarm.pools.length)} live 3D pool pillar{swarm.pools.length === 1 ? '' : 's'} · click a pillar to inspect
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Slim vertical toggle tab pinned right-center when drawer is closed */}
@@ -948,17 +890,30 @@ export const YetiSquadPanel: React.FC<{
               <div className="flex items-center gap-1">
                 {swarm.handoffs.map((ho, idx) => {
                   const active = idx === swarm.activeHandoffIndex;
+                  const agentColors: Record<string, string> = {
+                    glacier: '#7cc4df',
+                    sentinel: '#e59a3c',
+                    router: '#60a5fa',
+                    archivist: '#a78bfa',
+                    ripple: '#5ec29f',
+                  };
+                  const dotColor = agentColors[ho.from] ?? '#7cc4df';
                   return (
                     <button
                       key={ho.id}
                       type="button"
                       onClick={() => setSwarmHandoffCursor(idx, false)}
-                      className="tabular-mono rounded-lg px-2 py-0.5 text-[10px] font-medium uppercase transition"
+                      className="tabular-mono inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-medium uppercase transition-all duration-200"
                       style={{
-                        background: active ? '#38bdf8' : 'rgba(255,255,255,0.10)',
+                        background: active ? dotColor : 'rgba(255,255,255,0.08)',
                         color: active ? '#071220' : '#f1f5f9',
+                        boxShadow: active ? `0 0 14px -2px ${dotColor}` : 'none',
                       }}
                     >
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ background: active ? '#071220' : dotColor }}
+                      />
                       {idx + 1} {ho.from}
                     </button>
                   );

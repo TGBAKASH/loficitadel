@@ -15,20 +15,17 @@ const DEFAULT_STOPS: readonly ElevationStop[] = [
 ];
 
 /**
- * Slim architectural elevation ruler docked on the right margin of scrollable views.
- * Tracks `--dusk-t` (0m Sunlit Arctic Snow -> -240m Deep Twilight Arctic Dusk) and
- * jumps directly to any section when clicked.
+ * Slim architectural elevation ruler docked on the right margin of Home.
+ * Track bar, sliding diamond thumb, and live `-240m` meter readout all run directly
+ * off `--sy` via our spring scroll engine (zero per-frame React re-renders!).
  */
 export const ElevationRuler: React.FC<{
-  progress: number;
+  activeZone: number;
   stops?: readonly ElevationStop[];
   onJump?: (id: string) => void;
-}> = ({ progress, stops = DEFAULT_STOPS, onJump }) => {
-  const clamped = Math.max(0, Math.min(1, progress));
-  const activeStop = stops.reduce((best, s) =>
-    Math.abs(s.progress - clamped) < Math.abs(best.progress - clamped) ? s : best,
-  stops[0]!);
-  const metersVal = Math.round(clamped * -240);
+}> = ({ activeZone, stops = DEFAULT_STOPS, onJump }) => {
+  const isDuskZone = activeZone >= 2;
+  const zoneLabel = activeZone >= 3 ? 'Dusk' : activeZone >= 2 ? 'Ledger' : activeZone >= 1 ? 'Shelf' : 'Sunlit';
 
   return (
     <aside
@@ -36,10 +33,11 @@ export const ElevationRuler: React.FC<{
       className="pointer-events-none fixed right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-3 xl:flex"
     >
       <div
-        className="tabular-mono text-[10px] tracking-[0.06em]"
-        style={{ color: clamped > 0.55 ? 'var(--hearth-amber)' : 'var(--text-muted)' }}
+        id="glacier-depth-meter"
+        className="tabular-mono text-[10px] tracking-[0.06em] transition-colors duration-300"
+        style={{ color: isDuskZone ? 'var(--hearth-amber)' : 'var(--text-muted)' }}
       >
-        {metersVal === 0 ? '0m' : `${metersVal}m`}
+        0m
       </div>
 
       <div className="pointer-events-auto relative flex h-44 w-5 flex-col items-end justify-between py-0.5">
@@ -49,16 +47,28 @@ export const ElevationRuler: React.FC<{
           aria-hidden="true"
         />
         <div
-          className="absolute right-[2.5px] top-0 w-[2px] origin-top transition-transform duration-150"
+          className="absolute right-[2.5px] top-0 h-full w-[2px] origin-top"
           style={{
-            height: '100%',
-            transform: `scaleY(${Math.max(0.04, clamped)})`,
+            transform: 'scaleY(var(--sy, 0))',
             background: 'linear-gradient(180deg, var(--accent) 0%, var(--hearth-amber) 100%)',
+            willChange: 'transform',
           }}
           aria-hidden="true"
         />
-        {stops.map((stop) => {
-          const isCurrent = stop.id === activeStop.id;
+        {/* Live gliding diamond thumb locked directly to spring-smoothed --sy */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[-0.5px] top-[-4px] z-20 h-2.5 w-2.5 rounded-[1px]"
+          style={{
+            transform: 'translate3d(0, calc(var(--sy, 0) * 176px), 0) rotate(45deg)',
+            background: isDuskZone ? 'var(--hearth-amber)' : 'var(--accent)',
+            boxShadow: isDuskZone ? '0 0 12px rgba(229,154,60,0.65)' : '0 0 10px rgba(124,196,223,0.45)',
+            willChange: 'transform',
+            transition: 'background-color 280ms ease, box-shadow 280ms ease',
+          }}
+        />
+        {stops.map((stop, idx) => {
+          const isCurrent = idx === activeZone;
           return (
             <button
               key={stop.id}
@@ -75,16 +85,15 @@ export const ElevationRuler: React.FC<{
                 {stop.label}
               </span>
               <span
-                className="block rounded-[1px] transition-all duration-150"
+                className="block rounded-[1px] transition-all duration-200"
                 style={{
-                  width: isCurrent ? '8px' : '5px',
-                  height: isCurrent ? '8px' : '2px',
+                  width: isCurrent ? '6px' : '5px',
+                  height: '2px',
                   background: isCurrent
-                    ? clamped > 0.55
+                    ? isDuskZone
                       ? 'var(--hearth-amber)'
                       : 'var(--accent)'
                     : 'var(--line-strong)',
-                  transform: isCurrent ? 'rotate(45deg)' : undefined,
                 }}
               />
             </button>
@@ -93,10 +102,10 @@ export const ElevationRuler: React.FC<{
       </div>
 
       <div
-        className="text-[9.5px] font-medium uppercase tracking-[0.12em]"
-        style={{ color: 'var(--text-muted)' }}
+        className="text-[9.5px] font-medium uppercase tracking-[0.12em] transition-colors duration-300"
+        style={{ color: isDuskZone ? 'var(--hearth-amber)' : 'var(--text-muted)' }}
       >
-        {clamped > 0.6 ? 'Dusk' : clamped > 0.25 ? 'Shelf' : 'Sunlit'}
+        {zoneLabel}
       </div>
     </aside>
   );

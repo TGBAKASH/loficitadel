@@ -28,9 +28,14 @@ export const ArcticImagePlate: React.FC<{
   priority = false,
   className = '',
 }) => {
+  const imgRef = React.useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = React.useState(false);
   const [hovered, setHovered] = React.useState(false);
   const [pos, setPos] = React.useState({ x: 50, y: 50 });
+
+  React.useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) setLoaded(true);
+  }, [src]);
 
   const handleMove = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -51,13 +56,21 @@ export const ArcticImagePlate: React.FC<{
         style={{ background: 'var(--surface-inset)' }}
       >
         <img
+          ref={imgRef}
           src={src}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
           onLoad={() => setLoaded(true)}
-          className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-          style={{ opacity: loaded ? 1 : 0, transition: 'opacity 420ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+          className="h-full w-full object-cover"
+          style={{
+            opacity: loaded ? 1 : 0,
+            transform: hovered
+              ? 'translate3d(0, calc((var(--sy, 0) - 0.35) * -22px), 0) scale(1.08)'
+              : 'translate3d(0, calc((var(--sy, 0) - 0.35) * -22px), 0) scale(1.04)',
+            transition: 'opacity 420ms ease, transform 520ms cubic-bezier(0.16, 1, 0.3, 1)',
+            willChange: 'transform, opacity',
+          }}
         />
 
         {/* Delicate frost glaze that clears cleanly around the cursor on hover */}

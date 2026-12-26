@@ -8,8 +8,9 @@ import { acousticDirector } from '../engine';
 export const ScrollReveal: React.FC<{
   children: React.ReactNode;
   delayMs?: number;
+  variant?: 'lift' | 'frost' | 'scale';
   className?: string;
-}> = ({ children, delayMs = 0, className = '' }) => {
+}> = ({ children, delayMs = 0, variant = 'frost', className = '' }) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [visible, setVisible] = React.useState(() => {
     if (typeof window === 'undefined') return true;
@@ -30,16 +31,18 @@ export const ScrollReveal: React.FC<{
           io.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
+      { threshold: 0.04, rootMargin: '0px 0px -32px 0px' },
     );
     io.observe(el);
     return () => io.disconnect();
   }, [visible]);
 
+  const variantClass = variant === 'scale' ? 'reveal-scale' : variant === 'lift' ? '' : 'reveal-frost';
+
   return (
     <div
       ref={ref}
-      className={`reveal-section ${visible ? 'is-visible' : ''} ${className}`}
+      className={`reveal-section ${variantClass} ${visible ? 'is-visible' : ''} ${className}`}
       style={{ transitionDelay: visible && delayMs ? `${delayMs}ms` : undefined }}
     >
       {children}

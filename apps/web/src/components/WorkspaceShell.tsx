@@ -5,6 +5,7 @@ import {
   startChainHeartbeatSubscription,
   type ChainHeartbeatSnapshot,
 } from '@lofi-citadel/sui-engine';
+import { acousticDirector } from '../engine';
 import { useCitadelStore } from '../stores/useCitadelStore';
 
 /**
@@ -24,6 +25,31 @@ export const ViewModeToggle: React.FC<{
   supports3D: boolean;
   onChange: (next: ViewSurfaceMode) => void;
 }> = ({ mode, supports3D, onChange }) => {
+  const groupRef = React.useRef<HTMLDivElement>(null);
+  const btnRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pill, setPill] = React.useState<{ x: number; w: number; ready: boolean }>({ x: 0, w: 0, ready: false });
+
+  const measure = React.useCallback(() => {
+    const group = groupRef.current;
+    const btn = btnRefs.current[mode];
+    if (!group || !btn) return;
+    const gRect = group.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    setPill({ x: bRect.left - gRect.left, w: bRect.width, ready: true });
+  }, [mode]);
+
+  React.useLayoutEffect(() => {
+    measure();
+  }, [measure, supports3D]);
+
+  React.useEffect(() => {
+    const group = groupRef.current;
+    if (!group || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(group);
+    return () => ro.disconnect();
+  }, [measure]);
+
   if (!supports3D) return null;
   const items: Array<{ id: ViewSurfaceMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'terminal', label: 'Terminal', icon: LayoutList },
@@ -32,28 +58,49 @@ export const ViewModeToggle: React.FC<{
   ];
   return (
     <div
+      ref={groupRef}
       role="group"
       aria-label="Workspace view mode"
-      className="hidden items-center gap-0.5 rounded-lg p-0.5 sm:inline-flex"
+      className="relative hidden items-center gap-0.5 rounded-lg p-0.5 sm:inline-flex"
       style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
     >
+      {/* Spring-sliding GPU capsule indicator */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0.5 left-0 top-0.5 rounded-[6px]"
+        style={{
+          width: `${pill.w}px`,
+          transform: `translate3d(${pill.x}px, 0, 0)`,
+          opacity: pill.ready ? 1 : 0,
+          background: 'var(--surface-raised)',
+          border: '1px solid var(--line-ice)',
+          boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255,255,255,0.22)',
+          transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), width 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
+          willChange: 'transform, width',
+        }}
+      />
       {items.map((it) => {
         const Icon = it.icon;
         const active = mode === it.id;
         return (
           <button
             key={it.id}
+            ref={(el) => {
+              btnRefs.current[it.id] = el;
+            }}
             type="button"
-            onClick={() => onChange(it.id)}
+            onClick={() => {
+              if (mode === it.id) return;
+              acousticDirector.playTabSlide();
+              onChange(it.id);
+            }}
             aria-pressed={active}
-            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[11px] font-medium transition-all duration-150"
+            className="relative z-10 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[11px] font-medium transition-colors duration-200"
             style={{
-              background: active ? 'var(--surface-raised)' : 'transparent',
               color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-              boxShadow: active ? '0 1px 2px rgba(15,23,42,0.10)' : 'none',
             }}
           >
-            <Icon className="h-3 w-3" />
+            <Icon className={`h-3 w-3 transition-transform duration-300 ${active ? 'scale-110' : 'scale-100 opacity-75'}`} />
             <span>{it.label}</span>
           </button>
         );
