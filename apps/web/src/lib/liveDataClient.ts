@@ -19,11 +19,14 @@ import {
   fetchDexScreenerBatchLive,
   fetchDexScreenerTokenLive,
   fetchGeckoTerminalPoolsLive,
+  fetchGeckoTopVolumePoolsLive,
+  fetchGeckoRealInflowLeaderboardLive,
   fetchPoolTapeAndWashAnalysisLive,
   fetchFoundationTreasuryLive,
   inspectDirectOnChainPoolsLive,
   type DirectPoolXrayReport,
   type GeckoScreenerTokenRow,
+  type RealInflowLeaderboardResult,
   type PoolTapeForensicsReport,
   type PresignFirewallReport,
   fetchMultiDexRoutesLive,
@@ -290,13 +293,34 @@ export async function searchUniqueSuiTokensDirect(
 }
 
 export async function fetchGeckoScreenerDirect(
-  feed: 'trending_pools' | 'new_pools',
+  feed: 'trending_pools' | 'new_pools' | 'top_volume',
   options?: { signal?: AbortSignal },
 ): Promise<GeckoScreenerTokenRow[]> {
   try {
     return await fetchGeckoTerminalPoolsLive(feed, options);
   } catch {
     return [];
+  }
+}
+
+export async function fetchGeckoTopVolumeDirect(options?: {
+  signal?: AbortSignal;
+}): Promise<GeckoScreenerTokenRow[]> {
+  try {
+    return await fetchGeckoTopVolumePoolsLive(options);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchGeckoRealInflowDirect(options?: {
+  maxPools?: number;
+  signal?: AbortSignal;
+}): Promise<RealInflowLeaderboardResult> {
+  try {
+    return await fetchGeckoRealInflowLeaderboardLive(options);
+  } catch {
+    return { rows: [], rateLimited: false, fetchedAtMs: Date.now() };
   }
 }
 

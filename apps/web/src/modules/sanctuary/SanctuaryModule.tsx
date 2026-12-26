@@ -10,27 +10,31 @@ import {
 } from 'lucide-react';
 import { LOFI_COIN_TYPE, LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import {
+  ESTABLISHED_BLUECHIP_SYMBOLS,
   OFFICIAL_SUI_PROTOCOLS,
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
   fetchDeepBookMarketSummariesLive,
   formatTokenPriceUsd,
   formatUsdCompact,
+  isPureStablePool,
   type DeepBookPoolSummary,
   type DeduplicatedDexTokenMatch,
   type DexScreenerTokenSummary,
   type GeckoScreenerTokenRow,
+  type RealPoolInflowRow,
 } from '@lofi-citadel/sui-engine';
 import {
   fetchDeepBookPoolsDirect,
   fetchDexScreenerBatchDirect,
+  fetchGeckoRealInflowDirect,
   fetchGeckoScreenerDirect,
   fetchLiveSuiUsdPrice,
   searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { ArcticImagePlate } from '../../components/ArcticImagePlate';
-import { IglooPortalStage } from '../../components/IglooPortalStage';
+import { IglooHearthPortalCard } from '../../components/IglooScrollBackdrop';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
 import { ParallaxGlacierDivider } from './ParallaxGlacierDivider';
 import { pushAppRoute } from '../../lib/router';
@@ -140,13 +144,11 @@ export const SanctuaryOverview: React.FC<{
   onOpenTribunal?: () => void;
   isSplitPane?: boolean;
   duskProgress?: number;
-  isDark?: boolean;
 }> = ({
   onOpen3D,
   onOpenTribunal,
   isSplitPane = false,
   duskProgress = 0,
-  isDark = false,
 }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
   const setShieldTab = useCitadelStore((s) => s.setShieldTab);
@@ -167,6 +169,9 @@ export const SanctuaryOverview: React.FC<{
   const [marketMap, setMarketMap] = React.useState<Map<string, DexScreenerTokenSummary>>(new Map());
   const [geckoTrending, setGeckoTrending] = React.useState<GeckoScreenerTokenRow[]>([]);
   const [geckoNew, setGeckoNew] = React.useState<GeckoScreenerTokenRow[]>([]);
+  const [realInflow, setRealInflow] = React.useState<RealPoolInflowRow[]>([]);
+  const [inflowRateLimited, setInflowRateLimited] = React.useState(false);
+  const [inflowLoading, setInflowLoading] = React.useState(true);
   const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
   const [searchingLive, setSearchingLive] = React.useState(false);
   const [pools, setPools] = React.useState<Array<{ poolName: string; baseSymbol: string; quoteSymbol: string }>>([]);
@@ -195,6 +200,15 @@ export const SanctuaryOverview: React.FC<{
     void fetchGeckoScreenerDirect('new_pools', { signal: ac.signal }).then((rows) => {
       if (alive && rows.length > 0) setGeckoNew(rows);
     });
+    void fetchGeckoRealInflowDirect({ maxPools: 5, signal: ac.signal })
+      .then((res) => {
+        if (!alive) return;
+        setRealInflow(res.rows);
+        setInflowRateLimited(res.rateLimited);
+      })
+      .finally(() => {
+        if (alive) setInflowLoading(false);
+      });
     void fetchDeepBookPoolsDirect('mainnet').then((list) => {
       if (alive && list.length > 0) {
         setPools(
@@ -269,6 +283,16 @@ export const SanctuaryOverview: React.FC<{
     }).sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   }, [marketMap]);
 
+  // Filter out empty dust pools (<$1K liquidity or <$100 24h vol) AND established bluechips (e.g. fake $0.0000000005 WAL pools!)
+  const realNewLaunches = React.useMemo(() => {
+    return geckoNew.filter(
+      (r) =>
+        r.liquidityUsd >= 1000 &&
+        r.volume24hUsd >= 100 &&
+        !ESTABLISHED_BLUECHIP_SYMBOLS.has(r.symbol.trim().toUpperCase()),
+    );
+  }, [geckoNew]);
+
   const activeRows = React.useMemo<ScreenerRow[]>(() => {
     const q = filterText.trim().toLowerCase();
     if (q.length >= 2 && liveSearchHits.length > 0) {
@@ -291,28 +315,24 @@ export const SanctuaryOverview: React.FC<{
 
     let source: ScreenerRow[];
     if (tableTab === 'trending') {
-      if (geckoTrending.length > 0) {
-        source = geckoTrending.map((r) => ({
-          key: r.normalizedCoinType,
-          coinType: r.coinType,
-          symbol: r.symbol,
-          name: r.name,
-          iconUrl: r.iconUrl,
-          priceUsd: r.priceUsd,
-          change1h: r.priceChange1h,
-          change24h: r.priceChange24h,
-          volume24hUsd: r.volume24hUsd,
-          liquidityUsd: r.liquidityUsd,
-          buys24h: r.buys24h,
-          sells24h: r.sells24h,
-          dexId: r.dexId,
-          ageLabel: formatAgeBadge(r.poolCreatedAtIso),
-        }));
-      } else {
-        source = curatedRows;
-      }
+      source = geckoTrending.map((r) => ({
+        key: r.normalizedCoinType,
+        coinType: r.coinType,
+        symbol: r.symbol,
+        name: r.name,
+        iconUrl: r.iconUrl,
+        priceUsd: r.priceUsd,
+        change1h: r.priceChange1h,
+        change24h: r.priceChange24h,
+        volume24hUsd: r.volume24hUsd,
+        liquidityUsd: r.liquidityUsd,
+        buys24h: r.buys24h,
+        sells24h: r.sells24h,
+        dexId: r.dexId,
+        ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+      }));
     } else if (tableTab === 'new') {
-      source = geckoNew.map((r) => ({
+      source = realNewLaunches.map((r) => ({
         key: r.normalizedCoinType,
         coinType: r.coinType,
         symbol: r.symbol,
@@ -341,7 +361,7 @@ export const SanctuaryOverview: React.FC<{
         r.name.toLowerCase().includes(q) ||
         r.coinType.toLowerCase().includes(q),
     );
-  }, [tableTab, geckoTrending, geckoNew, curatedRows, filterText, liveSearchHits]);
+  }, [tableTab, geckoTrending, realNewLaunches, curatedRows, filterText, liveSearchHits]);
 
   const maxLiquidity = React.useMemo(
     () => Math.max(...activeRows.map((r) => r.liquidityUsd), 1),
@@ -400,65 +420,60 @@ export const SanctuaryOverview: React.FC<{
     setDistrict(id);
   };
 
-  // Estimate 24h net buy inflow in USD from live volume * net buy-vs-sell imbalance
-  const computeNetInflowUsd = (r: ScreenerRow): number => {
-    const total = r.buys24h + r.sells24h;
-    if (total <= 0 || r.volume24hUsd <= 0) return 0;
-    return ((r.buys24h - r.sells24h) / total) * r.volume24hUsd * 0.5;
-  };
-
   const formatSignedUsd = (val: number): string => {
     const abs = Math.abs(val);
     if (abs < 1) return '$0';
     return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
   };
 
+  // Look up real executed trade-tape inflow strictly by normalized coinType (zero fake formulas!)
+  const realInflowByCoin = React.useMemo(() => {
+    const m = new Map<string, RealPoolInflowRow>();
+    for (const item of realInflow) m.set(item.normalizedCoinType, item);
+    return m;
+  }, [realInflow]);
+
   const discoveryTrending = React.useMemo<ScreenerRow[]>(() => {
-    if (geckoTrending.length > 0) {
-      return geckoTrending.slice(0, 5).map((r) => ({
-        key: r.normalizedCoinType,
-        coinType: r.coinType,
-        symbol: r.symbol,
-        name: r.name,
-        iconUrl: r.iconUrl,
-        priceUsd: r.priceUsd,
-        change1h: r.priceChange1h,
-        change24h: r.priceChange24h,
-        volume24hUsd: r.volume24hUsd,
-        liquidityUsd: r.liquidityUsd,
-        buys24h: r.buys24h,
-        sells24h: r.sells24h,
-        dexId: r.dexId,
-        ageLabel: formatAgeBadge(r.poolCreatedAtIso),
-      }));
-    }
-    return curatedRows.slice(0, 5);
-  }, [geckoTrending, curatedRows]);
-  const discoveryInflow = React.useMemo(() => {
-    const pool = geckoTrending.length > 0
-      ? geckoTrending.map((r) => ({
-          key: r.normalizedCoinType,
-          coinType: r.coinType,
-          symbol: r.symbol,
-          name: r.name,
-          iconUrl: r.iconUrl,
-          priceUsd: r.priceUsd,
-          change1h: r.priceChange1h,
-          change24h: r.priceChange24h,
-          volume24hUsd: r.volume24hUsd,
-          liquidityUsd: r.liquidityUsd,
-          buys24h: r.buys24h,
-          sells24h: r.sells24h,
-          dexId: r.dexId,
-        }))
-      : curatedRows;
-    return [...pool]
-      .map((r) => ({ row: r, inflow: computeNetInflowUsd(r) }))
-      .sort((a, b) => b.inflow - a.inflow)
+    return geckoTrending.slice(0, 5).map((r) => ({
+      key: r.normalizedCoinType,
+      coinType: r.coinType,
+      symbol: r.symbol,
+      name: r.name,
+      iconUrl: r.iconUrl,
+      priceUsd: r.priceUsd,
+      change1h: r.priceChange1h,
+      change24h: r.priceChange24h,
+      volume24hUsd: r.volume24hUsd,
+      liquidityUsd: r.liquidityUsd,
+      buys24h: r.buys24h,
+      sells24h: r.sells24h,
+      dexId: r.dexId,
+      ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+    }));
+  }, [geckoTrending]);
+
+  // 100% real executed USD (buyVolume - sellVolume), pure stable-to-stable pools excluded!
+  const discoveryInflow = React.useMemo(
+    () => realInflow.filter((r) => !isPureStablePool(r.pairLabel)).slice(0, 5),
+    [realInflow],
+  );
+  const discoveryNew = React.useMemo(() => realNewLaunches.slice(0, 5), [realNewLaunches]);
+  const discoveryPools = React.useMemo(() => {
+    const quotePriceUsd = (sym: string): number => {
+      const up = sym.toUpperCase();
+      if (up === 'USDC' || up === 'USDT' || up === 'AUSD' || up === 'BUCK' || up === 'USDSUI') return 1;
+      if (up === 'SUI') return suiUsd && suiUsd > 0 ? suiUsd : 0;
+      const row = curatedRows.find((r) => r.symbol.toUpperCase() === up);
+      return row && row.priceUsd > 0 ? row.priceUsd : 0;
+    };
+    return [...pools]
+      .sort((a, b) => {
+        const volA = (poolSummaries.get(a.poolName)?.quoteVolume ?? 0) * quotePriceUsd(a.quoteSymbol);
+        const volB = (poolSummaries.get(b.poolName)?.quoteVolume ?? 0) * quotePriceUsd(b.quoteSymbol);
+        return volB - volA;
+      })
       .slice(0, 5);
-  }, [geckoTrending, curatedRows]);
-  const discoveryNew = React.useMemo(() => geckoNew.slice(0, 5), [geckoNew]);
-  const discoveryPools = React.useMemo(() => pools.slice(0, 5), [pools]);
+  }, [pools, poolSummaries, suiUsd, curatedRows]);
 
   const openRefund = (addr?: string) => {
     const target = (addr ?? refundAddr).trim();
@@ -488,7 +503,7 @@ export const SanctuaryOverview: React.FC<{
         className={
           isSplitPane
             ? 'px-4 py-6 sm:px-6'
-            : 'mx-auto w-full max-w-[1380px] px-4 pb-12 pt-8 sm:px-8 sm:pb-16 sm:pt-12 lg:px-12'
+            : 'mx-auto w-full max-w-[1380px] px-4 pb-16 pt-12 sm:px-8 sm:pb-24 sm:pt-16 lg:min-h-[76vh] lg:flex lg:flex-col lg:justify-center lg:px-12'
         }
       >
         <div
@@ -549,7 +564,7 @@ export const SanctuaryOverview: React.FC<{
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                 <span>Try:</span>
                 <button type="button" onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
-                  <TokenAvatar symbol="LOFI" size={15} /> $LOFI
+                  <TokenAvatar symbol="LOFI" coinType={LOFI_COIN_TYPE} size={15} /> $LOFI
                 </button>
                 <button type="button" onClick={() => inspectTarget('BLUB', 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
                   <TokenAvatar symbol="BLUB" size={15} /> BLUB
@@ -599,12 +614,10 @@ export const SanctuaryOverview: React.FC<{
             </div>
           </div>
 
-          {/* Right Column: Interactive Blender 4.2 Glowing Ice-Block Igloo */}
+          {/* Right Column: Minimal Hearth Entrance over the Full-Viewport Scroll-Darkening Igloo */}
           {!isSplitPane && (
             <div className="min-w-0">
-              <IglooPortalStage
-                duskProgress={duskProgress}
-                isDark={isDark}
+              <IglooHearthPortalCard
                 onOpenRentRefund={() => openRefund(walletAddress ?? undefined)}
                 onOpenFirewall={() => {
                   pushAppRoute({ district: 'shield', shieldTab: 'firewall' });
@@ -631,146 +644,175 @@ export const SanctuaryOverview: React.FC<{
       {!isSplitPane && (
         <section
           id="elevation-shelf"
-          className="mx-auto w-full max-w-[1380px] space-y-6 px-4 py-10 sm:px-8 lg:px-12"
+          className="relative mx-auto w-full max-w-[1380px] px-4 py-10 sm:px-8 lg:px-12"
         >
-          <IceDivider label="Live Market Pulse" elevation="-60m · Ice Shelf" />
-
           <ScrollReveal>
-            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
-              {/* Left: Featured Dual Hairline Columns (Trending + Top Net Inflow) */}
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-10">
-                <SpotlightCard className="space-y-3 py-1">
-                  <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
-                    <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
-                      Trending
-                    </h2>
-                    <span className="eyebrow-label">24H</span>
-                  </div>
-                  <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-                    {discoveryTrending.length === 0 ? (
-                      <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>Loading live pools…</p>
-                    ) : (
-                      discoveryTrending.map((r, i) => (
-                        <button
-                          key={r.key}
-                          type="button"
-                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                          onMouseEnter={() => acousticDirector.playHoverTick()}
-                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
-                            <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                          </span>
-                          <span className="text-[12px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                            {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </SpotlightCard>
-
-                <SpotlightCard className="space-y-3 py-1">
-                  <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
-                    <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
-                      Top Net Inflow
-                    </h2>
-                    <span className="eyebrow-label">Est. 24H</span>
-                  </div>
-                  <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-                    {discoveryInflow.length === 0 ? (
-                      <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>Computing flow…</p>
-                    ) : (
-                      discoveryInflow.map(({ row: r, inflow }, i) => (
-                        <button
-                          key={r.key}
-                          type="button"
-                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                          onMouseEnter={() => acousticDirector.playHoverTick()}
-                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
-                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
-                            <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                          </span>
-                          <span className="text-[12px] font-semibold tabular-nums" style={{ color: inflow >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
-                            {formatSignedUsd(inflow)}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </SpotlightCard>
-              </div>
-
-              {/* Right: Editorial Glacier Ridge Plate + Compact New Launches & DeepBook Pairs */}
-              <div className="space-y-7">
-                <ArcticImagePlate
-                  src="/arctic/glacier_ridge_dusk.webp"
-                  alt="Layered polar glacier mountain ridges in quiet dusk mist"
-                  caption="Svalbard-inspired horizon — daylight clarity down to deep fjord settlement."
-                  meta="68°N · LIVE MAINNET"
-                  aspectClass="aspect-[21/9]"
-                />
-
-                <div className="grid grid-cols-1 gap-7 sm:grid-cols-2">
-                  <div className="space-y-2.5">
-                    <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
-                      <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
-                        New Launches
+            <div
+              className="space-y-6 rounded-md p-5 sm:p-7"
+              style={{
+                background: 'color-mix(in srgb, var(--surface) 84%, transparent)',
+                backdropFilter: 'blur(16px)',
+                WebkitBackdropFilter: 'blur(16px)',
+                border: '1px solid var(--line)',
+              }}
+            >
+              <IceDivider label="Live Market Pulse" elevation="-60m · Ice Shelf" />
+              <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
+                {/* Left: Featured Dual Hairline Columns (Trending + Real Executed Net Inflow) */}
+                <div className="grid grid-cols-1 items-start gap-8 sm:grid-cols-2 sm:gap-10">
+                  <SpotlightCard className="self-start space-y-3 py-1">
+                    <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                      <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                        Trending
                       </h2>
-                      <span className="eyebrow-label">Live</span>
+                      <span className="eyebrow-label">Live · 24H</span>
                     </div>
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-                      {discoveryNew.slice(0, 4).map((r) => (
-                        <button
-                          key={r.normalizedCoinType}
-                          type="button"
-                          onClick={() => inspectTarget(r.coinType, 'mainnet')}
-                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={18} />
-                            <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
-                          </span>
-                          <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                            {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
-                          </span>
-                        </button>
-                      ))}
+                      {discoveryTrending.length === 0 ? (
+                        <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                          {loading ? 'Loading live trending pools…' : 'Live feed rate-limited — retrying shortly.'}
+                        </p>
+                      ) : (
+                        discoveryTrending.map((r, i) => (
+                          <button
+                            key={r.key}
+                            type="button"
+                            onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                            onMouseEnter={() => acousticDirector.playHoverTick()}
+                            className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                              <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
+                              <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                            </span>
+                            <span className="text-[12px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                              {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
+                            </span>
+                          </button>
+                        ))
+                      )}
                     </div>
-                  </div>
+                  </SpotlightCard>
 
-                  <div className="space-y-2.5">
-                    <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
-                      <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
-                        DeepBook Pairs
+                  <SpotlightCard className="self-start space-y-3 py-1">
+                    <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                      <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                        Top Net Inflow
                       </h2>
-                      <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+                      <span className="eyebrow-label" title="Computed from real executed buy USD minus sell USD on top-volume non-stable Sui pools">
+                        Executed Trades
+                      </span>
                     </div>
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-                      {discoveryPools.slice(0, 4).map((p) => (
-                        <button
-                          key={p.poolName}
-                          type="button"
-                          onClick={() => openPool(p.poolName)}
-                          className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <span className="mr-0.5 inline-flex shrink-0 -space-x-1.5">
-                              <TokenAvatar symbol={p.baseSymbol} size={18} />
-                              <TokenAvatar symbol={p.quoteSymbol} size={18} />
+                      {discoveryInflow.length === 0 ? (
+                        <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                          {inflowLoading
+                            ? 'Summing live executed buys − sells…'
+                            : inflowRateLimited
+                              ? 'Rate-limited by GeckoTerminal — retrying shortly.'
+                              : 'No non-stable trade tape available right now.'}
+                        </p>
+                      ) : (
+                        discoveryInflow.map((r, i) => (
+                          <button
+                            key={r.poolAddress}
+                            type="button"
+                            onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                            onMouseEnter={() => acousticDirector.playHoverTick()}
+                            title={`${r.pairLabel} · Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)} (${r.totalTradesSampled} trades)`}
+                            className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
+                              <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.pairLabel.replace(/\s+\d+(\.\d+)?%$/, '')}</span>
+                                <span className="block truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{r.dexId.replace(/-sui$/i, '')} · {r.totalTradesSampled} trades</span>
+                              </span>
                             </span>
-                            <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                              {p.baseSymbol} / {p.quoteSymbol}
+                            <span className="text-[12px] font-semibold tabular-nums" style={{ color: r.netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
+                              {formatSignedUsd(r.netInflowUsd)}
                             </span>
-                          </span>
-                          <ArrowRight className="h-3 w-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                        </button>
-                      ))}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </SpotlightCard>
+                </div>
+
+                {/* Right: Editorial Glacier Ridge Plate + Filtered Active Launches & Volume-Sorted DeepBook Pairs */}
+                <div className="space-y-7">
+                  <ArcticImagePlate
+                    src="/arctic/glacier_ridge_dusk.webp"
+                    alt="Layered polar glacier mountain ridges in quiet dusk mist"
+                    caption="Svalbard-inspired horizon — daylight clarity down to deep fjord settlement."
+                    meta="68°N · LIVE MAINNET"
+                    aspectClass="aspect-[21/9]"
+                  />
+
+                  <div className="grid grid-cols-1 items-start gap-7 sm:grid-cols-2">
+                    <div className="space-y-2.5">
+                      <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
+                        <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                          New Active Pools
+                        </h2>
+                        <span className="eyebrow-label">≥$1K Liq</span>
+                      </div>
+                      <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                        {discoveryNew.length === 0 ? (
+                          <p className="py-3 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                            {loading ? 'Filtering pools…' : 'No new pools ≥$1K liquidity right now.'}
+                          </p>
+                        ) : (
+                          discoveryNew.slice(0, 4).map((r) => (
+                            <button
+                              key={r.normalizedCoinType}
+                              type="button"
+                              onClick={() => inspectTarget(r.coinType, 'mainnet')}
+                              className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={18} />
+                                <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                              </span>
+                              <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-baseline justify-between border-b pb-2" style={{ borderColor: 'var(--line)' }}>
+                        <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
+                          DeepBook Pairs
+                        </h2>
+                        <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+                      </div>
+                      <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                        {discoveryPools.slice(0, 4).map((p) => (
+                          <button
+                            key={p.poolName}
+                            type="button"
+                            onClick={() => openPool(p.poolName)}
+                            className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2 text-left"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span className="mr-0.5 inline-flex shrink-0 -space-x-1.5">
+                                <TokenAvatar symbol={p.baseSymbol} size={18} />
+                                <TokenAvatar symbol={p.quoteSymbol} size={18} />
+                              </span>
+                              <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                                {p.baseSymbol} / {p.quoteSymbol}
+                              </span>
+                            </span>
+                            <ArrowRight className="h-3 w-3 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -788,9 +830,18 @@ export const SanctuaryOverview: React.FC<{
         className={
           isSplitPane
             ? 'space-y-4 px-4 pb-8 sm:px-6'
-            : 'mx-auto w-full max-w-[1380px] space-y-5 px-4 pb-16 pt-8 sm:px-8 lg:px-12'
+            : 'mx-auto w-full max-w-[1380px] px-4 pb-16 pt-8 sm:px-8 lg:px-12'
         }
       >
+        <div
+          className="space-y-5 rounded-md p-5 sm:p-7"
+          style={{
+            background: 'color-mix(in srgb, var(--surface) 88%, transparent)',
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            border: '1px solid var(--line)',
+          }}
+        >
         <IceDivider label="Market & Liquidity Screener" elevation="-130m · Glacial Ledger" />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3" style={{ borderColor: 'var(--line)' }}>
@@ -802,7 +853,7 @@ export const SanctuaryOverview: React.FC<{
               ariaLabel="Sui market screener feeds"
               tabs={[
                 { id: 'trending', label: 'Trending' },
-                { id: 'new', label: 'New Launches', count: geckoNew.length || undefined },
+                { id: 'new', label: 'New Active Pools', count: realNewLaunches.length || undefined },
                 { id: 'memes', label: 'Memecoins' },
                 { id: 'bluechips', label: 'Bluechips' },
                 { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
@@ -956,7 +1007,8 @@ export const SanctuaryOverview: React.FC<{
                         : 0;
                     const totalTxns = row.buys24h + row.sells24h;
                     const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
-                    const netInflowUsd = computeNetInflowUsd(row);
+                    const matchedInflow = realInflowByCoin.get(normType(row.coinType));
+                    const netInflowUsd = matchedInflow ? matchedInflow.netInflowUsd : null;
                     const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
                     return (
                       <tr
@@ -1020,8 +1072,8 @@ export const SanctuaryOverview: React.FC<{
                           {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
                         </td>
                         <td className="hidden py-3 px-2 @min-[840px]:table-cell">
-                          {totalTxns > 0 ? (
-                            <div className="mx-auto w-[90px] space-y-1">
+                          {netInflowUsd !== null ? (
+                            <div className="mx-auto w-[90px] space-y-1" title={`Executed trades: ${matchedInflow!.totalTradesSampled}`}>
                               <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
                                 {formatSignedUsd(netInflowUsd)}
                               </div>
@@ -1081,6 +1133,7 @@ export const SanctuaryOverview: React.FC<{
             </table>
           </div>
         )}
+        </div>
       </section>
 
       {/* ================================================================

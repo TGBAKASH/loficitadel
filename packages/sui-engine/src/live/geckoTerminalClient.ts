@@ -324,8 +324,47 @@ export function analyzeExecutedPoolTrades(rawTrades: readonly RawGeckoTradeItem[
   };
 }
 
+export const STABLE_COIN_SYMBOLS: ReadonlySet<string> = new Set([
+  'USDC', 'USDT', 'USDSUI', 'AUSD', 'BUCK', 'SUIUSDE', 'WUSDC', 'WUSDT', 'USDB',
+]);
+
+export const ESTABLISHED_BLUECHIP_SYMBOLS: ReadonlySet<string> = new Set([
+  'SUI', 'LOFI', 'WAL', 'DEEP', 'CETUS', 'NS', 'SCA', 'HASUI', 'AFSUI', 'SEND', 'BLUE',
+  ...STABLE_COIN_SYMBOLS,
+]);
+
+/** Returns true when BOTH legs of a pair label (e.g. "USDSUI / USDC") are stablecoins. */
+export function isPureStablePool(pairLabel: string): boolean {
+  const parts = pairLabel.split('/').map((p) => p.trim().toUpperCase().split(/\s+/)[0] ?? '');
+  if (parts.length < 2) return false;
+  return STABLE_COIN_SYMBOLS.has(parts[0]!) && STABLE_COIN_SYMBOLS.has(parts[1]!);
+}
+
+export interface RealPoolInflowRow {
+  readonly poolAddress: string;
+  readonly pairLabel: string;
+  readonly dexId: string;
+  readonly coinType: string;
+  readonly normalizedCoinType: string;
+  readonly symbol: string;
+  readonly name: string;
+  readonly iconUrl?: string;
+  readonly volume24hUsd: number;
+  readonly buyVolumeUsd: number;
+  readonly sellVolumeUsd: number;
+  readonly netInflowUsd: number;
+  readonly totalTradesSampled: number;
+  readonly poolUrl: string;
+}
+
+export interface RealInflowLeaderboardResult {
+  readonly rows: RealPoolInflowRow[];
+  readonly rateLimited: boolean;
+  readonly fetchedAtMs: number;
+}
+
 export async function fetchGeckoTerminalPoolsLive(
-  feed: 'trending_pools' | 'new_pools',
+  feed: 'trending_pools' | 'new_pools' | 'top_volume',
   options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<GeckoScreenerTokenRow[]> {
   const cached = screenerCache.get(feed);
@@ -337,15 +376,17 @@ export async function fetchGeckoTerminalPoolsLive(
   }
   if (Date.now() < geckoCooldownUntil) return cached?.data ?? [];
 
+  const endpoint =
+    feed === 'top_volume'
+      ? `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex`
+      : `${GECKOTERMINAL_API_BASE}/networks/sui-network/${feed}?include=base_token,quote_token,dex`;
+
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
   try {
-    const res = await fetch(
-      `${GECKOTERMINAL_API_BASE}/networks/sui-network/${feed}?include=base_token,quote_token,dex`,
-      {
-        headers: { Accept: GECKO_ACCEPT },
-        signal,
-      },
-    );
+    const res = await fetch(endpoint, {
+      headers: { Accept: GECKO_ACCEPT },
+      signal,
+    });
     if (res.status === 429) {
       geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
       return cached?.data ?? [];
@@ -415,6 +456,115 @@ export async function fetchGeckoTerminalPoolsLive(
   } finally {
     cleanup();
   }
+}
+
+export async function fetchGeckoTopVolumePoolsLive(options?: {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<GeckoScreenerTokenRow[]> {
+  return fetchGeckoTerminalPoolsLive('top_volume', options);
+}
+
+const inflowCacheKey = 'glacier-gt-inflow-v1';
+let inflowMemCache: { at: number; data: RealInflowLeaderboardResult } | null = null;
+
+/**
+ * Computes real executed USD `buyVolumeUsd - sellVolumeUsd` from GeckoTerminal `/trades`
+ * across top-volume Sui pools, excluding pure stable-to-stable pools (`USDC/USDT`, `USDSUI/USDC`, etc.).
+ * Never invents synthetic inflow approximations.
+ */
+export async function fetchGeckoRealInflowLeaderboardLive(options?: {
+  maxPools?: number;
+  signal?: AbortSignal;
+}): Promise<RealInflowLeaderboardResult> {
+  if (inflowMemCache && Date.now() - inflowMemCache.at < GECKO_CACHE_TTL_MS) {
+    return inflowMemCache.data;
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(inflowCacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { at?: number; data?: RealInflowLeaderboardResult };
+        if (typeof parsed.at === 'number' && parsed.data && Date.now() - parsed.at < GECKO_CACHE_TTL_MS) {
+          inflowMemCache = { at: parsed.at, data: parsed.data };
+          return parsed.data;
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (Date.now() < geckoCooldownUntil) {
+    return inflowMemCache?.data ?? { rows: [], rateLimited: true, fetchedAtMs: Date.now() };
+  }
+
+  const maxPools = Math.max(1, Math.min(8, options?.maxPools ?? 5));
+  const topPools = await fetchGeckoTopVolumePoolsLive({ signal: options?.signal });
+  const eligible = topPools
+    .filter((p) => p.volume24hUsd > 0 && !isPureStablePool(p.pairLabel))
+    .sort((a, b) => b.volume24hUsd - a.volume24hUsd)
+    .slice(0, maxPools);
+
+  if (eligible.length === 0) {
+    return {
+      rows: [],
+      rateLimited: Date.now() < geckoCooldownUntil,
+      fetchedAtMs: Date.now(),
+    };
+  }
+
+  const rows: RealPoolInflowRow[] = [];
+  let rateLimited = false;
+
+  // Fetch trade tapes gently (1 at a time with 350ms spacing) to stay inside GeckoTerminal's free burst limit.
+  for (let i = 0; i < eligible.length; i += 1) {
+    if (i > 0) {
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    const pool = eligible[i]!;
+    const rep = await fetchPoolTapeAndWashAnalysisLive(pool.poolAddress, { signal: options?.signal });
+    if (rep.flowVerdict === 'RATE_LIMITED') {
+      rateLimited = true;
+      break;
+    }
+    if (!rep.tradesLive || rep.totalTrades === 0) continue;
+    rows.push({
+      poolAddress: pool.poolAddress,
+      pairLabel: pool.pairLabel,
+      dexId: pool.dexId,
+      coinType: pool.coinType,
+      normalizedCoinType: pool.normalizedCoinType,
+      symbol: pool.symbol,
+      name: pool.name,
+      iconUrl: pool.iconUrl,
+      volume24hUsd: pool.volume24hUsd,
+      buyVolumeUsd: rep.buyVolumeUsd,
+      sellVolumeUsd: rep.sellVolumeUsd,
+      netInflowUsd: Number((rep.buyVolumeUsd - rep.sellVolumeUsd).toFixed(2)),
+      totalTradesSampled: rep.totalTrades,
+      poolUrl: pool.poolUrl,
+    });
+  }
+
+  rows.sort((a, b) => b.netInflowUsd - a.netInflowUsd);
+  const result: RealInflowLeaderboardResult = {
+    rows,
+    rateLimited,
+    fetchedAtMs: Date.now(),
+  };
+  if (rows.length > 0) {
+    const entry = { at: Date.now(), data: result };
+    inflowMemCache = entry;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(inflowCacheKey, JSON.stringify(entry));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return result;
 }
 
 export async function fetchPoolTapeAndWashAnalysisLive(

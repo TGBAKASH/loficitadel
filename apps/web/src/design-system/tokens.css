@@ -269,6 +269,7 @@ html[data-theme='dark'] .igloo-photo-dusk {
   opacity: 1 !important;
 }
 
+html[data-theme='light'][data-scrolled-dusk='1'] #elevation-ridge,
 html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf,
 html[data-theme='light'][data-scrolled-dusk='1'] #elevation-table {
   color: #f1f5fa;
@@ -672,6 +673,44 @@ html[data-scrolled-dusk='1'] .glacier-header {
   }
   .dusk-sky-layer { transition: none !important; }
   .aurora-ribbon { animation: none !important; opacity: 0.45 !important; }
+}
+
+/* ==========================================================================
+ * Check & Markets Frosted-Glass Igloo Surface (.igloo-glass-panel)
+ * Automatically adapts between bright frosted ice (Light) and smoked dark
+ * glass (Dark / Twilight carried from Home scroll depth).
+ * ========================================================================== */
+.igloo-glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(11, 22, 38, 0.13);
+  border-radius: 12px;
+  box-shadow:
+    0 24px 64px -26px rgba(11, 22, 38, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  --surface: rgba(255, 255, 255, 0.66);
+  --surface-raised: rgba(255, 255, 255, 0.86);
+  --surface-inset: rgba(241, 246, 251, 0.78);
+  --surface-hover: rgba(229, 239, 249, 0.82);
+  --bg: rgba(246, 249, 252, 0.80);
+  --glass-inset: rgba(241, 246, 251, 0.78);
+}
+
+html[data-theme='dark'] .igloo-glass-panel {
+  background: rgba(14, 21, 34, 0.74);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(188, 214, 236, 0.15);
+  box-shadow:
+    0 28px 72px -24px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --surface: rgba(18, 28, 44, 0.66);
+  --surface-raised: rgba(23, 36, 56, 0.84);
+  --surface-inset: rgba(9, 16, 28, 0.74);
+  --surface-hover: rgba(28, 44, 68, 0.72);
+  --bg: rgba(9, 16, 28, 0.80);
+  --glass-inset: rgba(9, 16, 28, 0.74);
 }
 
 /* ==========================================================================

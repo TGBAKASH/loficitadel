@@ -242,7 +242,7 @@ export async function inspectMoveBytecodeLive(
                   }
                 }
               }
-              functions(first: 100) {
+              functions(first: 50) {
                 pageInfo { hasNextPage }
                 nodes {
                   name

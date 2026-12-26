@@ -215,16 +215,26 @@ export const WalletMirrorCard: React.FC<{
 
       {busy ? (
         <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-          Reading unified gRPC balances and recent Move activity…
+          Reading live on-chain SUI balances and recent wallet activity…
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Unified Coin vs Address Balance Split */}
           <div className="space-y-2 rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="inline-flex items-center gap-1.5 font-medium"
+                style={{ color: 'var(--text-primary)' }}
+                title={
+                  suiSplit?.source === 'grpc_unified'
+                    ? 'Combined from both individual SUI coin objects and your direct account balance via Sui gRPC'
+                    : 'Fetched directly from Sui GraphQL'
+                }
+              >
                 <Layers className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />
-                Total SUI ({suiSplit?.source === 'grpc_unified' ? 'gRPC unified' : 'GraphQL'})
+                {suiSplit?.source === 'grpc_unified'
+                  ? 'Live On-Chain SUI (Coins + Direct)'
+                  : 'Live On-Chain SUI'}
               </span>
               <strong className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
                 {suiTotal.toLocaleString(undefined, { maximumFractionDigits: 4 })} SUI
@@ -235,25 +245,25 @@ export const WalletMirrorCard: React.FC<{
               <div
                 className="h-full transition-all duration-300"
                 style={{ width: `${Math.max(0, 100 - addrPct)}%`, background: 'var(--ok)' }}
-                title={`Coin<SUI> objects: ${suiCoin.toFixed(4)} SUI`}
+                title={`SUI Coin Objects: ${suiCoin.toFixed(4)} SUI`}
               />
               <div
                 className="h-full transition-all duration-300"
                 style={{ width: `${Math.max(0, addrPct)}%`, background: 'var(--accent)' }}
-                title={`AddressBalance: ${suiAddr.toFixed(4)} SUI`}
+                title={`Direct Address Balance: ${suiAddr.toFixed(4)} SUI`}
               />
             </div>
 
             <div className="tabular-mono flex flex-wrap justify-between gap-2 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
-              <span>Coin&lt;SUI&gt;: {suiCoin.toLocaleString(undefined, { maximumFractionDigits: 3 })} SUI</span>
+              <span>Wallet Coins: {suiCoin.toLocaleString(undefined, { maximumFractionDigits: 3 })} SUI</span>
               <span style={{ color: addrPct > 20 ? 'var(--accent)' : 'var(--text-secondary)' }}>
-                AddressBalance: {suiAddr.toLocaleString(undefined, { maximumFractionDigits: 3 })} SUI ({addrPct}%)
+                Direct Account Balance: {suiAddr.toLocaleString(undefined, { maximumFractionDigits: 3 })} SUI ({addrPct}%)
               </span>
             </div>
 
             {addrPct > 50 && (
               <p className="text-[10.5px]" style={{ color: 'var(--accent)' }}>
-                Most of this wallet&apos;s SUI sits in Sui&apos;s Address Balance — legacy Coin-only trackers miss it.
+                Most of this wallet&apos;s SUI sits in the direct account balance (not individual coin objects) — older trackers often miss it.
               </p>
             )}
           </div>

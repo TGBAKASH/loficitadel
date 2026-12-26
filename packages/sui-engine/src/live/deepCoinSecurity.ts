@@ -569,7 +569,7 @@ export async function runDeepCoinSecurityAuditLive(
         nodes {
           name
           structs(first: 50) { nodes { name abilities } }
-          functions(first: 100) { nodes { name isEntry visibility } }
+          functions(first: 50) { nodes { name isEntry visibility } }
         }
       }
     }

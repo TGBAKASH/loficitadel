@@ -156,6 +156,11 @@ export const LiquidationIntelPanel: React.FC = () => {
 
   React.useEffect(() => {
     void refresh();
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void refresh();
+    }, 30_000);
+    return () => window.clearInterval(id);
   }, [refresh]);
 
   const activePoolId = poolIdByName[selectedPair] ?? '';
@@ -177,7 +182,20 @@ export const LiquidationIntelPanel: React.FC = () => {
     [pairStates, rLiq, activeSpot],
   );
 
-  const maxBucketUsd = Math.max(1, ...liqModel.buckets.map((b) => b.totalNotionalUsd));
+  // Scope primary chart bars to ±85% of spot so extreme over-collateralized test positions (e.g. +2912%) don't squash real risk clusters
+  const { inRangeBuckets, outOfRangeBuckets } = React.useMemo(() => {
+    if (activeSpot <= 0) return { inRangeBuckets: liqModel.buckets, outOfRangeBuckets: [] };
+    const inR: typeof liqModel.buckets = [];
+    const outR: typeof liqModel.buckets = [];
+    for (const b of liqModel.buckets) {
+      const dist = Math.abs((b.priceLevel - activeSpot) / activeSpot);
+      if (dist <= 0.85) inR.push(b);
+      else outR.push(b);
+    }
+    return { inRangeBuckets: inR, outOfRangeBuckets: outR };
+  }, [liqModel.buckets, activeSpot]);
+
+  const maxBucketUsd = Math.max(1, ...inRangeBuckets.map((b) => b.totalNotionalUsd));
 
   return (
     <div className="space-y-4">
@@ -301,13 +319,17 @@ export const LiquidationIntelPanel: React.FC = () => {
           </span>
         </div>
 
-        {liqModel.buckets.length === 0 ? (
+        {inRangeBuckets.length === 0 ? (
           <p className="py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {busy ? 'Loading live DeepBook isolated-margin states…' : 'No non-dust leveraged positions matched this pair.'}
+            {busy
+              ? 'Loading live DeepBook isolated-margin states…'
+              : outOfRangeBuckets.length > 0
+                ? 'No liquidation clusters within ±85% of current spot price.'
+                : 'No non-dust leveraged positions matched this pair.'}
           </p>
         ) : (
           <div className="space-y-1.5">
-            {liqModel.buckets.slice(0, 12).map((b) => {
+            {inRangeBuckets.slice(0, 12).map((b) => {
               const pct = Math.max(4, Math.min(100, (b.totalNotionalUsd / maxBucketUsd) * 100));
               const isLong = b.side === 'long';
               const distPct = activeSpot > 0 ? ((b.priceLevel - activeSpot) / activeSpot) * 100 : null;
@@ -339,6 +361,24 @@ export const LiquidationIntelPanel: React.FC = () => {
               );
             })}
           </div>
+        )}
+        {outOfRangeBuckets.length > 0 && (
+          <details className="mt-3 border-t pt-2 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
+            <summary className="cursor-pointer hover:underline">
+              {outOfRangeBuckets.length} extreme out-of-range bucket(s) beyond ±85% of spot hidden (over-collateralized / test positions)
+            </summary>
+            <div className="tabular-mono mt-1.5 space-y-1">
+              {outOfRangeBuckets.slice(0, 6).map((b) => {
+                const distPct = activeSpot > 0 ? ((b.priceLevel - activeSpot) / activeSpot) * 100 : null;
+                return (
+                  <div key={`far-${b.side}-${b.priceLevel}`} className="flex items-center justify-between gap-2">
+                    <span>{b.side.toUpperCase()} · {formatTokenPriceUsd(b.priceLevel)} ({distPct !== null ? `${distPct >= 0 ? '+' : ''}${distPct.toFixed(0)}%` : ''})</span>
+                    <span>{formatUsdCompact(b.totalNotionalUsd)} · {b.positionCount} pos</span>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
         )}
       </div>
 

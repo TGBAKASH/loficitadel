@@ -63,12 +63,10 @@ export const IncineratorPanel: React.FC = () => {
   const setPendingRefundAddress = useCitadelStore((s) => s.setPendingRefundAddress);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const initialAddr = pendingRefundAddress ?? connectedAddress ?? LOFI_FOUNDATION_TREASURY;
+  const initialAddr = pendingRefundAddress ?? connectedAddress ?? '';
   const [address, setAddress] = React.useState<string>(initialAddr);
   const [net, setNet] = React.useState<'mainnet' | 'testnet'>('mainnet');
-  const [usingExample, setUsingExample] = React.useState<boolean>(
-    !pendingRefundAddress && !connectedAddress,
-  );
+  const [usingExample, setUsingExample] = React.useState<boolean>(false);
   const [scanning, setScanning] = React.useState(false);
   const [scanProgress, setScanProgress] = React.useState<{ scanned: number; page: number } | null>(null);
   const [scanError, setScanError] = React.useState<string | null>(null);
@@ -151,12 +149,15 @@ export const IncineratorPanel: React.FC = () => {
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
-    const target = pendingRefundAddress ?? connectedAddress ?? LOFI_FOUNDATION_TREASURY;
-    setUsingExample(!pendingRefundAddress && !connectedAddress);
+    const urlAddr = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('address') : null;
+    const target = (pendingRefundAddress ?? urlAddr ?? connectedAddress ?? '').trim();
+    setUsingExample(false);
     if (pendingRefundAddress) setPendingRefundAddress(null);
-    setAddress(target);
     if (initialUrlNet !== net) setNet(initialUrlNet);
-    void runScan(target, initialUrlNet);
+    if (target) {
+      setAddress(target);
+      void runScan(target, initialUrlNet);
+    }
   }, [pendingRefundAddress, connectedAddress, setPendingRefundAddress, runScan, initialUrlNet, net]);
 
   React.useEffect(() => {

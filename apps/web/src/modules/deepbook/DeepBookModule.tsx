@@ -12,6 +12,7 @@ import {
   buildOfficialDexSwapUrl,
   buildOhlcvCandlesFromTrades,
   fetchDeepBookOhlcvLive,
+  fetchDeepBookMarketSummariesLive,
   fetchDeepBookOrderUpdatesLive,
   fetchDeepBookRecentTradesLive,
   formatTokenPriceUsd,
@@ -404,6 +405,9 @@ export const DeepBookPanel: React.FC = () => {
 
   // Live DeepBook v3 pools (all 27!), candles, maker flow & Fill Simulator
   const [allPools, setAllPools] = React.useState<string[]>(QUICK_DEEPBOOK_POOLS);
+  const [poolVolumeByKey, setPoolVolumeByKey] = React.useState<Record<string, number>>({});
+  const [lastRefreshedMs, setLastRefreshedMs] = React.useState<number>(0);
+  const [secondsAgo, setSecondsAgo] = React.useState<number>(0);
   const [poolSearch, setPoolSearch] = React.useState('');
   const [bookBusy, setBookBusy] = React.useState(false);
   const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
@@ -471,6 +475,7 @@ export const DeepBookPanel: React.FC = () => {
       if (runCounterRef.current !== runId) return;
       setLiveRoute(res);
       if (res.live) {
+        setLastRefreshedMs(Date.now());
         const best = res.quotes.find((q) => q.isBest);
         setExpandedVenue(best?.venueId ?? null);
       }
@@ -543,6 +548,7 @@ export const DeepBookPanel: React.FC = () => {
       if (bookSeqRef.current !== seq) return;
       if (res.live && res.book) {
         setBookSnapshotDirect(res.book, res.dataOrigin);
+        setLastRefreshedMs(Date.now());
         // Auto-size simulator to ~$1,000 notional whenever switching pools so XBTC_USDC never starts at 5000 XBTC ($247M)!
         if (lastAutoSizedPoolRef.current !== targetPool && res.book.midPrice > 0) {
           lastAutoSizedPoolRef.current = targetPool;
@@ -592,8 +598,27 @@ export const DeepBookPanel: React.FC = () => {
     if (initRef.current) return;
     initRef.current = true;
     void fetchDeepBookPoolsDirect('mainnet').then((list) => {
-      if (list.length > 0) setAllPools(list.map((p) => p.pool_name).sort());
+      if (list.length > 0) setAllPools(list.map((p) => p.pool_name));
     });
+    void fetchDeepBookMarketSummariesLive('mainnet')
+      .then((rows) => {
+        if (rows.length === 0) return;
+        const suiRow = rows.find((r) => r.tradingPairs === 'SUI_USDC');
+        const suiPrice = suiRow && suiRow.lastPrice > 0 ? suiRow.lastPrice : 0;
+        const vols: Record<string, number> = {};
+        for (const r of rows) {
+          const quoteSym = r.tradingPairs.split('_')[1]?.toUpperCase() ?? '';
+          const quoteUsd =
+            quoteSym === 'USDC' || quoteSym === 'USDT' || quoteSym === 'AUSD' || quoteSym === 'BUCK' || quoteSym === 'USDSUI'
+              ? 1
+              : quoteSym === 'SUI'
+                ? suiPrice
+                : 0;
+          vols[r.tradingPairs] = r.quoteVolume * (quoteUsd > 0 ? quoteUsd : 0);
+        }
+        setPoolVolumeByKey(vols);
+      })
+      .catch(() => {});
     if (pendingDeepBookPool) {
       const target = pendingDeepBookPool;
       setPendingDeepBookPool(null);
@@ -669,7 +694,40 @@ export const DeepBookPanel: React.FC = () => {
     }
   }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex]);
 
-  const filteredPools = allPools.filter((p) =>
+  // Live "Updated Xs ago" ticker + visibility-aware 10s auto-refresh for active Quote / Orderbook tab!
+  React.useEffect(() => {
+    const t = window.setInterval(() => {
+      setSecondsAgo(lastRefreshedMs > 0 ? Math.max(0, Math.floor((Date.now() - lastRefreshedMs) / 1000)) : 0);
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [lastRefreshedMs]);
+
+  React.useEffect(() => {
+    if (tab === 'liquidation') return;
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (tab === 'router' && !routingBusy) {
+        void runLiveMultiDex(fromToken, toToken, amountDraftRef.current);
+      } else if (tab === 'canyon' && !bookBusy) {
+        void handleRefreshLiveBook(poolKey, candleInterval);
+      }
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, [tab, routingBusy, bookBusy, fromToken, toToken, poolKey, candleInterval, runLiveMultiDex, handleRefreshLiveBook]);
+
+  const sortedPools = React.useMemo(() => {
+    return [...allPools].sort((a, b) => {
+      const va = poolVolumeByKey[a] ?? -1;
+      const vb = poolVolumeByKey[b] ?? -1;
+      if (vb !== va) return vb - va;
+      const qa = QUICK_DEEPBOOK_POOLS.indexOf(a);
+      const qb = QUICK_DEEPBOOK_POOLS.indexOf(b);
+      if (qa !== -1 || qb !== -1) return (qa === -1 ? 999 : qa) - (qb === -1 ? 999 : qb);
+      return a.localeCompare(b);
+    });
+  }, [allPools, poolVolumeByKey]);
+
+  const filteredPools = sortedPools.filter((p) =>
     !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_')),
   );
 
@@ -697,7 +755,16 @@ export const DeepBookPanel: React.FC = () => {
       <FrostPanel
         title="Markets & quote comparator"
         subtitle="Compare live read-only quotes across 6 Sui DEXes and launch directly on the official DEX — zero third-party swap custody."
-        action={<TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />}
+        action={
+          <div className="flex items-center gap-2">
+            {lastRefreshedMs > 0 && (
+              <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                Updated {secondsAgo}s ago · Auto 10s
+              </span>
+            )}
+            <TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />
+          </div>
+        }
       >
         <div className="mb-5">
           <SlidingTabs
@@ -975,7 +1042,7 @@ export const DeepBookPanel: React.FC = () => {
                     })}
                   </div>
 
-                  <RouteComparisonBars quotes={quotedVenues} toSymbol={toToken.symbol} />
+                  <RouteComparisonBars quotes={saneVenues} toSymbol={toToken.symbol} />
                 </div>
               );
             })()}

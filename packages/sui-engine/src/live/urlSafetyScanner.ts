@@ -20,15 +20,19 @@ export const TRUSTED_SUI_DOMAINS: readonly TrustedDomainSpec[] = [
   { domain: 'suivision.xyz', label: 'SuiVision Explorer', category: 'sui' },
   { domain: 'suins.io', label: 'SuiNS', category: 'sui' },
   { domain: 'lofitheyeti.com', label: 'Lofi The Yeti', category: 'lofi' },
+  { domain: 'lofifoundation.com', label: 'Lofi Foundation', category: 'lofi' },
+  { domain: 'donate.lofifoundation.com', label: 'Lofi Foundation Donations', category: 'lofi' },
   { domain: 'hackathon.lofitheyeti.com', label: 'CLAY Hackathon', category: 'lofi' },
   { domain: 'loficitadel.tgbakash64.workers.dev', label: 'LOFI CITADEL', category: 'lofi' },
   { domain: 'walrus.space', label: 'Walrus Protocol', category: 'storage' },
+  { domain: 'walrus.xyz', label: 'Walrus Protocol', category: 'storage' },
   { domain: 'cetus.zone', label: 'Cetus DEX', category: 'dex' },
   { domain: 'aftermath.finance', label: 'Aftermath Finance', category: 'dex' },
   { domain: 'deepbook.tech', label: 'DeepBook v3', category: 'dex' },
   { domain: 'turbos.finance', label: 'Turbos Finance', category: 'dex' },
   { domain: 'bluefin.io', label: 'Bluefin', category: 'dex' },
   { domain: 'flowx.finance', label: 'FlowX Finance', category: 'dex' },
+  { domain: 'mmt.finance', label: 'Momentum Finance', category: 'dex' },
   { domain: 'slush.app', label: 'Slush Wallet', category: 'wallet' },
   { domain: 'phantom.app', label: 'Phantom Wallet', category: 'wallet' },
   { domain: 'nightly.app', label: 'Nightly Wallet', category: 'wallet' },
@@ -323,19 +327,55 @@ export function scanWebsiteUrlSafety(rawInput: string): UrlSafetyReport {
           });
           break;
         }
-        if (regBase.includes(trustedBase) && (regBase.includes('claim') || regBase.includes('airdrop') || regBase.includes('app') || regBase.includes('bonus') || regBase.includes('wallet') || regBase.includes('free'))) {
-          score -= 42;
+        const hasBrandToken =
+          trustedBase.length >= 4 &&
+          (regBase.includes(trustedBase) ||
+            regBase.split('-').some((seg) => seg === trustedBase));
+        const hasSpoofWord =
+          /(claim|airdrop|app|bonus|wallet|free|zone|finance|swap|dex|reward|verify|bridge|portal|vault|official|mint|stake|support|sync|connect)/.test(
+            regBase,
+          );
+        const isHyphenatedBrandClone = regBase.includes('-') && hasBrandToken;
+        if (hasBrandToken && (hasSpoofWord || isHyphenatedBrandClone || RISKY_TLDS.has(tld))) {
+          score -= 48;
           impersonatedLabel = trusted.label;
           findings.push({
             id: `brand-lure-${trustedBase}`,
             severity: 'fail',
             title: `Brand Lure Domain (${trusted.label})`,
-            detail: `"${regDomain}" embeds "${trustedBase}" with high-risk lure words.`,
-            scoreDelta: -42,
+            detail: `"${regDomain}" mimics "${trusted.domain}" using an unofficial root domain.`,
+            scoreDelta: -48,
           });
           break;
         }
       }
+    }
+  }
+
+  // 8b. Exact hyphenated short/alias brand clones (`sui-wallet.top`, `lofi-claim.xyz`, `lofi-airdrop.site`)
+  if (!impersonatedLabel) {
+    const BRAND_ALIASES = ['sui', 'lofi', 'cetus', 'walrus', 'deepbook', 'turbos', 'bluefin', 'flowx', 'aftermath', 'scallop', 'suilend', 'navi', 'haedal', 'suins', 'slush'];
+    const regBase = regDomain.split('.')[0] ?? '';
+    const segments = regBase.split('-');
+    const hasSpoofWord =
+      /(claim|airdrop|bonus|wallet|free|zone|finance|swap|dex|reward|verify|bridge|portal|vault|official|mint|stake|support|sync|connect|refund|drop|gift|app)/.test(
+        regBase,
+      );
+    const matchedAlias = BRAND_ALIASES.find(
+      (alias) =>
+        (segments.includes(alias) && (segments.length >= 2 || hasSpoofWord || RISKY_TLDS.has(tld))) ||
+        (alias.length >= 4 && regBase.includes(alias) && hasSpoofWord),
+    );
+    if (matchedAlias) {
+      score -= 52;
+      impersonatedLabel = matchedAlias.toUpperCase();
+      findings.push({
+        id: `brand-alias-${matchedAlias}`,
+        severity: 'fail',
+        title: `Brand Lure Domain (${impersonatedLabel})`,
+        detail: `"${regDomain}" uses "${matchedAlias}" on an unofficial domain with phishing-style naming.`,
+        scoreDelta: -52,
+      });
     }
   }
 

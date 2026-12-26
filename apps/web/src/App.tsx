@@ -38,6 +38,7 @@ import { probeBackendHealth } from './lib/apiClient';
 import { useCitadelStore } from './stores/useCitadelStore';
 import { BootSplashController } from './components/BootSplash';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { IglooScrollBackdrop } from './components/IglooScrollBackdrop';
 import { ElevationRuler } from './components/ElevationRuler';
 import { Overview3DHud } from './components/Overview3DHud';
 import { SanctuaryOverview } from './modules/sanctuary/SanctuaryModule';
@@ -211,6 +212,10 @@ export const App: React.FC = () => {
     }
     return 'light';
   });
+  // Option 1: Carry Home's current sky mood (Sunlit vs Twilight Dusk) smoothly onto Check/Markets
+  const [carriedMood, setCarriedMood] = React.useState<'dark' | 'light' | null>(null);
+  const lastHomeDuskTRef = React.useRef<number>(0);
+  const prevDistrictRef = React.useRef<CitadelDistrictId>(district);
   const [walletModalOpen, setWalletModalOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
@@ -233,26 +238,56 @@ export const App: React.FC = () => {
     const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
     const top = el.scrollTop;
     const progress = Math.min(1, Math.max(0, top / maxScroll));
-    // Daylight -> Dusk transition ramps smoothly across the scroll journey
-    const duskT = district === 'sanctuary' ? Math.min(1, Math.max(0, (progress - 0.34) / 0.44)) : Math.min(1, top / 680) * 0.12;
+    // Daylight -> Dusk transition ramps smoothly on Home; Check & Markets stay locked steady
+    if (district === 'sanctuary') {
+      const duskT = Math.min(1, Math.max(0, (progress - 0.34) / 0.44));
+      lastHomeDuskTRef.current = duskT;
+      if (rafScrollRef.current !== null) return;
+      rafScrollRef.current = window.requestAnimationFrame(() => {
+        rafScrollRef.current = null;
+        document.documentElement.style.setProperty('--sy', progress.toFixed(3));
+        document.documentElement.style.setProperty('--dusk-t', duskT.toFixed(3));
+        document.documentElement.setAttribute('data-scrolled-dusk', duskT >= 0.5 ? '1' : '0');
+        setDuskProgress(progress);
+      });
+      return;
+    }
     if (rafScrollRef.current !== null) return;
     rafScrollRef.current = window.requestAnimationFrame(() => {
       rafScrollRef.current = null;
       document.documentElement.style.setProperty('--sy', progress.toFixed(3));
-      document.documentElement.style.setProperty('--dusk-t', duskT.toFixed(3));
-      document.documentElement.setAttribute('data-scrolled-dusk', duskT >= 0.5 ? '1' : '0');
       setDuskProgress(progress);
     });
   }, [district]);
 
+  const isIglooAmbientPage = district === 'shield' || district === 'deepbook';
+  const effectiveTheme: 'dark' | 'light' = isIglooAmbientPage ? (carriedMood ?? theme) : theme;
+
   React.useEffect(() => {
-    // Reset scroll dusk depth on route changes so top of every page opens crisply
+    const prev = prevDistrictRef.current;
+    prevDistrictRef.current = district;
+    // Leaving Home -> carry whatever sky the user was currently viewing into Check / Markets
+    if (prev === 'sanctuary' && (district === 'shield' || district === 'deepbook')) {
+      const homeLookedDark = theme === 'dark' || lastHomeDuskTRef.current >= 0.45;
+      setCarriedMood(homeLookedDark ? 'dark' : 'light');
+    } else if (district === 'sanctuary') {
+      // Returning to Home always opens cleanly at top (0m) following the user's saved theme
+      setCarriedMood(null);
+      lastHomeDuskTRef.current = theme === 'dark' ? 1 : 0;
+    }
+  }, [district, theme]);
+
+  React.useEffect(() => {
+    // Keep DOM theme & dusk tokens synchronized immediately with zero flash
     document.documentElement.style.setProperty('--sy', '0');
-    document.documentElement.style.setProperty('--dusk-t', theme === 'dark' ? '1' : '0');
-    document.documentElement.setAttribute('data-scrolled-dusk', theme === 'dark' ? '1' : '0');
+    document.documentElement.style.setProperty('--dusk-t', effectiveTheme === 'dark' ? '1' : '0');
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-scrolled-dusk', effectiveTheme === 'dark' ? '1' : '0');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', effectiveTheme === 'dark' ? '#07101D' : '#F6F8FB');
     setDuskProgress(0);
     if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
-  }, [district, theme]);
+  }, [district, effectiveTheme]);
 
   React.useEffect(() => {
     return () => {
@@ -266,9 +301,6 @@ export const App: React.FC = () => {
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#07101D' : '#F6F8FB');
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -276,7 +308,12 @@ export const App: React.FC = () => {
     }
   }, [theme]);
 
-  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  const toggleTheme = () => {
+    const next: 'dark' | 'light' = effectiveTheme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    setCarriedMood(next);
+    lastHomeDuskTRef.current = next === 'dark' ? 1 : 0;
+  };
 
   const supports3D = district !== 'vault' && district !== 'sdk' && district !== 'ops';
 
@@ -421,11 +458,11 @@ export const App: React.FC = () => {
       { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
-      { id: 'cmd-theme', label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
+      { id: 'cmd-theme', label: effectiveTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
       { id: 'cmd-toggle-3d', label: view3D ? 'Close 3D World View' : 'Launch Interactive 3D World', category: 'View', action: () => setView3D((v) => !v) },
       { id: 'cmd-copilot', label: 'Toggle Glacier AI', category: 'Assistant', action: () => setCopilotOpen(!copilotOpen) },
     ],
-    [view3D, copilotOpen, theme, setDistrict, setShieldTab, setCopilotOpen],
+    [view3D, copilotOpen, effectiveTheme, setDistrict, setShieldTab, setCopilotOpen],
   );
 
   const selectDistrict = (
@@ -433,6 +470,14 @@ export const App: React.FC = () => {
     shieldTabOverride?: 'deep' | 'cleaner' | 'firewall',
     squadSubOverride?: 'chamber' | 'tribunal',
   ) => {
+    // Snapshot Home's sky darkness synchronously before district switches (prevents any 1-frame flash)
+    if (district === 'sanctuary' && (id === 'shield' || id === 'deepbook')) {
+      const homeLookedDark = theme === 'dark' || lastHomeDuskTRef.current >= 0.45;
+      setCarriedMood(homeLookedDark ? 'dark' : 'light');
+    } else if (id === 'sanctuary') {
+      setCarriedMood(null);
+      lastHomeDuskTRef.current = theme === 'dark' ? 1 : 0;
+    }
     setDistrict(id);
     if (id === 'squad') {
       const sub = squadSubOverride ?? 'chamber';
@@ -450,7 +495,15 @@ export const App: React.FC = () => {
   return (
     <div className="citadel-atmosphere relative flex h-screen w-screen flex-col overflow-hidden" style={{ color: 'var(--text-primary)' }}>
       <AmbientBackdrop />
-      <div className="dusk-sky-layer" aria-hidden="true" />
+      {(district === 'sanctuary' || district === 'shield' || district === 'deepbook') && !view3D ? (
+        <IglooScrollBackdrop
+          variant={district === 'sanctuary' ? 'hero-scroll' : 'ambient-page'}
+          duskProgress={effectiveTheme === 'dark' ? 1 : duskProgress}
+          isDark={effectiveTheme === 'dark'}
+        />
+      ) : (
+        <div className="dusk-sky-layer" aria-hidden="true" />
+      )}
       <BootSplashController />
 
       {/* Architectural Arctic Header — hairlines, serif brand wordmark, Sunlit/Dusk switch */}
@@ -572,11 +625,11 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              aria-label={effectiveTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={effectiveTheme === 'dark' ? 'Light mode' : 'Dark mode'}
               className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg"
             >
-              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {effectiveTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
 
             <div className="relative">
@@ -711,7 +764,7 @@ export const App: React.FC = () => {
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> Ask Glacier AI
               </button>
               <button type="button" onClick={toggleTheme} className="btn-secondary rounded-full px-3 py-1 text-xs font-medium">
-                {theme === 'dark' ? 'Light' : 'Dark'}
+                {effectiveTheme === 'dark' ? 'Light' : 'Dark'}
               </button>
             </div>
           </aside>
@@ -887,7 +940,6 @@ export const App: React.FC = () => {
                     {district === 'sanctuary' ? (
                       <SanctuaryOverview
                         duskProgress={theme === 'dark' ? 1 : duskProgress}
-                        isDark={theme === 'dark'}
                         onOpen3D={() => setSurfaceMode('stage')}
                         onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
                       />
@@ -901,9 +953,13 @@ export const App: React.FC = () => {
                           />
                         )}
                         {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
-                        {district === 'deepbook' && <div className="mx-auto max-w-[1160px]"><DeepBookPanel /></div>}
+                        {district === 'deepbook' && (
+                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-5 sm:p-7">
+                            <DeepBookPanel />
+                          </div>
+                        )}
                         {district === 'shield' && (
-                          <div className="mx-auto max-w-[1180px]">
+                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-5 sm:p-7">
                             <YetiShieldPanel
                               onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); setSurfaceMode('stage'); }}
                             />

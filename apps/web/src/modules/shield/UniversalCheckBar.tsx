@@ -143,6 +143,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   // Wallet holdings with real coin icons & USD values
   const [walletHoldings, setWalletHoldings] = React.useState<WalletHoldingRow[]>([]);
   const [holdingsBusy, setHoldingsBusy] = React.useState(false);
+  const [showUnpricedHoldings, setShowUnpricedHoldings] = React.useState(false);
 
   const checkSeqRef = React.useRef(0);
 
@@ -1489,50 +1490,91 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             className="space-y-3 rounded-xl p-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                <Wallet className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                Wallet Token Holdings
-              </h4>
-              <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                {holdingsBusy ? 'Loading…' : `${walletHoldings.length} token(s)`}
-              </span>
-            </div>
-            {holdingsBusy ? (
-              <p className="py-4 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>Loading live balances and USD prices…</p>
-            ) : walletHoldings.length === 0 ? (
-              <p className="py-4 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>No non-zero token balances found.</p>
-            ) : (
-              <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-                {walletHoldings.map((h) => (
-                  <div key={h.coinType} className="flex items-center justify-between gap-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => void runCheck(h.coinType, result.rebate.network)}
-                      className="flex min-w-0 items-center gap-2.5 text-left hover:underline"
-                    >
-                      <TokenAvatar symbol={h.symbol} coinType={h.coinType} iconUrl={h.iconUrl} size={26} />
-                      <div className="min-w-0">
-                        <p className="truncate text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>{h.symbol}</p>
-                        <p className="tabular-mono truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          {h.priceUsd > 0 ? formatTokenPriceUsd(h.priceUsd) : `${h.coinType.slice(0, 8)}…${h.coinType.slice(-6)}`}
-                        </p>
-                      </div>
-                    </button>
-                    <div className="tabular-mono text-right">
-                      <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+            {(() => {
+              const pricedHoldings = walletHoldings.filter((h) => h.valueUsd > 0);
+              const unpricedHoldings = walletHoldings.filter((h) => h.valueUsd <= 0);
+              const renderHoldingRow = (h: WalletHoldingRow) => (
+                <div key={h.coinType} className="flex items-center justify-between gap-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => void runCheck(h.coinType, result.rebate.network)}
+                    className="flex min-w-0 items-center gap-2.5 text-left hover:underline"
+                  >
+                    <TokenAvatar symbol={h.symbol} coinType={h.coinType} iconUrl={h.iconUrl} size={26} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>{h.symbol}</p>
+                      <p className="tabular-mono truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {h.priceUsd > 0 ? formatTokenPriceUsd(h.priceUsd) : `${h.coinType.slice(0, 8)}…${h.coinType.slice(-6)}`}
                       </p>
-                      {h.valueUsd > 0 && (
-                        <p className="text-[10.5px]" style={{ color: 'var(--ok)' }}>
-                          {formatUsdCompact(h.valueUsd)}
+                    </div>
+                  </button>
+                  <div className="tabular-mono text-right">
+                    <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                      {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                    </p>
+                    {h.valueUsd > 0 && (
+                      <p className="text-[10.5px]" style={{ color: 'var(--ok)' }}>
+                        {formatUsdCompact(h.valueUsd)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      <Wallet className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                      Wallet Token Holdings
+                    </h4>
+                    <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      {holdingsBusy
+                        ? 'Loading…'
+                        : `${pricedHoldings.length} priced${unpricedHoldings.length > 0 ? ` · ${unpricedHoldings.length} unpriced` : ''}`}
+                    </span>
+                  </div>
+                  {holdingsBusy ? (
+                    <p className="py-4 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>Loading live balances and USD prices…</p>
+                  ) : walletHoldings.length === 0 ? (
+                    <p className="py-4 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>No non-zero token balances found.</p>
+                  ) : (
+                    <>
+                      {pricedHoldings.length > 0 ? (
+                        <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                          {pricedHoldings.map(renderHoldingRow)}
+                        </div>
+                      ) : (
+                        <p className="py-2 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                          No priced tokens found with active market liquidity.
                         </p>
                       )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                      {unpricedHoldings.length > 0 && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowUnpricedHoldings((v) => !v)}
+                            className="inline-flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-medium transition hover:opacity-85"
+                            style={{
+                              background: 'var(--surface-inset)',
+                              border: '1px solid var(--line)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            <span>Unpriced / Zero-Liquidity Tokens ({unpricedHoldings.length})</span>
+                            <span>{showUnpricedHoldings ? 'Hide' : 'Show'}</span>
+                          </button>
+                          {showUnpricedHoldings && (
+                            <div className="mt-1.5 divide-y" style={{ borderColor: 'var(--line)' }}>
+                              {unpricedHoldings.map(renderHoldingRow)}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </section>
 
           <section

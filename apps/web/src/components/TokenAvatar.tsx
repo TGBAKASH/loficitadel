@@ -16,9 +16,13 @@ function normCoinKey(raw: string): string {
   return `${padSuiHex64(parts[0]!)}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
 }
 
+const LOFI_YETI_ICON_PRIMARY =
+  'https://cdn.dexscreener.com/cms/images/af69e4eebc3ebb04d6440799c415e2640107fe923411c3b39a55563745553460?width=256&height=256&quality=90&format=auto';
+const LOFI_YETI_ICON_ONCHAIN = 'https://i.ibb.co/fM8QZXh/LOFI-PFP.png';
+
 export const VERIFIED_SUI_TOKEN_ICONS: Readonly<Record<string, string>> = {
   SUI: 'https://coin-images.coingecko.com/coins/images/26375/large/sui-ocean-square.png?1727791290',
-  LOFI: '/logo-1024.png',
+  LOFI: LOFI_YETI_ICON_PRIMARY,
   USDC: 'https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602',
   USDT: 'https://coin-images.coingecko.com/coins/images/325/large/Tether.png',
   WAL: 'https://cdn.dexscreener.com/cms/images/ee23ea64dbf653448db0f4c6b028d13ff91d1704aec7a44cf752e8bf002e4480?width=256&height=256&quality=90&format=auto',
@@ -58,8 +62,7 @@ const VERIFIED_BY_COINTYPE: Readonly<Record<string, string>> = {
   [normCoinKey('0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA')]: VERIFIED_SUI_TOKEN_ICONS.MAGMA!,
 };
 
-const LOFI_CDN_FALLBACK =
-  'https://cdn.dexscreener.com/cms/images/af69e4eebc3ebb04d6440799c415e2640107fe923411c3b39a55563745553460?width=256&height=256&quality=90&format=auto';
+const LOFI_CDN_FALLBACK = LOFI_YETI_ICON_ONCHAIN;
 
 const IPFS_GATEWAYS = [
   'https://cloudflare-ipfs.com/ipfs/',
@@ -137,8 +140,8 @@ function hashColor(symbol: string): { bg: string; fg: string } {
 
 function getKnownIcon(symUpper: string, coinType?: string): string | null {
   if (coinType && coinType.includes('::')) {
-    const exact = VERIFIED_BY_COINTYPE[normCoinKey(coinType)];
-    if (exact) return exact;
+    // Strictly match by exact normalized coinType so copycat tickers can NEVER wear official icons!
+    return VERIFIED_BY_COINTYPE[normCoinKey(coinType)] ?? null;
   }
   return VERIFIED_SUI_TOKEN_ICONS[symUpper] ?? null;
 }
@@ -211,7 +214,13 @@ export const TokenAvatar: React.FC<{
     }
     const known = getKnownIcon(symUpper, coinType);
     if (known && !list.includes(known)) list.push(known);
-    if (symUpper === 'LOFI' && !list.includes(LOFI_CDN_FALLBACK)) list.push(LOFI_CDN_FALLBACK);
+    const isVerifiedLofi =
+      symUpper === 'LOFI' &&
+      (!coinType ||
+        !coinType.includes('::') ||
+        normCoinKey(coinType) ===
+          normCoinKey('0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI'));
+    if (isVerifiedLofi && !list.includes(LOFI_CDN_FALLBACK)) list.push(LOFI_CDN_FALLBACK);
     return list;
   }, [coinType, iconUrl, symUpper]);
 
