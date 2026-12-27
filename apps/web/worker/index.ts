@@ -13,12 +13,19 @@
 
 import type { EdgeErrorCode } from '@lofi-citadel/shared-types';
 
+export interface GlacierKvLike {
+  get: (key: string) => Promise<string | null>;
+  put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
+}
+
 export interface Env {
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
   TIDE_API_KEY?: string;
   INODRA_API_KEY?: string;
+  BUILD_VERSION?: string;
+  GLACIER_KV?: GlacierKvLike;
 }
 
 const EDGE_CSP =
@@ -371,6 +378,7 @@ export default {
           ok: true,
           service: 'glacier-edge',
           runtime: 'cloudflare-workers',
+          buildVersion: env.BUILD_VERSION?.trim() || 'local-dev',
           timestampIso: new Date().toISOString(),
         },
         200,

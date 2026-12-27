@@ -17,8 +17,8 @@ jobs:
   secret-and-loc-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Scan for accidental secrets
@@ -31,8 +31,8 @@ jobs:
   node-build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
@@ -44,6 +44,8 @@ jobs:
         run: npm run typecheck
       - name: Build all workspaces
         run: npm run build
+      - name: Verify zero secret rules leaked into browser bundle
+        run: node scripts/verify-zero-rule-leak.mjs
       - name: Validate GLSL shaders
         run: npm run verify:shaders
       - name: Run Vitest unit and integration tests
@@ -52,8 +54,8 @@ jobs:
   python-ai-and-blender-syntax:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Install AI orchestrator test dependencies
@@ -66,40 +68,46 @@ jobs:
 
   move-tests:
     runs-on: ubuntu-latest
+    env:
+      SUI_VERSION: mainnet-v1.86.1
+      SUI_TGZ_SHA256: 9a632333709e0b61703e0cf63def76082ebec2b14dbc33aedf734107d41139f0
     steps:
-      - uses: actions/checkout@v4
-      - name: Check Move package manifests
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install pinned official MystenLabs Sui CLI (SHA-256 verified)
         run: |
-          for pkg in move/*; do
-            if [ -f "$pkg/Move.toml" ]; then
-              echo "Found Move package: $pkg"
-            fi
+          set -euo pipefail
+          curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o /tmp/sui.tgz
+          echo "${SUI_TGZ_SHA256}  /tmp/sui.tgz" | sha256sum -c -
+          mkdir -p /tmp/sui-bin
+          tar -xzf /tmp/sui.tgz -C /tmp/sui-bin
+          find /tmp/sui-bin -type f -name sui -exec cp {} /usr/local/bin/sui \;
+          chmod +x /usr/local/bin/sui
+          sui --version
+      - name: Run Sui Move tests across all packages (strict fail)
+        run: |
+          set -euo pipefail
+          found=0
+          for manifest in $(find move -maxdepth 3 -name Move.toml | sort); do
+            pkg="$(dirname "$manifest")"
+            echo "=== Testing Move package: $pkg ==="
+            sui move test --path "$pkg"
+            found=1
           done
-      - name: Run Sui Move tests (if sui CLI installed)
-        run: |
-          if command -v sui >/dev/null 2>&1; then
-            for pkg in move/*; do
-              if [ -f "$pkg/Move.toml" ]; then
-                sui move test --path "$pkg"
-              fi
-            done
-          else
-            echo "sui CLI not installed on runner; skipping Move VM execution."
-          fi
+          test "$found" -eq 1
 
   playwright-e2e:
     runs-on: ubuntu-latest
     needs: [node-build-and-test]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-report

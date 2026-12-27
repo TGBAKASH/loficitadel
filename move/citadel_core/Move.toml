@@ -1,9 +1,10 @@
 [package]
 name = "citadel_core"
-edition = "2024.beta"
+version = "1.0.0"
+edition = "2024"
 
 [dependencies]
-Sui = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "framework/mainnet" }
+Sui = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "a303423c935923b65499483aaf0a6c53b376cf37" }
 
 [addresses]
 citadel_core = "0x0"
