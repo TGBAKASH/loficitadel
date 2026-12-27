@@ -31,8 +31,8 @@ html[data-theme='light'] {
   --line-ice: rgba(93, 152, 186, 0.28);
 
   --text-primary: #0b1626;
-  --text-secondary: #3f5066;
-  --text-muted: #65768b;
+  --text-secondary: #36475c;
+  --text-muted: #4b5d73;
 
   /* Primary structural action (restrained fjord slate, never bubbly cyan) */
   --btn-bg: #0b1626;
@@ -46,17 +46,17 @@ html[data-theme='light'] {
   --accent-soft: rgba(15, 95, 140, 0.08);
   --accent-line: rgba(15, 95, 140, 0.34);
 
-  --hearth-amber: #c97b1f;
+  --hearth-amber: #96570c;
   --hearth-amber-bright: #e59a3c;
   --hearth-soft: rgba(229, 154, 60, 0.12);
-  --hearth-line: rgba(201, 123, 31, 0.38);
+  --hearth-line: rgba(150, 87, 12, 0.42);
 
-  --ok: #137a5d;
-  --ok-bg: rgba(19, 122, 93, 0.09);
-  --warn: #b46511;
-  --warn-bg: rgba(180, 101, 17, 0.10);
-  --danger: #b4314a;
-  --danger-bg: rgba(180, 49, 74, 0.09);
+  --ok: #0e684f;
+  --ok-bg: rgba(14, 104, 79, 0.09);
+  --warn: #8f4f08;
+  --warn-bg: rgba(143, 79, 8, 0.10);
+  --danger: #9e253e;
+  --danger-bg: rgba(158, 37, 62, 0.09);
 
   /* Flat architectural depth — hairline borders over heavy drop shadows */
   --shadow-card: 0 1px 0 rgba(11, 22, 38, 0.04);

@@ -846,7 +846,7 @@ export const DeepBookPanel: React.FC = () => {
                 type="button"
                 disabled={routingBusy}
                 onClick={() => void runLiveMultiDex(fromToken, toToken, amountDraft)}
-                className="btn-primary inline-flex h-[42px] items-center justify-center gap-1.5 rounded-[4px] px-5 text-xs font-medium disabled:opacity-60"
+                className="btn-primary inline-flex h-[42px] items-center justify-center gap-1.5 rounded-[4px] px-5 text-xs font-medium disabled:opacity-75"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${routingBusy ? 'animate-spin' : ''}`} />
                 Compare

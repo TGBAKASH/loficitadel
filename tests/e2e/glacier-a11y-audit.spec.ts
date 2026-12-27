@@ -29,7 +29,7 @@ test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)'
             document.documentElement.style.setProperty('--dusk-t', '0');
           }
         }, theme);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(1100);
 
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa'])
@@ -45,6 +45,18 @@ test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)'
               impact: v.impact,
               nodes: v.nodes.length,
             });
+            if (process.env.AXE_VERBOSE === '1') {
+              console.info(
+                `AXE_DETAIL ${r.label} [${theme}] ${v.id} (${v.nodes.length}): ` +
+                  JSON.stringify(
+                    v.nodes.slice(0, 6).map((n) => ({
+                      target: n.target,
+                      html: n.html.slice(0, 140),
+                      msg: (n.failureSummary ?? '').replace(/\s+/g, ' ').slice(0, 160),
+                    })),
+                  ),
+              );
+            }
           }
         }
       }

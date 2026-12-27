@@ -916,20 +916,19 @@ export const SanctuaryOverview: React.FC<{
                       return (
                         <tr
                           key={p.poolName}
-                          tabIndex={0}
-                          role="button"
                           onClick={() => openPool(p.poolName)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              openPool(p.poolName);
-                            }
-                          }}
-                          className="row-accent cursor-pointer outline-none"
+                          className="row-accent cursor-pointer"
                           style={{ borderBottom: '1px solid var(--line)' }}
                         >
                           <td className="py-3 pl-2 pr-2">
-                            <div className="flex min-w-0 items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openPool(p.poolName);
+                              }}
+                              className="flex min-w-0 items-center gap-2.5 text-left focus-visible:underline"
+                            >
                               <span className="inline-flex shrink-0 -space-x-1.5">
                                 <TokenAvatar symbol={p.baseSymbol} size={20} />
                                 <TokenAvatar symbol={p.quoteSymbol} size={20} />
@@ -937,7 +936,7 @@ export const SanctuaryOverview: React.FC<{
                               <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                                 {p.baseSymbol} / {p.quoteSymbol}
                               </span>
-                            </div>
+                            </button>
                           </td>
                           <td className="tabular-mono py-3 px-2 text-right" style={{ color: 'var(--text-primary)' }}>
                             {sum && sum.lastPrice > 0
@@ -1012,21 +1011,20 @@ export const SanctuaryOverview: React.FC<{
                     return (
                       <tr
                         key={row.key}
-                        tabIndex={0}
-                        role="button"
                         onClick={() => inspectTarget(row.coinType, 'mainnet')}
                         onMouseEnter={() => acousticDirector.playHoverTick()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            inspectTarget(row.coinType, 'mainnet');
-                          }
-                        }}
-                        className="row-accent cursor-pointer outline-none"
+                        className="row-accent cursor-pointer"
                         style={{ borderBottom: '1px solid var(--line)' }}
                       >
                         <td className="py-3 pl-2 pr-2">
-                          <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectTarget(row.coinType, 'mainnet');
+                            }}
+                            className="flex items-center gap-3 text-left focus-visible:underline"
+                          >
                             <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={28} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -1048,7 +1046,7 @@ export const SanctuaryOverview: React.FC<{
                                 {row.name !== row.symbol ? row.name : `${row.coinType.slice(0, 8)}…${row.coinType.slice(-4)}`}
                               </div>
                             </div>
-                          </div>
+                          </button>
                         </td>
                         <td className="py-3 px-2 text-right">
                           <TickFlashValue

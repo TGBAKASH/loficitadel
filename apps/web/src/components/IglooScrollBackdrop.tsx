@@ -150,10 +150,10 @@ export const IglooHearthPortalCard: React.FC<{
           onClick={() => toggle(true)}
           className="group inline-flex items-center gap-3 px-4 py-3 text-left transition hover:translate-y-[-1px]"
           style={{
-            background: 'rgba(7, 16, 29, 0.66)',
+            background: 'rgba(7, 16, 29, 0.84)',
             backdropFilter: 'blur(14px)',
             WebkitBackdropFilter: 'blur(14px)',
-            border: '1px solid rgba(229, 154, 60, 0.42)',
+            border: '1px solid rgba(229, 154, 60, 0.5)',
             borderRadius: '4px',
           }}
         >
