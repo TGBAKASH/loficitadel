@@ -36,25 +36,41 @@ let decompiledCount = 0;
 let webcrackRan = false;
 const failures = [];
 
+function walkJs(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walkJs(full, out);
+    else if (e.isFile() && e.name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
 try {
   for (const chunk of jsChunks) {
-    const outDir = path.join(tmpRoot, chunk.name.replace(/\.js$/, ''));
-    const res = spawnSync(
-      process.platform === 'win32' ? 'npx.cmd' : 'npx',
-      ['--yes', 'webcrack@2.16.0', chunk.full, '-o', outDir],
-      { encoding: 'utf8', timeout: 60_000, shell: process.platform === 'win32' },
-    );
+    // Copy chunk into space-free tmp input path so Windows cmd/npx quoting never breaks!
+    const tmpIn = path.join(tmpRoot, chunk.name);
+    fs.copyFileSync(chunk.full, tmpIn);
+    const outDir = path.join(tmpRoot, `out_${chunk.name.replace(/[^A-Za-z0-9_-]/g, '_')}`);
+
+    const cmd = process.platform === 'win32'
+      ? `npx.cmd --yes webcrack@2.16.0 "${tmpIn}" -o "${outDir}"`
+      : null;
+    const res = cmd
+      ? spawnSync(cmd, { encoding: 'utf8', timeout: 90_000, shell: true })
+      : spawnSync('npx', ['--yes', 'webcrack@2.16.0', tmpIn, '-o', outDir], { encoding: 'utf8', timeout: 90_000 });
+
     let targetText = '';
-    if (res.status === 0 && fs.existsSync(outDir)) {
+    const outFiles = res.status === 0 ? walkJs(outDir) : [];
+    if (outFiles.length > 0) {
       webcrackRan = true;
-      for (const f of fs.readdirSync(outDir)) {
-        if (f.endsWith('.js')) {
-          targetText += fs.readFileSync(path.join(outDir, f), 'utf8') + '\n';
-          decompiledCount += 1;
-        }
+      for (const f of outFiles) {
+        targetText += fs.readFileSync(f, 'utf8') + '\n';
+        decompiledCount += 1;
       }
     } else {
-      // Fallback: still scan raw minified chunk directly if offline/npx unavailable
+      const stderrShort = (res.stderr ?? '').trim().slice(0, 180);
+      if (stderrShort) console.warn(`  [warn] webcrack skipped ${chunk.name}: ${stderrShort}`);
       targetText = fs.readFileSync(chunk.full, 'utf8');
     }
 
