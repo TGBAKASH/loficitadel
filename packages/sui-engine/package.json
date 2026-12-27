@@ -9,6 +9,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./move-analyzer": {
+      "import": "./dist/forensics/moveBytecodePure.js",
+      "types": "./dist/forensics/moveBytecodePure.d.ts"
     }
   },
   "scripts": {

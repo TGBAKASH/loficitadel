@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { scanWebsiteUrlSafety } from '@lofi-citadel/sui-engine';
+import { evaluateUrlRulesServer } from '@lofi-citadel/edge-intel';
 
-describe('URL Phishing & Official Allowlist Mock Suite (22 URLs)', () => {
+describe('URL Phishing & Official Allowlist Mock Suite (22 URLs — Server Engine)', () => {
   const officialUrls = [
     'https://www.lofitheyeti.com',
     'https://lofifoundation.com',
@@ -31,22 +31,22 @@ describe('URL Phishing & Official Allowlist Mock Suite (22 URLs)', () => {
   ];
 
   it.each(officialUrls)('recognizes official Sui ecosystem domain: %s', (url) => {
-    const res = scanWebsiteUrlSafety(url);
+    const res = evaluateUrlRulesServer(url).result;
     expect(res.isOfficialTrusted).toBe(true);
     expect(res.verdict).toBe('OFFICIAL');
   });
 
   it.each(phishingUrls)('flags malicious/spoofed URL as PHISHING_RISK: %s', (url) => {
-    const res = scanWebsiteUrlSafety(url);
+    const res = evaluateUrlRulesServer(url).result;
     expect(res.isOfficialTrusted).toBe(false);
     expect(res.verdict).toBe('PHISHING_RISK');
   });
 
   it('flags URL shorteners and insecure HTTP links as at least CAUTION', () => {
-    const short = scanWebsiteUrlSafety('https://bit.ly/free-sui-claim');
+    const short = evaluateUrlRulesServer('https://bit.ly/free-sui-claim').result;
     expect(['CAUTION', 'PHISHING_RISK']).toContain(short.verdict);
 
-    const httpOnly = scanWebsiteUrlSafety('http://example-unknown-dex.org');
+    const httpOnly = evaluateUrlRulesServer('http://example-unknown-dex.org').result;
     expect(['CAUTION', 'PHISHING_RISK']).toContain(httpOnly.verdict);
   });
 });

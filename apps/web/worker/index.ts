@@ -12,6 +12,11 @@
  */
 
 import type { EdgeErrorCode } from '@lofi-citadel/shared-types';
+import {
+  auditWebsiteUrlServer,
+  classifyForensicsServer,
+  type ForensicsScoreInput,
+} from '../../../packages/edge-intel/src/index.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
@@ -38,8 +43,19 @@ const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
 const NEGATIVE_CACHE_TTL_SEC = 45;
 
 const PAID_RATE_LIMIT = { maxRequests: 30, windowMs: 60_000 };
+const URL_AUDIT_RATE_LIMIT = { maxRequests: 20, windowMs: 60_000 };
 const PUBLIC_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 };
 const MAX_RATE_BUCKETS = 2_048;
+const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((64 * 1024 * 4) / 3) + 16;
+
+// Privacy-first aggregate counters (zero wallet addresses, zero IPs, zero URLs stored!)
+const aggregateMetrics = {
+  coinsScanned: 0,
+  urlsAudited: 0,
+  ptbsDryRun: 0,
+  threatsFlagged: 0,
+  sinceIso: new Date().toISOString(),
+};
 
 const STATIC_ALLOWED_ORIGINS = new Set<string>([
   'https://loficitadel.tgbakash64.workers.dev',
@@ -72,10 +88,15 @@ export function _resetEdgeRateLimiterForTests(): void {
 
 export function checkEdgeRateLimit(
   clientIp: string,
-  bucketName: 'paid' | 'public',
+  bucketName: 'paid' | 'public' | 'url_audit',
   nowMs = Date.now(),
 ): { allowed: boolean; retryAfterSec: number } {
-  const cfg = bucketName === 'paid' ? PAID_RATE_LIMIT : PUBLIC_RATE_LIMIT;
+  const cfg =
+    bucketName === 'paid'
+      ? PAID_RATE_LIMIT
+      : bucketName === 'url_audit'
+        ? URL_AUDIT_RATE_LIMIT
+        : PUBLIC_RATE_LIMIT;
   const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
   const key = `${bucketName}:${safeIp}`;
   if (rateBuckets.size > MAX_RATE_BUCKETS) {
@@ -340,26 +361,33 @@ export default {
       if (request.method === 'OPTIONS') {
         const headers = baseSecurityHeaders(false);
         headers.set('Vary', 'Origin');
-        headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
         headers.set('Access-Control-Allow-Headers', 'Content-Type');
         headers.set('Access-Control-Max-Age', '600');
         if (originHeader) headers.set('Access-Control-Allow-Origin', originHeader);
         return new Response(null, { status: 204, headers });
       }
 
-      if (request.method !== 'GET') {
+      const isPostAllowedRoute =
+        url.pathname === '/api/edge/intel/forensics-score' ||
+        url.pathname === '/api/edge/v1/ptb-dryrun';
+      if (request.method !== 'GET' && !(request.method === 'POST' && isPostAllowedRoute)) {
         return edgeJsonResponse({ error: 'method_not_allowed' }, 405, originHeader);
       }
 
-      if (url.pathname !== '/api/edge/health') {
+      if (url.pathname !== '/api/edge/health' && url.pathname !== '/api/edge/metrics/summary') {
+        const isUrlAudit =
+          url.pathname === '/api/edge/intel/url-audit' || url.pathname === '/api/edge/v1/url-audit';
         const isPaid =
           url.pathname === '/api/edge/intel/wallet/balances-at' ||
           url.pathname === '/api/edge/intel/protocols' ||
           url.pathname === '/api/edge/intel/coin-holders' ||
           url.pathname === '/api/edge/intel/coin' ||
-          url.pathname === '/api/edge/intel/coin-security';
+          url.pathname === '/api/edge/intel/coin-security' ||
+          url.pathname === '/api/edge/v1/coin-xray' ||
+          url.pathname === '/api/edge/v1/ptb-dryrun';
         const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
-        const rl = checkEdgeRateLimit(clientIp, isPaid ? 'paid' : 'public');
+        const rl = checkEdgeRateLimit(clientIp, isUrlAudit ? 'url_audit' : isPaid ? 'paid' : 'public');
         if (!rl.allowed) {
           return edgeJsonResponse(
             { error: 'rate_limited', retryAfterSec: rl.retryAfterSec },
@@ -369,6 +397,215 @@ export default {
             { 'Retry-After': String(rl.retryAfterSec) },
           );
         }
+      }
+    }
+
+    if (url.pathname === '/api/edge/metrics/summary') {
+      return edgeJsonResponse(
+        {
+          ok: true,
+          privacyGuarantee: 'aggregate_counts_only_no_addresses_no_urls_no_ips',
+          counters: { ...aggregateMetrics },
+          timestampIso: new Date().toISOString(),
+        },
+        200,
+        originHeader,
+        'public, max-age=15',
+      );
+    }
+
+    if (url.pathname === '/api/edge/intel/url-audit' || url.pathname === '/api/edge/v1/url-audit') {
+      const rawUrl = (url.searchParams.get('url') ?? '').trim();
+      if (!rawUrl || rawUrl.length > 512) {
+        return edgeJsonResponse({ error: 'invalid_url' }, 400, originHeader);
+      }
+      const keyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/intel/url-audit', [
+        ['url', rawUrl.toLowerCase()],
+      ]);
+      const cacheStore = getCacheStore();
+      const reqKey = new Request(keyUrl, { method: 'GET' });
+      if (cacheStore) {
+        const cached = await cacheStore.match(reqKey);
+        if (cached) return withCorsHeaders(cached, originHeader);
+      }
+      try {
+        const report = await auditWebsiteUrlServer(rawUrl, { liveIntel: true });
+        aggregateMetrics.urlsAudited += 1;
+        if (report.verdict === 'PHISHING_RISK') aggregateMetrics.threatsFlagged += 1;
+        const out = edgeJsonResponse(
+          report,
+          200,
+          originHeader,
+          'public, max-age=120, s-maxage=120',
+        );
+        if (cacheStore) await cacheStore.put(reqKey, out.clone());
+        return out;
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/intel/forensics-score' && request.method === 'POST') {
+      try {
+        const bodyText = await request.text();
+        if (bodyText.length > 4096) {
+          return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
+        }
+        const parsed = JSON.parse(bodyText) as Partial<ForensicsScoreInput>;
+        const safeNum = (v: unknown, fallback = 0) =>
+          typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+        const verdict = classifyForensicsServer({
+          coverageOfTotalSupplyPct: safeNum(parsed.coverageOfTotalSupplyPct),
+          largestNonPoolHolderPct: safeNum(parsed.largestNonPoolHolderPct),
+          deployerCoFundedCount: Math.max(0, Math.round(safeNum(parsed.deployerCoFundedCount))),
+          pingPongVolumeSharePct: safeNum(parsed.pingPongVolumeSharePct),
+          top3WalletVolumeSharePct: safeNum(parsed.top3WalletVolumeSharePct),
+          sameBlockBurstCount: Math.max(0, Math.round(safeNum(parsed.sameBlockBurstCount))),
+          hasActiveDenyCap: Boolean(parsed.hasActiveDenyCap),
+          hasMutableTreasuryCap: Boolean(parsed.hasMutableTreasuryCap),
+          sellBackRetentionPct:
+            typeof parsed.sellBackRetentionPct === 'number' && Number.isFinite(parsed.sellBackRetentionPct)
+              ? parsed.sellBackRetentionPct
+              : null,
+        });
+        aggregateMetrics.coinsScanned += 1;
+        if (verdict.category === 'HIGH_RISK') aggregateMetrics.threatsFlagged += 1;
+        return edgeJsonResponse(verdict, 200, originHeader, 'no-store');
+      } catch {
+        return edgeJsonResponse({ error: 'invalid_json_body' }, 400, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/v1/ptb-dryrun' && request.method === 'POST') {
+      try {
+        const bodyText = await request.text();
+        if (bodyText.length > MAX_PTB_DRYRUN_B64_CHARS + 512) {
+          return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
+        }
+        const parsed = JSON.parse(bodyText) as { txBytesBase64?: unknown; network?: unknown };
+        const txBytes = typeof parsed.txBytesBase64 === 'string' ? parsed.txBytesBase64.trim() : '';
+        if (!txBytes || txBytes.length > MAX_PTB_DRYRUN_B64_CHARS || !/^[A-Za-z0-9+/=\s]+$/.test(txBytes)) {
+          return edgeJsonResponse({ error: 'invalid_tx_bytes' }, 400, originHeader);
+        }
+        const net = parsed.network === 'testnet' ? 'testnet' : 'mainnet';
+        const fullnodeUrl =
+          net === 'testnet'
+            ? 'https://fullnode.testnet.sui.io:443'
+            : 'https://fullnode.mainnet.sui.io:443';
+        const rpcRes = await fetch(fullnodeUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'sui_dryRunTransactionBlock',
+            params: [txBytes.replace(/\s+/g, '')],
+          }),
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'error',
+        });
+        const text = await readBoundedResponseText(rpcRes, MAX_UPSTREAM_BYTES);
+        aggregateMetrics.ptbsDryRun += 1;
+        return new Response(text, {
+          status: rpcRes.status,
+          headers: (() => {
+            const h = baseSecurityHeaders(false);
+            h.set('Content-Type', 'application/json; charset=utf-8');
+            h.set('Cache-Control', 'no-store');
+            h.set('Vary', 'Origin');
+            if (originHeader) h.set('Access-Control-Allow-Origin', originHeader);
+            return h;
+          })(),
+        });
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/market/gecko-screener') {
+      const feedRaw = (url.searchParams.get('feed') ?? 'trending_pools').trim();
+      const feed =
+        feedRaw === 'new_pools' || feedRaw === 'top_volume' || feedRaw === 'trending_pools'
+          ? feedRaw
+          : null;
+      if (!feed) {
+        return edgeJsonResponse({ error: 'invalid_feed' }, 400, originHeader);
+      }
+      const upstreamUrl =
+        feed === 'top_volume'
+          ? 'https://api.geckoterminal.com/api/v2/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex'
+          : `https://api.geckoterminal.com/api/v2/networks/sui-network/${feed}?include=base_token,quote_token,dex`;
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['feed', feed]]);
+      try {
+        return await cachedUpstreamJson(keyUrl, upstreamUrl, originHeader, 60, {
+          headers: { Accept: 'application/json;version=20230203' },
+        });
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/market/gecko-inflow') {
+      const poolAddress = (url.searchParams.get('poolAddress') ?? '').trim();
+      if (poolAddress && !SUI_ADDR_RE.test(poolAddress)) {
+        return edgeJsonResponse({ error: 'invalid_pool_address' }, 400, originHeader);
+      }
+      if (!poolAddress) {
+        // Default: return cached top-volume pools list so clients coalesce trade fetches cleanly
+        const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['mode', 'top_pools']]);
+        try {
+          return await cachedUpstreamJson(
+            keyUrl,
+            'https://api.geckoterminal.com/api/v2/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex',
+            originHeader,
+            90,
+            { headers: { Accept: 'application/json;version=20230203' } },
+          );
+        } catch (err) {
+          const mapped = edgeErrorCode(err);
+          return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+        }
+      }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['poolAddress', poolAddress.toLowerCase()],
+      ]);
+      try {
+        return await cachedUpstreamJson(
+          keyUrl,
+          `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddress)}/trades`,
+          originHeader,
+          90,
+          { headers: { Accept: 'application/json;version=20230203' } },
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/v1/coin-xray') {
+      const coinType = (url.searchParams.get('type') ?? '').trim();
+      if (!COIN_TYPE_RE.test(coinType)) {
+        return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
+      }
+      aggregateMetrics.coinsScanned += 1;
+      const keyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/intel/coin-security', [
+        ['type', normalizeCanonicalCoinType(coinType)],
+      ]);
+      try {
+        return await cachedUpstreamJson(
+          keyUrl,
+          `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/security`,
+          originHeader,
+          300,
+          { headers: tideHeaders(env) },
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
     }
 

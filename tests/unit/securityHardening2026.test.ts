@@ -9,7 +9,7 @@ import {
   padSuiHex64,
   safeHttpsUrl,
 } from '../../packages/sui-engine/src/live/protocolRegistry';
-import { scanWebsiteUrlSafety } from '../../packages/sui-engine/src/live/urlSafetyScanner';
+import { evaluateUrlRulesServer } from '@lofi-citadel/edge-intel';
 import { evaluateDeepSecurityChecks } from '../../packages/sui-engine/src/live/deepCoinSecurity';
 import {
   analyzeUnsignedTxBlastRadius,
@@ -139,7 +139,7 @@ describe('Security Hardening 2026 — Links, URLs, Scanners & Firewalls', () => 
   });
 
   it('does not treat arbitrary *.walrus.site subdomains as official trusted domains', () => {
-    const rep = scanWebsiteUrlSafety('https://scam-drainer.walrus.site/claim-airdrop');
+    const rep = evaluateUrlRulesServer('https://scam-drainer.walrus.site/claim-airdrop').result;
     expect(rep.isOfficialTrusted).toBe(false);
     expect(rep.verdict).not.toBe('OFFICIAL');
   });

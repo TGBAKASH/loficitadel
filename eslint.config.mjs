@@ -36,6 +36,22 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@lofi-citadel/edge-intel', '@lofi-citadel/edge-intel/*', '**/packages/edge-intel/**'],
+              message: 'Server-only @lofi-citadel/edge-intel may only be imported by apps/web/worker/* or tests — never browser UI.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'tools/**/*.mjs'],
     languageOptions: {
       globals: {

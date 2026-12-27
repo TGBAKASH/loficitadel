@@ -168,7 +168,7 @@ export const WalletMirrorCard: React.FC<{
         error?: EdgeErrorCode;
       };
       if (res.status === 503 && data.error === 'intel_source_unavailable') {
-        setArchiveMsg('Past-date archive requires INODRA_API_KEY configured on the Cloudflare Worker.');
+        setArchiveMsg('Past-date archive requires server-side archival credentials on the edge worker.');
       } else if (!res.ok) {
         setArchiveMsg(`Archive lookup failed: ${data.error ?? `HTTP ${res.status}`}`);
       } else {

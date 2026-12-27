@@ -193,6 +193,36 @@ export const OpsConsolePanel: React.FC = () => {
           </div>
         </div>
 
+        {/* Honest System Provenance & Live vs Simulated Matrix */}
+        <div className="mt-3 border-t pt-2.5" style={{ borderColor: 'var(--line)' }}>
+          <p className="tabular-mono mb-1.5 text-[10px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+            System Provenance &amp; Trust Status
+          </p>
+          <div className="grid grid-cols-1 gap-1 text-[10.5px] sm:grid-cols-2">
+            {[
+              { name: 'Sui GraphQL / gRPC Caps & OTW', status: 'LIVE MAINNET', color: 'var(--ok)' },
+              { name: 'Pre-Sign PTB Firewall', status: 'LIVE VALIDATOR DRY-RUN', color: 'var(--ok)' },
+              { name: 'Storage Fund Rent Refund (0% fee)', status: 'LIVE MAINNET BUILDER', color: 'var(--ok)' },
+              { name: '5-Yeti Swarm & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },
+              { name: 'URL Phishing & RDAP Rules', status: 'SERVER EDGE ISOLATE', color: 'var(--accent)' },
+              { name: 'Tribunal Red-Team Suite', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
+              { name: 'glacier_guard / yeti_tribunal', status: 'TESTNET (AUDIT PENDING)', color: 'var(--warn)' },
+              { name: 'AWS Nitro TEE Enclave', status: 'ENCLAVE_READY_NOT_DEPLOYED', color: 'var(--text-muted)' },
+            ].map((row) => (
+              <div
+                key={row.name}
+                className="flex items-center justify-between gap-2 rounded-[4px] border px-2 py-1"
+                style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
+              >
+                <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{row.name}</span>
+                <span className="tabular-mono shrink-0 text-[9.5px] font-semibold" style={{ color: row.color }}>
+                  {row.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Live SuiTransportPool Health Metrics (GraphQL + gRPC EWMA Latency) */}
         <div className="mt-3 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
           <p className="tabular-mono mb-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>

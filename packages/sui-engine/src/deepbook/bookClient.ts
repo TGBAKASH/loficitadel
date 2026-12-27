@@ -20,6 +20,11 @@ import {
  * Dust-to-$LOFI Forge PTB Simulator, and 24h Replay Slice Generator.
  */
 
+/**
+ * @deprecated Legacy seeded PRNG helper (`baseMid = 3.42`) kept solely for unit-test
+ * compatibility (`tests/unit/core.test.ts`). Production UI, Markets, Squad, and
+ * 3D views must use live DeepBook v3 `/orderbook/{pool}` + Cetus/Aftermath routers.
+ */
 export function generateDeepBookSnapshot(
   poolKey = 'LOFI_SUI',
   seedStr = 'lofi-citadel-book-v1',

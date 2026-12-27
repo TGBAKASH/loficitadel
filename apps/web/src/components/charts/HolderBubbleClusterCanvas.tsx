@@ -243,6 +243,48 @@ export const HolderBubbleClusterCanvas: React.FC<{
     return null;
   };
 
+  const exportProofCsv = () => {
+    const header = [
+      'address',
+      'suins',
+      'role',
+      'balance_raw',
+      'balance_formatted',
+      'share_of_total_supply_pct',
+      'share_of_sample_pct',
+      'deployer_co_funded',
+      'proof_tx_digest',
+      'suiscan_tx_url',
+    ].join(',');
+    const rows = report.holders.map((h) => {
+      const role = h.isDeployer ? 'deployer' : h.isPool ? 'pool' : h.deployerCoFunded ? 'tx_linked' : 'wallet';
+      const txUrl = h.proofTxDigest ? `https://suiscan.xyz/${network}/tx/${h.proofTxDigest}` : '';
+      const esc = (v: string | number | boolean | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      return [
+        esc(h.address),
+        esc(h.suins ?? ''),
+        esc(role),
+        esc(h.balanceRaw),
+        esc(h.balanceFormatted),
+        esc(h.shareOfTotalSupplyPct),
+        esc(h.shareOfSamplePct),
+        esc(h.deployerCoFunded),
+        esc(h.proofTxDigest ?? ''),
+        esc(txUrl),
+      ].join(',');
+    });
+    const csv = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `glacier-holders-${report.coinType.split('::').pop() ?? 'token'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const isPartialSample = isRealSupply && report.coverageOfTotalSupplyPct < 80;
+
   return (
     <div ref={containerRef} className="relative select-none space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -253,14 +295,33 @@ export const HolderBubbleClusterCanvas: React.FC<{
           {isRealSupply && (
             <span
               className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
-              style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
-              title="Public Sui GraphQL samples up to 200 coin objects plus the deployer. Bubbles always divide by exact on-chain total supply so small holders never look falsely huge."
+              style={{
+                background: isPartialSample ? 'var(--warn-bg)' : 'var(--ok-bg)',
+                border: `1px solid ${isPartialSample ? 'var(--warn)' : 'var(--ok)'}`,
+                color: isPartialSample ? 'var(--warn)' : 'var(--ok)',
+              }}
+              title="Public Sui GraphQL samples up to ~200 coin objects plus the deployer. Bubbles always divide by exact on-chain total supply so small holders never look falsely huge."
             >
+              {isPartialSample ? 'PARTIAL SAMPLE · ' : ''}
               {report.coverageOfTotalSupplyPct < 0.01 && report.coverageOfTotalSupplyPct > 0
                 ? '<0.01%'
                 : `${report.coverageOfTotalSupplyPct.toFixed(2)}%`}{' '}
               of total supply mapped
             </span>
+          )}
+          {report.holders.length > 0 && (
+            <button
+              type="button"
+              onClick={exportProofCsv}
+              className="rounded px-2 py-0.5 text-[10px] font-medium transition hover:opacity-80"
+              style={{
+                background: 'var(--surface-inset)',
+                border: '1px solid var(--line-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              Export Proof CSV
+            </button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>

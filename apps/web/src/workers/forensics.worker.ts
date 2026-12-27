@@ -1,5 +1,5 @@
 import { layoutForceGraph3D } from '@lofi-citadel/math-physics';
-import { analyzeNormalizedMoveModules } from '@lofi-citadel/sui-engine';
+import { analyzeNormalizedMoveModules } from '@lofi-citadel/sui-engine/move-analyzer';
 
 /**
  * Dedicated Forensics Web Worker (`forensics.worker.ts`) with fail-safe error reporting.

@@ -249,20 +249,33 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
     const isRisk = card.report.verdict === 'PHISHING_RISK';
     const isOk = card.report.verdict === 'OFFICIAL';
     const tone = isRisk ? 'var(--danger)' : isOk ? 'var(--ok)' : 'var(--warn)';
+    const isEdge = card.report.intelSources?.ruleEngine === 'EDGE_SERVER_V2';
     return (
       <div className="space-y-1.5 text-[12px]">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate font-medium" style={{ color: tone }}>
-            {isOk ? 'Official Site' : isRisk ? 'Phishing Warning' : 'Unlisted Site'} · {card.report.hostname}
+            {isOk ? 'Official Site' : isRisk ? 'Phishing Warning' : 'Review Required'} · {card.report.hostname}
           </span>
-          <ProvenanceTag value="LOCAL" />
+          <ProvenanceTag value={isEdge ? 'LIVE' : 'LOCAL'} />
         </div>
         <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           {card.report.recommendation}
         </p>
+        {card.report.intelSources?.rdapDomainAgeDays !== null && card.report.intelSources?.rdapDomainAgeDays !== undefined && (
+          <div className="tabular-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+            Domain age (IANA RDAP): {card.report.intelSources.rdapDomainAgeDays} day(s)
+          </div>
+        )}
         <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          Checked locally — untrusted URL was never fetched.
+          {isEdge
+            ? 'Checked via server-side edge intel (RDAP + blocklist) — attacker URL never fetched.'
+            : 'Syntax-only fallback (edge worker offline) — untrusted URL never fetched.'}
         </div>
+        {card.report.compromisedFrontendGuard && (
+          <div className="rounded px-2 py-1 text-[10px]" style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}>
+            {card.report.compromisedFrontendGuard}
+          </div>
+        )}
       </div>
     );
   }

@@ -13,10 +13,10 @@ import {
 import {
   fetchDexScreenerTokenDirect,
   inspectTxDigestDirect,
+  auditWebsiteUrlDirect,
   runDeepCoinScanDirect,
   scanWalletHotCapsDirect,
   scanWalletRebatesDirect,
-  scanWebsiteUrlDirect,
   searchUniqueSuiTokensDirect,
 } from './liveDataClient';
 import { classifyUniversalInput } from './universalInput';
@@ -107,11 +107,12 @@ export async function runSwarmInvestigation(
         status: 'working',
         line: 'Checking domain spoofing & official Sui allowlist…',
       });
-      const rep = scanWebsiteUrlDirect(clean);
+      const rep = await auditWebsiteUrlDirect(clean, controller.signal);
       if (isStale()) return null;
       const isRisk = rep.verdict === 'PHISHING_RISK';
       const isOk = rep.verdict === 'OFFICIAL';
       const badge = isOk ? 'OFFICIAL' : isRisk ? 'PHISHING' : 'UNLISTED';
+      const engineBadge = rep.intelSources?.ruleEngine === 'EDGE_SERVER_V2' ? 'EDGE INTEL' : 'SYNTAX ONLY';
 
       store.pushSwarmHandoff(runId, {
         from: 'sentinel',
@@ -124,9 +125,11 @@ export async function runSwarmInvestigation(
       store.pushSwarmHandoff(runId, {
         from: 'archivist',
         to: 'ripple',
-        topic: 'Root domain checked',
+        topic: rep.intelSources?.rdapDomainAgeDays !== null && rep.intelSources?.rdapDomainAgeDays !== undefined
+          ? `Domain age: ${rep.intelSources.rdapDomainAgeDays}d (IANA RDAP)`
+          : 'Root domain checked',
         detail: rep.registeredDomain || rep.hostname,
-        badge: 'LOCAL CHECK',
+        badge: engineBadge,
         status: isRisk ? 'risk' : 'ok',
       });
       store.pushSwarmHandoff(runId, {

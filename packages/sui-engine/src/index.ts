@@ -33,3 +33,4 @@ export * from './deepbook/bookClient.js';
 export * from './yeti/mysticScanner.js';
 export * from './ptb/citadelCalls.js';
 export * from './tribunal/index.js';
+export * from './proofs/mainnetProofRegistry.js';

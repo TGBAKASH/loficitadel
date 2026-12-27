@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Code2 } from 'lucide-react';
+import { MAINNET_PROOF_REGISTRY } from '@lofi-citadel/sui-engine';
 import { mountWalrusCrystal, type CrystalWidgetHandle } from '@lofi-citadel/embed-walrus-3d';
 import { FrostPanel } from '../../design-system';
 import { translate } from '../../i18n';
@@ -122,6 +123,9 @@ export const SdkHubPanel: React.FC = () => {
           <div className="flex gap-1.5">
             <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
               <option value="/api/intel/status">GET /api/intel/status (Edge Live)</option>
+              <option value="/api/edge/v1/url-audit?url=https%3A%2F%2Fapp.cetus.zone">GET /api/edge/v1/url-audit (Edge RDAP + Blocklist)</option>
+              <option value="/api/edge/metrics/summary">GET /api/edge/metrics/summary (Zero-PII Counters)</option>
+              <option value="/api/edge/health">GET /api/edge/health (Build Version)</option>
               <option value="/api/edge/deepbook/pools">GET /api/edge/deepbook/pools (Edge Live)</option>
               <option value="/api/edge/deepbook/summary">GET /api/edge/deepbook/summary (Edge Live)</option>
               <option value="/api/edge/intel/navi-pools">GET /api/edge/intel/navi-pools (Edge Live)</option>
@@ -152,6 +156,37 @@ export const SdkHubPanel: React.FC = () => {
             </button>
           </div>
           {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-[4px] border p-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{apiOut}</pre>}
+        </div>
+
+        {/* Wallet & DeFAI Agent 10-Line Pre-Sign Integration Snippet */}
+        <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+          <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Wallet &amp; DeFAI Agent Pre-Sign API (No API Key Required)</p>
+          <pre className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Check phishing URL (server-side RDAP + CT + MystenLabs blocklist)
+const urlVerdict = await fetch('/api/edge/v1/url-audit?url=' + encodeURIComponent(dappUrl)).then(r => r.json());
+if (urlVerdict.verdict === 'PHISHING_RISK') throw new Error(urlVerdict.recommendation);
+
+// 2. Dry-run unsigned Sui PTB before asking user / agent to sign
+const sim = await fetch('/api/edge/v1/ptb-dryrun', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ txBytesBase64, network: 'mainnet' }),
+}).then(r => r.json());`}</pre>
+          <div className="mt-2 space-y-1 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Public Mainnet Proof Registry (Zero Fake Digests)</p>
+            {MAINNET_PROOF_REGISTRY.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-[9.5px]">
+                <span style={{ color: 'var(--text-secondary)' }}>{p.title}</span>
+                {p.status === 'VERIFIED_ON_CHAIN' && p.suiscanUrl ? (
+                  <a href={p.suiscanUrl} target="_blank" rel="noopener noreferrer" className="tabular-mono underline" style={{ color: 'var(--ok)' }}>
+                    {p.txDigest?.slice(0, 10)}… ↗
+                  </a>
+                ) : (
+                  <span className="tabular-mono rounded px-1.5 py-0.5" style={{ background: 'var(--surface-inset)', color: 'var(--warn)' }}>
+                    Pending Mainnet Execution
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </FrostPanel>
     </div>

@@ -12,6 +12,7 @@
  */
 import {
   analyzeUnsignedTxBlastRadius,
+  auditWebsiteUrlViaEdge,
   auditNormalizedMovePackage,
   fetchAddressExposureLive,
   fetchDeepBookOrderbookLive,
@@ -483,6 +484,10 @@ export async function inspectTxDigestDirect(
 
 export function scanWebsiteUrlDirect(rawUrl: string): UrlSafetyReport {
   return scanWebsiteUrlSafety(rawUrl);
+}
+
+export async function auditWebsiteUrlDirect(rawUrl: string, signal?: AbortSignal): Promise<UrlSafetyReport> {
+  return auditWebsiteUrlViaEdge(rawUrl, { signal });
 }
 
 const MAX_WALRUS_FETCH_BYTES = 2 * 1024 * 1024; // 2 MB browser safety cap

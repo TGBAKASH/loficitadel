@@ -2,7 +2,7 @@ import { layoutForceGraph3D } from '@lofi-citadel/math-physics';
 import {
   analyzeNormalizedMoveModules,
   type MoveBytecodeAuditReport,
-} from '@lofi-citadel/sui-engine';
+} from '@lofi-citadel/sui-engine/move-analyzer';
 
 /**
  * Promise-based client wrapper around `forensics.worker.ts` with 15s timeouts,

@@ -94,6 +94,7 @@ export interface HoneypotRoundTripResult {
   readonly sellVenue: string;
   readonly crossDeltaPct: number;
   readonly note: string;
+  readonly executionLayer?: 'QUOTE_ONLY' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
 }
 
 export interface DeepCoinSecurityReport {
@@ -754,6 +755,7 @@ export async function runDeepCoinSecurityAuditLive(
       buyVenue: '—',
       sellVenue: '—',
       crossDeltaPct: 0,
+      executionLayer: 'QUOTE_ONLY',
       note: network === 'mainnet' && coinType
         ? 'No live DEX quote found'
         : 'Round-trip honeypot test runs on Mainnet coin types (`0x...::mod::COIN`).',

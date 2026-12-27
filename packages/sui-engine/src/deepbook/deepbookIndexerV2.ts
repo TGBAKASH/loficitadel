@@ -625,11 +625,14 @@ export function computeMarginLiquidationLevels(
     const notionalUsd = side === 'long' ? s.quoteDebt * pQuote : s.baseDebt * refPrice;
     if (!Number.isFinite(notionalUsd) || notionalUsd < minNotional) continue;
 
+    const roundedLiq = pLiq >= 0.01 ? Number(pLiq.toFixed(4)) : Number(pLiq.toPrecision(6));
+    if (!Number.isFinite(roundedLiq) || roundedLiq <= 0) continue;
+
     const bucketPrice = Number((Math.round(pLiq / step) * step).toFixed(step < 0.01 ? 4 : 2));
     points.push({
       marginManagerId: s.marginManagerId,
       side,
-      liquidationPrice: Number(pLiq.toFixed(step < 0.01 ? 5 : 4)),
+      liquidationPrice: roundedLiq,
       notionalUsd: Number(notionalUsd.toFixed(2)),
       bucketPrice,
       provenance: 'estimated_liquidation_level',

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CITADEL_TESTNET_DEPLOYMENTS, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import {
+  HISTORICAL_SUI_EXPLOIT_CORPUS,
   RED_TEAM_SCENARIOS,
   buildTribunalEvidenceReceipt,
   compileIntentPolicy,
@@ -227,6 +228,38 @@ export const TribunalArenaPanel: React.FC = () => {
         totalCount={suiteSummary?.total ?? RED_TEAM_SCENARIOS.length}
       />
 
+      {/* Historical Sui Exploit & Rug Archetype Coverage Matrix */}
+      <details className="rounded-[4px] border p-3 text-[10.5px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-secondary)' }}>
+        <summary className="cursor-pointer font-medium" style={{ color: 'var(--text-primary)' }}>
+          Historical Sui Exploit Coverage Matrix ({HISTORICAL_SUI_EXPLOIT_CORPUS.length} archetypes — Caught vs Out-of-Scope)
+        </summary>
+        <div className="mt-2.5 space-y-2">
+          {HISTORICAL_SUI_EXPLOIT_CORPUS.map((item) => (
+            <div key={item.id} className="rounded-[4px] border p-2" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong style={{ color: 'var(--text-primary)' }}>{item.name}</strong>
+                <span
+                  className="tabular-mono rounded px-1.5 py-0.5 text-[9px] font-semibold"
+                  style={{
+                    color:
+                      item.expectedCoverage === 'CAUGHT_BY_GLACIER'
+                        ? 'var(--ok)'
+                        : item.expectedCoverage === 'PARTIAL_RUNTIME_DRYRUN'
+                          ? 'var(--warn)'
+                          : 'var(--danger)',
+                    background: 'var(--surface-inset)',
+                  }}
+                >
+                  {item.expectedCoverage}
+                </span>
+              </div>
+              <p className="mt-1 text-[10px]">{item.summary}</p>
+              <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>Defense: {item.glacierDefense}</p>
+            </div>
+          ))}
+        </div>
+      </details>
+
       {/* Honest Enclave & On-Chain Verifier Status */}
       <div className="grid grid-cols-1 gap-6 border-b pb-6 md:grid-cols-2" style={{ borderColor: 'var(--line)' }}>
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
@@ -285,9 +318,11 @@ export const TribunalArenaPanel: React.FC = () => {
       <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Red-Team Mutation Arena (15 Adversarial Scenarios)</p>
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              15 Agent-PTB Firewall Invariant Suites (Policy Tests — Not Live Exploits)
+            </p>
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              All mutations execute in isolation (<code className="tabular-mono" style={{ color: 'var(--warn)' }}>SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall.
+              Mutations execute in isolation (<code className="tabular-mono" style={{ color: 'var(--warn)' }}>SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall. Backed in CI by 35,000+ <code className="tabular-mono">fast-check</code> randomized fuzz runs. Smart-contract math bugs (e.g. Cetus May 2025 overflow) require Move formal proofs &amp; third-party audits.
             </p>
           </div>
           <label className="flex cursor-pointer items-center gap-2 rounded-[4px] border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>

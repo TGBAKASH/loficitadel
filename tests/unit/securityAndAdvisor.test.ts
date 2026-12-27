@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeMultiDexRouteSafety,
-  scanWebsiteUrlSafety,
   type MultiDexComparisonResult,
 } from '@lofi-citadel/sui-engine';
+import { evaluateUrlRulesServer } from '@lofi-citadel/edge-intel';
 import { classifyUniversalInput } from '../../apps/web/src/lib/universalInput';
 
 const BASE_ROUTE: MultiDexComparisonResult = {
@@ -27,21 +27,21 @@ const BASE_ROUTE: MultiDexComparisonResult = {
 };
 
 describe('Website URL Phishing & Look-Alike Scanner', () => {
-  it('recognizes official Sui & Lofi domains as OFFICIAL A+', () => {
-    const cetus = scanWebsiteUrlSafety('https://app.cetus.zone/swap');
-    const lofi = scanWebsiteUrlSafety('https://www.lofitheyeti.com');
+  it('recognizes official Sui & Lofi domains as OFFICIAL', () => {
+    const cetus = evaluateUrlRulesServer('https://app.cetus.zone/swap').result;
+    const lofi = evaluateUrlRulesServer('https://www.lofitheyeti.com').result;
     expect(cetus.verdict).toBe('OFFICIAL');
     expect(cetus.isOfficialTrusted).toBe(true);
     expect(lofi.verdict).toBe('OFFICIAL');
   });
 
   it('catches fake subdomains, typosquats, @-spoofing, punycode, raw IP, and javascript: schemes', () => {
-    expect(scanWebsiteUrlSafety('https://cetus.zone.claim-airdrop.xyz/connect-wallet').verdict).toBe('PHISHING_RISK');
-    expect(scanWebsiteUrlSafety('https://cetuz.zone/swap').verdict).toBe('PHISHING_RISK');
-    expect(scanWebsiteUrlSafety('https://cetus.zone@evil.com/drain').verdict).toBe('PHISHING_RISK');
-    expect(scanWebsiteUrlSafety('https://xn--ctus-loa.zone/').verdict).toBe('PHISHING_RISK');
-    expect(scanWebsiteUrlSafety('http://185.220.101.4/wallet').verdict).toBe('PHISHING_RISK');
-    expect(scanWebsiteUrlSafety('javascript:alert(1)').verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('https://cetus.zone.claim-airdrop.xyz/connect-wallet').result.verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('https://cetuz.zone/swap').result.verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('https://cetus.zone@evil.com/drain').result.verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('https://xn--ctus-loa.zone/').result.verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('http://185.220.101.4/wallet').result.verdict).toBe('PHISHING_RISK');
+    expect(evaluateUrlRulesServer('javascript:alert(1)').result.verdict).toBe('PHISHING_RISK');
   });
 });
 

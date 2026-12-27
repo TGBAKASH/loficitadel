@@ -383,10 +383,25 @@ export async function fetchGeckoTerminalPoolsLive(
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
   try {
-    const res = await fetch(endpoint, {
-      headers: { Accept: GECKO_ACCEPT },
-      signal,
-    });
+    let res: Response | null = null;
+    if (typeof window !== 'undefined') {
+      // Prefer Cloudflare Worker 60s edge cache first to prevent browser 429 bursts.
+      try {
+        const edgeRes = await fetch(`/api/edge/market/gecko-screener?feed=${encodeURIComponent(feed)}`, {
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+        if (edgeRes.ok) res = edgeRes;
+      } catch {
+        // Local Vite-only dev without Worker proxy falls back directly below.
+      }
+    }
+    if (!res) {
+      res = await fetch(endpoint, {
+        headers: { Accept: GECKO_ACCEPT },
+        signal,
+      });
+    }
     if (res.status === 429) {
       geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
       return cached?.data ?? [];

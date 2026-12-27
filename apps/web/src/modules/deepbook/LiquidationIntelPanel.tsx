@@ -255,8 +255,8 @@ export const LiquidationIntelPanel: React.FC = () => {
           </span>
         </div>
 
-        <label className="tabular-mono flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-primary)' }}>
-          <span style={{ color: 'var(--text-muted)' }}>R_liq</span>
+        <label className="tabular-mono flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-primary)' }} title="Stress-test override around DeepBook v3 default liquidation risk ratio (1.10x).">
+          <span style={{ color: 'var(--text-muted)' }}>What-If R_liq</span>
           <input
             type="range"
             min={1.05}
@@ -264,7 +264,7 @@ export const LiquidationIntelPanel: React.FC = () => {
             step={0.01}
             value={rLiq}
             onChange={(e) => setRLiq(Number(e.target.value))}
-            aria-label="Liquidation risk ratio threshold"
+            aria-label="What-if liquidation risk ratio override"
             className="w-24 accent-[var(--accent)]"
           />
           <strong>{rLiq.toFixed(2)}×</strong>
@@ -365,7 +365,8 @@ export const LiquidationIntelPanel: React.FC = () => {
         {outOfRangeBuckets.length > 0 && (
           <details className="mt-3 border-t pt-2 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
             <summary className="cursor-pointer hover:underline">
-              {outOfRangeBuckets.length} extreme out-of-range bucket(s) beyond ±85% of spot hidden (over-collateralized / test positions)
+              Tail exposure outside ±85% spot window: {outOfRangeBuckets.reduce((a, b) => a + b.positionCount, 0)} position(s) ·{' '}
+              {formatUsdCompact(outOfRangeBuckets.reduce((a, b) => a + b.totalNotionalUsd, 0))} across {outOfRangeBuckets.length} bucket(s)
             </summary>
             <div className="tabular-mono mt-1.5 space-y-1">
               {outOfRangeBuckets.slice(0, 6).map((b) => {

@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-27T09:48:29.193Z",
+  "results": [
+    {
+      "label": "secret-scan",
+      "cmd": "node scripts/secret-scan.mjs",
+      "status": 1,
+      "ok": false,
+      "output": "SECRET SCAN FAILED — 2 potential secret(s) detected:\n  - .env [Forbidden file name (/^\\.env$/i)]\n  - .env:2 [Inodra PAT]"
+    },
+    {
+      "label": "no-fake-fallbacks",
+      "cmd": "node scripts/no-fake-fallbacks-check.mjs",
+      "status": 0,
+      "ok": true,
+      "output": "All 11 regression guard rules passed."
+    },
+    {
+      "label": "zero-rule-leak",
+      "cmd": "node scripts/verify-zero-rule-leak.mjs",
+      "status": 0,
+      "ok": true,
+      "output": "ZERO-RULE-LEAK PASSED — 352 dist files scanned, 0 rule/secret/map leaks, forensics.worker=17.4 KB"
+    },
+    {
+      "label": "npm-audit-high",
+      "cmd": "npm audit --audit-level=high",
+      "status": 0,
+      "ok": true,
+      "output": "found 0 vulnerabilities"
+    },
+    {
+      "label": "knip-dead-code",
+      "cmd": "npx knip --no-exit-code",
+      "status": 0,
+      "ok": true,
+      "output": "Unused files (10)\napps/web/src/components/CitadelEntrance.tsx        \napps/web/src/components/IglooPortalStage.tsx       \napps/web/src/design-system/useGlassTilt.ts         \napps/web/src/modules/flurry/FlurryStudioModule.tsx \napps/web/src/modules/missions/MissionHubDrawer.tsx \napps/web/src/modules/shield/GuardrailVaultPanel.tsx\napps/web/src/modules/trials/GlacialTrialsModule.tsx\napps/web/src/modules/vault/YetiVaultModule.tsx     \napps/web/src/scenes/igloo/GlacierIglooScene.tsx    \napps/web/src/shaders/iglooHearthIce.glsl.ts        \nUnused dependencies (6)\ngsap                        apps/web/package.json:22:6                 \nidb-keyval                  apps/web/package.json:23:6                 \n@noble/hashes               packages/pqc-core/package.json:20:6        \n@lofi-citadel/shared-types  services/alert-webhooks/package.json:13:6  \n@lofi-citadel/math-physics  services/api-gateway/package.json:17:6     \n@lofi-citadel/walrus-sdk    services/telemetry-worker/package.json:14:6\nUnused devDependencies (1)\naxe-core  package.json:41:6\nUnlisted dependencies (3)\n@noble/hashes/sha2.js  apps/web/src/lib/walletStandard.ts:2:24                \n@noble/hashes/sha2.js  packages/sui-engine/src/tribunal/policyCompiler.ts:1:24\n@mysten/sui/grpc       tools/provider-audit/audit-sui-deepbook.mjs:8:31       \nUnused exports (88)\nSquadLivePill                                                             …/web/src/components/GlobalOverlays.tsx:227:14\nVERIFIED_SUI_TOKEN_ICONS                                                  apps/web/src/components/TokenAvatar.tsx:23:14 \nArchitecturalMasthead                                                     …c/design-system/EditorialPrimitives.tsx:13:14\nChamferButton                                                             …/design-system/EditorialPrimitives.tsx:177:14\nHearthCallout                                                             …/design-system/EditorialPrimitives.tsx:201:14\nLocaleSwitch                                                              …s/web/src/design-system/HudControls.tsx:37:14\nQualityBadge                                                              …s/web/src/design-system/HudControls.tsx:85:14\nDepthTable2D                                                              …/web/src/design-system/HudControls.tsx:331:14\nMOTION_TIMING                                                             apps/web/src/design-system/motion.ts:7:14     \nSegmentedTabs                                                   function  …src/design-system/MotionPrimitives.tsx:142:17\nProgressBar                                                               apps/web/src/design-system/Primitives.tsx:4:14\nSkeletonCard                                                              …ps/web/src/design-system/Primitives.tsx:49:14\nModalShell                                                                …ps/web/src/design-system/Primitives.tsx:76:14\nStatusChip                                                                …s/web/src/design-system/Primitives.tsx:142:14\nRadialGauge                                                               …s/web/src/design-system/RadialGauge.tsx:13:14\nAcousticDirector                                                class     apps/web/src/engine/AcousticDirector.ts:51:14 \nselectLodForDistance                                            function  apps/web/src/engine/AssetStreamer.ts:199:17   \nAssetStreamer                                                   class     apps/web/src/engine/AssetStreamer.ts:213:14   \ngetAssetStreamer                                                function  apps/web/src/engine/AssetStreamer.ts:582:17   \nresetAssetStreamer                                              function  apps/web/src/engine/AssetStreamer.ts:589:17   \ndampCameraToPreset                                              function  …s/web/src/engine/CameraChoreographer.ts:52:17\ndetectInitialQualityTier                                        function  apps/web/src/engine/QualityGovernor.ts:67:17  \nQualit"
+    },
+    {
+      "label": "gitleaks-git",
+      "cmd": "gitleaks git --redact --no-banner",
+      "status": -2,
+      "ok": true,
+      "skipped": true,
+      "output": "gitleaks not installed locally (skipped — install from official org release when ready)."
+    },
+    {
+      "label": "osv-scanner",
+      "cmd": "osv-scanner scan --recursive .",
+      "status": -2,
+      "ok": true,
+      "skipped": true,
+      "output": "osv-scanner not installed locally (skipped — install from official org release when ready)."
+    },
+    {
+      "label": "trivy-config-offline",
+      "cmd": "trivy config --offline-scan --skip-version-check --severity HIGH,CRITICAL .",
+      "status": -2,
+      "ok": true,
+      "skipped": true,
+      "output": "trivy not installed locally (skipped — install from official org release when ready)."
+    },
+    {
+      "label": "semgrep-local-metrics-off",
+      "cmd": "semgrep --metrics=off --config .semgrep/glacier-invariants.yml --config .semgrep/glacier-move.yml --error .",
+      "status": -2,
+      "ok": true,
+      "skipped": true,
+      "output": "semgrep not installed locally (skipped — install from official org release when ready)."
+    }
+  ]
+}
