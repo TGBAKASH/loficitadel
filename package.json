@@ -37,7 +37,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.30.0",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^22.15.0",
+    "@types/node": "^26.6.12",
     "axe-core": "^4.14.1",
     "eslint": "^9.30.0",
     "fast-check": "^5.0.1",
