@@ -191,6 +191,7 @@ export const OFFICIAL_DEX_URLS: Record<string, string> = {
   aftermath_sor: 'https://aftermath.finance/trade',
   aftermath: 'https://aftermath.finance/trade',
   momentum: 'https://app.mmt.finance/trade',
+  magma: 'https://app.magmafinance.io/swap',
 };
 
 const KNOWN_DEX_SYMBOL_BY_SHORT_TYPE: Readonly<Record<string, string>> = {
@@ -277,6 +278,12 @@ export function buildOfficialDexSwapUrl(
     return {
       label: 'Momentum',
       url: 'https://app.mmt.finance/trade',
+    };
+  }
+  if (v.includes('magma')) {
+    return {
+      label: 'Magma',
+      url: 'https://app.magmafinance.io/swap',
     };
   }
   // Cetus web router uses `/swap/<shortFromCoinType>/<shortToCoinType>` with unencoded `::`

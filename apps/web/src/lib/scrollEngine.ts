@@ -85,23 +85,23 @@ export function attachScrollEngine(
   // Cache lightweight DOM nodes for 120fps direct readout updates (zero React re-renders)
   const applyVars = (p: number, v: number) => {
     const heroExit = isHome ? smoothstep(0.0, 0.34, p) : 0;
-    const duskT = isDark ? 1 : isHome ? smoothstep(0.24, 0.76, p) : 0;
-    const iglooFade = isDark ? 1 : isHome ? smoothstep(0.06, 0.56, p) : 0;
+    const duskT = isDark ? 1 : isHome ? smoothstep(0.16, 0.76, p) : 0;
+    const iglooFade = isDark ? 1 : isHome ? smoothstep(0.06, 0.62, p) : 0;
     const iglooNight = isDark
       ? isHome
-        ? 0.26 + smoothstep(0.2, 1.0, p) * 0.22
+        ? 0.24 + smoothstep(0.2, 1.0, p) * 0.22
         : 0.24
       : isHome
-        ? smoothstep(0.46, 0.96, p) * 0.44
+        ? smoothstep(0.42, 0.96, p) * 0.44
         : 0;
     const iglooHearth = isDark
       ? isHome
-        ? 0.52 + smoothstep(0.0, 1.0, p) * 0.30
-        : 0.56
+        ? 0.48 + smoothstep(0.0, 1.0, p) * 0.26
+        : 0.50
       : isHome
-        ? smoothstep(0.18, 0.85, p) * 0.82
+        ? smoothstep(0.16, 0.85, p) * 0.76
         : 0;
-    const iglooScale = isHome ? 1 + smoothstep(0.0, 1.0, p) * 0.06 : 1.03;
+    const iglooScale = isHome ? 1 + smoothstep(0.0, 1.0, p) * 0.05 : 1.03;
 
     latestDuskT = duskT;
 
@@ -114,17 +114,10 @@ export function attachScrollEngine(
     root.style.setProperty('--igloo-scale', iglooScale.toFixed(4));
     root.style.setProperty('--sv', v.toFixed(4));
 
-    const duskFlag = duskT >= 0.5 ? '1' : '0';
+    const duskFlag = duskT >= 0.52 ? '1' : '0';
     if (duskFlag !== lastDuskAttr) {
       lastDuskAttr = duskFlag;
       root.setAttribute('data-scrolled-dusk', duskFlag);
-    }
-
-    // Direct 120fps update for the elevation depth meter text if present
-    const meterEl = document.getElementById('glacier-depth-meter');
-    if (meterEl) {
-      const m = Math.round(p * -240);
-      meterEl.textContent = m === 0 ? '0m' : `${m}m`;
     }
 
     const zIdx = zoneFromProgress(p);

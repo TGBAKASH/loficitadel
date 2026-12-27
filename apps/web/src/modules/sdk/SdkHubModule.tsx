@@ -50,7 +50,7 @@ export const SdkHubPanel: React.FC = () => {
             </p>
             <p className="tabular-mono mt-0.5 truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{activeBlobId}</p>
             <label className="mt-2 block text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Explode Slivers ({Math.round(explode * 100)}%)
+              Separate Data Shards ({Math.round(explode * 100)}%)
               <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full" style={{ accentColor: 'var(--accent)' }} />
             </label>
           </div>

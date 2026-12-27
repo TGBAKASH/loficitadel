@@ -662,7 +662,7 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
             tabIndex={0}
             role="region"
             aria-roledescription="carousel"
-            aria-label="Yeti Runway — use arrow keys or drag to switch looks"
+            aria-label="Yeti Gallery — use arrow keys or drag to switch looks"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}

@@ -22,14 +22,21 @@ import {
   fetchGeckoTerminalPoolsLive,
   fetchGeckoTopVolumePoolsLive,
   fetchGeckoRealInflowLeaderboardLive,
+  fetchPoolInflowBatchLive,
   fetchPoolTapeAndWashAnalysisLive,
+  fetchRecentActiveDexScreenerSuiPairs,
+  isSpoofedLiquidityPool,
+  parseScallopMarketRisk,
   fetchFoundationTreasuryLive,
   inspectDirectOnChainPoolsLive,
   type DirectPoolXrayReport,
   type GeckoScreenerTokenRow,
+  type NormalizedScallopPoolRisk,
+  type PoolTradesInflowSnapshot,
   type RealInflowLeaderboardResult,
   type PoolTapeForensicsReport,
   type PresignFirewallReport,
+  type ScallopMarketSnapshot,
   fetchMultiDexRoutesLive,
   fetchNormalizedPackageLive,
   inspectCoinHoldersAndLpLive,
@@ -440,6 +447,23 @@ export async function inspectHoldersAndLpDirect(params: {
 }): Promise<LiveHolderAndLpReport> {
   return inspectCoinHoldersAndLpLive(params);
 }
+
+export async function fetchPoolInflowBatchDirect(
+  poolAddresses: readonly string[],
+  options?: { signal?: AbortSignal; spacingMs?: number; onResolved?: (snap: PoolTradesInflowSnapshot) => void },
+): Promise<Map<string, PoolTradesInflowSnapshot>> {
+  return fetchPoolInflowBatchLive(poolAddresses, options);
+}
+
+export async function fetchRecentDexScreenerSuiPairsDirect(options?: {
+  signal?: AbortSignal;
+  maxAgeHours?: number;
+}): Promise<DexScreenerPoolInfo[]> {
+  return fetchRecentActiveDexScreenerSuiPairs(options);
+}
+
+export { isSpoofedLiquidityPool, parseScallopMarketRisk };
+export type { PoolTradesInflowSnapshot, NormalizedScallopPoolRisk, ScallopMarketSnapshot };
 
 export async function scanWalletHotCapsDirect(
   address: string,

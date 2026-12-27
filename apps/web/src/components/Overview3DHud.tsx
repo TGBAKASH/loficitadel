@@ -102,7 +102,7 @@ export const Overview3DHud: React.FC<{
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Coin CA, wallet, URL, or BLUB…"
-            aria-label="Inspect with 5-Yeti 3D Swarm"
+            aria-label="Inspect in 3D Room"
             className="tabular-mono min-w-0 flex-1 bg-transparent text-[11px] outline-none"
             style={{ color: '#f0f1ed' }}
           />

@@ -19,12 +19,12 @@ const AGENT_META: Record<
   SwarmHandoffMessage['from'] | 'all',
   { label: string; role: string; color: string }
 > = {
-  glacier: { label: 'GLACIER', role: 'Lead Coordinator', color: '#7cc4df' },
-  sentinel: { label: 'SENTINEL', role: 'Security Auditor', color: '#e59a3c' },
-  router: { label: 'ROUTER', role: 'Liquidity Scout', color: '#60a5fa' },
-  archivist: { label: 'ARCHIVIST', role: 'Proof Verifier', color: '#a78bfa' },
-  ripple: { label: 'RIPPLE', role: 'Exit Simulator', color: '#5ec29f' },
-  all: { label: 'ALL', role: 'Final Verdict', color: '#5ec29f' },
+  glacier: { label: 'Coordinator', role: 'Final Summary', color: '#7cc4df' },
+  sentinel: { label: 'Security', role: 'Contract Powers', color: '#e59a3c' },
+  router: { label: 'Liquidity', role: 'Pool Depth & Routes', color: '#60a5fa' },
+  archivist: { label: 'Proofs', role: 'Saved Evidence', color: '#a78bfa' },
+  ripple: { label: 'Sell Test', role: 'Exit Check', color: '#5ec29f' },
+  all: { label: 'Complete', role: 'Final Result', color: '#5ec29f' },
 };
 
 const STATUS_STYLES: Record<
@@ -257,7 +257,7 @@ export const SwarmLiveConsole: React.FC<{
             style={{ background: 'rgba(18, 29, 46, 0.78)', border: '1px solid rgba(188, 214, 236, 0.14)', color: '#c1d1e3' }}
           >
             <span className="inline-flex items-center gap-1.5 font-medium text-[#7cc4df]">
-              <Sparkles className="h-3 w-3" /> Initializing 5-Yeti Swarm…
+              <Sparkles className="h-3 w-3" /> Starting 5-step safety check…
             </span>
             <p className="mt-1">Dispatching contract caps, DEX liquidity, package history, and exit simulation.</p>
           </div>

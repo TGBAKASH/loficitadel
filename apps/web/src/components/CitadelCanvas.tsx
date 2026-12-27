@@ -17,6 +17,7 @@ import {
 } from '../engine';
 import { useCitadelStore } from '../stores/useCitadelStore';
 import { SanctuaryWorld } from '../scenes/sanctuary/SanctuaryWorld';
+import { YetiRunningLoader } from './YetiRunningLoader';
 import { ErrorBoundary, ReducedMotionFallback } from '../design-system';
 
 const WalrusArchiveWorld = React.lazy(() =>
@@ -319,25 +320,37 @@ const CameraAndTelemetryBridge: React.FC<{
 };
 
 const SceneLoadProgressBadge: React.FC = () => {
-  const { active, progress } = useProgress();
-  if (!active || progress >= 99) return null;
+  const { active, progress, item, loaded, total } = useProgress();
+  const [settled, setSettled] = React.useState(false);
+
+  React.useEffect(() => {
+    if (active && progress < 99) {
+      setSettled(false);
+      return;
+    }
+    const id = window.setTimeout(() => setSettled(true), 280);
+    return () => window.clearTimeout(id);
+  }, [active, progress]);
+
+  if (settled && (!active || progress >= 99)) return null;
+  const pct = Math.max(4, Math.round(progress));
+  const cleanName = item ? item.split('/').pop()?.replace(/_lod\d\.glb$/i, '').replace(/_/g, ' ') : '';
+
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-4 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full px-3.5 py-1.5 text-[11px] font-medium"
+      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center transition-opacity duration-300"
       style={{
-        background: 'rgba(15, 23, 42, 0.85)',
-        border: '1px solid rgba(125, 211, 252, 0.35)',
-        color: '#f8fafc',
-        backdropFilter: 'blur(8px)',
+        opacity: !active || progress >= 99 ? 0 : 1,
+        background: 'color-mix(in oklab, var(--bg) 82%, transparent)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
       }}
     >
-      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/15">
-        <span
-          className="block h-full rounded-full bg-[#38bdf8] transition-all duration-150"
-          style={{ width: `${Math.max(8, Math.round(progress))}%` }}
-        />
-      </span>
-      <span className="tabular-nums">Loading 3D · {Math.round(progress)}%</span>
+      <YetiRunningLoader
+        label="Loading 3D Room"
+        sublabel={total > 0 ? `${loaded}/${total} models${cleanName ? ` · ${cleanName}` : ''}` : 'Preparing Yeti specialists…'}
+        progressPct={pct}
+      />
     </div>
   );
 };

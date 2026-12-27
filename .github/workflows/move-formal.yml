@@ -1,4 +1,4 @@
-name: Move Formal Verification & Bytecode Audit
+name: Move Coverage, Invariants & Bytecode Audit
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   coverage-and-disassembly:
-    name: Move Coverage & Bytecode Surface Audit
+    name: Move Invariant Tests, Coverage & Bytecode Audit
     runs-on: ubuntu-latest
     env:
       SUI_VERSION: mainnet-v1.86.1
@@ -32,7 +32,7 @@ jobs:
           find /tmp/sui-bin -type f -name sui -exec cp {} /usr/local/bin/sui \;
           chmod +x /usr/local/bin/sui
           sui --version
-      - name: Run glacier_guard tests with coverage & check zero warnings
+      - name: Run glacier_guard unit & invariant boundary tests with coverage
         run: |
           set -euo pipefail
           sui move test --path move/glacier_guard --coverage

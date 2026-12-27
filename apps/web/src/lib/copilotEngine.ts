@@ -703,7 +703,7 @@ export function parseBotIntent(rawInput: string, ctx: BotContextSnapshot): BotIn
     return { kind: 'navigate', district: 'sdk', reason: 'Opened SDK Hub.' };
   }
   if (/\b(open|go to|show)\s+(runway|vault)\b/i.test(low)) {
-    return { kind: 'navigate', district: 'vault', reason: 'Opened Yeti Runway.' };
+    return { kind: 'navigate', district: 'vault', reason: 'Opened Yeti Gallery.' };
   }
   if (/\b(help|commands|what can you do)\b/i.test(low)) return { kind: 'help' };
 

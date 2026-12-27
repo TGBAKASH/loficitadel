@@ -31,6 +31,23 @@ export const OrderbookDepthCanvas: React.FC<{
     notional: number;
     x: number;
   } | null>(null);
+  const [resizeTick, setResizeTick] = React.useState(0);
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ro = new ResizeObserver(() => setResizeTick((n) => n + 1));
+    ro.observe(canvas);
+    const mo = new MutationObserver(() => setResizeTick((n) => n + 1));
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-scrolled-dusk'],
+    });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
 
   const points = React.useMemo(() => {
     // Clip far outlier resting orders (e.g. $9,999,999 asks on XBTC_USDC) beyond ±25% of midPrice
@@ -203,7 +220,7 @@ export const OrderbookDepthCanvas: React.FC<{
   React.useEffect(() => {
     const raf = requestAnimationFrame(() => draw(hoverInfo?.x ?? null));
     return () => cancelAnimationFrame(raf);
-  }, [draw, hoverInfo?.x]);
+  }, [draw, hoverInfo?.x, resizeTick]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -249,7 +266,7 @@ export const OrderbookDepthCanvas: React.FC<{
             className="tabular-mono"
             style={{ color: hoverInfo.side === 'bid' ? 'var(--ok)' : 'var(--danger)' }}
           >
-            {hoverInfo.side.toUpperCase()} {hoverInfo.price.toFixed(4)} · {Math.round(hoverInfo.cumQty).toLocaleString()} {baseSymbol}
+            {hoverInfo.side.toUpperCase()} {formatOrderbookPrice(hoverInfo.price)} · {Math.round(hoverInfo.cumQty).toLocaleString()} {baseSymbol}
           </span>
         ) : (
           <span className="tabular-mono" style={{ color: 'var(--text-muted)' }}>

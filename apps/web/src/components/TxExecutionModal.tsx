@@ -516,7 +516,7 @@ export const TxExecutionModal: React.FC = () => {
               className="rounded-[4px] px-3 py-4 text-[12px]"
               style={{ background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }}
             >
-              Running live Sui {proposal.network} GraphQL <code className="tabular-mono">simulateTransaction</code> &amp; Sentinel checks…
+              Running live Sui {proposal.network} GraphQL <code className="tabular-mono">simulateTransaction</code> &amp; security pre-checks…
             </div>
           ) : null}
 

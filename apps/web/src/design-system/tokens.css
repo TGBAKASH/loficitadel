@@ -272,40 +272,42 @@ html[data-theme='dark'] .igloo-photo-dusk {
   opacity: 1 !important;
 }
 
-html[data-theme='light'][data-scrolled-dusk='1'] #elevation-ridge,
-html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf,
-html[data-theme='light'][data-scrolled-dusk='1'] #elevation-table {
-  color: #f1f5fa;
-  --text-primary: #f1f5fa;
-  --text-secondary: #b4c7dc;
-  --text-muted: #849bb5;
-  --surface: rgba(14, 27, 45, 0.88);
-  --surface-raised: rgba(19, 36, 59, 0.94);
-  --surface-inset: rgba(7, 16, 29, 0.86);
-  --surface-hover: rgba(27, 48, 76, 0.78);
-  --line: rgba(188, 214, 236, 0.16);
-  --line-strong: rgba(188, 214, 236, 0.28);
-  --accent: #7cc4df;
-  --accent-line: rgba(124, 196, 223, 0.36);
-  --hearth-amber: #e59a3c;
-  --ok: #5ec29f;
-  --warn: #e5a44c;
-  --danger: #f07d92;
-  --btn-bg: #f1f5fa;
-  --btn-fg: #07101d;
-  --btn-hover: #d8e5f2;
+html[data-theme='light'][data-scrolled-dusk] #elevation-ridge,
+html[data-theme='light'][data-scrolled-dusk] #elevation-shelf,
+html[data-theme='light'][data-scrolled-dusk] #elevation-table,
+html[data-theme='light'] .glacier-header {
+  /* Crisp smooth oklab transition — keeps cards high-contrast & NEVER muddy grey at 0.5! */
+  --surf-t: clamp(0, calc((var(--dusk-t, 0) - 0.36) / 0.24), 1);
+  --ink-t: clamp(0, calc((var(--dusk-t, 0) - 0.38) / 0.16), 1);
+  color: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
+  --text-primary: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
+  --text-secondary: color-mix(in oklab, #334358 calc((1 - var(--ink-t)) * 100%), #bed0e3);
+  --text-muted: color-mix(in oklab, #475970 calc((1 - var(--ink-t)) * 100%), #92a9c2);
+  --surface: color-mix(in oklab, rgba(251, 252, 254, 0.96) calc((1 - var(--surf-t)) * 100%), rgba(10, 22, 38, 0.94));
+  --surface-raised: color-mix(in oklab, rgba(255, 255, 255, 0.98) calc((1 - var(--surf-t)) * 100%), rgba(17, 33, 54, 0.96));
+  --surface-inset: color-mix(in oklab, rgba(235, 240, 246, 0.94) calc((1 - var(--surf-t)) * 100%), rgba(7, 16, 29, 0.92));
+  --surface-hover: color-mix(in oklab, rgba(237, 243, 249, 0.94) calc((1 - var(--surf-t)) * 100%), rgba(24, 44, 70, 0.88));
+  --line: color-mix(in oklab, rgba(11, 22, 38, 0.13) calc((1 - var(--surf-t)) * 100%), rgba(188, 214, 236, 0.18));
+  --line-strong: color-mix(in oklab, rgba(11, 22, 38, 0.25) calc((1 - var(--surf-t)) * 100%), rgba(188, 214, 236, 0.30));
+  --accent: color-mix(in oklab, #0f5f8c calc((1 - var(--ink-t)) * 100%), #7cc4df);
+  --accent-line: color-mix(in oklab, rgba(15, 95, 140, 0.36) calc((1 - var(--surf-t)) * 100%), rgba(124, 196, 223, 0.38));
+  --hearth-amber: color-mix(in oklab, #96570c calc((1 - var(--ink-t)) * 100%), #f2b461);
+  --ok: color-mix(in oklab, #0e684f calc((1 - var(--ink-t)) * 100%), #5ec29f);
+  --warn: color-mix(in oklab, #8f4f08 calc((1 - var(--ink-t)) * 100%), #f0b256);
+  --danger: color-mix(in oklab, #9e253e calc((1 - var(--ink-t)) * 100%), #f28397);
+  --btn-bg: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
+  --btn-fg: color-mix(in oklab, #f6f8fb calc((1 - var(--ink-t)) * 100%), #07101d);
+  --btn-hover: color-mix(in oklab, #172b45 calc((1 - var(--ink-t)) * 100%), #d8e5f2);
 }
 
-/* Header flips cleanly between Snow Daylight & Twilight Dusk with guaranteed AAA contrast */
+/* Header smoothly transitions between Snow Daylight & Twilight Dusk with continuous oklab blend */
 .glacier-header {
-  background: rgba(246, 248, 251, 0.88);
-  border-bottom: 1px solid rgba(11, 22, 38, 0.11);
+  background: color-mix(in oklab, rgba(246, 248, 251, 0.88) calc((1 - var(--dusk-t, 0)) * 100%), rgba(7, 16, 29, 0.90));
+  border-bottom: 1px solid color-mix(in oklab, rgba(11, 22, 38, 0.11) calc((1 - var(--dusk-t, 0)) * 100%), rgba(188, 214, 236, 0.16));
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
-  transition: background-color 220ms ease, border-color 220ms ease;
 }
-html[data-theme='dark'] .glacier-header,
-html[data-scrolled-dusk='1'] .glacier-header {
+html[data-theme='dark'] .glacier-header {
   background: rgba(7, 16, 29, 0.90);
   border-bottom-color: rgba(188, 214, 236, 0.16);
   color: #f1f5fa;
@@ -322,6 +324,17 @@ html[data-scrolled-dusk='1'] .glacier-header {
   --btn-fg: #07101d;
   --btn-hover: #d8e5f2;
   --accent: #7cc4df;
+}
+
+@keyframes glacier-yeti-run {
+  from { background-position: 0 0; }
+  to { background-position: -100% 0; }
+}
+
+@keyframes glacier-loader-slide {
+  0% { transform: translateX(-110%); }
+  50% { transform: translateX(130%); }
+  100% { transform: translateX(260%); }
 }
 
 /* Open architectural sheet — zero heavy outer box soup */

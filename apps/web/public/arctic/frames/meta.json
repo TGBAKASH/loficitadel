@@ -1,0 +1,13 @@
+{
+  "device": "OPTIX/CUDA GPU",
+  "totalFrames": 240,
+  "resolution": [
+    1440,
+    810
+  ],
+  "doorwayCssPercent": {
+    "x": -266.97,
+    "y": -696.65
+  },
+  "hasYeti": true
+}

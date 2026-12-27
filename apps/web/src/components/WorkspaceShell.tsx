@@ -52,9 +52,9 @@ export const ViewModeToggle: React.FC<{
 
   if (!supports3D) return null;
   const items: Array<{ id: ViewSurfaceMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'terminal', label: 'Terminal', icon: LayoutList },
-    { id: 'split', label: 'Split 3D', icon: Columns2 },
-    { id: 'stage', label: 'Stage 3D', icon: Box },
+    { id: 'terminal', label: 'Data Only', icon: LayoutList },
+    { id: 'split', label: 'Split', icon: Columns2 },
+    { id: 'stage', label: 'Full 3D', icon: Box },
   ];
   return (
     <div

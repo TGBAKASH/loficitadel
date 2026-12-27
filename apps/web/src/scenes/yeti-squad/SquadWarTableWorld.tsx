@@ -40,7 +40,7 @@ function agentPos(angleDeg: number, radius = 6.2, y = 0.36): [number, number, nu
   return [Math.cos(rad) * radius, y, -Math.sin(rad) * radius];
 }
 
-const sharedGltfLoader = new GLTFLoader();
+const sharedGltfLoader = new GLTFLoader(THREE.DefaultLoadingManager);
 sharedGltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const specialistCache = new Map<string, Promise<GLTF | null>>();
 
@@ -612,6 +612,16 @@ export const SquadWarTableWorld: React.FC = () => {
   const tamperIndex = useCitadelStore((s) => s.squadTamperIndex);
   const swarm = useCitadelStore((s) => s.swarmInvestigation);
   const { camera } = useThree();
+  const [visibleAgents, setVisibleAgents] = React.useState(1);
+
+  // Stagger-mount the 5 specialist Yeti rigs 1 per animation frame so shader compile never stalls!
+  React.useEffect(() => {
+    if (visibleAgents >= SQUAD_AGENTS.length) return;
+    const raf = window.requestAnimationFrame(() => {
+      setVisibleAgents((n) => Math.min(SQUAD_AGENTS.length, n + 1));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [visibleAgents]);
 
   const coreRef = React.useRef<THREE.Mesh>(null);
   const droneRefs = React.useRef<Record<string, THREE.Group | null>>({});
@@ -985,7 +995,7 @@ export const SquadWarTableWorld: React.FC = () => {
         />
       )}
 
-      {SQUAD_AGENTS.map((a) => {
+      {SQUAD_AGENTS.slice(0, visibleAgents).map((a) => {
         const isActive = activeHandoff
           ? activeHandoff.from === a.id
           : swarmActive

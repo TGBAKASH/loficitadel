@@ -159,13 +159,13 @@ interface NavEntry {
 
 const NAV_ITEMS: NavEntry[] = [
   { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
-  { id: 'squad', label: 'Squad', desc: '3D 5-Yeti trace & Runway', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
-  { id: 'shield', label: 'Check', desc: 'Token scanner & rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Markets', desc: 'Live DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
-  { id: 'walrus', label: 'Archive', desc: 'Walrus blobs & SHA-256 proofs', icon: Database, group: 'Ecosystem', shortcut: '3' },
-  { id: 'wellspring', label: 'Water', desc: 'Clean water boreholes & ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
-  { id: 'sdk', label: 'SDK', desc: 'Developer snippets & API docs', icon: Code2, group: 'Developer', shortcut: '0' },
-  { id: 'ops', label: 'Ops', desc: 'Telemetry & circuit breaker', icon: Activity, group: 'Developer', shortcut: '-' },
+  { id: 'squad', label: 'Squad', desc: '5-step live check & 3D room', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
+  { id: 'shield', label: 'Check', desc: 'Token checker & free rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
+  { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
+  { id: 'walrus', label: 'Storage', desc: 'Saved audit proof files (Walrus)', icon: Database, group: 'Ecosystem', shortcut: '3' },
+  { id: 'wellspring', label: 'Impact', desc: 'Clean water donations ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
+  { id: 'sdk', label: 'Developers', desc: 'Developer snippets & API tools', icon: Code2, group: 'Developer', shortcut: '0' },
+  { id: 'ops', label: 'Status', desc: 'System health & emergency controls', icon: Activity, group: 'Developer', shortcut: '-' },
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
@@ -466,7 +466,7 @@ export const App: React.FC = () => {
         action: () => selectDistrict(item.id),
       })),
       { id: 'nav-tribunal', label: 'Yeti Tribunal (15-Attack Courtroom)', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
-      { id: 'nav-runway', label: 'Yeti Runway (3D Look Carousel)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
+      { id: 'nav-runway', label: 'Yeti Gallery (6 Styles)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
       { id: 'cmd-theme', label: effectiveTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
@@ -574,7 +574,12 @@ export const App: React.FC = () => {
                     variant="underline"
                     ariaLabel="Primary navigation"
                     value={matchedPrimary?.id ?? activeSecondary?.id ?? 'sanctuary'}
-                    onChange={(id) => selectDistrict(id)}
+                    onChange={(id) => {
+                      if (id === 'squad') {
+                        void import('./scenes/yeti-squad/SquadWarTableWorld');
+                      }
+                      selectDistrict(id);
+                    }}
                     tabs={navTabs}
                     className="h-full border-b-0"
                   />
@@ -585,9 +590,10 @@ export const App: React.FC = () => {
 
           {/* Right: Quiet Flat Utilities */}
           <div className="flex shrink-0 items-center gap-2">
+            {/* Show 3D/Split toggle ONLY inside dedicated 3D rooms (keeps Home/Check/Markets clean!) */}
             <ViewModeToggle
               mode={surfaceMode}
-              supports3D={supports3D}
+              supports3D={supports3D && (district === 'squad' || district === 'walrus')}
               onChange={switchSurfaceMode}
             />
             <button
@@ -816,7 +822,7 @@ export const App: React.FC = () => {
               borderBottomColor: district === 'vault' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
-            <Crown className="h-3.5 w-3.5" /> Yeti Runway
+            <Crown className="h-3.5 w-3.5" /> Yeti Gallery
           </button>
         </div>
       )}
@@ -953,6 +959,7 @@ export const App: React.FC = () => {
               )
             ) : (
               <div
+                id="workspace-scroll-container"
                 ref={mainScrollRef}
                 key={`${district}-${squadSubTab}-${surfaceMode}`}
                 className="workspace-pane mode-stage-enter relative z-10 h-full w-full overflow-y-auto"

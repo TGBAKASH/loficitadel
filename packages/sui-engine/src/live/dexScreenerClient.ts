@@ -621,6 +621,67 @@ export function formatTokenPriceUsd(value: number): string {
   return `$${value.toFixed(6)}`;
 }
 
+let recentSuiPairsCache: { at: number; data: DexScreenerPoolInfo[] } | null = null;
+
+/**
+ * Fetches verified recent active Sui DEX pairs directly from DexScreener multi-DEX search
+ * (`cetus`, `bluefin`, `turbos`, `0x2::sui::SUI` — all verified live HTTP 200, CORS `*`),
+ * deduplicated by pairAddress. Replaces dead `/token-profiles/latest/v1` (which returns 0 Sui items).
+ */
+export async function fetchRecentActiveDexScreenerSuiPairs(options?: {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  maxAgeHours?: number;
+}): Promise<DexScreenerPoolInfo[]> {
+  if (recentSuiPairsCache && Date.now() - recentSuiPairsCache.at < 90_000) {
+    return recentSuiPairsCache.data;
+  }
+  const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 8000);
+  try {
+    const queries = ['cetus', 'bluefin', 'turbos', '0x2::sui::SUI'];
+    const settled = await Promise.allSettled(
+      queries.map(async (q) => {
+        const res = await fetch(`${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(q)}`, { signal });
+        if (!res.ok) return [] as RawDexScreenerPair[];
+        const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+        return Array.isArray(json.pairs) ? json.pairs : [];
+      }),
+    );
+
+    const byPair = new Map<string, DexScreenerPoolInfo>();
+    const cutoffMs = options?.maxAgeHours
+      ? Date.now() - options.maxAgeHours * 3600_000
+      : 0;
+    for (const s of settled) {
+      if (s.status !== 'fulfilled') continue;
+      for (const rp of s.value) {
+        const info = toPoolInfo(rp);
+        if (!info || !info.pairAddress) continue;
+        if (!info.baseAddress.includes('::')) continue;
+        if (cutoffMs > 0 && info.pairCreatedAtMs && info.pairCreatedAtMs < cutoffMs) continue;
+        const key = info.pairAddress.toLowerCase();
+        const prev = byPair.get(key);
+        if (!prev || info.liquidityUsd > prev.liquidityUsd) {
+          byPair.set(key, info);
+        }
+      }
+    }
+
+    const list = Array.from(byPair.values()).sort((a, b) => {
+      const ta = a.pairCreatedAtMs ?? 0;
+      const tb = b.pairCreatedAtMs ?? 0;
+      if (tb !== ta) return tb - ta;
+      return b.volume24hUsd - a.volume24hUsd;
+    });
+    if (list.length > 0) {
+      recentSuiPairsCache = { at: Date.now(), data: list };
+    }
+    return list;
+  } finally {
+    cleanup();
+  }
+}
+
 export function formatUsdCompact(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '$0';
   if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;

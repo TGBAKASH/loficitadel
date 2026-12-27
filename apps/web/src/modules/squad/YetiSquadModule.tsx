@@ -101,7 +101,7 @@ export const YetiSquadPanel: React.FC<{
   const [tab, setTab] = React.useState<'board' | 'tribunal' | 'custom'>('board');
   const [agentFilter, setAgentFilter] = React.useState<string>('all');
   const [busy, setBusy] = React.useState(false);
-  const [chainNote, setChainNote] = React.useState<string>('ML-DSA-65 chain ready');
+  const [chainNote, setChainNote] = React.useState<string>('Tamper-proof receipt ready');
   const [llmBadge, setLlmBadge] = React.useState<string>('Deterministic');
   const [toolTraces, setToolTraces] = React.useState<Array<{ tool: string; quarantined?: boolean; injectionScore?: number }>>([]);
   const [liveStreamPosts, setLiveStreamPosts] = React.useState<NonNullable<typeof mission>['posts']>([]);

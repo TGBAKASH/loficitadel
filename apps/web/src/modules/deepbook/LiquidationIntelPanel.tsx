@@ -7,26 +7,23 @@ import {
   fetchDeepBookPoolsLive,
   formatTokenPriceUsd,
   formatUsdCompact,
-  parseAftermathPerpMarkets,
   parseNaviPoolsRisk,
+  parseScallopMarketRisk,
   type DeepBookMarginPositionState,
   type NormalizedNaviPoolRisk,
-  type NormalizedPerpMarket,
+  type NormalizedScallopPoolRisk,
 } from '@lofi-citadel/sui-engine';
 
 /**
- * Live Sui Liquidation Heatmap + Perps & Lending Risk (`LiquidationIntelPanel.tsx`).
+ * Live Sui Liquidations & Lending Risk (`LiquidationIntelPanel.tsx`).
  *
  * Uses strictly keyless live Mainnet feeds (zero fake numbers):
  *   - DeepBook v3 `/margin_manager_states` (live isolated-margin collateral & debt vectors)
- *   - Aftermath Perps `all-markets` (replaces shut-down Bluefin Perps!)
+ *   - Scallop Protocol `sdk.api.scallop.io/api/market` (HTTP 200, CORS `*` — replaces 403-blocked Perps APIs)
  *   - NAVI Protocol `open-api` lending reserves (LTV / liquidation threshold / bonus)
- *
- * Explicitly labels estimated liquidation prices vs. observed open positions and notes
- * that historical open-interest snapshots are unavailable on public APIs.
  */
 
-const FEATURED_MARGIN_PAIRS = ['SUI_USDC', 'WAL_USDC', 'DEEP_USDC', 'XBTC_USDC'] as const;
+const DEFAULT_MARGIN_PAIRS = ['SUI_USDC', 'DEEP_USDC', 'WAL_USDC', 'XBTC_USDC'] as const;
 
 async function fetchJsonWithEdgeFallback<T>(edgePath: string, directUrl: string, init?: RequestInit): Promise<T> {
   try {
@@ -52,7 +49,8 @@ export const LiquidationIntelPanel: React.FC = () => {
 
   const [poolIdByName, setPoolIdByName] = React.useState<Record<string, string>>({});
   const [marginStates, setMarginStates] = React.useState<DeepBookMarginPositionState[]>([]);
-  const [perps, setPerps] = React.useState<NormalizedPerpMarket[]>([]);
+  const [scallopPools, setScallopPools] = React.useState<NormalizedScallopPoolRisk[]>([]);
+  const [scallopTvlUsd, setScallopTvlUsd] = React.useState<number>(0);
   const [naviPools, setNaviPools] = React.useState<NormalizedNaviPoolRisk[]>([]);
   const [spotPriceByPair, setSpotPriceByPair] = React.useState<Record<string, number>>({});
   const [updatedAt, setUpdatedAt] = React.useState<string | null>(null);
@@ -61,23 +59,15 @@ export const LiquidationIntelPanel: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      const [poolsRaw, marginRes, perpsRes, naviRes, summaryRes] = await Promise.allSettled([
+      const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes] = await Promise.allSettled([
         fetchDeepBookPoolsLive('mainnet'),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
           'https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100',
         ).catch(() => fetchDeepBookMarginStatesLive({ network: 'mainnet', maxRiskRatio: 100 })),
         fetchJsonWithEdgeFallback<unknown>(
-          '/api/edge/intel/perps',
-          'https://aftermath.finance/api/perpetuals/all-markets',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              collateralCoinType:
-                '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC',
-            }),
-          },
+          '/api/edge/intel/scallop-market',
+          'https://sdk.api.scallop.io/api/market',
         ),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/navi-pools',
@@ -143,12 +133,10 @@ export const LiquidationIntelPanel: React.FC = () => {
         setMarginStates(normalized);
       }
 
-      if (perpsRes.status === 'fulfilled') {
-        setPerps(
-          parseAftermathPerpMarkets(perpsRes.value).sort(
-            (a, b) => b.openInterestUsd - a.openInterestUsd || b.openInterest - a.openInterest,
-          ),
-        );
+      if (scallopRes.status === 'fulfilled') {
+        const parsed = parseScallopMarketRisk(scallopRes.value);
+        setScallopPools(parsed.pools);
+        setScallopTvlUsd(parsed.totalTvlUsd);
       }
 
       if (naviRes.status === 'fulfilled') {
@@ -159,8 +147,8 @@ export const LiquidationIntelPanel: React.FC = () => {
         );
       }
 
-      if (marginRes.status === 'rejected' && perpsRes.status === 'rejected' && naviRes.status === 'rejected') {
-        setError('Live margin/perps/lending feeds did not respond right now.');
+      if (marginRes.status === 'rejected' && scallopRes.status === 'rejected' && naviRes.status === 'rejected') {
+        setError('Live margin and lending feeds did not respond right now.');
       } else {
         setUpdatedAt(new Date().toLocaleTimeString());
       }
@@ -207,8 +195,35 @@ export const LiquidationIntelPanel: React.FC = () => {
     };
   }, [selectedPair]);
 
+  // Dynamically surface ALL DeepBook pools that actually hold isolated margin positions
+  const poolNameById = React.useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [name, id] of Object.entries(poolIdByName)) out[id] = name;
+    return out;
+  }, [poolIdByName]);
+
+  const activeMarginPairs = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of marginStates) {
+      const name = poolNameById[s.poolId];
+      if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    const dynamic = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({ name, count }));
+    if (dynamic.length > 0) return dynamic.slice(0, 8);
+    return DEFAULT_MARGIN_PAIRS.map((name) => ({ name, count: 0 }));
+  }, [marginStates, poolNameById]);
+
   const activePoolId = poolIdByName[selectedPair] ?? '';
   const activeSpot = spotPriceByPair[selectedPair] ?? 0;
+  const activeQuoteSym = selectedPair.split('_')[1]?.toUpperCase() ?? 'USDC';
+  const activeQuotePriceUsd =
+    activeQuoteSym === 'SUI'
+      ? (spotPriceByPair['SUI_USDC'] ?? 0)
+      : ['USDC', 'USDT', 'BUCK', 'AUSD', 'USDSUI'].includes(activeQuoteSym)
+        ? 1
+        : 0;
   // Never display ALL margin pairs under a single pair heading while poolIdByName is still loading.
   const pairStates = React.useMemo(
     () => (activePoolId ? marginStates.filter((m) => m.poolId === activePoolId) : []),
@@ -219,11 +234,11 @@ export const LiquidationIntelPanel: React.FC = () => {
     () =>
       computeMarginLiquidationLevels(pairStates, {
         liquidationRiskRatio: rLiq,
-        quotePriceUsd: 1,
+        quotePriceUsd: activeQuotePriceUsd > 0 ? activeQuotePriceUsd : 1,
         spotPriceUsd: activeSpot,
         minNotionalUsd: 5,
       }),
-    [pairStates, rLiq, activeSpot],
+    [pairStates, rLiq, activeSpot, activeQuotePriceUsd],
   );
 
   // Scope primary chart bars to ±85% of spot so extreme over-collateralized test positions (e.g. +2912%) don't squash real risk clusters
@@ -247,21 +262,22 @@ export const LiquidationIntelPanel: React.FC = () => {
       {/* Header Controls + Honest Provenance Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {FEATURED_MARGIN_PAIRS.map((pair) => {
+          {activeMarginPairs.map(({ name: pair, count }) => {
             const active = selectedPair === pair;
             return (
               <button
                 key={pair}
                 type="button"
                 onClick={() => setSelectedPair(pair)}
-                className="tabular-mono rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                className="tabular-mono inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition"
                 style={
                   active
                     ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
                     : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
                 }
               >
-                {pair.replace('_', '/')}
+                <span>{pair.replace('_', '/')}</span>
+                {count > 0 && <span className="opacity-70 text-[10px]">{count}</span>}
               </button>
             );
           })}
@@ -461,36 +477,35 @@ export const LiquidationIntelPanel: React.FC = () => {
         )}
       </div>
 
-      {/* Live Aftermath Perps + NAVI Lending Risk */}
+      {/* Live Scallop Protocol + NAVI Lending Risk */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-lg p-3.5" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
               <Activity className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              Aftermath Perps (Live)
+              Scallop Lending &amp; Borrow Risk (Live)
             </h4>
-            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Replaces closed Bluefin Perps</span>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              {scallopTvlUsd > 0 ? `TVL ${formatUsdCompact(scallopTvlUsd)} · Util · APY` : 'Util · Borrow APY'}
+            </span>
           </div>
-          {perps.length === 0 ? (
+          {scallopPools.length === 0 ? (
             <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {busy ? 'Loading perp markets…' : 'Perps feed unavailable.'}
+              {busy ? 'Loading Scallop market risk…' : 'Scallop feed unavailable right now.'}
             </p>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-              {perps.slice(0, 8).map((m) => (
-                <div key={m.marketId} className="tabular-mono grid grid-cols-[1.1fr_1fr_1fr_auto] items-center gap-2 py-1.5 text-[11px]">
+              {scallopPools.slice(0, 8).map((m) => (
+                <div key={m.coinType || m.symbol} className="tabular-mono grid grid-cols-[1fr_0.9fr_0.65fr_0.75fr] items-center gap-2 py-1.5 text-[11px]">
                   <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{m.symbol}</span>
                   <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
-                    {m.indexPriceUsd > 0 ? formatTokenPriceUsd(m.indexPriceUsd) : '—'}
+                    {m.supplyUsd > 0 ? formatUsdCompact(m.supplyUsd) : '—'}
                   </span>
-                  <span className="text-right" style={{ color: 'var(--text-muted)' }}>
-                    OI {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : m.openInterest.toFixed(2)}
+                  <span className="text-right" style={{ color: m.utilizationPct >= 80 ? 'var(--danger)' : m.utilizationPct >= 60 ? 'var(--warn)' : 'var(--ok)' }}>
+                    {m.utilizationPct.toFixed(1)}%
                   </span>
-                  <span
-                    className="text-right text-[10px]"
-                    style={{ color: m.estimatedFundingRate >= 0 ? 'var(--ok)' : 'var(--danger)' }}
-                  >
-                    {(m.estimatedFundingRate * 100).toFixed(4)}%
+                  <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {m.borrowApyPct.toFixed(1)}% APR
                   </span>
                 </div>
               ))}

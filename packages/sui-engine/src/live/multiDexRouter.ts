@@ -528,11 +528,41 @@ const KNOWN_DEEPBOOK_V3_PAIRS: Readonly<Record<string, { poolKey: string; side: 
 const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; providers?: string }> = [
   { venueId: 'cetus_meta', venueLabel: 'Meta-Split (Cetus v3)' },
   { venueId: 'cetus', venueLabel: 'Cetus', providers: 'CETUS' },
+  { venueId: 'momentum', venueLabel: 'Momentum', providers: 'MOMENTUM' },
+  { venueId: 'magma', venueLabel: 'Magma', providers: 'MAGMA' },
   { venueId: 'turbos', venueLabel: 'Turbos', providers: 'TURBOS' },
   { venueId: 'bluefin', venueLabel: 'Bluefin', providers: 'BLUEFIN' },
   { venueId: 'deepbook', venueLabel: 'DeepBook v3', providers: 'DEEPBOOKV3' },
   { venueId: 'flowx', venueLabel: 'FlowX', providers: 'FLOWX' },
 ];
+
+let dynamicDeepBookPairsCache: { at: number; map: Record<string, { poolKey: string; side: 'buy' | 'sell' }> } | null = null;
+
+async function resolveDeepBookV3PoolForPair(
+  fromSymbol: string,
+  toSymbol: string,
+): Promise<{ poolKey: string; side: 'buy' | 'sell' } | null> {
+  const key = `${fromSymbol.toUpperCase()}|${toSymbol.toUpperCase()}`;
+  const staticHit = KNOWN_DEEPBOOK_V3_PAIRS[key];
+  if (staticHit) return staticHit;
+  if (!dynamicDeepBookPairsCache || Date.now() - dynamicDeepBookPairsCache.at > 5 * 60_000) {
+    try {
+      const { fetchDeepBookPoolsLive } = await import('./deepbookLiveClient.js');
+      const livePools = await fetchDeepBookPoolsLive('mainnet', 4000);
+      const map: Record<string, { poolKey: string; side: 'buy' | 'sell' }> = { ...KNOWN_DEEPBOOK_V3_PAIRS };
+      for (const p of livePools) {
+        const [base, quote] = p.pool_name.split('_');
+        if (!base || !quote) continue;
+        map[`${base.toUpperCase()}|${quote.toUpperCase()}`] = { poolKey: p.pool_name, side: 'sell' };
+        map[`${quote.toUpperCase()}|${base.toUpperCase()}`] = { poolKey: p.pool_name, side: 'buy' };
+      }
+      dynamicDeepBookPairsCache = { at: Date.now(), map };
+    } catch {
+      return null;
+    }
+  }
+  return dynamicDeepBookPairsCache?.map[key] ?? null;
+}
 
 const quoteCache = new Map<string, { at: number; result: MultiDexComparisonResult }>();
 const QUOTE_CACHE_TTL_MS = 15_000;
@@ -670,10 +700,10 @@ export async function fetchMultiDexRoutesLive(params: {
           savingsVsWorstOut: 0,
         };
       }
-      // Fallback: Cetus router_v3 returns code 4000 for DEEPBOOKV3 even on SUI_USDC.
-      // Quote DeepBook v3 directly from Mysten's live CLOB orderbook when the pair exists.
+      // Fallback: Cetus router_v3 returns code 4000 for DEEPBOOKV3 on some pairs.
+      // Quote ALL 27 DeepBook v3 pools dynamically from Mysten's live CLOB orderbook when the pair exists.
       if (!quote.ok && v.venueId === 'deepbook') {
-        const dbMatch = KNOWN_DEEPBOOK_V3_PAIRS[`${resolvedFrom.symbol.toUpperCase()}|${resolvedTo.symbol.toUpperCase()}`];
+        const dbMatch = await resolveDeepBookV3PoolForPair(resolvedFrom.symbol, resolvedTo.symbol);
         if (dbMatch) {
           try {
             const dbStarted = Date.now();

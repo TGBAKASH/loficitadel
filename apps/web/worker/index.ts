@@ -34,7 +34,7 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -772,6 +772,123 @@ export default {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
+    }
+
+    if (url.pathname === '/api/edge/intel/scallop-market') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      try {
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          'https://sdk.api.scallop.io/api/market',
+          originHeader,
+          60,
+          {},
+          env,
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/market/inflow-batch') {
+      const rawPools = (url.searchParams.get('pools') ?? '').trim();
+      const poolList = Array.from(
+        new Set(
+          rawPools
+            .split(',')
+            .map((p) => p.trim().toLowerCase())
+            .filter((p) => SUI_ADDR_RE.test(p)),
+        ),
+      ).slice(0, 20);
+      if (poolList.length === 0) {
+        return edgeJsonResponse({ error: 'invalid_pools' }, 400, originHeader);
+      }
+      const cacheStore = getCacheStore();
+      const results: Record<string, { poolAddress: string; buyVolumeUsd: number; sellVolumeUsd: number; netInflowUsd: number; totalTradesSampled: number; fetchedAtMs: number } | null> = {};
+      let upstreamFetches = 0;
+      for (const addr of poolList) {
+        const kvKey = `glacier:pool-inflow:v1:${addr}`;
+        const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item', [['pool', addr]]);
+        const reqKey = new Request(cacheUrl, { method: 'GET' });
+        let hit: typeof results[string] | undefined;
+        if (cacheStore) {
+          const cached = await cacheStore.match(reqKey);
+          if (cached && cached.ok) {
+            try {
+              hit = (await cached.json()) as NonNullable<typeof results[string]>;
+            } catch {
+              // ignore bad cache entry
+            }
+          }
+        }
+        if (!hit && env.GLACIER_KV) {
+          try {
+            const rawKv = await env.GLACIER_KV.get(kvKey);
+            if (rawKv) hit = JSON.parse(rawKv) as NonNullable<typeof results[string]>;
+          } catch {
+            // ignore KV error
+          }
+        }
+        if (hit) {
+          results[addr] = hit;
+          continue;
+        }
+        if (upstreamFetches >= 6) {
+          results[addr] = null;
+          continue;
+        }
+        upstreamFetches += 1;
+        try {
+          const upRes = await fetch(
+            `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(addr)}/trades`,
+            {
+              headers: { Accept: 'application/json;version=20230203' },
+              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+              redirect: 'error',
+            },
+          );
+          if (!upRes.ok) {
+            results[addr] = null;
+            continue;
+          }
+          const txt = await readBoundedResponseText(upRes, MAX_UPSTREAM_BYTES);
+          const parsed = JSON.parse(txt) as { data?: Array<{ attributes?: { kind?: string; volume_in_usd?: string | number } }> };
+          const items = Array.isArray(parsed.data) ? parsed.data : [];
+          if (items.length === 0) {
+            results[addr] = null;
+            continue;
+          }
+          let buyUsd = 0;
+          let sellUsd = 0;
+          for (const item of items) {
+            const vol = Math.max(0, Number(item.attributes?.volume_in_usd ?? 0) || 0);
+            if (String(item.attributes?.kind ?? '').toLowerCase() === 'sell') sellUsd += vol;
+            else buyUsd += vol;
+          }
+          const snap = {
+            poolAddress: addr,
+            buyVolumeUsd: Number(buyUsd.toFixed(2)),
+            sellVolumeUsd: Number(sellUsd.toFixed(2)),
+            netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
+            totalTradesSampled: items.length,
+            fetchedAtMs: Date.now(),
+          };
+          results[addr] = snap;
+          if (cacheStore) {
+            const h = baseSecurityHeaders(false);
+            h.set('Content-Type', 'application/json; charset=utf-8');
+            h.set('Cache-Control', 'public, max-age=180, s-maxage=180');
+            await cacheStore.put(reqKey, new Response(JSON.stringify(snap), { status: 200, headers: h }));
+          }
+          if (env.GLACIER_KV) {
+            void env.GLACIER_KV.put(kvKey, JSON.stringify(snap), { expirationTtl: 180 }).catch(() => {});
+          }
+        } catch {
+          results[addr] = null;
+        }
+      }
+      return edgeJsonResponse({ ok: true, results, timestampIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=45');
     }
 
     if (url.pathname === '/api/edge/market/gecko-screener') {

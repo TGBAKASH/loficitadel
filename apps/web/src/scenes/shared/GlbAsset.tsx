@@ -36,7 +36,7 @@ import { sharedQualityGovernor } from '../../engine/QualityGovernor';
  */
 
 const gltfCache = new Map<string, Promise<GLTF | null>>();
-const sharedLoader = new GLTFLoader();
+const sharedLoader = new GLTFLoader(THREE.DefaultLoadingManager);
 sharedLoader.setMeshoptDecoder(MeshoptDecoder);
 
 function loadCachedGlb(url: string): Promise<GLTF | null> {

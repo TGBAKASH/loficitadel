@@ -207,7 +207,7 @@ export const TribunalArenaPanel: React.FC = () => {
     const blobId = `tribunal_${receipt.receiptSha256.slice(0, 16)}`;
     pinArtifact({
       blobId,
-      title: `Tribunal Receipt (${receipt.firewallDecision.verdict})`,
+      title: `Security Test Receipt (${receipt.firewallDecision.verdict})`,
       kind: 'audit',
       parentBlobId: 'demo_blob_lofi_citadel_v1_0001',
       entropyScore: receipt.adversarialFindings.length > 0 ? 0.92 : 0.64,
@@ -215,7 +215,7 @@ export const TribunalArenaPanel: React.FC = () => {
     pushToast({
       tone: 'success',
       title: 'Evidence Receipt Pinned Locally',
-      message: `sha256=${receipt.receiptSha256.slice(0, 14)}… anchored in Walrus Archive panel.`,
+      message: `sha256=${receipt.receiptSha256.slice(0, 14)}… anchored in Storage.`,
     });
   };
 
@@ -295,7 +295,7 @@ export const TribunalArenaPanel: React.FC = () => {
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
-              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> Live PolicyVault Anchor
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> On-Chain Spending Limit
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>

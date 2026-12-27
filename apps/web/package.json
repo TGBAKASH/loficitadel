@@ -20,6 +20,7 @@
     "@noble/hashes": "^2.5.1",
     "@react-three/drei": "^10.7.0",
     "@react-three/fiber": "^9.4.0",
+    "lightweight-charts": "^5.4.0",
     "lucide-react": "^0.540.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

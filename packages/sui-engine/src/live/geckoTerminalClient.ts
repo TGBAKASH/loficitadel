@@ -14,10 +14,220 @@ import { padSuiHex64 } from './protocolRegistry.js';
 
 export const GECKOTERMINAL_API_BASE = 'https://api.geckoterminal.com/api/v2';
 const GECKO_ACCEPT = 'application/json;version=20230203';
-const GECKO_CACHE_TTL_MS = 120_000;
-const GECKO_COOLDOWN_MS = 60_000;
+const GECKO_CACHE_TTL_MS = 180_000;
+const GECKO_COOLDOWN_MS = 15_000;
 const GECKO_STORAGE_PREFIX = 'glacier-gt-v1:';
+const GECKO_POOL_TAPE_PREFIX = 'glacier-gt-tape-v1:';
 let geckoCooldownUntil = 0;
+
+/**
+ * Anti-spoof sanity filter for Sui launch/discovery lists:
+ * Rejects dust pools and single-sided liquidity illusions (e.g. CYRO $157M liq on $38 vol).
+ */
+export function isSpoofedLiquidityPool(liquidityUsd: number, volume24hUsd: number): boolean {
+  if (!Number.isFinite(liquidityUsd) || liquidityUsd <= 0) return false;
+  if (liquidityUsd >= 1_000_000 && volume24hUsd < 1_000) return true;
+  if (liquidityUsd >= 250_000 && volume24hUsd / liquidityUsd < 0.0005) return true;
+  return false;
+}
+
+export interface PoolTradesInflowSnapshot {
+  readonly poolAddress: string;
+  readonly buyVolumeUsd: number;
+  readonly sellVolumeUsd: number;
+  readonly netInflowUsd: number;
+  readonly totalTradesSampled: number;
+  readonly rateLimited?: boolean;
+  readonly fetchedAtMs: number;
+}
+
+const poolTapeSnapCache = new Map<string, { at: number; data: PoolTradesInflowSnapshot }>();
+
+function readPoolTapeSnap(poolAddress: string): PoolTradesInflowSnapshot | null {
+  const key = poolAddress.trim().toLowerCase();
+  const mem = poolTapeSnapCache.get(key);
+  if (mem && Date.now() - mem.at < GECKO_CACHE_TTL_MS) return mem.data;
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${GECKO_POOL_TAPE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: number; data?: PoolTradesInflowSnapshot };
+    if (typeof parsed.at === 'number' && parsed.data && Date.now() - parsed.at < GECKO_CACHE_TTL_MS) {
+      poolTapeSnapCache.set(key, { at: parsed.at, data: parsed.data });
+      return parsed.data;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writePoolTapeSnap(snap: PoolTradesInflowSnapshot): void {
+  const key = snap.poolAddress.trim().toLowerCase();
+  const entry = { at: Date.now(), data: snap };
+  poolTapeSnapCache.set(key, entry);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(`${GECKO_POOL_TAPE_PREFIX}${key}`, JSON.stringify(entry));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Fetches ONLY `/pools/{poolAddress}/trades` (1 upstream call instead of 2 — cuts GeckoTerminal
+ * burst usage in half!) with per-pool sessionStorage caching and single 429 retry honoring Retry-After.
+ */
+export async function fetchPoolTradesTapeOnly(
+  poolAddress: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<PoolTradesInflowSnapshot | null> {
+  const clean = poolAddress.trim().toLowerCase();
+  if (!/^0x[0-9a-f]{16,64}$/.test(clean)) return null;
+  const cached = readPoolTapeSnap(clean);
+  if (cached) return cached;
+
+  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let res: Response | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          const edgeRes = await fetch(
+            `/api/edge/market/gecko-inflow?poolAddress=${encodeURIComponent(clean)}`,
+            { headers: { Accept: 'application/json' }, signal },
+          );
+          if (edgeRes.ok) res = edgeRes;
+        } catch {
+          // Dev server without Worker falls through to direct fetch
+        }
+      }
+      if (!res) {
+        res = await fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${clean}/trades`, {
+          headers: { Accept: GECKO_ACCEPT },
+          signal,
+        }).catch(() => null);
+      }
+      if (res && res.status === 429 && attempt === 0) {
+        const ra = Number(res.headers.get('Retry-After') ?? '2');
+        const waitMs = Math.min(4500, Math.max(1200, (Number.isFinite(ra) ? ra : 2) * 1000));
+        await new Promise((r) => setTimeout(r, waitMs));
+        if (signal.aborted) return null;
+        continue;
+      }
+      if (!res || res.status === 429) {
+        return {
+          poolAddress: clean,
+          buyVolumeUsd: 0,
+          sellVolumeUsd: 0,
+          netInflowUsd: 0,
+          totalTradesSampled: 0,
+          rateLimited: true,
+          fetchedAtMs: Date.now(),
+        };
+      }
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data?: RawGeckoTradeItem[] };
+      const rawList = Array.isArray(json.data) ? json.data : [];
+      if (rawList.length === 0) return null;
+      const analysis = analyzeExecutedPoolTrades(rawList);
+      const snap: PoolTradesInflowSnapshot = {
+        poolAddress: clean,
+        buyVolumeUsd: Number(analysis.buyVolumeUsd.toFixed(2)),
+        sellVolumeUsd: Number(analysis.sellVolumeUsd.toFixed(2)),
+        netInflowUsd: Number((analysis.buyVolumeUsd - analysis.sellVolumeUsd).toFixed(2)),
+        totalTradesSampled: analysis.totalTrades,
+        fetchedAtMs: Date.now(),
+      };
+      writePoolTapeSnap(snap);
+      return snap;
+    }
+    return null;
+  } finally {
+    cleanup();
+  }
+}
+
+/**
+ * Resolves real executed Net Inflow (`buyVolumeUsd - sellVolumeUsd`) for a list of visible
+ * Screener pool addresses. Tries the Worker edge batch cache first (`/api/edge/market/inflow-batch`),
+ * then gently hydrates any remaining uncached pools sequentially without aborting the whole batch on 1 429.
+ */
+export async function fetchPoolInflowBatchLive(
+  poolAddresses: readonly string[],
+  options?: {
+    signal?: AbortSignal;
+    spacingMs?: number;
+    onResolved?: (snap: PoolTradesInflowSnapshot) => void;
+  },
+): Promise<Map<string, PoolTradesInflowSnapshot>> {
+  const out = new Map<string, PoolTradesInflowSnapshot>();
+  const unique = Array.from(
+    new Set(poolAddresses.map((p) => p.trim().toLowerCase()).filter((p) => /^0x[0-9a-f]{16,64}$/.test(p))),
+  ).slice(0, 20);
+  if (unique.length === 0) return out;
+
+  const missing: string[] = [];
+  for (const addr of unique) {
+    const cached = readPoolTapeSnap(addr);
+    if (cached) {
+      out.set(addr, cached);
+      options?.onResolved?.(cached);
+    } else {
+      missing.push(addr);
+    }
+  }
+  if (missing.length === 0) return out;
+
+  // Try Worker edge batch endpoint first (returns cached pools in <30ms!)
+  if (typeof window !== 'undefined') {
+    try {
+      const edgeRes = await fetch(
+        `/api/edge/market/inflow-batch?pools=${encodeURIComponent(missing.join(','))}`,
+        { headers: { Accept: 'application/json' }, signal: options?.signal },
+      );
+      if (edgeRes.ok) {
+        const json = (await edgeRes.json()) as {
+          results?: Record<string, PoolTradesInflowSnapshot | null>;
+        };
+        const results = json.results ?? {};
+        for (const addr of [...missing]) {
+          const hit = results[addr];
+          if (hit && hit.totalTradesSampled > 0) {
+            writePoolTapeSnap(hit);
+            out.set(addr, hit);
+            options?.onResolved?.(hit);
+            const idx = missing.indexOf(addr);
+            if (idx >= 0) missing.splice(idx, 1);
+          }
+        }
+      }
+    } catch {
+      // Vite-only local preview without Worker falls through to paced direct requests
+    }
+  }
+
+  const spacingMs = options?.spacingMs ?? 950;
+  let consecutiveRateLimits = 0;
+  for (let i = 0; i < missing.length; i += 1) {
+    if (options?.signal?.aborted) break;
+    if (i > 0) await new Promise((r) => setTimeout(r, spacingMs));
+    if (options?.signal?.aborted) break;
+    const addr = missing[i]!;
+    const snap = await fetchPoolTradesTapeOnly(addr, { signal: options?.signal });
+    if (!snap) continue;
+    if (snap.rateLimited) {
+      consecutiveRateLimits += 1;
+      if (consecutiveRateLimits >= 3) break;
+      continue;
+    }
+    consecutiveRateLimits = 0;
+    out.set(addr, snap);
+    options?.onResolved?.(snap);
+  }
+  return out;
+}
 
 function readSessionScreenerCache(feed: string): { at: number; data: GeckoScreenerTokenRow[] } | null {
   try {
@@ -523,10 +733,10 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
     return inflowMemCache?.data ?? { rows: [], rateLimited: true, fetchedAtMs: Date.now() };
   }
 
-  const maxPools = Math.max(1, Math.min(8, options?.maxPools ?? 5));
+  const maxPools = Math.max(1, Math.min(10, options?.maxPools ?? 8));
   const topPools = await fetchGeckoTopVolumePoolsLive({ signal: options?.signal });
   const eligible = topPools
-    .filter((p) => p.volume24hUsd > 0 && !isPureStablePool(p.pairLabel))
+    .filter((p) => p.volume24hUsd > 0 && !isPureStablePool(p.pairLabel) && !isSpoofedLiquidityPool(p.liquidityUsd, p.volume24hUsd))
     .sort((a, b) => b.volume24hUsd - a.volume24hUsd)
     .slice(0, maxPools);
 
@@ -540,19 +750,17 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
 
   const rows: RealPoolInflowRow[] = [];
   let rateLimited = false;
+  const byPool = await fetchPoolInflowBatchLive(
+    eligible.map((p) => p.poolAddress),
+    { signal: options?.signal, spacingMs: 900 },
+  );
 
-  // Fetch trade tapes gently (1 at a time with 350ms spacing) to stay inside GeckoTerminal's free burst limit.
-  for (let i = 0; i < eligible.length; i += 1) {
-    if (i > 0) {
-      await new Promise((r) => setTimeout(r, 350));
+  for (const pool of eligible) {
+    const snap = byPool.get(pool.poolAddress.toLowerCase());
+    if (!snap || snap.totalTradesSampled === 0) {
+      if (snap?.rateLimited) rateLimited = true;
+      continue;
     }
-    const pool = eligible[i]!;
-    const rep = await fetchPoolTapeAndWashAnalysisLive(pool.poolAddress, { signal: options?.signal });
-    if (rep.flowVerdict === 'RATE_LIMITED') {
-      rateLimited = true;
-      break;
-    }
-    if (!rep.tradesLive || rep.totalTrades === 0) continue;
     rows.push({
       poolAddress: pool.poolAddress,
       pairLabel: pool.pairLabel,
@@ -563,10 +771,10 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
       name: pool.name,
       iconUrl: pool.iconUrl,
       volume24hUsd: pool.volume24hUsd,
-      buyVolumeUsd: rep.buyVolumeUsd,
-      sellVolumeUsd: rep.sellVolumeUsd,
-      netInflowUsd: Number((rep.buyVolumeUsd - rep.sellVolumeUsd).toFixed(2)),
-      totalTradesSampled: rep.totalTrades,
+      buyVolumeUsd: snap.buyVolumeUsd,
+      sellVolumeUsd: snap.sellVolumeUsd,
+      netInflowUsd: snap.netInflowUsd,
+      totalTradesSampled: snap.totalTradesSampled,
       poolUrl: pool.poolUrl,
     });
   }

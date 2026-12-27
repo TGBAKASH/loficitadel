@@ -521,7 +521,7 @@ export function runLocalSquadMission(params: {
       dagSha256: blobSeed,
       walrusBlobId,
       recommendedAction: {
-        label: 'Open Yeti Runway',
+        label: 'Open Yeti Gallery',
         district: 'vault',
         kind: 'open_flurry',
       },
@@ -996,7 +996,7 @@ export async function runLiveSquadMission(params: {
 
   const waterNote = routeRes.live
     ? `At live swap scale, default fee is 0% — optional 1–5% clean-water split routes impact directly toward ${FOUNDATION_BENCHMARKS.solarFacilities} solar hubs.`
-    : 'Clean-water split stays paused unless trade passes Sentinel checks.';
+    : 'Clean-water split stays paused unless trade passes security checks.';
   push({
     from: 'ripple',
     to: 'glacier',

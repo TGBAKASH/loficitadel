@@ -8,7 +8,7 @@ import React from 'react';
  */
 export const ParallaxGlacierDivider: React.FC<{
   label?: string;
-}> = ({ label = 'Descending below the ridge' }) => (
+}> = ({ label = 'Free Tools & Verified Contracts' }) => (
   <div
     className="relative h-52 w-full overflow-hidden sm:h-64"
     style={{
@@ -87,7 +87,6 @@ export const ParallaxGlacierDivider: React.FC<{
       <div className="flex items-center gap-4 text-[10.5px] font-medium uppercase tracking-[0.18em] text-[#d6e5f3]">
         <span className="h-px w-10 bg-white/30" />
         <span>{label}</span>
-        <span className="tabular-mono text-[#e59a3c]">-180m</span>
         <span className="h-px w-10 bg-white/30" />
       </div>
     </div>

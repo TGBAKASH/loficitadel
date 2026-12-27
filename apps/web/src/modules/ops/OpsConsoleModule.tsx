@@ -219,9 +219,9 @@ export const OpsConsolePanel: React.FC = () => {
               { name: 'Sui GraphQL / gRPC Caps & OTW', status: 'LIVE MAINNET', color: 'var(--ok)' },
               { name: 'Pre-Sign PTB Firewall', status: 'LIVE VALIDATOR DRY-RUN', color: 'var(--ok)' },
               { name: 'Storage Fund Rent Refund (0% fee)', status: 'LIVE MAINNET BUILDER', color: 'var(--ok)' },
-              { name: '5-Yeti Swarm & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },
+              { name: '5-Step Checker & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },
               { name: 'URL Phishing & RDAP Rules', status: 'SERVER EDGE ISOLATE', color: 'var(--accent)' },
-              { name: 'Tribunal Red-Team Suite', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
+              { name: '15 Simulated Attack Tests', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
               { name: 'yeti_tribunal Move Pkg', status: 'TESTNET ONLY', color: 'var(--warn)' },
               { name: 'glacier_guard Move Pkg', status: 'AUDITED · UNPUBLISHED', color: 'var(--warn)' },
               { name: 'AWS Nitro TEE Enclave', status: 'ENCLAVE_READY_NOT_DEPLOYED', color: 'var(--text-muted)' },
@@ -266,10 +266,10 @@ export const OpsConsolePanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Live CitadelBus Event Tail */}
+        {/* Live Event Log */}
         <div className="mt-3 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
           <p className="tabular-mono mb-1.5 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-            <Terminal className="h-3 w-3" /> Live Nervous System Bus ({busFeed.length})
+            <Terminal className="h-3 w-3" /> Live App Event Log ({busFeed.length})
           </p>
           <div className="tabular-mono max-h-28 space-y-1 overflow-y-auto text-[10px]">
             {busFeed.map((ev) => (

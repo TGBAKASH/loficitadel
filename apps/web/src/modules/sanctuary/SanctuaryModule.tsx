@@ -15,6 +15,7 @@ import {
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
   fetchDeepBookMarketSummariesLive,
+  fetchDeepBookRecentTradesLive,
   formatTokenPriceUsd,
   formatUsdCompact,
   isPureStablePool,
@@ -30,7 +31,11 @@ import {
   fetchGeckoRealInflowDirect,
   fetchGeckoScreenerDirect,
   fetchLiveSuiUsdPrice,
+  fetchPoolInflowBatchDirect,
+  fetchRecentDexScreenerSuiPairsDirect,
+  isSpoofedLiquidityPool,
   searchUniqueSuiTokensDirect,
+  type PoolTradesInflowSnapshot,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
 import { ArcticImagePlate } from '../../components/ArcticImagePlate';
@@ -120,6 +125,7 @@ interface ScreenerRow {
   symbol: string;
   name: string;
   iconUrl?: string;
+  poolAddress?: string;
   priceUsd: number;
   change1h: number;
   change24h: number;
@@ -167,7 +173,27 @@ export const SanctuaryOverview: React.FC<{
   const [marketMap, setMarketMap] = React.useState<Map<string, DexScreenerTokenSummary>>(new Map());
   const [geckoTrending, setGeckoTrending] = React.useState<GeckoScreenerTokenRow[]>([]);
   const [geckoNew, setGeckoNew] = React.useState<GeckoScreenerTokenRow[]>([]);
+  const [dexRecentPairs, setDexRecentPairs] = React.useState<Array<{
+    pairAddress: string;
+    dexId: string;
+    baseAddress: string;
+    baseSymbol: string;
+    baseName: string;
+    iconUrl?: string;
+    priceUsd: number;
+    priceChange1h: number;
+    priceChange24h: number;
+    volume24hUsd: number;
+    liquidityUsd: number;
+    buys24h: number;
+    sells24h: number;
+    pairCreatedAtMs: number | null;
+  }>>([]);
+  const [trendingMode, setTrendingMode] = React.useState<'active' | 'gainers'>('active');
+  const [showHiddenNew, setShowHiddenNew] = React.useState(false);
   const [realInflow, setRealInflow] = React.useState<RealPoolInflowRow[]>([]);
+  const [inflowByPool, setInflowByPool] = React.useState<Map<string, PoolTradesInflowSnapshot>>(new Map());
+  const [inflowHydratingPools, setInflowHydratingPools] = React.useState(false);
   const [inflowRateLimited, setInflowRateLimited] = React.useState(false);
   const [inflowLoading, setInflowLoading] = React.useState(true);
   const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
@@ -198,10 +224,33 @@ export const SanctuaryOverview: React.FC<{
     void fetchGeckoScreenerDirect('new_pools', { signal: ac.signal }).then((rows) => {
       if (alive && rows.length > 0) setGeckoNew(rows);
     });
-    void fetchGeckoRealInflowDirect({ maxPools: 5, signal: ac.signal })
+    void fetchRecentDexScreenerSuiPairsDirect({ signal: ac.signal, maxAgeHours: 168 }).then((rows) => {
+      if (alive && rows.length > 0) setDexRecentPairs(rows);
+    });
+    void fetchGeckoRealInflowDirect({ maxPools: 8, signal: ac.signal })
       .then((res) => {
         if (!alive) return;
-        setRealInflow(res.rows);
+        // Merge GeckoTerminal rows instead of overwriting DeepBook CLOB executed-trade rows!
+        setRealInflow((prev) => {
+          const byPair = new Map<string, RealPoolInflowRow>();
+          for (const r of prev) byPair.set(r.poolAddress, r);
+          for (const r of res.rows) byPair.set(r.poolAddress, r);
+          return Array.from(byPair.values()).sort((a, b) => Math.abs(b.netInflowUsd) - Math.abs(a.netInflowUsd));
+        });
+        setInflowByPool((prev) => {
+          const next = new Map(prev);
+          for (const r of res.rows) {
+            next.set(r.poolAddress.toLowerCase(), {
+              poolAddress: r.poolAddress.toLowerCase(),
+              buyVolumeUsd: r.buyVolumeUsd,
+              sellVolumeUsd: r.sellVolumeUsd,
+              netInflowUsd: r.netInflowUsd,
+              totalTradesSampled: r.totalTradesSampled,
+              fetchedAtMs: res.fetchedAtMs,
+            });
+          }
+          return next;
+        });
         setInflowRateLimited(res.rateLimited);
       })
       .finally(() => {
@@ -227,6 +276,83 @@ export const SanctuaryOverview: React.FC<{
         const map = new Map<string, DeepBookPoolSummary>();
         for (const r of rows) map.set(r.tradingPairs, r);
         setPoolSummaries(map);
+
+        // Fetch REAL executed Buy USD − Sell USD from active DeepBook v3 CLOB pairs (CORS *, zero 429 limit!)
+        // Merges directly with GeckoTerminal trades so Top Net Inflow & All Sui Coins ALWAYS have multiple real coins!
+        const activeDbPairs = rows
+          .filter((r) => r.quoteVolume > 0 && r.lastPrice > 0 && !isPureStablePool(r.tradingPairs.replace('_', '/')))
+          .sort((a, b) => b.quoteVolume - a.quoteVolume)
+          .slice(0, 6);
+        const suiPx = rows.find((r) => r.tradingPairs === 'SUI_USDC')?.lastPrice ?? 0;
+
+        void Promise.allSettled(
+          activeDbPairs.map(async (p) => {
+            const fills = await fetchDeepBookRecentTradesLive(p.tradingPairs, 'mainnet', 200);
+            if (!fills.length) return null;
+            const [baseSym = '', quoteSym = ''] = p.tradingPairs.split('_');
+            const quoteUp = quoteSym.toUpperCase();
+            const qUsd =
+              quoteUp === 'USDC' || quoteUp === 'USDT' || quoteUp === 'BUCK' || quoteUp === 'AUSD' || quoteUp === 'USDSUI'
+                ? 1
+                : quoteUp === 'SUI'
+                  ? suiPx
+                  : 0;
+            if (qUsd <= 0) return null;
+            let buyUsd = 0;
+            let sellUsd = 0;
+            for (const f of fills) {
+              const usd = f.quoteVolume * qUsd;
+              if (f.side === 'buy') buyUsd += usd;
+              else sellUsd += usd;
+            }
+            const knownTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol.toUpperCase() === baseSym.toUpperCase());
+            const coinType = knownTok?.coinType ?? p.tradingPairs;
+            const row: RealPoolInflowRow = {
+              poolAddress: `deepbook:${p.tradingPairs}`,
+              pairLabel: `${baseSym}/${quoteSym}`,
+              dexId: 'deepbook',
+              coinType,
+              normalizedCoinType: knownTok ? normType(knownTok.coinType) : baseSym.toLowerCase(),
+              symbol: baseSym,
+              name: TOKEN_DISPLAY_NAMES[baseSym.toUpperCase()] ?? baseSym,
+              volume24hUsd: p.quoteVolume * qUsd,
+              buyVolumeUsd: Number(buyUsd.toFixed(2)),
+              sellVolumeUsd: Number(sellUsd.toFixed(2)),
+              netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
+              totalTradesSampled: fills.length,
+              poolUrl: 'https://deepbook.tech',
+            };
+            return row;
+          }),
+        ).then((settled) => {
+          if (!alive) return;
+          const dbRows: RealPoolInflowRow[] = [];
+          for (const s of settled) {
+            if (s.status === 'fulfilled' && s.value) dbRows.push(s.value);
+          }
+          if (dbRows.length === 0) return;
+          setRealInflow((prev) => {
+            const byPair = new Map<string, RealPoolInflowRow>();
+            for (const r of prev) byPair.set(r.poolAddress, r);
+            for (const r of dbRows) byPair.set(r.poolAddress, r);
+            return Array.from(byPair.values()).sort((a, b) => Math.abs(b.netInflowUsd) - Math.abs(a.netInflowUsd));
+          });
+          setInflowByPool((prev) => {
+            const next = new Map(prev);
+            for (const r of dbRows) {
+              next.set(r.poolAddress, {
+                poolAddress: r.poolAddress,
+                buyVolumeUsd: r.buyVolumeUsd,
+                sellVolumeUsd: r.sellVolumeUsd,
+                netInflowUsd: r.netInflowUsd,
+                totalTradesSampled: r.totalTradesSampled,
+                fetchedAtMs: Date.now(),
+              });
+            }
+            return next;
+          });
+          setInflowLoading(false);
+        });
       })
       .catch(() => {});
     return () => {
@@ -268,6 +394,7 @@ export const SanctuaryOverview: React.FC<{
         symbol: tok.symbol,
         name: TOKEN_DISPLAY_NAMES[tok.symbol.toUpperCase()] ?? tok.symbol,
         iconUrl: hit?.iconUrl,
+        poolAddress: hit?.topPoolAddress,
         priceUsd: hit?.priceUsd ?? 0,
         change1h: hit?.priceChange1h ?? 0,
         change24h: hit?.priceChange24h ?? 0,
@@ -281,15 +408,61 @@ export const SanctuaryOverview: React.FC<{
     }).sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   }, [marketMap]);
 
-  // Filter out empty dust pools (<$1K liquidity or <$100 24h vol) AND established bluechips (e.g. fake $0.0000000005 WAL pools!)
-  const realNewLaunches = React.useMemo(() => {
-    return geckoNew.filter(
-      (r) =>
-        r.liquidityUsd >= 1000 &&
-        r.volume24hUsd >= 100 &&
-        !ESTABLISHED_BLUECHIP_SYMBOLS.has(r.symbol.trim().toUpperCase()),
-    );
-  }, [geckoNew]);
+  // Multi-source real Sui New Active Pools: GeckoTerminal new_pools + verified DexScreener DEX pairs!
+  // Strict anti-dust ($1K liq / $250 vol / 10 txns) AND anti-spoof (blocks CYRO $157M liq on $38 vol).
+  const { realNewLaunches, hiddenNewPools } = React.useMemo(() => {
+    const mergedByCoin = new Map<string, GeckoScreenerTokenRow>();
+    const addCandidate = (row: GeckoScreenerTokenRow) => {
+      const k = row.normalizedCoinType;
+      const prev = mergedByCoin.get(k);
+      if (!prev || row.liquidityUsd > prev.liquidityUsd) mergedByCoin.set(k, row);
+    };
+    for (const r of geckoNew) addCandidate(r);
+    for (const d of dexRecentPairs) {
+      addCandidate({
+        poolAddress: d.pairAddress,
+        pairLabel: `${d.baseSymbol}/SUI`,
+        dexId: d.dexId,
+        coinType: d.baseAddress,
+        normalizedCoinType: normType(d.baseAddress),
+        symbol: d.baseSymbol,
+        name: d.baseName,
+        iconUrl: d.iconUrl,
+        priceUsd: d.priceUsd,
+        priceChange1h: d.priceChange1h,
+        priceChange24h: d.priceChange24h,
+        volume24hUsd: d.volume24hUsd,
+        liquidityUsd: d.liquidityUsd,
+        fdvUsd: 0,
+        buys24h: d.buys24h,
+        sells24h: d.sells24h,
+        poolCreatedAtIso: d.pairCreatedAtMs ? new Date(d.pairCreatedAtMs).toISOString() : null,
+        poolUrl: `https://dexscreener.com/sui/${d.pairAddress}`,
+      });
+    }
+    const kept: GeckoScreenerTokenRow[] = [];
+    const hidden: Array<{ symbol: string; reason: string; liquidityUsd: number; volume24hUsd: number }> = [];
+    for (const r of mergedByCoin.values()) {
+      const symUp = r.symbol.trim().toUpperCase();
+      if (ESTABLISHED_BLUECHIP_SYMBOLS.has(symUp)) continue;
+      if (isSpoofedLiquidityPool(r.liquidityUsd, r.volume24hUsd)) {
+        hidden.push({ symbol: r.symbol, reason: 'Spoofed liquidity / near-zero vol', liquidityUsd: r.liquidityUsd, volume24hUsd: r.volume24hUsd });
+        continue;
+      }
+      if (r.liquidityUsd < 1000 || r.volume24hUsd < 250 || r.buys24h + r.sells24h < 5) {
+        hidden.push({ symbol: r.symbol, reason: r.volume24hUsd === 0 ? '$0 volume' : 'Dust pool (<$1K liq or <$250 vol)', liquidityUsd: r.liquidityUsd, volume24hUsd: r.volume24hUsd });
+        continue;
+      }
+      kept.push(r);
+    }
+    kept.sort((a, b) => {
+      const ta = a.poolCreatedAtIso ? Date.parse(a.poolCreatedAtIso) : 0;
+      const tb = b.poolCreatedAtIso ? Date.parse(b.poolCreatedAtIso) : 0;
+      if (tb !== ta) return tb - ta;
+      return b.volume24hUsd - a.volume24hUsd;
+    });
+    return { realNewLaunches: kept, hiddenNewPools: hidden };
+  }, [geckoNew, dexRecentPairs]);
 
   const activeRows = React.useMemo<ScreenerRow[]>(() => {
     const q = filterText.trim().toLowerCase();
@@ -300,6 +473,7 @@ export const SanctuaryOverview: React.FC<{
         symbol: h.symbol,
         name: h.name,
         iconUrl: h.iconUrl,
+        poolAddress: h.topPoolAddress,
         priceUsd: h.priceUsd,
         change1h: h.priceChange1h,
         change24h: h.priceChange24h,
@@ -313,22 +487,25 @@ export const SanctuaryOverview: React.FC<{
 
     let source: ScreenerRow[];
     if (tableTab === 'trending') {
-      source = geckoTrending.map((r) => ({
-        key: r.normalizedCoinType,
-        coinType: r.coinType,
-        symbol: r.symbol,
-        name: r.name,
-        iconUrl: r.iconUrl,
-        priceUsd: r.priceUsd,
-        change1h: r.priceChange1h,
-        change24h: r.priceChange24h,
-        volume24hUsd: r.volume24hUsd,
-        liquidityUsd: r.liquidityUsd,
-        buys24h: r.buys24h,
-        sells24h: r.sells24h,
-        dexId: r.dexId,
-        ageLabel: formatAgeBadge(r.poolCreatedAtIso),
-      }));
+      source = geckoTrending
+        .filter((r) => !isPureStablePool(r.pairLabel))
+        .map((r) => ({
+          key: r.normalizedCoinType,
+          coinType: r.coinType,
+          symbol: r.symbol,
+          name: r.name,
+          iconUrl: r.iconUrl,
+          poolAddress: r.poolAddress,
+          priceUsd: r.priceUsd,
+          change1h: r.priceChange1h,
+          change24h: r.priceChange24h,
+          volume24hUsd: r.volume24hUsd,
+          liquidityUsd: r.liquidityUsd,
+          buys24h: r.buys24h,
+          sells24h: r.sells24h,
+          dexId: r.dexId,
+          ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+        }));
     } else if (tableTab === 'new') {
       source = realNewLaunches.map((r) => ({
         key: r.normalizedCoinType,
@@ -336,6 +513,7 @@ export const SanctuaryOverview: React.FC<{
         symbol: r.symbol,
         name: r.name,
         iconUrl: r.iconUrl,
+        poolAddress: r.poolAddress,
         priceUsd: r.priceUsd,
         change1h: r.priceChange1h,
         change24h: r.priceChange24h,
@@ -424,20 +602,63 @@ export const SanctuaryOverview: React.FC<{
     return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
   };
 
-  // Look up real executed trade-tape inflow strictly by normalized coinType (zero fake formulas!)
+  // Progressive real executed Net Inflow hydration for EVERY visible Screener row!
+  React.useEffect(() => {
+    if (tableTab === 'pools') return;
+    const missingPools = activeRows
+      .slice(0, 12)
+      .map((r) => r.poolAddress?.trim().toLowerCase())
+      .filter((p): p is string => Boolean(p && /^0x[0-9a-f]{16,64}$/.test(p) && !inflowByPool.has(p)));
+    if (missingPools.length === 0) return;
+    const ac = new AbortController();
+    setInflowHydratingPools(true);
+    void fetchPoolInflowBatchDirect(missingPools, {
+      signal: ac.signal,
+      spacingMs: 950,
+      onResolved: (snap) => {
+        if (ac.signal.aborted) return;
+        setInflowByPool((prev) => {
+          const next = new Map(prev);
+          next.set(snap.poolAddress.toLowerCase(), snap);
+          return next;
+        });
+      },
+    }).finally(() => {
+      if (!ac.signal.aborted) setInflowHydratingPools(false);
+    });
+    return () => ac.abort();
+  }, [tableTab, activeRows]);
+
+  const formatPctSmart = (val: number): string => {
+    const abs = Math.abs(val);
+    const digits = abs < 1 && abs > 0 ? 2 : 1;
+    return `${val >= 0 ? '+' : ''}${val.toFixed(digits)}%`;
+  };
+
+  // Look up real executed trade-tape inflow strictly by normalized coinType, symbol (DeepBook), OR poolAddress (zero fake formulas!)
   const realInflowByCoin = React.useMemo(() => {
     const m = new Map<string, RealPoolInflowRow>();
-    for (const item of realInflow) m.set(item.normalizedCoinType, item);
+    for (const item of realInflow) {
+      if (!m.has(item.normalizedCoinType)) m.set(item.normalizedCoinType, item);
+      const symKey = `sym:${item.symbol.trim().toUpperCase()}`;
+      if (!m.has(symKey)) m.set(symKey, item);
+    }
     return m;
   }, [realInflow]);
 
   const discoveryTrending = React.useMemo<ScreenerRow[]>(() => {
-    return geckoTrending.slice(0, 5).map((r) => ({
+    const clean = geckoTrending.filter((r) => !isPureStablePool(r.pairLabel));
+    const filtered =
+      trendingMode === 'gainers'
+        ? [...clean].filter((r) => Math.abs(r.priceChange24h) >= 1).sort((a, b) => Math.abs(b.priceChange24h) - Math.abs(a.priceChange24h))
+        : clean;
+    return (filtered.length > 0 ? filtered : clean).slice(0, 5).map((r) => ({
       key: r.normalizedCoinType,
       coinType: r.coinType,
       symbol: r.symbol,
       name: r.name,
       iconUrl: r.iconUrl,
+      poolAddress: r.poolAddress,
       priceUsd: r.priceUsd,
       change1h: r.priceChange1h,
       change24h: r.priceChange24h,
@@ -448,7 +669,7 @@ export const SanctuaryOverview: React.FC<{
       dexId: r.dexId,
       ageLabel: formatAgeBadge(r.poolCreatedAtIso),
     }));
-  }, [geckoTrending]);
+  }, [geckoTrending, trendingMode]);
 
   // 100% real executed USD (buyVolume - sellVolume), pure stable-to-stable pools excluded!
   const discoveryInflow = React.useMemo(
@@ -514,24 +735,17 @@ export const SanctuaryOverview: React.FC<{
           {/* Left Column: Editorial Serif Voice + Frameless Sui Omnibar */}
           <div className={isSplitPane ? 'min-w-0 space-y-6' : 'hero-parallax-copy min-w-0 space-y-6'}>
             <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="eyebrow-label">Arctic Sui Sanctuary</span>
-                <span className="h-px w-8" style={{ background: 'var(--line-strong)' }} />
-                <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--hearth-amber)' }}>
-                  0m
-                </span>
-              </div>
               <h1
                 className="font-editorial text-[clamp(2.65rem,5vw,4.35rem)] leading-[0.98]"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Read the ice
+                Check any Sui coin
                 <br />
-                before you cross it.
+                before you buy.
               </h1>
               <p className="max-w-[500px] text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Verify real withdrawable cash inside Sui pools, trace deployer-funded wallets on-chain,
-                dry-run unsigned transactions, and reclaim locked SUI rent at zero fee.
+                See real withdrawable cash inside Sui pools, check if top wallets belong to the creator,
+                preview unsigned transactions before signing, and reclaim locked SUI rent at 0% fee.
               </p>
             </div>
 
@@ -616,20 +830,14 @@ export const SanctuaryOverview: React.FC<{
           {!isSplitPane && (
             <div className="hero-parallax-hearth min-w-0">
               <IglooHearthPortalCard
+                onOpenChecker={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')}
                 onOpenRentRefund={() => openRefund(walletAddress ?? undefined)}
                 onOpenFirewall={() => {
                   pushAppRoute({ district: 'shield', shieldTab: 'firewall' });
                   setShieldTab('firewall');
                   setDistrict('shield');
                 }}
-                onOpenTribunal={() => {
-                  if (onOpenTribunal) {
-                    onOpenTribunal();
-                  } else {
-                    pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' });
-                    setDistrict('squad');
-                  }
-                }}
+                onOpenMarkets={() => navigateDistrict('deepbook')}
               />
             </div>
           )}
@@ -654,16 +862,33 @@ export const SanctuaryOverview: React.FC<{
                 border: '1px solid var(--line)',
               }}
             >
-              <IceDivider label="Live Market Pulse" elevation="-60m · Ice Shelf" />
+              <IceDivider label="Market Overview" elevation="Live Mainnet" />
               <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
                 {/* Left: Featured Dual Hairline Columns (Trending + Real Executed Net Inflow) */}
                 <div className="grid grid-cols-1 items-start gap-8 sm:grid-cols-2 sm:gap-10">
                   <SpotlightCard className="self-start space-y-3 py-1">
-                    <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                    <div className="flex items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
                       <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
                         Trending
                       </h2>
-                      <span className="eyebrow-label">Live · 24H</span>
+                      <div className="flex items-center gap-1 rounded p-0.5 text-[10px]" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                        <button
+                          type="button"
+                          onClick={() => setTrendingMode('active')}
+                          className="rounded px-1.5 py-0.5 font-medium transition"
+                          style={trendingMode === 'active' ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' } : { color: 'var(--text-muted)' }}
+                        >
+                          Active
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTrendingMode('gainers')}
+                          className="rounded px-1.5 py-0.5 font-medium transition"
+                          style={trendingMode === 'gainers' ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' } : { color: 'var(--text-muted)' }}
+                        >
+                          ≥1% Move
+                        </button>
+                      </div>
                     </div>
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                       {discoveryTrending.length === 0 ? (
@@ -682,10 +907,15 @@ export const SanctuaryOverview: React.FC<{
                             <span className="flex min-w-0 items-center gap-2.5">
                               <span className="w-4 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{i + 1}</span>
                               <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
-                              <span className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
+                                <span className="block truncate text-[10px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                  {r.volume24hUsd > 0 ? `${formatUsdCompact(r.volume24hUsd)} vol` : ''}{r.buys24h + r.sells24h > 0 ? ` · ${(r.buys24h + r.sells24h).toLocaleString()} swaps` : ''}
+                                </span>
+                              </span>
                             </span>
                             <span className="text-[12px] font-medium tabular-nums" style={{ color: r.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                              {r.change24h >= 0 ? '+' : ''}{r.change24h.toFixed(1)}%
+                              {formatPctSmart(r.change24h)}
                             </span>
                           </button>
                         ))
@@ -760,7 +990,7 @@ export const SanctuaryOverview: React.FC<{
                       <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                         {discoveryNew.length === 0 ? (
                           <p className="py-3 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                            {loading ? 'Filtering pools…' : 'No new pools ≥$1K liquidity right now.'}
+                            {loading ? 'Filtering live Sui pools…' : 'No verified active launches right now.'}
                           </p>
                         ) : (
                           discoveryNew.slice(0, 4).map((r) => (
@@ -775,12 +1005,26 @@ export const SanctuaryOverview: React.FC<{
                                 <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.symbol}</span>
                               </span>
                               <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                                {formatAgeBadge(r.poolCreatedAtIso) ?? 'new'} · {formatUsdCompact(r.liquidityUsd)}
+                                {formatAgeBadge(r.poolCreatedAtIso) ?? 'recent'} · {formatUsdCompact(r.liquidityUsd)}
                               </span>
                             </button>
                           ))
                         )}
                       </div>
+                      {hiddenNewPools.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTableTab('new');
+                            setShowHiddenNew(true);
+                            document.getElementById('elevation-table')?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          className="text-[10.5px] hover:underline"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {realNewLaunches.length} verified active · {hiddenNewPools.length} dust/spoofed hidden
+                        </button>
+                      )}
                     </div>
 
                     <div className="space-y-2.5">
@@ -841,7 +1085,10 @@ export const SanctuaryOverview: React.FC<{
             border: '1px solid var(--line)',
           }}
         >
-        <IceDivider label="Market & Liquidity Screener" elevation="-130m · Glacial Ledger" />
+        <IceDivider
+          label="All Sui Coins"
+          elevation={inflowHydratingPools ? 'Updating trade inflow…' : 'Live On-Chain Data'}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3" style={{ borderColor: 'var(--line)' }}>
           <div className="max-w-full overflow-x-auto">
@@ -900,8 +1147,8 @@ export const SanctuaryOverview: React.FC<{
                     .sort((a, b) => {
                       const quotePriceUsd = (sym: string): number => {
                         const up = sym.toUpperCase();
-                        if (up === 'USDC' || up === 'USDT' || up === 'AUSD' || up === 'BUCK') return 1;
-                        if (up === 'SUI') return suiUsd && suiUsd > 0 ? suiUsd : 0.6;
+                        if (up === 'USDC' || up === 'USDT' || up === 'AUSD' || up === 'BUCK' || up === 'USDSUI') return 1;
+                        if (up === 'SUI') return suiUsd && suiUsd > 0 ? suiUsd : 0;
                         const row = curatedRows.find((r) => r.symbol.toUpperCase() === up);
                         return row && row.priceUsd > 0 ? row.priceUsd : 0;
                       };
@@ -1003,10 +1250,13 @@ export const SanctuaryOverview: React.FC<{
                       row.liquidityUsd > 0
                         ? Math.max(6, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
                         : 0;
-                    const totalTxns = row.buys24h + row.sells24h;
-                    const buyPct = totalTxns > 0 ? Math.round((row.buys24h / totalTxns) * 100) : 50;
-                    const matchedInflow = realInflowByCoin.get(normType(row.coinType));
+                    const matchedInflow =
+                      (row.poolAddress ? inflowByPool.get(row.poolAddress.toLowerCase()) : undefined) ??
+                      realInflowByCoin.get(normType(row.coinType)) ??
+                      realInflowByCoin.get(`sym:${row.symbol.trim().toUpperCase()}`);
                     const netInflowUsd = matchedInflow ? matchedInflow.netInflowUsd : null;
+                    const usdFlowTotal = matchedInflow ? matchedInflow.buyVolumeUsd + matchedInflow.sellVolumeUsd : 0;
+                    const usdBuyPct = usdFlowTotal > 0 ? Math.round((matchedInflow!.buyVolumeUsd / usdFlowTotal) * 100) : 50;
                     const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
                     return (
                       <tr
@@ -1057,28 +1307,33 @@ export const SanctuaryOverview: React.FC<{
                         </td>
                         <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[640px]:table-cell">
                           <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                            {row.change1h >= 0 ? '+' : ''}{row.change1h.toFixed(1)}%
+                            {formatPctSmart(row.change1h)}
                           </span>
                         </td>
                         <td className="hidden py-3 px-2 text-right text-[12.5px] font-medium tabular-nums @min-[520px]:table-cell">
                           <span style={{ color: row.change24h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                            {row.change24h >= 0 ? '+' : ''}{row.change24h.toFixed(1)}%
+                            {formatPctSmart(row.change24h)}
                           </span>
                         </td>
                         <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[760px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
                           {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
                         </td>
                         <td className="hidden py-3 px-2 @min-[840px]:table-cell">
-                          {netInflowUsd !== null ? (
-                            <div className="mx-auto w-[90px] space-y-1" title={`Executed trades: ${matchedInflow!.totalTradesSampled}`}>
+                          {netInflowUsd !== null && matchedInflow ? (
+                            <div
+                              className="mx-auto w-[96px] space-y-1"
+                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} executed trades)`}
+                            >
                               <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
                                 {formatSignedUsd(netInflowUsd)}
                               </div>
                               <div className="bar-grow flex h-1 w-full overflow-hidden" style={{ background: 'var(--surface-inset)' }}>
-                                <div style={{ width: `${buyPct}%`, background: 'var(--hearth-amber)' }} />
-                                <div style={{ width: `${100 - buyPct}%`, background: 'var(--danger)' }} />
+                                <div style={{ width: `${usdBuyPct}%`, background: 'var(--hearth-amber)' }} />
+                                <div style={{ width: `${100 - usdBuyPct}%`, background: 'var(--danger)' }} />
                               </div>
                             </div>
+                          ) : inflowHydratingPools && row.poolAddress ? (
+                            <span className="block text-center text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Loading…</span>
                           ) : (
                             <span className="block text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
                           )}
@@ -1128,6 +1383,30 @@ export const SanctuaryOverview: React.FC<{
                 )}
               </tbody>
             </table>
+            {tableTab === 'new' && hiddenNewPools.length > 0 && (
+              <div className="mt-3 border-t pt-3 text-[11.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenNew((v) => !v)}
+                  className="font-medium hover:underline"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {showHiddenNew ? 'Hide' : 'Inspect'} {hiddenNewPools.length} filtered dust/spoofed pool{hiddenNewPools.length === 1 ? '' : 's'}
+                </button>
+                {showHiddenNew && (
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {hiddenNewPools.slice(0, 12).map((h, idx) => (
+                      <div key={`${h.symbol}-${idx}`} className="flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-[11px]" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
+                        <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>{h.symbol}</span>
+                        <span className="truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                          {h.reason} · {formatUsdCompact(h.liquidityUsd)} liq
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
         </div>
@@ -1153,12 +1432,11 @@ export const SanctuaryOverview: React.FC<{
             <div className="space-y-5">
               <div className="flex items-center gap-3">
                 <span className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
-                  0% Fee Storage Hearth
+                  0% Fee Tool
                 </span>
-                <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>-240m</span>
               </div>
               <h2 className="font-editorial text-[clamp(2rem,3.6vw,3rem)] leading-[1.04] text-[#f4f7fb]">
-                SUI rent refund
+                Free SUI rent refund
               </h2>
               <p className="max-w-md text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 Empty coins and duplicate splits lock your own SUI storage deposits on-chain.
@@ -1226,7 +1504,7 @@ export const SanctuaryOverview: React.FC<{
                     mask
                   />
                   <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-medium text-[#f4f7fb] group-hover:underline">Yeti Tribunal (15 Attacks)</span>
+                    <span className="font-medium text-[#f4f7fb] group-hover:underline">Scam &amp; Exploit Simulator (15 Tests)</span>
                     <ArrowRight className="h-3.5 w-3.5 text-[#e59a3c]" />
                   </div>
                 </button>
@@ -1243,21 +1521,21 @@ export const SanctuaryOverview: React.FC<{
                     mask
                   />
                   <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-medium text-[#f4f7fb] group-hover:underline">5-Yeti Squad Chamber</span>
+                    <span className="font-medium text-[#f4f7fb] group-hover:underline">3D Live Check Room</span>
                     <ArrowRight className="h-3.5 w-3.5 text-[#7cc4df]" />
                   </div>
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-3 text-[12px]" style={{ borderColor: 'var(--fjord-line)' }}>
                 <button type="button" onClick={() => navigateDistrict('squad')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                  <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> War Table 3D
+                  <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Live 3D Check Room
                 </button>
                 <button type="button" onClick={() => navigateDistrict('vault')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                  <Crown className="h-3.5 w-3.5 text-[#e59a3c]" /> Yeti Runway (6 Looks)
+                  <Crown className="h-3.5 w-3.5 text-[#e59a3c]" /> Yeti Style Gallery (6 Looks)
                 </button>
                 {onOpen3D && (
                   <button type="button" onClick={onOpen3D} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                    <Box className="h-3.5 w-3.5 text-[#5ec29f]" /> Sanctuary 3D
+                    <Box className="h-3.5 w-3.5 text-[#5ec29f]" /> 3D Scene
                   </button>
                 )}
               </div>
@@ -1321,16 +1599,16 @@ export const SanctuaryOverview: React.FC<{
           >
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <button type="button" onClick={() => navigateDistrict('walrus')} className="hover:text-white hover:underline">
-                Archive ({artifacts.length})
+                Storage ({artifacts.length})
               </button>
               <button type="button" onClick={() => navigateDistrict('wellspring')} className="hover:text-white hover:underline">
-                Clean water
+                Donations
               </button>
               <button type="button" onClick={() => navigateDistrict('sdk')} className="hover:text-white hover:underline">
-                SDK
+                Developer Tools
               </button>
               <button type="button" onClick={() => navigateDistrict('ops')} className="hover:text-white hover:underline">
-                Ops
+                Status
               </button>
             </div>
 

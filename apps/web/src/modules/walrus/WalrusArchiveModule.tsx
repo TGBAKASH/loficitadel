@@ -302,7 +302,7 @@ export const WalrusArchivePanel: React.FC = () => {
       );
       pinArtifact({
         blobId: `pqcap_${env.header.ciphertextSha256.slice(0, 22)}`,
-        title: 'ML-KEM-768 Hybrid PQ Capsule',
+        title: 'Encrypted File Backup (ML-KEM-768)',
         kind: 'capsule',
         parentBlobId: blobId,
         entropyScore: 0.99,
@@ -445,7 +445,7 @@ export const WalrusArchivePanel: React.FC = () => {
                   }
                   setDataOrigin('walrus', 'LOCAL_SANDBOX');
                   setLiveWalrusMsg('Demo crystal compiled locally (offline preview).');
-                  pushToast({ tone: 'success', title: 'Cryo-Crystal Compiled', message: id.slice(0, 18) });
+                  pushToast({ tone: 'success', title: 'Walrus Proof Loaded', message: id.slice(0, 18) });
                 }}
                 className="btn-primary rounded-[4px] px-3 py-2 text-xs font-medium"
               >
@@ -534,7 +534,7 @@ export const WalrusArchivePanel: React.FC = () => {
             </div>
             <div>
               <div className="mb-1 flex justify-between text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                <span>Sliver Explosion</span>
+                <span>Shard Recovery Preview</span>
                 <span className="tabular-mono" style={{ color: 'var(--accent)' }}>{Math.round(explode * 100)}%</span>
               </div>
               <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full" style={{ accentColor: 'var(--accent)' }} />

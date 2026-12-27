@@ -1,25 +1,23 @@
 import React from 'react';
-import { ArrowRight, Flame, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Flame, ShieldCheck, Wallet, X } from 'lucide-react';
 import { acousticDirector } from '../engine';
+import { GlacierScrollSequence } from './GlacierScrollSequence';
 
 /**
- * Full-Viewport Photorealistic Igloo Backdrop (`IglooScrollBackdrop.tsx`).
+ * Full-Viewport Arctic Igloo Backdrop (`IglooScrollBackdrop.tsx`).
  *
- * - `variant="hero-scroll"` (Home): Fills the viewport and smoothly darkens from
- *   **Sunlit Arctic Snow (0m)** -> **Polar Blue-Hour** -> **Deep Twilight Dusk w/ Aurora**
- *   -> **Midnight Hearth (-240m)** as you scroll, honoring the Light/Dark toggle.
- * - `variant="ambient-page"` (Check & Markets): Stays locked steady to the active mood
- *   (`isDark`, carried over seamlessly from Home's scroll depth or chosen via Sun/Moon!)
- *   with a gentle `2.5px` blur so charts, orderbooks, and audit rows stay razor-sharp.
+ * - `variant="hero-scroll"` (Home): Renders the true `slug`-grade 240-frame Blender Cycles
+ *   camera-push sequence (`GlacierScrollSequence`) once ready, keeping the crisp sunlit/twilight
+ *   plates underneath as an instant frame-0 fallback with zero black flash.
+ * - `variant="ambient-page"` (Check & Markets): Locked steady to active mood with soft blur.
  */
 export const IglooScrollBackdrop: React.FC<{
   isDark: boolean;
   variant?: 'hero-scroll' | 'ambient-page';
 }> = ({ isDark, variant = 'hero-scroll' }) => {
   const isAmbient = variant === 'ambient-page';
-  // Pure GPU CSS-variable driven layers (zero React re-renders on scroll!).
-  // Home reads spring-smoothed --igloo-fade / --igloo-night / --igloo-hearth / --igloo-scale / --sy.
-  // Check & Markets lock steady to isDark with a gentle 2.5px blur so charts stay razor-sharp.
+  const [seqReady, setSeqReady] = React.useState(false);
+
   const imgTransform = isAmbient
     ? 'translate3d(0, 0, 0) scale(1.03)'
     : 'translate3d(0, calc(var(--sy, 0) * -28px), 0) scale(var(--igloo-scale, 1))';
@@ -34,91 +32,68 @@ export const IglooScrollBackdrop: React.FC<{
         contain: 'strict',
       }}
     >
-      {/* Bright sunlit Arctic snow igloo */}
-      <img
-        src="/arctic/igloo_sunlit_hero.webp"
-        alt=""
-        loading="eager"
-        decoding="async"
-        className="igloo-photo-day absolute inset-0 h-full w-full object-cover object-[72%_52%]"
-        style={{
-          opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
-          transform: imgTransform,
-          transformOrigin: isAmbient ? 'center center' : '72% 60%',
-          filter: blurStyle,
-          willChange: isAmbient ? 'opacity' : 'opacity, transform',
-          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
-        }}
-      />
+      {/* Frame-0 static fallback plates (hidden once the 240-frame Cycles canvas is ready on Home) */}
+      {(!seqReady || isAmbient) && (
+        <>
+          <img
+            src="/arctic/igloo_sunlit_hero.webp"
+            alt=""
+            loading="eager"
+            decoding="async"
+            className="igloo-photo-day absolute inset-0 h-full w-full object-cover object-[72%_52%]"
+            style={{
+              opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
+              transform: imgTransform,
+              transformOrigin: isAmbient ? 'center center' : '72% 60%',
+              filter: blurStyle,
+              willChange: isAmbient ? 'opacity' : 'opacity, transform',
+              transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
+            }}
+          />
+          <img
+            src="/arctic/igloo_twilight_hero.webp"
+            alt=""
+            loading="eager"
+            decoding="async"
+            className="igloo-photo-dusk absolute inset-0 h-full w-full object-cover object-[72%_52%]"
+            style={{
+              opacity: isAmbient ? (isDark ? 1 : 0) : 'var(--igloo-fade, 0)',
+              transform: imgTransform,
+              transformOrigin: isAmbient ? 'center center' : '72% 60%',
+              filter: blurStyle,
+              willChange: isAmbient ? 'opacity' : 'opacity, transform',
+              transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
+            }}
+          />
+        </>
+      )}
 
-      {/* Deep twilight dusk Arctic igloo with aurora & glowing ice blocks */}
-      <img
-        src="/arctic/igloo_twilight_hero.webp"
-        alt=""
-        loading="eager"
-        decoding="async"
-        className="igloo-photo-dusk absolute inset-0 h-full w-full object-cover object-[72%_52%]"
-        style={{
-          opacity: isAmbient ? (isDark ? 1 : 0) : 'var(--igloo-fade, 0)',
-          transform: imgTransform,
-          transformOrigin: isAmbient ? 'center center' : '72% 60%',
-          filter: blurStyle,
-          willChange: isAmbient ? 'opacity' : 'opacity, transform',
-          transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
-        }}
-      />
+      {/* True 240-frame Blender Cycles 3D camera push-in + @lofitheyeti scroll cinema */}
+      {!isAmbient && <GlacierScrollSequence isDark={isDark} onReadyState={setSeqReady} />}
 
       {/* Subtle readability veil in Daylight */}
       <div
         className="absolute inset-0"
         style={{
-          opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
+          opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--dusk-t, 0))',
           background: isAmbient
-            ? 'linear-gradient(180deg, rgba(246, 248, 251, 0.34) 0%, rgba(235, 243, 250, 0.24) 55%, rgba(226, 237, 247, 0.38) 100%)'
-            : 'linear-gradient(90deg, rgba(246, 248, 251, 0.88) 0%, rgba(246, 248, 251, 0.72) 40%, rgba(246, 248, 251, 0.14) 72%, rgba(246, 248, 251, 0.04) 100%)',
+            ? 'linear-gradient(180deg, rgba(246, 248, 251, 0.36) 0%, rgba(235, 243, 250, 0.24) 55%, rgba(226, 237, 247, 0.40) 100%)'
+            : 'linear-gradient(90deg, rgba(246, 248, 251, 0.84) 0%, rgba(246, 248, 251, 0.56) 38%, rgba(246, 248, 251, 0.08) 68%, rgba(246, 248, 251, 0.0) 100%)',
           willChange: 'opacity',
           transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
 
-      {/* Subtle depth veil in Twilight/Dusk so frosted glass panels stay super crisp */}
+      {/* Progressive smooth twilight readability veil matching --dusk-t continuously */}
       <div
         className="absolute inset-0"
         style={{
-          opacity: isAmbient
-            ? isDark ? 0.54 : 0
-            : 'clamp(0, calc(var(--igloo-fade, 0) * 0.92 + var(--igloo-night, 0) * 0.5), 1)',
+          opacity: isAmbient ? (isDark ? 0.56 : 0) : 'calc(var(--dusk-t, 0) * 0.62)',
           background: isAmbient
             ? 'linear-gradient(180deg, rgba(7, 16, 29, 0.42) 0%, rgba(7, 16, 29, 0.28) 52%, rgba(7, 16, 29, 0.52) 100%)'
-            : 'linear-gradient(90deg, rgba(7, 16, 29, 0.84) 0%, rgba(7, 16, 29, 0.58) 44%, rgba(7, 16, 29, 0.24) 76%, rgba(7, 16, 29, 0.36) 100%)',
+            : 'linear-gradient(180deg, rgba(5, 11, 22, 0.34) 0%, rgba(5, 11, 22, 0.48) 58%, rgba(4, 9, 18, 0.72) 100%)',
           willChange: 'opacity',
           transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
-        }}
-      />
-
-      {/* Progressive vertical midnight darkening veil across bottom elevations */}
-      <div
-        className="absolute inset-0"
-        style={{
-          opacity: isAmbient ? (isDark ? 0.24 : 0) : 'var(--igloo-night, 0)',
-          background:
-            'linear-gradient(180deg, rgba(4, 9, 18, 0.35) 0%, rgba(4, 9, 18, 0.62) 52%, rgba(4, 9, 18, 0.88) 100%)',
-          willChange: 'opacity',
-        }}
-      />
-
-      {/* Warm amber doorway radiance intensifying smoothly with scroll & reacting gently to velocity */}
-      <div
-        className="absolute inset-0"
-        style={{
-          opacity: isAmbient ? (isDark ? 0.56 : 0) : 'var(--igloo-hearth, 0)',
-          transform: isAmbient
-            ? undefined
-            : 'translate3d(0, calc(var(--sy, 0) * -18px), 0) scale(calc(1 + var(--igloo-hearth, 0) * 0.08))',
-          mixBlendMode: 'screen',
-          background:
-            'radial-gradient(520px circle at 67% 68%, rgba(242, 174, 78, 0.34), rgba(229, 154, 60, 0.11) 44%, transparent 72%)',
-          willChange: isAmbient ? 'opacity' : 'opacity, transform',
         }}
       />
     </div>
@@ -126,14 +101,16 @@ export const IglooScrollBackdrop: React.FC<{
 };
 
 /**
- * Floating minimal Hearth Entrance overlay used on the Home hero right side
- * so users can step inside the glowing Igloo directly against the full-viewport scene.
+ * Beginner-Friendly "Inside the Igloo" Visual Hub (`IglooHearthPortalCard`).
+ * Explains in plain everyday English (with concrete examples!) what Glacier does.
  */
 export const IglooHearthPortalCard: React.FC<{
+  onOpenChecker?: () => void;
   onOpenRentRefund: () => void;
   onOpenFirewall: () => void;
-  onOpenTribunal: () => void;
-}> = ({ onOpenRentRefund, onOpenFirewall, onOpenTribunal }) => {
+  onOpenMarkets?: () => void;
+  onOpenTribunal?: () => void;
+}> = ({ onOpenChecker, onOpenRentRefund, onOpenFirewall, onOpenMarkets }) => {
   const [entered, setEntered] = React.useState(false);
 
   const toggle = (next: boolean) => {
@@ -144,31 +121,31 @@ export const IglooHearthPortalCard: React.FC<{
 
   if (!entered) {
     return (
-      <div className="flex min-h-[260px] flex-col items-start justify-end lg:min-h-[380px] lg:items-end">
+      <div className="flex min-h-[240px] flex-col items-start justify-end lg:min-h-[380px] lg:items-end">
         <button
           type="button"
           onClick={() => toggle(true)}
-          className="group inline-flex items-center gap-3 px-4 py-3 text-left transition hover:translate-y-[-1px]"
+          className="group inline-flex items-center gap-3 px-4 py-3 text-left shadow-lg transition hover:-translate-y-0.5"
           style={{
-            background: 'rgba(7, 16, 29, 0.84)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
-            border: '1px solid rgba(229, 154, 60, 0.5)',
-            borderRadius: '4px',
+            background: 'rgba(7, 16, 29, 0.86)',
+            backdropFilter: 'blur(16px)',
+            WebkitBackdropFilter: 'blur(16px)',
+            border: '1px solid rgba(229, 154, 60, 0.55)',
+            borderRadius: '8px',
           }}
         >
           <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-            style={{ background: 'rgba(229, 154, 60, 0.18)', color: '#f2b461' }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+            style={{ background: 'rgba(229, 154, 60, 0.2)', color: '#f2b461' }}
           >
             <Flame className="h-4 w-4" />
           </span>
           <span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f2b461]">
-              Sanctuary Hearth
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f2b461]">
+              New here? Start here
             </span>
-            <span className="block text-[12.5px] font-medium text-[#f6f8fb]">
-              Enter the igloo
+            <span className="block text-[13px] font-semibold text-[#f6f8fb]">
+              Inside the Igloo · 4 Free Tools
             </span>
           </span>
           <ArrowRight className="ml-1 h-4 w-4 text-[#f2b461] transition-transform group-hover:translate-x-0.5" />
@@ -177,69 +154,112 @@ export const IglooHearthPortalCard: React.FC<{
     );
   }
 
+  const tools = [
+    {
+      icon: ShieldCheck,
+      badge: 'Free · Live Chain',
+      title: 'Check if a Coin is Safe',
+      desc: 'See how much real cash is inside the pool, whether top wallets belong to the creator, and whether you can sell.',
+      example: 'Example: Paste $LOFI or any 0x coin address.',
+      cta: 'Check a Coin',
+      accent: '#7cc4df',
+      onClick: onOpenChecker ?? onOpenFirewall,
+    },
+    {
+      icon: Wallet,
+      badge: '0% Fee Refund',
+      title: 'Get Back Locked SUI',
+      desc: 'Every token leaves behind a tiny storage deposit. Close empty $0 accounts and send real SUI straight back to you.',
+      example: 'Example: 25 empty coins ≈ +0.05 SUI refunded.',
+      cta: 'Scan My Wallet',
+      accent: '#f2b461',
+      onClick: onOpenRentRefund,
+    },
+    {
+      icon: Flame,
+      badge: 'Pre-Sign Preview',
+      title: 'Test a Link or Transaction',
+      desc: 'Simulate any unsigned transaction or suspicious website before clicking Approve in your wallet.',
+      example: 'Example: Catches hidden drains & fake airdrop sites.',
+      cta: 'Test Before Signing',
+      accent: '#7cc4df',
+      onClick: onOpenFirewall,
+    },
+    {
+      icon: ArrowLeftRight,
+      badge: '8 Live DEX Routes',
+      title: 'Compare Best Swap Prices',
+      desc: 'Checks Cetus, Aftermath, Momentum, Magma, DeepBook, Turbos & Bluefin at once and links to the official DEX.',
+      example: 'Example: Best payout for 10 SUI → USDC right now.',
+      cta: 'Compare Prices',
+      accent: '#5ec29f',
+      onClick: onOpenMarkets ?? onOpenChecker ?? onOpenFirewall,
+    },
+  ];
+
   return (
     <div
       className="animate-citadel-in space-y-4 p-5 sm:p-6"
       style={{
         background:
-          'radial-gradient(460px circle at 52% 68%, rgba(229, 154, 60, 0.24), rgba(7, 16, 29, 0.88) 74%)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        border: '1px solid rgba(229, 154, 60, 0.42)',
-        borderRadius: '6px',
+          'radial-gradient(520px circle at 50% 0%, rgba(229, 154, 60, 0.22), rgba(7, 16, 29, 0.92) 72%)',
+        backdropFilter: 'blur(18px)',
+        WebkitBackdropFilter: 'blur(18px)',
+        border: '1px solid rgba(229, 154, 60, 0.45)',
+        borderRadius: '10px',
       }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f2b461]">
-            <Flame className="h-3 w-3" /> Inside the Hearth
+            <Flame className="h-3.5 w-3.5" /> Inside Glacier
           </p>
-          <h3 className="font-editorial mt-1 text-[24px] leading-tight text-[#f6f8fb]">
-            Quiet safety before you sign
+          <h3 className="font-editorial mt-1 text-[25px] leading-tight text-[#f6f8fb]">
+            Pick what you want to do
           </h3>
+          <p className="mt-1 text-[12px] text-[#b4c7dc]">
+            Read-only previews — nothing touches your wallet unless you approve it yourself.
+          </p>
         </div>
         <button
           type="button"
           onClick={() => toggle(false)}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] border border-white/25 bg-[#07101d]/65 px-3 text-[11.5px] text-[#f1f5fa] transition hover:bg-white/10"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[5px] border border-white/25 bg-[#07101d]/75 px-3 text-[11.5px] font-medium text-[#f1f5fa] transition hover:bg-white/10"
         >
           <X className="h-3.5 w-3.5" /> Close
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <button
-          type="button"
-          onClick={onOpenRentRefund}
-          className="border border-[#e59a3c]/45 bg-[#07101d]/75 p-3 text-left transition hover:border-[#f2b461] hover:bg-[#e59a3c]/15"
-          style={{ borderRadius: '3px' }}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#f2b461]">0% Fee</p>
-          <p className="mt-1 text-[13px] font-medium text-[#f6f8fb]">Rent Refund</p>
-          <p className="mt-0.5 text-[11px] text-[#a8bdd4]">Reclaim locked SUI</p>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenFirewall}
-          className="border border-white/20 bg-[#07101d]/75 p-3 text-left transition hover:border-[#7cc4df] hover:bg-[#7cc4df]/15"
-          style={{ borderRadius: '3px' }}
-        >
-          <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#7cc4df]">
-            <ShieldCheck className="h-3 w-3" /> Dry-Run
-          </p>
-          <p className="mt-1 text-[13px] font-medium text-[#f6f8fb]">Pre-Sign Firewall</p>
-          <p className="mt-0.5 text-[11px] text-[#a8bdd4]">Preview tx outflows</p>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenTribunal}
-          className="border border-white/20 bg-[#07101d]/75 p-3 text-left transition hover:border-[#7cc4df] hover:bg-[#7cc4df]/15"
-          style={{ borderRadius: '3px' }}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#7cc4df]">15 Rules</p>
-          <p className="mt-1 text-[13px] font-medium text-[#f6f8fb]">Yeti Tribunal</p>
-          <p className="mt-0.5 text-[11px] text-[#a8bdd4]">Test attack defense</p>
-        </button>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {tools.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.title}
+              type="button"
+              onClick={t.onClick}
+              className="group flex flex-col justify-between rounded-[7px] border border-white/15 bg-[#07101d]/78 p-3.5 text-left transition hover:border-[#f2b461]/65 hover:bg-[#112136]/90"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: t.accent }}>
+                    {t.badge}
+                  </span>
+                  <Icon className="h-3.5 w-3.5 opacity-85" style={{ color: t.accent }} />
+                </div>
+                <p className="mt-1.5 text-[13.5px] font-semibold text-[#f6f8fb]">{t.title}</p>
+                <p className="mt-1 text-[11.5px] leading-snug text-[#b4c7dc]">{t.desc}</p>
+                <p className="mt-1.5 text-[10.5px] text-[#849bb5]">{t.example}</p>
+              </div>
+              <span
+                className="mt-2.5 inline-flex items-center gap-1 text-[11.5px] font-semibold transition-transform group-hover:translate-x-0.5"
+                style={{ color: t.accent }}
+              >
+                {t.cta} <ArrowRight className="h-3 w-3" />
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
