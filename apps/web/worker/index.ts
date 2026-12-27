@@ -57,6 +57,141 @@ const aggregateMetrics = {
   sinceIso: new Date().toISOString(),
 };
 
+const METRICS_KV_KEY = 'glacier:metrics:v1';
+const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
+
+// Isolate-level in-flight coalescing + last-good stale fallback for rate-limited public APIs
+const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string }>>();
+const lastGoodUpstream = new Map<string, { body: string; contentType: string; asOfIso: string }>();
+
+async function bumpAggregateMetric(
+  env: Env,
+  field: 'coinsScanned' | 'urlsAudited' | 'ptbsDryRun' | 'threatsFlagged',
+): Promise<void> {
+  aggregateMetrics[field] += 1;
+  if (!env.GLACIER_KV) return;
+  try {
+    const raw = await env.GLACIER_KV.get(METRICS_KV_KEY);
+    const base = raw
+      ? (JSON.parse(raw) as Partial<typeof aggregateMetrics>)
+      : { ...aggregateMetrics };
+    const next = {
+      coinsScanned: Math.max(aggregateMetrics.coinsScanned, Number(base.coinsScanned ?? 0) + (field === 'coinsScanned' ? 1 : 0)),
+      urlsAudited: Math.max(aggregateMetrics.urlsAudited, Number(base.urlsAudited ?? 0) + (field === 'urlsAudited' ? 1 : 0)),
+      ptbsDryRun: Math.max(aggregateMetrics.ptbsDryRun, Number(base.ptbsDryRun ?? 0) + (field === 'ptbsDryRun' ? 1 : 0)),
+      threatsFlagged: Math.max(aggregateMetrics.threatsFlagged, Number(base.threatsFlagged ?? 0) + (field === 'threatsFlagged' ? 1 : 0)),
+      sinceIso: typeof base.sinceIso === 'string' ? base.sinceIso : aggregateMetrics.sinceIso,
+    };
+    aggregateMetrics.coinsScanned = next.coinsScanned;
+    aggregateMetrics.urlsAudited = next.urlsAudited;
+    aggregateMetrics.ptbsDryRun = next.ptbsDryRun;
+    aggregateMetrics.threatsFlagged = next.threatsFlagged;
+    await env.GLACIER_KV.put(METRICS_KV_KEY, JSON.stringify(next));
+  } catch {
+    // Non-fatal: keep in-memory counter live if KV is unavailable or quota-limited.
+  }
+}
+
+async function cachedCoalescedUpstreamJson(
+  cacheKeyUrl: string,
+  upstreamUrl: string,
+  requestOrigin: string | null,
+  ttlSec: number,
+  init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {},
+  env?: Env,
+): Promise<Response> {
+  const cacheStore = getCacheStore();
+  const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
+  if (cacheStore) {
+    const cached = await cacheStore.match(reqKey);
+    if (cached) return withCorsHeaders(cached, requestOrigin);
+  }
+
+  let promise = inflightUpstream.get(cacheKeyUrl);
+  if (!promise) {
+    promise = (async () => {
+      const upstreamRes = await fetch(upstreamUrl, {
+        method: init.method ?? 'GET',
+        headers: { Accept: 'application/json', ...(init.headers ?? {}) },
+        ...(init.body ? { body: init.body } : {}),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        redirect: 'error',
+      });
+      const body = await readBoundedResponseText(upstreamRes);
+      return {
+        status: upstreamRes.status,
+        body,
+        contentType: upstreamRes.headers.get('content-type') ?? 'application/json; charset=utf-8',
+        asOfIso: new Date().toISOString(),
+      };
+    })().finally(() => {
+      inflightUpstream.delete(cacheKeyUrl);
+    });
+    inflightUpstream.set(cacheKeyUrl, promise);
+  }
+
+  const fetched = await promise;
+  if (fetched.status >= 200 && fetched.status < 300) {
+    lastGoodUpstream.set(cacheKeyUrl, {
+      body: fetched.body,
+      contentType: fetched.contentType,
+      asOfIso: fetched.asOfIso,
+    });
+    if (env?.GLACIER_KV) {
+      void env.GLACIER_KV
+        .put(`stale:${cacheKeyUrl}`, JSON.stringify({ body: fetched.body, asOfIso: fetched.asOfIso }), { expirationTtl: 3600 })
+        .catch(() => {});
+    }
+    const headers = baseSecurityHeaders(false);
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    headers.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
+    headers.set('Vary', 'Origin');
+    headers.set('X-Glacier-As-Of', fetched.asOfIso);
+    const cacheable = new Response(fetched.body, { status: fetched.status, headers });
+    if (cacheStore) await cacheStore.put(reqKey, cacheable.clone());
+    return withCorsHeaders(cacheable, requestOrigin);
+  }
+
+  // On 429 / 5xx, serve last-good snapshot tagged honestly as stale instead of dropping UI panels!
+  if (fetched.status === 429 || fetched.status >= 500) {
+    let stale = lastGoodUpstream.get(cacheKeyUrl);
+    if (!stale && env?.GLACIER_KV) {
+      try {
+        const kvRaw = await env.GLACIER_KV.get(`stale:${cacheKeyUrl}`);
+        if (kvRaw) {
+          const parsed = JSON.parse(kvRaw) as { body?: string; asOfIso?: string };
+          if (typeof parsed.body === 'string' && typeof parsed.asOfIso === 'string') {
+            stale = { body: parsed.body, contentType: 'application/json; charset=utf-8', asOfIso: parsed.asOfIso };
+          }
+        }
+      } catch {
+        // ignore KV read failure
+      }
+    }
+    if (stale) {
+      return edgeJsonResponse(JSON.parse(stale.body), 200, requestOrigin, 'public, max-age=15', {
+        'X-Glacier-Stale': '1',
+        'X-Glacier-As-Of': stale.asOfIso,
+      });
+    }
+  }
+
+  const errCode =
+    fetched.status === 404
+      ? 'not_found'
+      : fetched.status === 429
+        ? 'upstream_rate_limited'
+        : 'upstream_error';
+  return edgeJsonResponse(
+    { error: errCode },
+    fetched.status,
+    requestOrigin,
+    fetched.status === 404 || fetched.status === 429
+      ? `public, max-age=${NEGATIVE_CACHE_TTL_SEC}, s-maxage=${NEGATIVE_CACHE_TTL_SEC}`
+      : 'no-store',
+  );
+}
+
 const STATIC_ALLOWED_ORIGINS = new Set<string>([
   'https://loficitadel.tgbakash64.workers.dev',
   'https://citadel.blockchain-games.site',
@@ -401,17 +536,66 @@ export default {
     }
 
     if (url.pathname === '/api/edge/metrics/summary') {
+      let counters = { ...aggregateMetrics };
+      let storage: 'kv_backed' | 'isolate_memory' = 'isolate_memory';
+      if (env.GLACIER_KV) {
+        try {
+          const raw = await env.GLACIER_KV.get(METRICS_KV_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<typeof aggregateMetrics>;
+            counters = {
+              coinsScanned: Math.max(counters.coinsScanned, Number(parsed.coinsScanned ?? 0)),
+              urlsAudited: Math.max(counters.urlsAudited, Number(parsed.urlsAudited ?? 0)),
+              ptbsDryRun: Math.max(counters.ptbsDryRun, Number(parsed.ptbsDryRun ?? 0)),
+              threatsFlagged: Math.max(counters.threatsFlagged, Number(parsed.threatsFlagged ?? 0)),
+              sinceIso: typeof parsed.sinceIso === 'string' ? parsed.sinceIso : counters.sinceIso,
+            };
+            storage = 'kv_backed';
+          }
+        } catch {
+          // keep isolate memory fallback
+        }
+      }
       return edgeJsonResponse(
         {
           ok: true,
+          storage,
           privacyGuarantee: 'aggregate_counts_only_no_addresses_no_urls_no_ips',
-          counters: { ...aggregateMetrics },
+          counters,
           timestampIso: new Date().toISOString(),
         },
         200,
         originHeader,
         'public, max-age=15',
       );
+    }
+
+    if (url.pathname === '/api/edge/intel/oi-history') {
+      const pair = (url.searchParams.get('pair') ?? 'SUI_USDC').trim().toUpperCase();
+      if (!POOL_NAME_RE.test(pair)) {
+        return edgeJsonResponse({ error: 'invalid_pair' }, 400, originHeader);
+      }
+      if (!env.GLACIER_KV) {
+        return edgeJsonResponse(
+          { ok: true, pair, storage: 'unbound', points: [], note: 'Bind GLACIER_KV + 15m Cron trigger to retain rolling OI history.' },
+          200,
+          originHeader,
+          'public, max-age=60',
+        );
+      }
+      try {
+        const raw = await env.GLACIER_KV.get(`${OI_HISTORY_KV_PREFIX}${pair}`);
+        const points = raw ? (JSON.parse(raw) as unknown[]) : [];
+        return edgeJsonResponse(
+          { ok: true, pair, storage: 'kv_backed', points: Array.isArray(points) ? points : [] },
+          200,
+          originHeader,
+          'public, max-age=60',
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
     }
 
     if (url.pathname === '/api/edge/intel/url-audit' || url.pathname === '/api/edge/v1/url-audit') {
@@ -430,8 +614,8 @@ export default {
       }
       try {
         const report = await auditWebsiteUrlServer(rawUrl, { liveIntel: true });
-        aggregateMetrics.urlsAudited += 1;
-        if (report.verdict === 'PHISHING_RISK') aggregateMetrics.threatsFlagged += 1;
+        await bumpAggregateMetric(env, 'urlsAudited');
+        if (report.verdict === 'PHISHING_RISK') await bumpAggregateMetric(env, 'threatsFlagged');
         const out = edgeJsonResponse(
           report,
           200,
@@ -469,8 +653,8 @@ export default {
               ? parsed.sellBackRetentionPct
               : null,
         });
-        aggregateMetrics.coinsScanned += 1;
-        if (verdict.category === 'HIGH_RISK') aggregateMetrics.threatsFlagged += 1;
+        await bumpAggregateMetric(env, 'coinsScanned');
+        if (verdict.category === 'HIGH_RISK') await bumpAggregateMetric(env, 'threatsFlagged');
         return edgeJsonResponse(verdict, 200, originHeader, 'no-store');
       } catch {
         return edgeJsonResponse({ error: 'invalid_json_body' }, 400, originHeader);
@@ -506,18 +690,84 @@ export default {
           redirect: 'error',
         });
         const text = await readBoundedResponseText(rpcRes, MAX_UPSTREAM_BYTES);
-        aggregateMetrics.ptbsDryRun += 1;
-        return new Response(text, {
-          status: rpcRes.status,
-          headers: (() => {
-            const h = baseSecurityHeaders(false);
-            h.set('Content-Type', 'application/json; charset=utf-8');
-            h.set('Cache-Control', 'no-store');
-            h.set('Vary', 'Origin');
-            if (originHeader) h.set('Access-Control-Allow-Origin', originHeader);
-            return h;
-          })(),
-        });
+        await bumpAggregateMetric(env, 'ptbsDryRun');
+        let parsedRpc: {
+          result?: {
+            effects?: {
+              status?: { status?: string; error?: string };
+              gasUsed?: {
+                computationCost?: string;
+                storageCost?: string;
+                storageRebate?: string;
+                nonRefundableStorageFee?: string;
+              };
+            };
+            balanceChanges?: Array<{
+              owner?: { AddressOwner?: string; ObjectOwner?: string; Shared?: unknown };
+              coinType?: string;
+              amount?: string;
+            }>;
+            objectChanges?: Array<{ type?: string; objectType?: string }>;
+          };
+          error?: { message?: string };
+        } | null = null;
+        try {
+          parsedRpc = JSON.parse(text);
+        } catch {
+          parsedRpc = null;
+        }
+        const fx = parsedRpc?.result?.effects;
+        const gasUsed = fx?.gasUsed;
+        const compMist = BigInt(/^\d+$/.test(gasUsed?.computationCost ?? '') ? gasUsed!.computationCost! : '0');
+        const storeMist = BigInt(/^\d+$/.test(gasUsed?.storageCost ?? '') ? gasUsed!.storageCost! : '0');
+        const rebateMist = BigInt(/^\d+$/.test(gasUsed?.storageRebate ?? '') ? gasUsed!.storageRebate! : '0');
+        const netGasMist = compMist + storeMist - rebateMist;
+        const bChanges = (parsedRpc?.result?.balanceChanges ?? []).map((bc) => ({
+          owner: bc.owner?.AddressOwner ?? bc.owner?.ObjectOwner ?? (bc.owner?.Shared ? 'shared' : 'unknown'),
+          coinType: bc.coinType ?? '',
+          amountRaw: bc.amount ?? '0',
+        }));
+        const objChanges = parsedRpc?.result?.objectChanges ?? [];
+        const createdCount = objChanges.filter((o) => o.type === 'created').length;
+        const mutatedCount = objChanges.filter((o) => o.type === 'mutated').length;
+        const deletedCount = objChanges.filter((o) => o.type === 'deleted').length;
+        const riskFlags: string[] = [];
+        for (const o of objChanges) {
+          if (o.type === 'deleted' && o.objectType && /(TreasuryCap|UpgradeCap|DenyCap)/i.test(o.objectType)) {
+            riskFlags.push(`Deletes sensitive capability: ${o.objectType}`);
+          }
+          if (o.type === 'mutated' && o.objectType && /(UpgradeCap|TreasuryCap|DenyCap)/i.test(o.objectType)) {
+            riskFlags.push(`Mutates sensitive capability: ${o.objectType}`);
+          }
+        }
+        const txStatus = fx?.status?.status ?? (parsedRpc?.error ? 'error' : 'unknown');
+        if (riskFlags.length > 0) await bumpAggregateMetric(env, 'threatsFlagged');
+        return edgeJsonResponse(
+          {
+            ok: rpcRes.ok && txStatus === 'success',
+            network: net,
+            status: txStatus,
+            error: fx?.status?.error ?? parsedRpc?.error?.message ?? null,
+            gasSummary: {
+              computationCostMist: compMist.toString(),
+              storageCostMist: storeMist.toString(),
+              storageRebateMist: rebateMist.toString(),
+              netGasMist: netGasMist.toString(),
+              netGasSui: Number((Number(netGasMist) / 1e9).toFixed(6)),
+            },
+            balanceChanges: bChanges,
+            objectSummary: { created: createdCount, mutated: mutatedCount, deleted: deletedCount },
+            riskFlags,
+            summary:
+              txStatus === 'success'
+                ? `Dry-run succeeded (${bChanges.length} balance delta(s), net gas ${(Number(netGasMist) / 1e9).toFixed(6)} SUI, ${riskFlags.length} cap warning(s)).`
+                : `Dry-run failed: ${fx?.status?.error ?? parsedRpc?.error?.message ?? 'validator rejected tx'}`,
+            raw: parsedRpc?.result ?? parsedRpc?.error ?? null,
+          },
+          rpcRes.status,
+          originHeader,
+          'no-store',
+        );
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -539,9 +789,14 @@ export default {
           : `https://api.geckoterminal.com/api/v2/networks/sui-network/${feed}?include=base_token,quote_token,dex`;
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['feed', feed]]);
       try {
-        return await cachedUpstreamJson(keyUrl, upstreamUrl, originHeader, 60, {
-          headers: { Accept: 'application/json;version=20230203' },
-        });
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          upstreamUrl,
+          originHeader,
+          60,
+          { headers: { Accept: 'application/json;version=20230203' } },
+          env,
+        );
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -557,12 +812,13 @@ export default {
         // Default: return cached top-volume pools list so clients coalesce trade fetches cleanly
         const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['mode', 'top_pools']]);
         try {
-          return await cachedUpstreamJson(
+          return await cachedCoalescedUpstreamJson(
             keyUrl,
             'https://api.geckoterminal.com/api/v2/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex',
             originHeader,
             90,
             { headers: { Accept: 'application/json;version=20230203' } },
+            env,
           );
         } catch (err) {
           const mapped = edgeErrorCode(err);
@@ -573,12 +829,13 @@ export default {
         ['poolAddress', poolAddress.toLowerCase()],
       ]);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddress)}/trades`,
           originHeader,
           90,
           { headers: { Accept: 'application/json;version=20230203' } },
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -591,11 +848,97 @@ export default {
       if (!COIN_TYPE_RE.test(coinType)) {
         return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
-      aggregateMetrics.coinsScanned += 1;
-      const keyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/intel/coin-security', [
-        ['type', normalizeCanonicalCoinType(coinType)],
+      await bumpAggregateMetric(env, 'coinsScanned');
+      const normType = normalizeCanonicalCoinType(coinType);
+      const keyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/v1/coin-xray', [
+        ['type', normType],
       ]);
+      const cacheStore = getCacheStore();
+      const reqKey = new Request(keyUrl, { method: 'GET' });
+      if (cacheStore) {
+        const cached = await cacheStore.match(reqKey);
+        if (cached) return withCorsHeaders(cached, originHeader);
+      }
       try {
+        // Keyless authoritative Sui Mainnet GraphQL Coin X-Ray (zero API keys required!)
+        const gqlQuery = `query CoinXray($ct: String!, $t: String!, $d: String!, $d2: String!) {
+          coinMetadata(coinType: $ct) { name symbol decimals supply description iconUrl }
+          treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } } }
+          deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+          denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+        }`;
+        const gqlRes = await fetch('https://graphql.mainnet.sui.io/graphql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            query: gqlQuery,
+            variables: {
+              ct: coinType,
+              t: `0x2::coin::TreasuryCap<${coinType}>`,
+              d: `0x2::coin::DenyCap<${coinType}>`,
+              d2: `0x2::coin::DenyCapV2<${coinType}>`,
+            },
+          }),
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'error',
+        });
+        const gqlText = await readBoundedResponseText(gqlRes, MAX_UPSTREAM_BYTES);
+        if (gqlRes.ok) {
+          const parsed = JSON.parse(gqlText) as {
+            data?: {
+              coinMetadata?: { name?: string; symbol?: string; decimals?: number; supply?: string; description?: string; iconUrl?: string } | null;
+              treasury?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+              deny?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+              denyV2?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+            };
+          };
+          const caps = [
+            ...(parsed.data?.treasury?.nodes ?? []).map((n) => ({
+              capType: 'TreasuryCap',
+              objectId: n.address ?? '',
+              ownerKind: n.owner?.__typename ?? 'Unknown',
+              ownerAddress: n.owner?.address?.address ?? null,
+            })),
+            ...(parsed.data?.deny?.nodes ?? []).map((n) => ({
+              capType: 'DenyCap',
+              objectId: n.address ?? '',
+              ownerKind: n.owner?.__typename ?? 'Unknown',
+              ownerAddress: n.owner?.address?.address ?? null,
+            })),
+            ...(parsed.data?.denyV2?.nodes ?? []).map((n) => ({
+              capType: 'DenyCapV2',
+              objectId: n.address ?? '',
+              ownerKind: n.owner?.__typename ?? 'Unknown',
+              ownerAddress: n.owner?.address?.address ?? null,
+            })),
+          ];
+          const hasActiveDenyCap = caps.some(
+            (c) => (c.capType === 'DenyCap' || c.capType === 'DenyCapV2') && c.ownerKind !== 'Immutable',
+          );
+          const hasMutableTreasuryCap = caps.some(
+            (c) => c.capType === 'TreasuryCap' && c.ownerKind !== 'Immutable',
+          );
+          if (hasActiveDenyCap) await bumpAggregateMetric(env, 'threatsFlagged');
+          const out = edgeJsonResponse(
+            {
+              ok: true,
+              provenance: 'sui_mainnet_graphql_live',
+              coinType,
+              metadata: parsed.data?.coinMetadata ?? null,
+              capOwnership: caps,
+              hasActiveDenyCap,
+              hasMutableTreasuryCap,
+              isRegulated: caps.some((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2'),
+              suiscanUrl: `https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`,
+              timestampIso: new Date().toISOString(),
+            },
+            200,
+            originHeader,
+            'public, max-age=180, s-maxage=180',
+          );
+          if (cacheStore) await cacheStore.put(reqKey, out.clone());
+          return out;
+        }
         return await cachedUpstreamJson(
           keyUrl,
           `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/security`,
@@ -1017,5 +1360,73 @@ export default {
 
     const assetRes = await env.ASSETS.fetch(request);
     return applySecurityHeaders(assetRes);
+  },
+
+  /**
+   * Scheduled 15-minute Cloudflare Cron handler recording compact, zero-PII
+   * DeepBook v3 OI / leveraged-position snapshots into `GLACIER_KV` (96-point = 24h ring buffer).
+   */
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    if (!env.GLACIER_KV) return;
+    try {
+      const [poolsRes, statesRes] = await Promise.all([
+        fetch('https://deepbook-indexer.mainnet.mystenlabs.com/get_pools', {
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'error',
+        }),
+        fetch('https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100', {
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'error',
+        }),
+      ]);
+      if (!poolsRes.ok || !statesRes.ok) return;
+      const pools = (await poolsRes.json()) as Array<{ pool_id?: string; pool_name?: string }>;
+      const states = (await statesRes.json()) as Array<{
+        deepbook_pool_id?: string;
+        base_debt?: string;
+        quote_debt?: string;
+        base_pyth_price?: number;
+        base_pyth_decimals?: number;
+        quote_pyth_price?: number;
+        quote_pyth_decimals?: number;
+      }>;
+      if (!Array.isArray(pools) || !Array.isArray(states)) return;
+      const nameById = new Map<string, string>();
+      for (const p of pools) {
+        if (p.pool_id && p.pool_name) nameById.set(p.pool_id, p.pool_name);
+      }
+      const agg = new Map<string, { longDebtUsd: number; shortDebtUsd: number; positionCount: number }>();
+      for (const s of states) {
+        const pair = s.deepbook_pool_id ? nameById.get(s.deepbook_pool_id) : undefined;
+        if (!pair) continue;
+        const bPx = Number(s.base_pyth_price ?? 0) / 10 ** Number(s.base_pyth_decimals ?? 8);
+        const qPx = Number(s.quote_pyth_price ?? 0) / 10 ** Number(s.quote_pyth_decimals ?? 8) || 1;
+        const qDebt = Number(s.quote_debt ?? 0) || 0;
+        const bDebt = Number(s.base_debt ?? 0) || 0;
+        const cur = agg.get(pair) ?? { longDebtUsd: 0, shortDebtUsd: 0, positionCount: 0 };
+        cur.positionCount += 1;
+        if (qDebt > 0) cur.longDebtUsd += qDebt * qPx;
+        if (bDebt > 0 && bPx > 0) cur.shortDebtUsd += bDebt * bPx;
+        agg.set(pair, cur);
+      }
+      const tsIso = new Date().toISOString();
+      for (const [pair, val] of agg.entries()) {
+        const kvKey = `${OI_HISTORY_KV_PREFIX}${pair.toUpperCase()}`;
+        const existingRaw = await env.GLACIER_KV.get(kvKey);
+        const existing = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
+        const next = [
+          ...(Array.isArray(existing) ? existing : []),
+          {
+            tsIso,
+            longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
+            shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
+            positionCount: val.positionCount,
+          },
+        ].slice(-96);
+        await env.GLACIER_KV.put(kvKey, JSON.stringify(next), { expirationTtl: 7 * 86_400 });
+      }
+    } catch {
+      // Non-fatal scheduled snapshot failure — next Cron tick retries cleanly.
+    }
   },
 };

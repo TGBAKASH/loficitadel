@@ -14,10 +14,11 @@ import {
   TrendingDown,
   Wallet,
 } from 'lucide-react';
-import { computeGiniCoefficient, computeHHI } from '@lofi-citadel/math-physics';
 import {
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
+  classifyForensicsViaEdge,
+  compileAndSimulateSwapPtb,
   fetchWalletCoinInventory,
   formatTokenPriceUsd,
   formatUsdCompact,
@@ -27,6 +28,7 @@ import {
   normalizeCoinTypeLookupKey,
   type DeepCoinSecurityReport,
   type DirectPoolXrayReport,
+  type ForensicsEdgeVerdict,
   type LiveHolderAndLpReport,
   type MoveBytecodeAuditReport,
   type OhlcvCandle,
@@ -120,6 +122,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const setLastLiveAuditReport = useCitadelStore((s) => s.setLastLiveAuditReport);
   const setPendingSwapCoinType = useCitadelStore((s) => s.setPendingSwapCoinType);
   const setDistrict = useCitadelStore((s) => s.setDistrict);
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
 
   const [input, setInput] = React.useState(activeScanTarget);
   const [net, setNet] = React.useState<'mainnet' | 'testnet'>(activeScanNetwork);
@@ -139,6 +142,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [cliffBusy, setCliffBusy] = React.useState(false);
   const [directPools, setDirectPools] = React.useState<DirectPoolXrayReport | null>(null);
   const [directPoolsBusy, setDirectPoolsBusy] = React.useState(false);
+  const [edgeVerdict, setEdgeVerdict] = React.useState<ForensicsEdgeVerdict | null>(null);
+  const [vmDryRun, setVmDryRun] = React.useState<{
+    status: 'IDLE' | 'RUNNING' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
+    note: string;
+  }>({ status: 'IDLE', note: '' });
 
   // Wallet holdings with real coin icons & USD values
   const [walletHoldings, setWalletHoldings] = React.useState<WalletHoldingRow[]>([]);
@@ -316,6 +324,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setCliffBusy(false);
       setDirectPools(null);
       setDirectPoolsBusy(false);
+      setEdgeVerdict(null);
+      setVmDryRun({ status: 'IDLE', note: '' });
       setWalletHoldings([]);
       setHoldingsBusy(false);
       acousticDirector.playScanPulse();
@@ -354,135 +364,24 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             if (coinType) {
               setHoldersBusy(true);
               setHoldersError(null);
-              void (async () => {
-                try {
-                  // Try indexed real top-holder distribution first (Inodra -> Tide edge proxy).
-                  if (coinNet === 'mainnet') {
-                    const edgeRes = await fetch(
-                      `/api/edge/intel/coin-holders?type=${encodeURIComponent(coinType)}&limit=25`,
-                    ).catch(() => null);
-                    if (edgeRes?.ok) {
-                      const json = (await edgeRes.json()) as {
-                        data?: { holders?: Array<{ address?: string; balance?: string; share?: number; percentage?: number }> } | Array<{ address?: string; balance?: string; share?: number; percentage?: number }>;
-                        holders?: Array<{ address?: string; balance?: string; share?: number; percentage?: number }>;
-                        totalSupply?: string;
-                      };
-                      const list = Array.isArray(json.holders)
-                        ? json.holders
-                        : Array.isArray(json.data)
-                          ? json.data
-                          : json.data && Array.isArray(json.data.holders)
-                            ? json.data.holders
-                            : [];
-                      if (list.length >= 3) {
-                        const meta = await getCoinMetadataLive(coinType, coinNet).catch(() => null);
-                        const dec = meta?.decimals ?? decimals;
-                        const totalSupplyRaw = json.totalSupply ?? meta?.supplyRaw ?? '0';
-                        const totalSupplyBig = /^\d+$/.test(totalSupplyRaw) ? BigInt(totalSupplyRaw) : 0n;
-                        const deployerNorm = res.report.packageInfo.deployerAddress?.toLowerCase() ?? null;
-                        const mapped = list
-                          .map((h) => {
-                            const addr = String(h.address ?? '').toLowerCase();
-                            const balRaw = /^\d+$/.test(String(h.balance ?? '')) ? BigInt(String(h.balance)) : 0n;
-                            const balFmt = Number(balRaw) / 10 ** dec;
-                            const explicitPct = Number(h.percentage ?? h.share ?? 0);
-                            const realPct =
-                              explicitPct > 0
-                                ? explicitPct <= 1
-                                  ? explicitPct * 100
-                                  : explicitPct
-                                : totalSupplyBig > 0n
-                                  ? (Number(balRaw) / Number(totalSupplyBig)) * 100
-                                  : 0;
-                            return {
-                              address: addr,
-                              suins: null,
-                              balanceRaw: balRaw.toString(),
-                              balanceFormatted: Number.isFinite(balFmt) ? balFmt : 0,
-                              shareOfTotalSupplyPct: Number(realPct.toFixed(4)),
-                              shareOfSamplePct: Number(realPct.toFixed(2)),
-                              isDeployer: Boolean(deployerNorm && addr === deployerNorm),
-                              isPool: Boolean(res.market?.pools.some((p) => p.pairAddress.toLowerCase() === addr)),
-                              deployerCoFunded: false,
-                              proofTxDigest: null,
-                            };
-                          })
-                          .filter((h) => Boolean(h.address) && h.balanceFormatted > 0);
-                        if (mapped.length > 0 && checkSeqRef.current === seq) {
-                          const covered = mapped.reduce((a, b) => a + b.shareOfTotalSupplyPct, 0);
-                          const balancesArr = mapped.map((m) => m.balanceFormatted);
-                          const computedGini = balancesArr.length > 0 ? Number(computeGiniCoefficient(balancesArr).toFixed(3)) : 0;
-                          const computedHhi = balancesArr.length > 0 ? Math.round(computeHHI(balancesArr)) : 0;
-                          setHolderReport({
-                            live: true,
-                            network: coinNet,
-                            coinType,
-                            decimals: dec,
-                            supplyBasis: totalSupplyBig > 0n ? 'total_supply' : 'sample_only',
-                            totalSupplyRaw: totalSupplyBig.toString(),
-                            totalSupplyFormatted: totalSupplyBig > 0n ? Number(totalSupplyBig) / 10 ** dec : 0,
-                            coverageOfTotalSupplyPct: Number(Math.min(100, covered).toFixed(2)),
-                            sampledNonZeroHolders: mapped.length,
-                            sampledTotalCoinsVisited: mapped.length,
-                            sampledGini: computedGini,
-                            sampledHhi: computedHhi,
-                            largestSampleSharePct: mapped[0]?.shareOfTotalSupplyPct ?? 0,
-                            deployerAddress: deployerNorm,
-                            deployerBalanceFormatted: mapped.find((m) => m.isDeployer)?.balanceFormatted ?? 0,
-                            deployerSharedFunderCount: 0,
-                            holders: mapped,
-                            liquiditySummary: {
-                              poolCount: res.market?.pools.length ?? 0,
-                              totalLiquidityUsd: res.market?.totalLiquidityUsd ?? 0,
-                              totalVolume24hUsd: res.market?.totalVolume24hUsd ?? 0,
-                              topDex: res.market?.topDex ?? '—',
-                              fdvUsd: res.market?.fdvUsd ?? 0,
-                            },
-                            concentrationReport: {
-                              coinType,
-                              totalHoldersSampled: mapped.length,
-                              giniCoefficient: computedGini,
-                              hhiIndex: computedHhi,
-                              top10SharePct: Number(Math.min(100, mapped.slice(0, 10).reduce((a, b) => a + b.shareOfTotalSupplyPct, 0)).toFixed(2)),
-                              clusters: mapped.slice(0, 12).map((h, i) => {
-                                const angle = (i / Math.max(1, Math.min(12, mapped.length))) * Math.PI * 2;
-                                const radius = h.isDeployer ? 2.1 : 3.2 + (i % 3) * 1.1;
-                                return {
-                                  clusterId: `holder-${i}`,
-                                  label: h.isDeployer ? 'Deployer' : h.isPool ? 'DEX Pool Vault' : `Holder ${h.address.slice(0, 8)}`,
-                                  addresses: [h.address],
-                                  combinedSharePct: h.shareOfTotalSupplyPct,
-                                  suspicious: h.isDeployer || h.shareOfTotalSupplyPct > 15,
-                                  position: [
-                                    Number((Math.cos(angle) * radius).toFixed(2)),
-                                    Number((Math.sin(i * 1.3) * 1.1).toFixed(2)),
-                                    Number((Math.sin(angle) * radius).toFixed(2)),
-                                  ] as [number, number, number],
-                                };
-                              }),
-                            },
-                          });
-                          return;
-                        }
-                      }
-                    }
-                  }
-                  const fallback = await inspectHoldersAndLpDirect({
-                    coinType,
-                    decimals,
-                    deployerAddress: res.report.packageInfo.deployerAddress,
-                    network: coinNet,
-                    dexMarket: res.market,
-                  });
-                  if (checkSeqRef.current === seq) setHolderReport(fallback);
-                } catch (err) {
+              void inspectHoldersAndLpDirect({
+                coinType,
+                decimals,
+                deployerAddress: res.report.packageInfo.deployerAddress,
+                network: coinNet,
+                dexMarket: res.market,
+              })
+                .then((hr) => {
+                  if (checkSeqRef.current === seq) setHolderReport(hr);
+                })
+                .catch((err) => {
                   if (checkSeqRef.current === seq) {
                     setHoldersError(err instanceof Error ? err.message : 'Unable to fetch holder distribution.');
                   }
-                } finally {
+                })
+                .finally(() => {
                   if (checkSeqRef.current === seq) setHoldersBusy(false);
-                }
-              })();
+                });
             }
 
             if (res.market?.topPoolAddress || coinType) {
@@ -527,6 +426,70 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     },
     [net, setLastLiveAuditReport, runExitCliffTest, loadWalletHoldings],
   );
+
+  React.useEffect(() => {
+    if (!result || result.kind !== 'coin') return;
+    if (!holderReport?.live && !poolTape?.live) return;
+    let active = true;
+    const tCap = result.report.capOwnership.find((c) => c.capType === 'TreasuryCap');
+    const dCap = result.report.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+    const nonPool = (holderReport?.holders ?? []).filter((h) => !h.isPool);
+    const largestNonPool = nonPool[0]?.shareOfTotalSupplyPct ?? 0;
+    void classifyForensicsViaEdge({
+      coverageOfTotalSupplyPct: holderReport?.coverageOfTotalSupplyPct ?? 0,
+      largestNonPoolHolderPct: largestNonPool,
+      deployerCoFundedCount: holderReport?.deployerSharedFunderCount ?? 0,
+      pingPongVolumeSharePct: poolTape?.tradesLive ? poolTape.pingPongVolumeSharePct : 0,
+      top3WalletVolumeSharePct: poolTape?.tradesLive ? poolTape.top3WalletVolumeSharePct : 0,
+      sameBlockBurstCount: poolTape?.tradesLive ? poolTape.sameBlockBurstCount : 0,
+      hasActiveDenyCap: Boolean(dCap && dCap.ownerKind !== 'Immutable'),
+      hasMutableTreasuryCap: Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly),
+      sellBackRetentionPct: result.report.honeypot.tested ? result.report.honeypot.retentionPct : null,
+    }).then((v) => {
+      if (active && v) setEdgeVerdict(v);
+    });
+    return () => {
+      active = false;
+    };
+  }, [result, holderReport, poolTape]);
+
+  const handleValidatorDryRun = React.useCallback(async () => {
+    if (!result || result.kind !== 'coin' || !result.report.coinType) return;
+    if (!walletAddress) {
+      pushToast({ tone: 'info', title: 'Connect wallet for VM dry-run', message: 'Sui validator simulation needs a sender address (0 gas, never signs).' });
+      return;
+    }
+    const suiTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol === 'SUI')!;
+    const targetCoinType = result.report.coinType;
+    const sym = result.report.metadata?.symbol ?? result.market?.symbol ?? 'TOKEN';
+    const decimals = result.report.metadata?.decimals ?? 9;
+    setVmDryRun({ status: 'RUNNING', note: 'Simulating 1 SUI swap PTB on Sui Mainnet validators (0 gas)…' });
+    try {
+      const compiled = await compileAndSimulateSwapPtb({
+        walletAddress,
+        from: suiTok,
+        to: { symbol: sym, coinType: targetCoinType, decimals },
+        amountIn: 1,
+        slippageBps: 100,
+      });
+      if (compiled.ok && compiled.simulatedSuccess) {
+        setVmDryRun({
+          status: 'VALIDATOR_DRYRUN_PASS',
+          note: `VM dry-run passed on ${compiled.venueUsed} · Est. out ${compiled.expectedOut.toFixed(4)} ${sym} · Net gas ${(Number(compiled.netGasMist) / 1e9).toFixed(5)} SUI`,
+        });
+      } else {
+        setVmDryRun({
+          status: 'VALIDATOR_DRYRUN_BLOCKED',
+          note: compiled.simulationError ?? compiled.error ?? 'Validator rejected swap simulation.',
+        });
+      }
+    } catch (err) {
+      setVmDryRun({
+        status: 'VALIDATOR_DRYRUN_BLOCKED',
+        note: err instanceof Error ? err.message : 'Unable to execute validator dry-run.',
+      });
+    }
+  }, [result, walletAddress, pushToast]);
 
   React.useEffect(() => {
     const param = readInitialScanParam();
@@ -685,8 +648,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             pills = [
               {
                 label: 'Can You Sell?',
-                value: sellTested ? (canSell ? `Yes (${sellRetentionPct}%)` : 'Blocked / Low') : 'Unquoted',
-                tone: canSell ? 'ok' : sellTested ? 'risk' : 'neutral',
+                value: sellTested
+                  ? `${canSell ? `Yes (${sellRetentionPct}%)` : 'Blocked / Low'} · ${vmDryRun.status === 'VALIDATOR_DRYRUN_PASS' ? 'VM PASS' : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ? 'VM BLOCKED' : result.report.honeypot.executionLayer ?? 'QUOTE_ONLY'}`
+                  : 'Unquoted',
+                tone: vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ? 'risk' : canSell ? 'ok' : sellTested ? 'risk' : 'neutral',
               },
               {
                 label: 'Supply Fixed?',
@@ -728,14 +693,23 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 ? undefined
                 : [
                     ...(result?.kind === 'coin' && coinType
-                      ? [{
-                          label: 'Compare All Quotes',
-                          variant: 'accent' as const,
-                          onClick: () => {
-                            setPendingSwapCoinType(coinType);
-                            setDistrict('deepbook');
+                      ? [
+                          {
+                            label: 'Compare All Quotes',
+                            variant: 'accent' as const,
+                            onClick: () => {
+                              setPendingSwapCoinType(coinType);
+                              setDistrict('deepbook');
+                            },
                           },
-                        }]
+                          ...(result.report.network === 'mainnet'
+                            ? [{
+                                label: vmDryRun.status === 'RUNNING' ? 'Simulating…' : 'Validator Dry-Run',
+                                variant: 'secondary' as const,
+                                onClick: () => void handleValidatorDryRun(),
+                              }]
+                            : []),
+                        ]
                       : []),
                     ...(primaryDexUrl
                       ? [{
@@ -773,6 +747,64 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
           />
         );
       })()}
+
+      {/* Edge Server Categorical Verdict + Live Validator VM Dry-Run Feedback */}
+      {result?.kind === 'coin' && (edgeVerdict || vmDryRun.status !== 'IDLE') && (
+        <div
+          className="space-y-1.5 rounded-lg px-3.5 py-2.5 text-[11px]"
+          style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
+        >
+          {edgeVerdict && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                style={{
+                  background:
+                    edgeVerdict.category === 'HIGH_RISK'
+                      ? 'var(--danger-bg)'
+                      : edgeVerdict.category === 'CAUTION'
+                        ? 'var(--warn-bg)'
+                        : 'var(--ok-bg)',
+                  color:
+                    edgeVerdict.category === 'HIGH_RISK'
+                      ? 'var(--danger)'
+                      : edgeVerdict.category === 'CAUTION'
+                        ? 'var(--warn)'
+                        : 'var(--ok)',
+                }}
+              >
+                EDGE VERDICT: {edgeVerdict.category}
+              </span>
+              <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Confidence: {edgeVerdict.confidenceLabel}
+              </span>
+              <span style={{ color: 'var(--text-secondary)' }}>{edgeVerdict.note}</span>
+              {edgeVerdict.flags.length > 0 && (
+                <ul className="w-full list-disc space-y-0.5 pl-4 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
+                  {edgeVerdict.flags.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {vmDryRun.status !== 'IDLE' && (
+            <p
+              className="tabular-mono text-[10.5px]"
+              style={{
+                color:
+                  vmDryRun.status === 'VALIDATOR_DRYRUN_PASS'
+                    ? 'var(--ok)'
+                    : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED'
+                      ? 'var(--danger)'
+                      : 'var(--accent)',
+              }}
+            >
+              [{vmDryRun.status}] {vmDryRun.note}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Token Identity Header + Direct Official DEX Links */}
       {result?.kind === 'coin' && (() => {

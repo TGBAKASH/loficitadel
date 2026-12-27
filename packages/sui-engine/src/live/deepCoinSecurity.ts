@@ -95,6 +95,7 @@ export interface HoneypotRoundTripResult {
   readonly crossDeltaPct: number;
   readonly note: string;
   readonly executionLayer?: 'QUOTE_ONLY' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
+  readonly executionLayerNote?: string;
 }
 
 export interface DeepCoinSecurityReport {
@@ -793,6 +794,9 @@ export async function runDeepCoinSecurityAuditLive(
           buyVenue: buyRes.bestVenue,
           sellVenue: sellRes.live ? sellRes.bestVenue : 'NO SELL ROUTE',
           crossDeltaPct: buyRes.crossAggregatorDeltaPct,
+          executionLayer: 'QUOTE_ONLY',
+          executionLayerNote:
+            'Router quotes checked live (Cetus v3 + Aftermath SOR). Connect a wallet and click Validator Dry-Run to execute a 0-gas Move VM simulation.',
           note: `10 SUI → ${buyRes.bestAmountOut.toLocaleString()} ${tokSpec.symbol} → ${sellRes.live ? sellRes.bestAmountOut.toFixed(4) : 0} SUI`,
         };
       }

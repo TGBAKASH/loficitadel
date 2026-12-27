@@ -42,6 +42,9 @@ async function fetchJsonWithEdgeFallback<T>(edgePath: string, directUrl: string,
 export const LiquidationIntelPanel: React.FC = () => {
   const [selectedPair, setSelectedPair] = React.useState<string>('SUI_USDC');
   const [rLiq, setRLiq] = React.useState<number>(1.1);
+  const [showFullRange, setShowFullRange] = React.useState<boolean>(false);
+  const [oiHistoryPoints, setOiHistoryPoints] = React.useState<Array<{ tsIso: string; longDebtUsd: number; shortDebtUsd: number; positionCount: number }>>([]);
+  const [oiHistoryStorage, setOiHistoryStorage] = React.useState<string>('unbound');
   const [busy, setBusy] = React.useState<boolean>(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -113,6 +116,14 @@ export const LiquidationIntelPanel: React.FC = () => {
           .map((item) => {
             const r = item as Record<string, unknown>;
             if ('marginManagerId' in r) return item as DeepBookMarginPositionState;
+            const bDec = Number(r.base_pyth_decimals ?? 8);
+            const qDec = Number(r.quote_pyth_decimals ?? 8);
+            const basePriceUsd = Number(r.base_pyth_price ?? 0) > 0 && Number.isFinite(bDec)
+              ? Number(r.base_pyth_price) / 10 ** bDec
+              : 0;
+            const quotePriceUsd = Number(r.quote_pyth_price ?? 0) > 0 && Number.isFinite(qDec)
+              ? Number(r.quote_pyth_price) / 10 ** qDec
+              : 0;
             return {
               marginManagerId: String(r.margin_manager_id ?? ''),
               poolId: String(r.deepbook_pool_id ?? r.pool_id ?? ''),
@@ -122,6 +133,8 @@ export const LiquidationIntelPanel: React.FC = () => {
               quoteDebt: Number(r.quote_debt ?? 0) || 0,
               riskRatio: Number(r.risk_ratio ?? 0) || 0,
               ...(Number(r.current_price ?? 0) > 0 ? { currentPrice: Number(r.current_price) } : {}),
+              ...(basePriceUsd > 0 ? { basePriceUsd } : {}),
+              ...(quotePriceUsd > 0 ? { quotePriceUsd } : {}),
             };
           })
           .filter((s) => Boolean(s.marginManagerId));
@@ -163,6 +176,23 @@ export const LiquidationIntelPanel: React.FC = () => {
     return () => window.clearInterval(id);
   }, [refresh]);
 
+  React.useEffect(() => {
+    let active = true;
+    fetch(`/api/edge/intel/oi-history?pair=${encodeURIComponent(selectedPair)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { storage?: string; points?: Array<{ tsIso: string; longDebtUsd: number; shortDebtUsd: number; positionCount: number }> } | null) => {
+        if (!active || !j) return;
+        setOiHistoryStorage(j.storage ?? 'unbound');
+        setOiHistoryPoints(Array.isArray(j.points) ? j.points : []);
+      })
+      .catch(() => {
+        if (active) setOiHistoryPoints([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedPair]);
+
   const activePoolId = poolIdByName[selectedPair] ?? '';
   const activeSpot = spotPriceByPair[selectedPair] ?? 0;
   // Never display ALL margin pairs under a single pair heading while poolIdByName is still loading.
@@ -195,7 +225,8 @@ export const LiquidationIntelPanel: React.FC = () => {
     return { inRangeBuckets: inR, outOfRangeBuckets: outR };
   }, [liqModel.buckets, activeSpot]);
 
-  const maxBucketUsd = Math.max(1, ...inRangeBuckets.map((b) => b.totalNotionalUsd));
+  const displayedBuckets = showFullRange ? liqModel.buckets : inRangeBuckets;
+  const maxBucketUsd = Math.max(1, ...displayedBuckets.map((b) => b.totalNotionalUsd));
 
   return (
     <div className="space-y-4">
@@ -251,7 +282,11 @@ export const LiquidationIntelPanel: React.FC = () => {
             Estimated liq level
           </span>
           <span style={{ color: 'var(--text-muted)' }}>
-            Historical OI snapshots unavailable on public APIs — showing live Mainnet state.
+            {oiHistoryPoints.length > 0
+              ? `Rolling OI history: ${oiHistoryPoints.length} KV snapshot(s)`
+              : oiHistoryStorage === 'kv_backed'
+                ? 'Live Mainnet state · KV Cron accumulating 15m OI snapshots.'
+                : 'Live Mainnet state (bind GLACIER_KV + 15m Cron to record 24h OI history).'}
           </span>
         </div>
 
@@ -309,27 +344,41 @@ export const LiquidationIntelPanel: React.FC = () => {
 
       {/* Liquidation Walls */}
       <div className="rounded-lg p-4" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
             <Layers className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
             Estimated Liquidation Clusters ({selectedPair.replace('_', '/')})
           </h4>
-          <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            Top {Math.min(12, liqModel.buckets.length)} buckets · R_liq = {rLiq.toFixed(2)}×
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowFullRange((v) => !v)}
+              className="rounded px-2 py-0.5 text-[10px] font-medium"
+              style={{
+                background: showFullRange ? 'var(--accent-soft)' : 'var(--surface-inset)',
+                border: '1px solid var(--line)',
+                color: showFullRange ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+            >
+              {showFullRange ? 'Showing Full Range' : 'Show Full Range'}
+            </button>
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              Top {Math.min(12, displayedBuckets.length)} · R_liq = {rLiq.toFixed(2)}×
+            </span>
+          </div>
         </div>
 
-        {inRangeBuckets.length === 0 ? (
+        {displayedBuckets.length === 0 ? (
           <p className="py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
             {busy
               ? 'Loading live DeepBook isolated-margin states…'
               : outOfRangeBuckets.length > 0
-                ? 'No liquidation clusters within ±85% of current spot price.'
+                ? 'No liquidation clusters within ±85% of current spot price — click Show Full Range above.'
                 : 'No non-dust leveraged positions matched this pair.'}
           </p>
         ) : (
           <div className="space-y-1.5">
-            {inRangeBuckets.slice(0, 12).map((b) => {
+            {displayedBuckets.slice(0, 12).map((b) => {
               const pct = Math.max(4, Math.min(100, (b.totalNotionalUsd / maxBucketUsd) * 100));
               const isLong = b.side === 'long';
               const distPct = activeSpot > 0 ? ((b.priceLevel - activeSpot) / activeSpot) * 100 : null;

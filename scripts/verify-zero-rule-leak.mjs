@@ -18,7 +18,7 @@ import path from 'node:path';
 const DIST_DIR = path.resolve(process.cwd(), 'apps/web/dist');
 
 const FORBIDDEN_BUNDLE_PATTERNS = [
-  { name: 'Server-only edge-intel package leak', regex: /@lofi-citadel\/edge-intel|urlAuditServer|forensicsScoringServer|blocklistSync/ },
+  { name: 'Server-only edge-intel package leak', regex: /@lofi-citadel\/edge-intel|urlAuditServer|evaluateUrlRulesServer|forensicsScoringServer|blocklistSync/ },
   { name: 'Private URL phishing regex/array leak', regex: /PHISH_PATH_RE|SPOOF_WORD_RE|RISKY_TLDS|BRAND_ALIASES|drainer\|connect-\?wallet/ },
   { name: 'Internal URL phishing scoring delta leak', regex: /fake-subdomain-|brand-lure-|brand-alias-|rdap-ultra-new|mysten-blocklist-hit/ },
   { name: 'MystenLabs blocklist server URL leaked to client', regex: /MystenLabs\/wallet_blocklist\/main\/blocklists/ },
@@ -53,8 +53,10 @@ for (const file of files) {
   if (/forensics\.worker-.*\.js$/i.test(rel)) {
     forensicsWorkerBytes = fs.statSync(file).size;
   }
-  if (!/\.(js|mjs|cjs|html)$/i.test(rel)) continue;
-  const text = fs.readFileSync(file, 'utf8');
+  if (!/\.(js|mjs|cjs|html|wasm)$/i.test(rel)) continue;
+  const text = rel.endsWith('.wasm')
+    ? fs.readFileSync(file).toString('latin1')
+    : fs.readFileSync(file, 'utf8');
   for (const rule of FORBIDDEN_BUNDLE_PATTERNS) {
     if (rule.regex.test(text)) {
       failures.push(`${rel}: ${rule.name} (matched ${rule.regex})`);

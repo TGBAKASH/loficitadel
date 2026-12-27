@@ -384,17 +384,26 @@ export async function fetchGeckoTerminalPoolsLive(
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
   try {
     let res: Response | null = null;
+    let edgeReturnedRateLimit = false;
     if (typeof window !== 'undefined') {
-      // Prefer Cloudflare Worker 60s edge cache first to prevent browser 429 bursts.
+      // Prefer Cloudflare Worker 60s edge cache + coalescing first to prevent browser 429 bursts.
       try {
         const edgeRes = await fetch(`/api/edge/market/gecko-screener?feed=${encodeURIComponent(feed)}`, {
           headers: { Accept: 'application/json' },
           signal,
         });
-        if (edgeRes.ok) res = edgeRes;
+        if (edgeRes.ok) {
+          res = edgeRes;
+        } else if (edgeRes.status === 429) {
+          edgeReturnedRateLimit = true;
+        }
       } catch {
         // Local Vite-only dev without Worker proxy falls back directly below.
       }
+    }
+    if (edgeReturnedRateLimit) {
+      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+      return cached?.data ?? [];
     }
     if (!res) {
       res = await fetch(endpoint, {
@@ -662,11 +671,26 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       }
     }
 
-    const [tradesRes, ohlcvRes] = await Promise.all([
-      fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`, {
+    const fetchTradesViaEdgeOrDirect = async (): Promise<Response | null> => {
+      if (typeof window !== 'undefined') {
+        try {
+          const edgeRes = await fetch(
+            `/api/edge/market/gecko-inflow?poolAddress=${encodeURIComponent(targetPool)}`,
+            { headers: { Accept: 'application/json' }, signal },
+          );
+          if (edgeRes.ok || edgeRes.status === 429) return edgeRes;
+        } catch {
+          // Vite-only local preview without Worker falls back directly below.
+        }
+      }
+      return fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`, {
         headers: { Accept: GECKO_ACCEPT },
         signal,
-      }).catch(() => null),
+      }).catch(() => null);
+    };
+
+    const [tradesRes, ohlcvRes] = await Promise.all([
+      fetchTradesViaEdgeOrDirect(),
       fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`, {
         headers: { Accept: GECKO_ACCEPT },
         signal,

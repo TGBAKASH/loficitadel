@@ -35,9 +35,25 @@ export const OpsConsolePanel: React.FC = () => {
   const [transportHealth, setTransportHealth] = React.useState(() => sharedSuiTransport.getHealthSnapshot());
   const [serverMem, setServerMem] = React.useState<string>(IS_GATEWAY_CONFIGURED ? 'Checking' : 'Browser-only');
   const [adminTokenDraft, setAdminTokenDraft] = React.useState('');
+  const [edgeMetrics, setEdgeMetrics] = React.useState<{ coinsScanned: number; urlsAudited: number; ptbsDryRun: number; threatsFlagged: number; storage?: string } | null>(null);
   const [cbSyncStatus, setCbSyncStatus] = React.useState<string>(
     IS_GATEWAY_CONFIGURED ? 'Ready to sync' : 'Local toggle (no API gateway configured)',
   );
+
+  React.useEffect(() => {
+    let active = true;
+    fetch('/api/edge/metrics/summary')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { storage?: string; counters?: { coinsScanned: number; urlsAudited: number; ptbsDryRun: number; threatsFlagged: number } } | null) => {
+        if (active && j?.counters) setEdgeMetrics({ ...j.counters, storage: j.storage });
+      })
+      .catch(() => {
+        // Vite-only dev without Worker
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => citadelBus.subscribe(() => {
     setBusFeed(citadelBus.getHistory(10));
@@ -206,8 +222,16 @@ export const OpsConsolePanel: React.FC = () => {
               { name: '5-Yeti Swarm & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },
               { name: 'URL Phishing & RDAP Rules', status: 'SERVER EDGE ISOLATE', color: 'var(--accent)' },
               { name: 'Tribunal Red-Team Suite', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
-              { name: 'glacier_guard / yeti_tribunal', status: 'TESTNET (AUDIT PENDING)', color: 'var(--warn)' },
+              { name: 'yeti_tribunal Move Pkg', status: 'TESTNET ONLY', color: 'var(--warn)' },
+              { name: 'glacier_guard Move Pkg', status: 'AUDITED · UNPUBLISHED', color: 'var(--warn)' },
               { name: 'AWS Nitro TEE Enclave', status: 'ENCLAVE_READY_NOT_DEPLOYED', color: 'var(--text-muted)' },
+              ...(edgeMetrics
+                ? [{
+                    name: `Zero-PII Edge Counters (${edgeMetrics.storage === 'kv_backed' ? 'KV' : 'Mem'})`,
+                    status: `${edgeMetrics.coinsScanned}c · ${edgeMetrics.urlsAudited}u · ${edgeMetrics.ptbsDryRun}p`,
+                    color: 'var(--accent)',
+                  }]
+                : []),
             ].map((row) => (
               <div
                 key={row.name}

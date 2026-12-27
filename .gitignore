@@ -15,6 +15,7 @@ move/*/build/
 move/experimental/*/build/
 move/**/traces/
 move/**/.coverage_map
+move/**/*.mvcov
 move/**/coverage/
 
 # Environment & Secrets (NEVER commit real keys/tokens)

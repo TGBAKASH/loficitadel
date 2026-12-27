@@ -38,3 +38,10 @@ After publishing:
 - Either the `VaultOwner` **or** the separate `guardian` wallet can call `pause_vault()` or `revoke_vault()` immediately.
 - Global `GuardRegistry` pause requires 2-of-3 `AdminCap` multisig approval (`set_registry_paused`).
 - Follow [SECURITY.md](../SECURITY.md) for coordinated advisories and HackenProof triage.
+
+## 6. Optional Free-Tier Cloudflare KV + 15-Minute OI History Cron
+After authenticating `npx wrangler login`, create a free KV namespace and add these lines to `wrangler.jsonc` to persist zero-PII aggregate counters, stale-on-429 GeckoTerminal snapshots, and rolling 24h DeepBook OI history:
+```jsonc
+"kv_namespaces": [{ "binding": "GLACIER_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }],
+"triggers": { "crons": ["*/15 * * * *"] }
+```

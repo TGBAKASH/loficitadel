@@ -22,8 +22,6 @@ import {
   buildHolderClusterReport,
   buildPresetLofiAudit,
   classifyWalletSpamObject,
-  compareDexRoutes,
-  generateDeepBookSnapshot,
   simulateDustForgePtb,
   type DeepCoinSecurityReport,
   type MultiDexComparisonResult,
@@ -182,10 +180,6 @@ export function runLocalSquadMission(params: {
             { address: '0x4', balance: 4_000_000, funder: '0xuser' },
           ],
     );
-    const book = generateDeepBookSnapshot('LOFI_SUI');
-    const quotes = compareDexRoutes(book, 10_000);
-    const best = quotes[0]!;
-
     push({
       from: 'glacier',
       to: 'all',
@@ -203,21 +197,18 @@ export function runLocalSquadMission(params: {
       from: 'router',
       to: 'glacier',
       kind: 'finding',
-      status: 'verified',
-      headline: isLofi
-        ? `Offline Fallback — simulated ${best.venue} snapshot (${best.feeBps} bps)`
-        : 'Thin exit book detected — high slippage risk',
-      summarySimple: isLofi
-        ? `Offline estimate only (sandbox book, not live Mainnet): ${best.venue} snapshot shows ${book.spreadBps.toFixed(1)} bps spread. Run live scan for real DEX quotes.`
-        : 'Exit depth collapses quickly past $1K; expect heavy slippage if whales dump.',
-      summaryPro: `offline_fallback=true best=${best.venue} fee=${best.feeBps}bps impact=${best.priceImpactBps}bps spread=${book.spreadBps}bps`,
-      toolName: 'compareDexRoutes',
-      durationMs: 11,
+      status: 'needs_you',
+      headline: 'Live DEX quote unavailable in offline mode',
+      summarySimple:
+        'Offline preview does not invent synthetic prices or slippage. Run Swarm while online to query live Cetus v3 & Aftermath SOR Mainnet quotes.',
+      summaryPro: 'offline_mode=true synthetic_quotes=disabled live_router_required=true',
+      toolName: 'live_router_required',
+      durationMs: 1,
       xmlWrapped: true,
       evidence: [
-        { label: 'Mode', value: 'Offline Fallback', tone: 'gold' },
-        { label: 'Spread', value: `${book.spreadBps.toFixed(1)} bps`, tone: 'ice' },
-        { label: 'Impact', value: `${best.priceImpactBps.toFixed(1)} bps`, tone: isLofi ? 'aqua' : 'rose' },
+        { label: 'Mode', value: 'Offline (No Quotes)', tone: 'gold' },
+        { label: 'Spread', value: '—', tone: 'ice' },
+        { label: 'Impact', value: '—', tone: 'ice' },
       ],
     });
 
@@ -296,7 +287,7 @@ export function runLocalSquadMission(params: {
 
     summarySimple = vetoed
       ? `AVOID — SENTINEL vetoed this contract before you risked funds: ${vetoReason}`
-      : `SAFE — $LOFI cleared every cap, whale & liquidity check. Best route: ${best.venue}.`;
+      : 'Offline contract checks passed — run Swarm online for live Cetus/Aftermath liquidity quotes.';
     summaryPro = `verdict=${verdict} veto=${vetoed} score=${audit.overallScore} dag=${blobSeed.slice(0, 16)}`;
     push({
       from: 'glacier',
@@ -571,10 +562,12 @@ export function runLocalSquadMission(params: {
       to: 'glacier',
       kind: 'finding',
       status: 'verified',
-      headline: isRedTeam ? 'Upside path spotted (+18% liquidity window)' : 'DeepBook exit depth nominal (5 bps fee)',
-      summarySimple: isRedTeam ? 'Short-term arbitrage exists — awaiting @sentinel exploit test.' : 'No urgent exit crunch; focus on safe key migration.',
-      summaryPro: 'venue=DeepBook_v3 fee_bps=5',
-      toolName: 'compareDexRoutes',
+      headline: isRedTeam ? 'Liquidity probe requires live Mainnet quotes' : 'Orderbook probe requires live Mainnet connection',
+      summarySimple: isRedTeam
+        ? 'Offline sandbox mode does not fabricate profit or fee windows — awaiting @sentinel exploit test.'
+        : 'No cached live DeepBook quote available offline; focus on safe key migration.',
+      summaryPro: 'offline_mode=true synthetic_quotes=disabled',
+      toolName: 'live_router_required',
       durationMs: 7,
       xmlWrapped: true,
     });

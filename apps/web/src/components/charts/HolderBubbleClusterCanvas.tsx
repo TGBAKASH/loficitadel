@@ -292,6 +292,16 @@ export const HolderBubbleClusterCanvas: React.FC<{
           <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
             {isRealSupply ? 'Real % of Total Supply' : 'Sampled Holders'} ({layout.nodes.length})
           </span>
+          <span
+            className="rounded-full px-2 py-0.5 text-[9.5px] font-medium"
+            style={{
+              background: 'var(--surface-inset)',
+              border: '1px solid var(--line)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {report.dataSource === 'indexed_plus_graphql' ? 'Indexed + GraphQL' : 'Public RPC Sample'}
+          </span>
           {isRealSupply && (
             <span
               className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"

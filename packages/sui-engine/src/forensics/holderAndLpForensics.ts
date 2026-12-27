@@ -43,6 +43,7 @@ export interface LiveHolderAndLpReport {
   readonly coinType: string;
   readonly decimals: number;
   readonly supplyBasis: 'total_supply' | 'sample_only';
+  readonly dataSource?: 'indexed_plus_graphql' | 'graphql_sample_only';
   readonly totalSupplyRaw: string;
   readonly totalSupplyFormatted: number;
   readonly coverageOfTotalSupplyPct: number;
@@ -104,55 +105,101 @@ export async function inspectCoinHoldersAndLpLive(params: {
       }
     }
 
-    // 2. Sample live non-zero Coin<T> objects (including ObjectOwner pools if visible)
-    let after: string | null = null;
-    for (let page = 0; page < 4; page += 1) {
-      const res: {
-        data: {
-          objects?: {
-            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
-            nodes?: Array<{
-              owner?: { __typename?: string; address?: { address?: string }; parent?: { address?: string } };
-              asMoveObject?: { contents?: { json?: { balance?: string | number } | null } };
-            }>;
+    // 2. Prefer edge-indexed full top-50 holder balances first when running in browsers
+    //    (Inodra -> Tide cached 300s), then fall back to 4-page public Sui GraphQL sample.
+    //    Deployer co-funding `proofTxDigest` links ALWAYS verify directly on Sui GraphQL below!
+    let dataSource: 'indexed_plus_graphql' | 'graphql_sample_only' = 'graphql_sample_only';
+    if (network === 'mainnet' && typeof window !== 'undefined') {
+      try {
+        const edgeRes = await fetch(
+          `/api/edge/intel/coin-holders?type=${encodeURIComponent(cleanCoinType)}&limit=50`,
+          { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5_500) },
+        );
+        if (edgeRes.ok) {
+          const json = (await edgeRes.json()) as {
+            data?: { holders?: Array<{ address?: string; balance?: string | number }> } | Array<{ address?: string; balance?: string | number }>;
+            holders?: Array<{ address?: string; balance?: string | number }>;
+            totalSupply?: string;
           };
-        };
-      } = await sharedSuiTransport.graphql(
-        network,
-        `query SampleHolders($t: String!, $after: String) {
-          objects(first: 50, after: $after, filter: { type: $t }) {
-            pageInfo { hasNextPage endCursor }
-            nodes {
-              owner {
-                __typename
-                ... on AddressOwner { address { address } }
-              }
-              asMoveObject {
-                contents {
-                  json
+          const list = Array.isArray(json.holders)
+            ? json.holders
+            : Array.isArray(json.data)
+              ? json.data
+              : json.data && Array.isArray(json.data.holders)
+                ? json.data.holders
+                : [];
+          if (exactTotalSupplyRaw === 0n && json.totalSupply && /^\d+$/.test(json.totalSupply)) {
+            exactTotalSupplyRaw = BigInt(json.totalSupply);
+          }
+          for (const h of list) {
+            const addr = typeof h?.address === 'string' ? h.address.trim().toLowerCase() : '';
+            const balStr = String(h?.balance ?? '').trim();
+            if (!/^0x[0-9a-f]{1,64}$/.test(addr) || !/^\d+$/.test(balStr)) continue;
+            const bal = BigInt(balStr);
+            if (bal <= 0n) continue;
+            ownerBalances.set(addr, bal);
+            totalCoinsVisited += 1;
+          }
+          if (ownerBalances.size >= 3) {
+            dataSource = 'indexed_plus_graphql';
+          }
+        }
+      } catch {
+        // Local Vite-only dev or keyless upstream falls through cleanly to GraphQL sample below.
+      }
+    }
+
+    // 2b. Sample live non-zero Coin<T> objects via public Sui GraphQL when edge index is unavailable
+    if (dataSource === 'graphql_sample_only') {
+      let after: string | null = null;
+      for (let page = 0; page < 4; page += 1) {
+        const res: {
+          data: {
+            objects?: {
+              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+              nodes?: Array<{
+                owner?: { __typename?: string; address?: { address?: string }; parent?: { address?: string } };
+                asMoveObject?: { contents?: { json?: { balance?: string | number } | null } };
+              }>;
+            };
+          };
+        } = await sharedSuiTransport.graphql(
+          network,
+          `query SampleHolders($t: String!, $after: String) {
+            objects(first: 50, after: $after, filter: { type: $t }) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                owner {
+                  __typename
+                  ... on AddressOwner { address { address } }
+                }
+                asMoveObject {
+                  contents {
+                    json
+                  }
                 }
               }
             }
-          }
-        }`,
-        { t: wrapperType, after },
-        { timeoutMs: 7500, maxRetries: 1 },
-      );
+          }`,
+          { t: wrapperType, after },
+          { timeoutMs: 7500, maxRetries: 1 },
+        );
 
-      const nodes = res.data?.objects?.nodes ?? [];
-      for (const n of nodes) {
-        totalCoinsVisited += 1;
-        const owner = n.owner?.address?.address;
-        if (!owner) continue;
-        const bal = BigInt(n.asMoveObject?.contents?.json?.balance ?? '0');
-        if (bal <= 0n) continue;
-        const norm = owner.toLowerCase();
-        ownerBalances.set(norm, (ownerBalances.get(norm) ?? 0n) + bal);
+        const nodes = res.data?.objects?.nodes ?? [];
+        for (const n of nodes) {
+          totalCoinsVisited += 1;
+          const owner = n.owner?.address?.address;
+          if (!owner) continue;
+          const bal = BigInt(n.asMoveObject?.contents?.json?.balance ?? '0');
+          if (bal <= 0n) continue;
+          const norm = owner.toLowerCase();
+          ownerBalances.set(norm, (ownerBalances.get(norm) ?? 0n) + bal);
+        }
+        const pi = res.data?.objects?.pageInfo;
+        if (!pi?.hasNextPage || !pi.endCursor) break;
+        after = pi.endCursor;
+        if (ownerBalances.size >= 45) break;
       }
-      const pi = res.data?.objects?.pageInfo;
-      if (!pi?.hasNextPage || !pi.endCursor) break;
-      after = pi.endCursor;
-      if (ownerBalances.size >= 45) break;
     }
 
     // 3. Check deployer exact balance + capture EXACT transaction digests behind every counterparty link
@@ -298,6 +345,7 @@ export async function inspectCoinHoldersAndLpLive(params: {
       coinType: cleanCoinType,
       decimals: resolvedDecimals,
       supplyBasis: hasExactSupply ? 'total_supply' : 'sample_only',
+      dataSource,
       totalSupplyRaw: exactTotalSupplyRaw.toString(),
       totalSupplyFormatted,
       coverageOfTotalSupplyPct,
@@ -342,6 +390,7 @@ export async function inspectCoinHoldersAndLpLive(params: {
       coinType: cleanCoinType,
       decimals: params.decimals,
       supplyBasis: 'sample_only',
+      dataSource: 'graphql_sample_only',
       totalSupplyRaw: '0',
       totalSupplyFormatted: 0,
       coverageOfTotalSupplyPct: 0,

@@ -21,9 +21,31 @@ import {
  */
 
 /**
+ * Honest empty awaiting-live DeepBook v3 snapshot (zero fake prices / zero PRNG).
+ */
+export function createEmptyBookSnapshot(poolKey = 'SUI_USDC'): L2BookSnapshot {
+  const pool = DEEPBOOK_POOLS.find((p) => p.poolKey === poolKey) ?? DEEPBOOK_POOLS[0]!;
+  return {
+    poolKey: pool.poolKey,
+    baseSymbol: pool.baseSymbol,
+    quoteSymbol: pool.quoteSymbol,
+    timestampMs: 0,
+    midPrice: 0,
+    bestBid: 0,
+    bestAsk: 0,
+    spreadBps: 0,
+    bidDepthNotional: 0,
+    askDepthNotional: 0,
+    bids: [],
+    asks: [],
+    source: 'deepbook_v3_snapshot',
+  };
+}
+
+/**
  * @deprecated Legacy seeded PRNG helper (`baseMid = 3.42`) kept solely for unit-test
  * compatibility (`tests/unit/core.test.ts`). Production UI, Markets, Squad, and
- * 3D views must use live DeepBook v3 `/orderbook/{pool}` + Cetus/Aftermath routers.
+ * 3D views use `createEmptyBookSnapshot` + live DeepBook v3 `/orderbook/{pool}`.
  */
 export function generateDeepBookSnapshot(
   poolKey = 'LOFI_SUI',

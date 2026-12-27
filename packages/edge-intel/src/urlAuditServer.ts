@@ -131,18 +131,56 @@ function levenshtein(a: string, b: string): number {
 const GUARD_MESSAGE =
   'Even on official domains, DNS/CDN hijacks can serve tampered scripts — always verify high-value unsigned transactions inside GLACIER Pre-Sign Firewall before signing.';
 
+function isSafePublicHttpsUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return null;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !h ||
+      h === 'localhost' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal') ||
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
+      h.includes(':')
+    ) {
+      return null;
+    }
+    return u;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRdapSafely(startUrl: string): Promise<Response | null> {
+  let currentUrl: string | null = startUrl;
+  for (let hop = 0; hop < 3 && currentUrl; hop += 1) {
+    const validated = isSafePublicHttpsUrl(currentUrl);
+    if (!validated) return null;
+    const res = await fetch(validated.href, {
+      headers: { Accept: 'application/rdap+json, application/json' },
+      signal: AbortSignal.timeout(4_000),
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) return null;
+      currentUrl = new URL(loc, validated.href).href;
+      continue;
+    }
+    return res;
+  }
+  return null;
+}
+
 async function lookupRdapDomainAge(regDomain: string): Promise<{ ageDays: number | null; registeredIso: string | null }> {
   if (!/^[a-z0-9-]+\.[a-z]{2,}$/i.test(regDomain)) {
     return { ageDays: null, registeredIso: null };
   }
   try {
-    // Queries authoritative IANA RDAP ONLY — never connects to the untrusted attacker host!
-    const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(regDomain)}`, {
-      headers: { Accept: 'application/rdap+json, application/json' },
-      signal: AbortSignal.timeout(4_000),
-      redirect: 'follow',
-    });
-    if (!res.ok) return { ageDays: null, registeredIso: null };
+    // Queries authoritative IANA RDAP ONLY with validated HTTPS hops — never touches untrusted target host!
+    const res = await fetchRdapSafely(`https://rdap.org/domain/${encodeURIComponent(regDomain)}`);
+    if (!res || !res.ok) return { ageDays: null, registeredIso: null };
     const text = await res.text();
     if (text.length > 256 * 1024) return { ageDays: null, registeredIso: null };
     const json = JSON.parse(text) as { events?: Array<{ eventAction?: string; eventDate?: string }> };

@@ -23,7 +23,7 @@ import {
   type YetiStance,
 } from '@lofi-citadel/shared-types';
 import type { DeepCoinSecurityReport } from '@lofi-citadel/sui-engine';
-import { generateDeepBookSnapshot, generate24hDepthReplay } from '@lofi-citadel/sui-engine';
+import { createEmptyBookSnapshot } from '@lofi-citadel/sui-engine';
 import type { QualityPreset } from '../engine';
 import { acousticDirector } from '../engine';
 import { pushAppRoute } from '../lib/router';
@@ -237,7 +237,7 @@ export interface CitadelStoreState {
   activeAiStance: YetiStance;
   trialPulse: number;
   bookSnapshot: L2BookSnapshot;
-  bookReplayFrames: ReturnType<typeof generate24hDepthReplay>;
+  bookReplayFrames: Array<{ frameIndex: number; totalFrames: number; timestampMs: number; snapshot: L2BookSnapshot }>;
   completedQuests: Record<string, boolean>;
   claimedQuests: Record<string, boolean>;
 
@@ -363,7 +363,10 @@ export interface CitadelStoreState {
   clearSwarmInvestigation: () => void;
 }
 
-const initialFrames = generate24hDepthReplay('SUI_USDC', 24);
+const EMPTY_INITIAL_BOOK = createEmptyBookSnapshot('SUI_USDC');
+const initialFrames = [
+  { frameIndex: 0, totalFrames: 1, timestampMs: 0, snapshot: EMPTY_INITIAL_BOOK },
+];
 const SEED_MISSION = runLocalSquadMission({
   preset: 'check_before_ape',
   query: 'Offline fallback preview — click Run Swarm for live Sui Mainnet verification',
@@ -502,21 +505,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   activeTrialStance: 'Cryo',
   activeAiStance: 'Aurora',
   trialPulse: 0,
-  bookSnapshot: {
-    poolKey: 'SUI_USDC',
-    baseSymbol: 'SUI',
-    quoteSymbol: 'USDC',
-    timestampMs: 0,
-    midPrice: 0,
-    bestBid: 0,
-    bestAsk: 0,
-    spreadBps: 0,
-    bidDepthNotional: 0,
-    askDepthNotional: 0,
-    bids: [],
-    asks: [],
-    source: 'deepbook_v3_snapshot',
-  },
+  bookSnapshot: EMPTY_INITIAL_BOOK,
   bookReplayFrames: initialFrames,
   completedQuests: {},
   claimedQuests: {},
@@ -611,10 +600,31 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   setDataOrigin: (key, origin) =>
     set((s) => ({ dataOriginMap: { ...s.dataOriginMap, [key]: origin } })),
   setBookSnapshotDirect: (bookSnapshot, origin) =>
-    set((s) => ({
-      bookSnapshot,
-      dataOriginMap: { ...s.dataOriginMap, deepbook: origin },
-    })),
+    set((s) => {
+      const samePool = s.bookReplayFrames.filter(
+        (f) => f.snapshot.timestampMs > 0 && f.snapshot.poolKey === bookSnapshot.poolKey,
+      );
+      const nextRaw = [
+        ...samePool,
+        {
+          frameIndex: samePool.length,
+          totalFrames: Math.min(24, samePool.length + 1),
+          timestampMs: bookSnapshot.timestampMs || Date.now(),
+          snapshot: bookSnapshot,
+        },
+      ].slice(-24);
+      const nextFrames = nextRaw.map((f, idx) => ({
+        ...f,
+        frameIndex: idx,
+        totalFrames: nextRaw.length,
+      }));
+      return {
+        bookSnapshot,
+        bookReplayFrames: nextFrames,
+        replayHourIndex: nextFrames.length - 1,
+        dataOriginMap: { ...s.dataOriginMap, deepbook: origin },
+      };
+    }),
   addThreatCrystal: (t) =>
     set((s) => ({
       threats: [t, ...s.threats.filter((x) => x.id !== t.id)].slice(0, 32),
@@ -843,12 +853,13 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   },
   setCrystalExplode: (crystalExplode) => set({ crystalExplode: Math.max(0, Math.min(1, crystalExplode)) }),
   setPoolKey: (selectedPoolKey) => {
-    const frames = generate24hDepthReplay(selectedPoolKey, 24);
+    const emptyBook = createEmptyBookSnapshot(selectedPoolKey);
+    const frames = [{ frameIndex: 0, totalFrames: 1, timestampMs: 0, snapshot: emptyBook }];
     set({
       selectedPoolKey,
       bookReplayFrames: frames,
-      replayHourIndex: 23,
-      bookSnapshot: frames[23]?.snapshot ?? generateDeepBookSnapshot(selectedPoolKey),
+      replayHourIndex: 0,
+      bookSnapshot: emptyBook,
     });
     acousticDirector.playUiClick('soft');
   },

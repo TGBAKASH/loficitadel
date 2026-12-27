@@ -346,6 +346,8 @@ export interface DeepBookMarginPositionState {
   readonly quoteDebt: number;
   readonly riskRatio: number;
   readonly currentPrice?: number;
+  readonly basePriceUsd?: number;
+  readonly quotePriceUsd?: number;
 }
 
 export interface MarginLiquidationPoint {
@@ -552,16 +554,28 @@ export async function fetchDeepBookMarginStatesLive(
       : [];
 
   return rows
-    .map((r) => ({
-      marginManagerId: String(r.margin_manager_id ?? ''),
-      poolId: String(r.deepbook_pool_id ?? r.pool_id ?? ''),
-      baseAsset: Number(r.base_asset ?? 0) || 0,
-      quoteAsset: Number(r.quote_asset ?? 0) || 0,
-      baseDebt: Number(r.base_debt ?? 0) || 0,
-      quoteDebt: Number(r.quote_debt ?? 0) || 0,
-      riskRatio: Number(r.risk_ratio ?? 0) || 0,
-      ...(Number(r.current_price ?? 0) > 0 ? { currentPrice: Number(r.current_price) } : {}),
-    }))
+    .map((r) => {
+      const bDec = Number(r.base_pyth_decimals ?? 8);
+      const qDec = Number(r.quote_pyth_decimals ?? 8);
+      const basePriceUsd = Number(r.base_pyth_price ?? 0) > 0 && Number.isFinite(bDec)
+        ? Number(r.base_pyth_price) / 10 ** bDec
+        : 0;
+      const quotePriceUsd = Number(r.quote_pyth_price ?? 0) > 0 && Number.isFinite(qDec)
+        ? Number(r.quote_pyth_price) / 10 ** qDec
+        : 0;
+      return {
+        marginManagerId: String(r.margin_manager_id ?? ''),
+        poolId: String(r.deepbook_pool_id ?? r.pool_id ?? ''),
+        baseAsset: Number(r.base_asset ?? 0) || 0,
+        quoteAsset: Number(r.quote_asset ?? 0) || 0,
+        baseDebt: Number(r.base_debt ?? 0) || 0,
+        quoteDebt: Number(r.quote_debt ?? 0) || 0,
+        riskRatio: Number(r.risk_ratio ?? 0) || 0,
+        ...(Number(r.current_price ?? 0) > 0 ? { currentPrice: Number(r.current_price) } : {}),
+        ...(basePriceUsd > 0 ? { basePriceUsd } : {}),
+        ...(quotePriceUsd > 0 ? { quotePriceUsd } : {}),
+      };
+    })
     .filter((s) => Boolean(s.marginManagerId));
 }
 
@@ -614,15 +628,16 @@ export function computeMarginLiquidationLevels(
     const numer = rLiq * s.quoteDebt - s.quoteAsset;
     if (Math.abs(denom) < 1e-12) continue;
 
-    const pLiq = pQuote * (numer / denom);
+    const posQuotePx = s.quotePriceUsd && s.quotePriceUsd > 0 ? s.quotePriceUsd : pQuote;
+    const pLiq = posQuotePx * (numer / denom);
     if (!Number.isFinite(pLiq) || pLiq <= 0) continue;
 
     const side: 'long' | 'short' | null =
       denom > 0 && s.quoteDebt > 0 ? 'long' : denom < 0 && s.baseDebt > 0 ? 'short' : null;
     if (!side) continue;
 
-    const refPrice = spot > 0 ? spot : (s.currentPrice ?? pLiq);
-    const notionalUsd = side === 'long' ? s.quoteDebt * pQuote : s.baseDebt * refPrice;
+    const refPrice = spot > 0 ? spot : (s.basePriceUsd && s.basePriceUsd > 0 ? s.basePriceUsd : (s.currentPrice ?? pLiq));
+    const notionalUsd = side === 'long' ? s.quoteDebt * posQuotePx : s.baseDebt * refPrice;
     if (!Number.isFinite(notionalUsd) || notionalUsd < minNotional) continue;
 
     const roundedLiq = pLiq >= 0.01 ? Number(pLiq.toFixed(4)) : Number(pLiq.toPrecision(6));

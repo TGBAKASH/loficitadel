@@ -28,6 +28,7 @@ export * from './intel/walletMirrorClassifier.js';
 export * from './forensics/upgradeCapInspector.js';
 export * from './forensics/moveBytecodeInspector.js';
 export * from './forensics/holderAndLpForensics.js';
+export * from './forensics/forensicsEdgeClient.js';
 export * from './shield/bytecodeAuditor.js';
 export * from './deepbook/bookClient.js';
 export * from './yeti/mysticScanner.js';

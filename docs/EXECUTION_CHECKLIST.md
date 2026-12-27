@@ -30,49 +30,49 @@
 - [x] `P1.4` Add `scripts/run-security-audit.mjs` orchestrator (local-only / `--metrics=off` / `--offline-scan`)
 - [x] `P1.5` Run baseline scans + manual Trail-of-Bits-style logic review (`audit-context-building`, `sharp-edges`, `entry-point-analyzer`) → write `docs/SECURITY_AND_LOGIC_AUDIT_BASELINE.md`
 
-## Phase 2 — All 8 Judge-Proof Data, Forensics & Accuracy Upgrades
-- [x] `P2.1` Mark legacy synthetic PRNG `$3.42` orderbook & route helpers `@deprecated` in `bookClient.ts` (live DeepBook / multi-DEX used on Markets; offline fallback in Squad explicitly labeled)
-- [x] `P2.2` Add Worker edge-cached GeckoTerminal routes (`/api/edge/market/gecko-screener`, `/api/edge/market/gecko-inflow`) + wire `geckoTerminalClient.ts`
-- [x] `P2.3` Build server-side live URL intelligence (RDAP domain age + CT cert metadata + `MystenLabs/wallet_blocklist` + Compromised-Frontend Guard UI)
-- [x] `P2.4` Add loud `PARTIAL SAMPLE` coverage badge & `Export Proof CSV` in `HolderBubbleClusterCanvas.tsx` (edge `/api/edge/intel/coin-holders` already exposed on Worker)
-- [x] `P2.5` Label Exit Liquidity layer explicitly (`QUOTE_ONLY` vs `VALIDATOR_DRYRUN_PASS` / `VALIDATOR_DRYRUN_BLOCKED`) in `deepCoinSecurity.ts`
-- [x] `P2.6` Upgrade DeepBook margin liquidation panel (`LiquidationIntelPanel.tsx`): `What-If R_liq` override label + exact `±85%` tail-exposure position count & USD notional disclosure
-- [x] `P2.7` Add `"System Provenance & Trust Status"` Live vs Simulated matrix to `OpsConsoleModule.tsx`
+## Phase 2 — All 8 Judge-Proof Data, Forensics & Accuracy Upgrades (Deepened)
+- [x] `P2.1` Purged synthetic PRNG `$3.42` orderbook & route helpers from runtime (`useCitadelStore.ts` uses `createEmptyBookSnapshot` + live observed replay frames; `squadPlanner.ts` emits explicit offline notice with zero fake quotes/bps)
+- [x] `P2.2` Worker edge-cached, coalesced + stale-on-429 GeckoTerminal routes (`/api/edge/market/gecko-screener`, `/api/edge/market/gecko-inflow`) wired for BOTH screener AND trade tape/inflow in `geckoTerminalClient.ts` (stops browser direct calls when Worker returns `429`)
+- [x] `P2.3` Server-side live URL intelligence (`urlAuditServer.ts` with SSRF-hardened manual HTTPS RDAP redirect validation + CT cert metadata + `MystenLabs/wallet_blocklist` + Compromised-Frontend Guard UI)
+- [x] `P2.4` Unified `holderAndLpForensics.ts` merges `/api/edge/intel/coin-holders` top-50 indexed balances WITH direct Sui GraphQL `proofTxDigest` deployer links & SuiNS (`dataSource` badge + loud `PARTIAL SAMPLE` badge + `Export Proof CSV` in `HolderBubbleClusterCanvas.tsx`; duplicate hardcoded-false block removed from `UniversalCheckBar.tsx`)
+- [x] `P2.5` Live Exit Liquidity layer (`executionLayer` + `executionLayerNote`) + real 0-gas `Validator Dry-Run` button in `UniversalCheckBar.tsx` calling `compileAndSimulateSwapPtb` (`VALIDATOR_DRYRUN_PASS` / `VALIDATOR_DRYRUN_BLOCKED` / `QUOTE_ONLY`)
+- [x] `P2.6` Upgraded DeepBook margin liquidation panel (`deepbookIndexerV2.ts` + `LiquidationIntelPanel.tsx`): parses real per-position Pyth oracle prices (`base_pyth_price` / `quote_pyth_price`), `What-If R_liq` override label, `Show Full Range` toggle, exact `±85%` tail-exposure disclosure, plus Worker `scheduled()` 15m Cron + `/api/edge/intel/oi-history` KV ring buffer
+- [x] `P2.7` `"System Provenance & Trust Status"` matrix in `OpsConsoleModule.tsx` with exact `yeti_tribunal` vs `glacier_guard` status + live zero-PII `/api/edge/metrics/summary` display
 
-## Phase 3 — Anti-Reverse-Engineering Migration (`packages/edge-intel` & Zero-Leak Gate)
-- [x] `P3.1` Create private server-only workspace `packages/edge-intel` (`urlAuditServer.ts`, `forensicsScoringServer.ts`, `blocklistSync.ts`)
-- [x] `P3.2` Refactor `urlSafetyScanner.ts` to thin public types + Worker API client (strip `grade: 'A+'..'F'` & raw `scoreDelta` from browser)
-- [x] `P3.3` Slim `apps/web/src/workers/forensics.worker.ts` (extract `moveBytecodePure.ts`, remove root `@lofi-citadel/sui-engine` barrel pull)
-- [x] `P3.4` Wire `/api/edge/intel/url-audit` (`20 req/60s/IP`) and `/api/edge/intel/forensics-score` in `apps/web/worker/index.ts`
-- [x] `P3.5` Add ESLint `no-restricted-imports` rule blocking `@lofi-citadel/edge-intel` in `apps/web/src/**`
-- [x] `P3.6` Add `scripts/verify-zero-rule-leak.mjs` and wire into `package.json` + `.github/workflows/ci.yml`
+## Phase 3 — Anti-Reverse-Engineering Migration (`packages/edge-intel` + Zero-Leak Gate)
+- [x] `P3.1` Private server-only workspace `packages/edge-intel` (`urlAuditServer.ts`, `forensicsScoringServer.ts`, `blocklistSync.ts`)
+- [x] `P3.2` `urlSafetyScanner.ts` refactored to thin public types + Worker API client (zero `grade: 'A+'..'F'` / `scoreDelta` in browser)
+- [x] `P3.3` Slim `apps/web/src/workers/forensics.worker.ts` (`moveBytecodePure.ts`, `forensics.worker` shrunk from `541.7 KB` -> `17.4 KB`)
+- [x] `P3.4` `/api/edge/intel/url-audit` (`20 req/60s/IP`) and `POST /api/edge/intel/forensics-score` wired live into `UniversalCheckBar.tsx` via `classifyForensicsViaEdge()`
+- [x] `P3.5` ESLint `no-restricted-imports` rule blocking `@lofi-citadel/edge-intel` in `apps/web/src/**`
+- [x] `P3.6` `scripts/verify-zero-rule-leak.mjs` hardened to scan `.wasm` files & `evaluateUrlRulesServer` in `package.json` + `.github/workflows/ci.yml`
 
 ## Phase 4 — Property-Based Fuzzing (`fast-check`) & Historical Sui Exploit Replay
-- [x] `P4.1` `tests/property/ptbFirewall.property.test.ts` (10,000-run invariants — caught & verified fail-closed)
-- [x] `P4.2` `tests/property/liquidationMath.property.test.ts` (15,000-run algebraic inversion & safety — caught & fixed real `pLiq` `.toFixed(5)` rounding-to-zero bug in `deepbookIndexerV2.ts`!)
+- [x] `P4.1` `tests/property/ptbFirewall.property.test.ts` (10,000-run invariants — verified fail-closed)
+- [x] `P4.2` `tests/property/liquidationMath.property.test.ts` (15,000-run algebraic inversion & safety — caught & fixed real `pLiq` `.toFixed(5)` rounding-to-zero bug)
 - [x] `P4.3` `tests/property/incineratorSafety.property.test.ts` (10,000-run cap/LP/non-zero safety lock)
-- [x] `P4.4` `packages/sui-engine/src/tribunal/historicalExploitCorpus.ts` + `tests/forensics/historicalExploitReplay.test.ts`
-- [x] `P4.5` Update `TribunalArenaPanel.tsx` honest naming (`15 Agent-PTB Firewall Invariant Suites` + Fuzzing + Historical Exploit Matrix)
+- [x] `P4.4` `packages/sui-engine/src/tribunal/historicalExploitCorpus.ts` + `tests/forensics/historicalExploitReplay.test.ts` (all 6/6 historical archetypes actually replayed through real GLACIER code)
+- [x] `P4.5` `TribunalArenaPanel.tsx` honest naming (`15 Agent-PTB Firewall Invariant Suites` + Fuzzing + Historical Exploit Matrix)
 
 ## Phase 5 — Move Consolidation (`move/glacier_guard`), Formal Specs & Multisig Runbook
-- [x] `P5.1` Create lean auditable `move/glacier_guard` (`353` lines, `AdminCap`, `VaultOwnerCap`, `version: u64`, `migrate_registry()`, `Table`, checked `u128` math, events)
-- [x] `P5.2` Move 9 non-Mainnet hackathon extras into `move/experimental/` (preserved with `README.md`)
-- [x] `P5.3` Add formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `27/27` tests passing at **`90.12%` coverage**
-- [x] `P5.4` Add `move/scripts/mainnet_multisig_publish.sh` & `docs/MAINNET_MULTISIG_RUNBOOK.md` (2-of-3 hardware multisig `UpgradeCap`)
+- [x] `P5.1` Lean auditable `move/glacier_guard` (`353` lines, `AdminCap`, `VaultOwnerCap`, `version: u64`, `migrate_registry()`, `Table`, checked `u128` math, events; untracked stray `.coverage_map.mvcov` & added `*.mvcov` to `.gitignore`)
+- [x] `P5.2` Moved 9 non-Mainnet hackathon extras into `move/experimental/` (preserved with `README.md`)
+- [x] `P5.3` Formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `27/27` tests passing at **`90.12%` coverage**
+- [x] `P5.4` `move/scripts/mainnet_multisig_publish.sh` & `docs/MAINNET_MULTISIG_RUNBOOK.md` (2-of-3 hardware multisig `UpgradeCap` + optional `GLACIER_KV` / 15m Cron setup)
 
 ## Phase 6 — Mainnet Proof Registry, Public Wallet/Agent SDK & Privacy-Safe Metrics
-- [x] `P6.1` Create `packages/sui-engine/src/proofs/mainnetProofRegistry.ts` (`Pending Mainnet Execution` slots — zero fake hashes) & wire into `SdkHubModule.tsx`
-- [x] `P6.2` Add public composable `/api/edge/v1/{coin-xray,url-audit,ptb-dryrun}` + zero-PII aggregate counter `/api/edge/metrics/summary` in `apps/web/worker/index.ts`
-- [x] `P6.3` Update `SdkHubModule.tsx` with copy-paste 10-line wallet/DeFAI agent integration snippets
+- [x] `P6.1` `packages/sui-engine/src/proofs/mainnetProofRegistry.ts` (`Pending Mainnet Execution` slots — zero fake hashes) wired into `SdkHubModule.tsx`
+- [x] `P6.2` Keyless public composable `/api/edge/v1/coin-xray` (Sui Mainnet GraphQL direct), `/api/edge/v1/url-audit`, `POST /api/edge/v1/ptb-dryrun` (parsed gas, balance deltas & cap risk flags), `/api/edge/intel/oi-history`, and KV-capable zero-PII `/api/edge/metrics/summary` — verified by `tests/unit/edgeHardeningDeep.test.ts`
+- [x] `P6.3` `SdkHubModule.tsx` copy-paste 10-line wallet/DeFAI agent integration snippets
 - [ ] `P6.4` **DEFERRED (Decision 4):** User executes 1 rent reclaim + 1 `~1 SUI` round-trip swap on Mainnet and records digests
 
 ## Phase 7 — Full Verification, Accessibility, Leak Gate & Ground-Truth Parity
-- [x] `P7.1` `typecheck` (13/13), `lint` (0 errors, 0 warnings), `build:web`, `verify:zero-rule-leak` (**PASS, `forensics.worker=17.4 KB` down from `541.7 KB`**), `verify:shaders`, `vitest run` (33 files, exit 0), `sui move test --coverage` (**27/27, 90.12%**)
+- [x] `P7.1` Full workspace rebuild, `typecheck`, `lint`, `verify:zero-rule-leak`, `verify:shaders`, `vitest run` (incl. `edgeHardeningDeep.test.ts` & 6/6 exploit replays), `sui move test --coverage`
 - [x] `P7.2` `scripts/run-security-audit.mjs` → `docs/evidence/security_audit_baseline.json` (`no-fake-fallbacks`, `zero-rule-leak`, `npm-audit`, `knip` PASS; local gitignored `.env` noted)
 - [x] `P7.3` Playwright E2E + `axe-core` WCAG 2.1 AA in real system Chrome (**16/16 PASS, 0 critical WCAG violations**; serious contrast/nested-interactive findings logged for follow-up UI polish)
 - [x] `P7.4` Live read-only `tools/provider-audit/verify-live-ground-truth.mjs` → `docs/evidence/ground_truth_report.json` (`LOFI`/`DEEP`/`WAL` exact match, DeepBook v3 `27` pools, `1,360` margin states)
 
 ## Phase 8 — Sui Funding / Grant Dossier, HackenProof Scope & Judge PDF v2
-- [x] `P8.1` Write `docs/grants/SUI_GRANT_AND_HYDROPOWER_PROPOSAL.md`
-- [x] `P8.2` Write `docs/grants/HACKENPROOF_SECURITY_FUND_SCOPE.md`
-- [x] `P8.3` Build `docs/GLACIER_Judge_QA_and_Mainnet_Readiness_v2.pdf`
+- [x] `P8.1` `docs/grants/SUI_GRANT_AND_HYDROPOWER_PROPOSAL.md`
+- [x] `P8.2` `docs/grants/HACKENPROOF_SECURITY_FUND_SCOPE.md`
+- [x] `P8.3` `docs/GLACIER_Judge_QA_and_Mainnet_Readiness_v2.pdf` (regenerated post-deepening with Page 3 wrap fixed)
