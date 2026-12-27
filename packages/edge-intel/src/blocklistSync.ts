@@ -50,7 +50,7 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (!res.ok) return null;
     const declaredLen = Number(res.headers.get('content-length') ?? '0');

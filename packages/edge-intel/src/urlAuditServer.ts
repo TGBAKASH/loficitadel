@@ -206,7 +206,7 @@ async function lookupCtCertRecency(regDomain: string): Promise<{ ageDays: number
     const res = await fetch(`https://crt.sh/?q=${encodeURIComponent(regDomain)}&output=json`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(3_500),
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (!res.ok) return { ageDays: null, proofUrl };
     const text = await res.text();

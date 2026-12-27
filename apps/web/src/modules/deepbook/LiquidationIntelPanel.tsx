@@ -65,10 +65,10 @@ export const LiquidationIntelPanel: React.FC = () => {
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
           'https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100',
         ).catch(() => fetchDeepBookMarginStatesLive({ network: 'mainnet', maxRiskRatio: 100 })),
-        fetchJsonWithEdgeFallback<unknown>(
-          '/api/edge/intel/scallop-market',
-          'https://sdk.api.scallop.io/api/market',
-        ),
+        fetch('https://sdk.api.scallop.io/api/market').then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return (await r.json()) as unknown;
+        }),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/navi-pools',
           'https://open-api.naviprotocol.io/api/navi/pools?env=prod',

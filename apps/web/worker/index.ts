@@ -115,8 +115,16 @@ async function cachedCoalescedUpstreamJson(
         headers: { Accept: 'application/json', ...(init.headers ?? {}) },
         ...(init.body ? { body: init.body } : {}),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-        redirect: 'error',
+        redirect: 'manual',
       });
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+        return {
+          status: 502,
+          body: JSON.stringify({ error: 'unexpected_redirect' }),
+          contentType: 'application/json; charset=utf-8',
+          asOfIso: new Date().toISOString(),
+        };
+      }
       const body = await readBoundedResponseText(upstreamRes);
       return {
         status: upstreamRes.status,
@@ -443,8 +451,11 @@ async function cachedUpstreamJson(
     headers: { Accept: 'application/json', ...(init.headers ?? {}) },
     ...(init.body ? { body: init.body } : {}),
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    redirect: 'error',
+    redirect: 'manual',
   });
+  if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+    return edgeJsonResponse({ error: 'unexpected_redirect' }, 502, requestOrigin, 'no-store');
+  }
   const body = await readBoundedResponseText(upstreamRes);
   const isNegCacheable = upstreamRes.status === 404 || upstreamRes.status === 429;
   const effectiveTtl = upstreamRes.ok ? ttlSec : isNegCacheable ? NEGATIVE_CACHE_TTL_SEC : 0;
@@ -687,7 +698,7 @@ export default {
             params: [txBytes.replace(/\s+/g, '')],
           }),
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'error',
+          redirect: 'manual',
         });
         const text = await readBoundedResponseText(rpcRes, MAX_UPSTREAM_BYTES);
         await bumpAggregateMetric(env, 'ptbsDryRun');
@@ -845,7 +856,7 @@ export default {
             {
               headers: { Accept: 'application/json;version=20230203' },
               signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-              redirect: 'error',
+              redirect: 'manual',
             },
           );
           if (!upRes.ok) {
@@ -997,7 +1008,7 @@ export default {
             },
           }),
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'error',
+          redirect: 'manual',
         });
         const gqlText = await readBoundedResponseText(gqlRes, MAX_UPSTREAM_BYTES);
         if (gqlRes.ok) {
@@ -1183,7 +1194,7 @@ export default {
           {
             headers: { Accept: 'application/json', Authorization: `Bearer ${inodraKey}` },
             signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-            redirect: 'error',
+            redirect: 'manual',
           },
         );
         const text = await readBoundedResponseText(upstream);
@@ -1489,11 +1500,11 @@ export default {
       const [poolsRes, statesRes] = await Promise.all([
         fetch('https://deepbook-indexer.mainnet.mystenlabs.com/get_pools', {
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'error',
+          redirect: 'manual',
         }),
         fetch('https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100', {
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'error',
+          redirect: 'manual',
         }),
       ]);
       if (!poolsRes.ok || !statesRes.ok) return;
