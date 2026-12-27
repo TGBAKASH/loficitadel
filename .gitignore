@@ -12,6 +12,10 @@ coverage/
 playwright-report/
 test-results/
 move/*/build/
+move/experimental/*/build/
+move/**/traces/
+move/**/.coverage_map
+move/**/coverage/
 
 # Environment & Secrets (NEVER commit real keys/tokens)
 .env
