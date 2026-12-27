@@ -1,0 +1,104 @@
+name: Security Scanners (Zero-Telemetry)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '23 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sec-scanners-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Install official Gitleaks binary (SHA-256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+      - name: Scan git history & working tree (redacted output)
+        run: /tmp/gitleaks git --redact --no-banner
+
+  osv-scanner:
+    name: Google OSV-Scanner CVEs
+    runs-on: ubuntu-latest
+    env:
+      OSV_VERSION: 2.8.1
+      OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install official OSV-Scanner binary (SHA-256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64" -o /tmp/osv-scanner
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+      - name: Scan lockfiles for CVEs (zero source uploaded)
+        run: /tmp/osv-scanner scan --recursive .
+
+  trivy-config:
+    name: Aqua Trivy Config & IaC
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      TRIVY_SKIP_UPDATE_CHECK: 'true'
+      TRIVY_DISABLE_TELEMETRY: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install official Trivy binary (SHA-256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tgz
+          echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+          chmod +x /tmp/trivy
+      - name: Offline config & Dockerfile misconfiguration scan
+        run: /tmp/trivy config --offline-scan --skip-version-check --severity HIGH,CRITICAL --exit-code 1 .
+
+  semgrep-invariants:
+    name: Semgrep Local Rules (--metrics=off)
+    runs-on: ubuntu-latest
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install Semgrep CLI
+        run: python -m pip install --upgrade "semgrep>=1.95.0,<2.0.0"
+      - name: Run GLACIER invariant & Move rules (telemetry off)
+        run: semgrep --metrics=off --config .semgrep/glacier-invariants.yml --config .semgrep/glacier-move.yml --error .
+
+  knip-and-pin-hygiene:
+    name: Knip Hygiene & CI SHA-Pin Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Verify every GH Action is SHA-pinned
+        run: node scripts/verify-ci-workflows.mjs
+      - name: Verify zero unused files and clean dependencies
+        run: npx knip --files --dependencies

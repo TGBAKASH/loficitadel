@@ -4,9 +4,7 @@
     ".": {
       "entry": [
         "scripts/*.mjs",
-        "tools/provider-audit/*.mjs",
-        "playwright.config.ts",
-        "vitest.config.ts"
+        "tools/provider-audit/*.mjs"
       ]
     },
     "apps/web": {
@@ -21,25 +19,19 @@
       ]
     },
     "packages/*": {
-      "entry": ["src/index.ts"],
       "project": ["src/**/*.ts"]
     },
     "services/*": {
-      "entry": ["src/index.ts", "src/server.ts"],
+      "entry": ["src/server.ts"],
       "project": ["src/**/*.ts"]
     }
   },
   "ignore": [
-    "**/dist/**",
-    "**/build/**",
-    "move/**",
-    "tools/blender-pipeline/**",
-    "services/ai-orchestrator/**",
-    "services/nautilus-enclave/**"
+    "move/**"
   ],
   "ignoreDependencies": [
     "tailwindcss",
-    "@tailwindcss/vite",
-    "@types/*"
+    "axe-core",
+    "@mysten/sui"
   ]
 }

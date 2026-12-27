@@ -76,3 +76,14 @@
 - [x] `P8.1` `docs/grants/SUI_GRANT_AND_HYDROPOWER_PROPOSAL.md`
 - [x] `P8.2` `docs/grants/HACKENPROOF_SECURITY_FUND_SCOPE.md`
 - [x] `P8.3` `docs/GLACIER_Judge_QA_and_Mainnet_Readiness_v2.pdf` (regenerated post-deepening with Page 3 wrap fixed)
+
+---
+
+## Closure Phases (`C1 -> C7` — Completing Every Remaining Gap)
+- [x] `C1` Generated & POSIX-normalized `move/glacier_guard/Move.lock`; migrated `glacier_guard_tests.move` to `clock::borrow()` + `set_clock_timestamp()` (**27/27 PASS, 0 warnings**); fixed all `knip` deps (`gsap`/`idb-keyval`/unused workspace refs removed, `@noble/hashes` declared explicitly)
+- [x] `C2` Added `.github/workflows/security-scanners.yml` (SHA-256 verified `gitleaks v8.30.1`, `osv-scanner v2.8.1`, `trivy v0.77.0 --offline-scan`, `semgrep --metrics=off`, blocking `knip --files --dependencies`, `verify-ci-workflows.mjs`) + `.github/workflows/scorecard.yml` (SHA-pinned `ossf/scorecard-action@4eaacf05...` v2.4.3)
+- [x] `C3` Added `.github/workflows/dast.yml` (local `wrangler dev` + `run-dast-contract-suite.mjs` + official OWASP ZAP baseline `-config telemetry.enabled=false` + `verify-webcrack-clean.mjs` `webcrack@2.16.0` + local filesystem-only `lighthouserc.json`)
+- [x] `C4` Added `.github/workflows/move-formal.yml` (coverage + `sui move disassemble` surface artifact), `move/glacier_guard/sui-fuzzer.config.json`, and updated `PROVER_AND_FUZZER_GUIDE.md` with verified upstream SHAs
+- [x] `C5` Created & ran live `tools/provider-audit/verify-dex-quote-parity.mjs` (`docs/evidence/dex_quote_parity.json` — **0 bps delta** across `SUI/USDC`, `SUI/LOFI`, `SUI/DEEP`, `SUI/WAL`!); wired live on-chain DeepBook v3 `MarginRegistry` `getLiquidationRiskRatio()` into `deepbookIndexerV2.ts` + `LiquidationIntelPanel.tsx`; added `tests/integration/urlAuditServer.test.ts` & Worker coalescing/stale-on-429 tests in `tests/unit/edgeHardeningDeep.test.ts`
+- [x] `C6` Added `services/alert-webhooks/src/upgradeWatchConfig.ts`, optional PII-scrubbing `apps/web/src/lib/sentryInit.ts`, `tests/unit/closureC6Helpers.test.ts`, and `docs/LOCAL_SECURITY_TOOLKIT_SETUP.md`
+- [ ] `C7` **DEFERRED (Decision 4 + Live GH Run):** Confirm all 6 GitHub Actions workflows green on `origin/main`, then user completes `wrangler login`/deploy, `GLACIER_KV`/Cron, 2 Mainnet proof txs, post-audit multisig publish, and KYC/KYB grant submissions

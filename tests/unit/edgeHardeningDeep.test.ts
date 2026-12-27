@@ -142,4 +142,36 @@ describe('Deepened Cloudflare Edge Worker endpoints', () => {
     expect(json.points[0]!.positionCount).toBe(1);
     expect(json.points[0]!.longDebtUsd).toBeGreaterThan(250);
   });
+
+  it('coalesces concurrent gecko-screener fetches and serves stale-on-429 with X-Glacier-Stale: 1', async () => {
+    _resetEdgeRateLimiterForTests();
+    let calls = 0;
+    let mode: 'ok' | '429' = 'ok';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 30));
+      if (mode === '429') return new Response('rate limited', { status: 429 });
+      return new Response(JSON.stringify({ data: [{ id: 'sui-network_0xpool1' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const kv = makeKv();
+    const env = makeEnv(kv);
+    const reqUrl = 'https://loficitadel.tgbakash64.workers.dev/api/edge/market/gecko-screener?feed=new_pools';
+    const concurrent = await Promise.all(
+      Array.from({ length: 5 }, () => worker.fetch(new Request(reqUrl), env)),
+    );
+    expect(concurrent.every((r) => r.status === 200)).toBe(true);
+    expect(calls).toBe(1);
+
+    // Next call simulates upstream 429 -> must return last-good snapshot tagged stale!
+    mode = '429';
+    const staleRes = await worker.fetch(new Request(reqUrl), env);
+    fetchMock.mockRestore();
+    expect(staleRes.status).toBe(200);
+    expect(staleRes.headers.get('x-glacier-stale')).toBe('1');
+    expect(staleRes.headers.get('x-glacier-as-of')).toBeTruthy();
+  });
 });

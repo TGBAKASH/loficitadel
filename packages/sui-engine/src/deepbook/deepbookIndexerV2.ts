@@ -1,6 +1,7 @@
 import type { L2BookSnapshot } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { fetchDeepBookOrderbookLive } from '../live/deepbookLiveClient.js';
+import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 
 /**
  * DeepBook v3 Complete Mainnet/Testnet Indexer Client (`deepbookIndexerV2.ts`).
@@ -532,6 +533,40 @@ export async function fetchDeepBookOhlcvLive(
     endpointUsed,
     outlierCount: filtered.filter((c) => c.outlierFlagged).length,
   };
+}
+
+const marginRatioCache = new Map<string, { at: number; value: number }>();
+
+/**
+ * Fetches the authoritative per-pool `liquidationRiskRatio` directly from DeepBook v3's
+ * on-chain `MarginRegistry` via Sui gRPC `simulateTransaction` (zero API keys, 5-min cache).
+ */
+export async function fetchDeepBookOnChainLiquidationRatioLive(
+  poolKey: string,
+  network: SuiNetwork = 'mainnet',
+): Promise<{ ratio: number; source: 'onchain_margin_registry' | 'default_fallback' }> {
+  const key = `${network}:${poolKey.toUpperCase()}`;
+  const hit = marginRatioCache.get(key);
+  if (hit && Date.now() - hit.at < 300_000) {
+    return { ratio: hit.value, source: 'onchain_margin_registry' };
+  }
+  try {
+    const [{ DeepBookClient }] = await Promise.all([import('@mysten/deepbook-v3')]);
+    const client = sharedSuiTransport.getGrpcClient(network);
+    const db = new DeepBookClient({
+      client,
+      address: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      network,
+    });
+    const ratio = await db.getLiquidationRiskRatio(poolKey.toUpperCase());
+    if (Number.isFinite(ratio) && ratio >= 1.01 && ratio <= 3.0) {
+      marginRatioCache.set(key, { at: Date.now(), value: ratio });
+      return { ratio, source: 'onchain_margin_registry' };
+    }
+  } catch {
+    // Graceful fallback if gRPC endpoint temporarily throttles
+  }
+  return { ratio: 1.1, source: 'default_fallback' };
 }
 
 /**

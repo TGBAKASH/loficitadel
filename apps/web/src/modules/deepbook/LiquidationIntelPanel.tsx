@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, Layers, RefreshCw } from 'lucide-react';
 import {
   computeMarginLiquidationLevels,
   fetchDeepBookMarginStatesLive,
+  fetchDeepBookOnChainLiquidationRatioLive,
   fetchDeepBookPoolsLive,
   formatTokenPriceUsd,
   formatUsdCompact,
@@ -42,6 +43,7 @@ async function fetchJsonWithEdgeFallback<T>(edgePath: string, directUrl: string,
 export const LiquidationIntelPanel: React.FC = () => {
   const [selectedPair, setSelectedPair] = React.useState<string>('SUI_USDC');
   const [rLiq, setRLiq] = React.useState<number>(1.1);
+  const [onChainRLiq, setOnChainRLiq] = React.useState<{ ratio: number; source: 'onchain_margin_registry' | 'default_fallback' } | null>(null);
   const [showFullRange, setShowFullRange] = React.useState<boolean>(false);
   const [oiHistoryPoints, setOiHistoryPoints] = React.useState<Array<{ tsIso: string; longDebtUsd: number; shortDebtUsd: number; positionCount: number }>>([]);
   const [oiHistoryStorage, setOiHistoryStorage] = React.useState<string>('unbound');
@@ -193,6 +195,18 @@ export const LiquidationIntelPanel: React.FC = () => {
     };
   }, [selectedPair]);
 
+  React.useEffect(() => {
+    let active = true;
+    void fetchDeepBookOnChainLiquidationRatioLive(selectedPair, 'mainnet').then((res) => {
+      if (!active) return;
+      setOnChainRLiq(res);
+      setRLiq(res.ratio);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedPair]);
+
   const activePoolId = poolIdByName[selectedPair] ?? '';
   const activeSpot = spotPriceByPair[selectedPair] ?? 0;
   // Never display ALL margin pairs under a single pair heading while poolIdByName is still loading.
@@ -290,8 +304,13 @@ export const LiquidationIntelPanel: React.FC = () => {
           </span>
         </div>
 
-        <label className="tabular-mono flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-primary)' }} title="Stress-test override around DeepBook v3 default liquidation risk ratio (1.10x).">
-          <span style={{ color: 'var(--text-muted)' }}>What-If R_liq</span>
+        <label className="tabular-mono flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-primary)' }} title="Stress-test override around DeepBook v3 on-chain MarginRegistry liquidation risk ratio.">
+          <span style={{ color: 'var(--text-muted)' }}>
+            What-If R_liq
+            {onChainRLiq?.source === 'onchain_margin_registry'
+              ? ` (on-chain ${onChainRLiq.ratio.toFixed(2)}×)`
+              : ''}
+          </span>
           <input
             type="range"
             min={1.05}
@@ -303,6 +322,16 @@ export const LiquidationIntelPanel: React.FC = () => {
             className="w-24 accent-[var(--accent)]"
           />
           <strong>{rLiq.toFixed(2)}×</strong>
+          {onChainRLiq && Math.abs(rLiq - onChainRLiq.ratio) > 0.001 && (
+            <button
+              type="button"
+              onClick={() => setRLiq(onChainRLiq.ratio)}
+              className="rounded px-1.5 py-0.5 text-[9.5px] underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              Reset
+            </button>
+          )}
         </label>
       </div>
 

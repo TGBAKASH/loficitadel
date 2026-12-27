@@ -9,6 +9,7 @@ export default defineConfig({
       '@lofi-citadel/pqc-core': path.resolve(__dirname, 'packages/pqc-core/src/index.ts'),
       '@lofi-citadel/walrus-sdk': path.resolve(__dirname, 'packages/walrus-sdk/src/index.ts'),
       '@lofi-citadel/edge-intel': path.resolve(__dirname, 'packages/edge-intel/src/index.ts'),
+      '@lofi-citadel/alert-webhooks': path.resolve(__dirname, 'services/alert-webhooks/src/index.ts'),
       '@lofi-citadel/sui-engine/move-analyzer': path.resolve(__dirname, 'packages/sui-engine/src/forensics/moveBytecodePure.ts'),
       '@lofi-citadel/sui-engine': path.resolve(__dirname, 'packages/sui-engine/src/index.ts'),
     },

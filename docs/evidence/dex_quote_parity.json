@@ -1,0 +1,39 @@
+{
+  "generatedAtIso": "2026-12-27T11:36:45.990Z",
+  "thresholdBps": 300,
+  "allOk": true,
+  "pairs": [
+    {
+      "pair": "SUI -> USDC",
+      "amountIn": 10,
+      "cetusOut": 5.737673,
+      "aftermathOut": 5.737552,
+      "deltaBps": 0,
+      "status": "PARITY_OK"
+    },
+    {
+      "pair": "SUI -> LOFI",
+      "amountIn": 10,
+      "cetusOut": 1172.34358,
+      "aftermathOut": 1172.367973,
+      "deltaBps": 0,
+      "status": "PARITY_OK"
+    },
+    {
+      "pair": "SUI -> DEEP",
+      "amountIn": 10,
+      "cetusOut": 561.546103,
+      "aftermathOut": 561.527527,
+      "deltaBps": 0,
+      "status": "PARITY_OK"
+    },
+    {
+      "pair": "SUI -> WAL",
+      "amountIn": 10,
+      "cetusOut": 297.258175,
+      "aftermathOut": 297.265371,
+      "deltaBps": 0,
+      "status": "PARITY_OK"
+    }
+  ]
+}

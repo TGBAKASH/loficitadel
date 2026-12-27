@@ -1,0 +1,18 @@
+{
+  "use_ui": false,
+  "nb_threads": 4,
+  "seed": 42,
+  "contract": "./move/glacier_guard",
+  "target_module": "guard_vault",
+  "target_functions": [
+    "create_vault",
+    "authorize_and_consume",
+    "pause_vault",
+    "unpause_vault",
+    "revoke_vault",
+    "anchor_audit_receipt",
+    "set_registry_paused",
+    "migrate_registry"
+  ],
+  "max_iterations": 50000
+}

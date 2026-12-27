@@ -23,6 +23,7 @@
     "@lofi-citadel/math-physics": "1.0.0",
     "@lofi-citadel/shared-types": "1.0.0",
     "@mysten/deepbook-v3": "^3.5.0",
-    "@mysten/sui": "^3.2.0"
+    "@mysten/sui": "^3.2.0",
+    "@noble/hashes": "^2.5.1"
   }
 }

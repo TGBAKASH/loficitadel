@@ -1,0 +1,82 @@
+name: DAST (OWASP ZAP) & Anti-RE (webcrack)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '11 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wrangler-dast-and-zap:
+    name: Edge Worker DAST + OWASP ZAP Baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - name: Boot local Cloudflare Worker & run header/CORS/429 contract suite
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
+          WPID=$!
+          trap 'kill $WPID || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/api/edge/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          GLACIER_DAST_URL=http://127.0.0.1:8787 node scripts/run-dast-contract-suite.mjs
+      - name: Run official OWASP ZAP baseline (telemetry disabled)
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --port 8788 > /tmp/wrangler-zap.log 2>&1 &
+          WPID=$!
+          trap 'kill $WPID || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8788/api/edge/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          mkdir -p /tmp/zap-out
+          docker run --rm --network host \
+            -v /tmp/zap-out:/zap/wrk:rw \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://127.0.0.1:8788 \
+            -z "-config telemetry.enabled=false" \
+            -J zap-report.json \
+            -I
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: zap-baseline-report
+          path: /tmp/zap-out/zap-report.json
+          retention-days: 14
+
+  webcrack-and-lighthouse:
+    name: webcrack Anti-RE Check & Local Lighthouse-CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - name: Run empirical webcrack decompiler leak test on dist chunks
+        run: node scripts/verify-webcrack-clean.mjs
+      - name: Run Lighthouse-CI locally (filesystem only, zero uploads)
+        run: |
+          npm install --no-save @lhci/cli@0.14.0
+          npx lhci autorun --config=./lighthouserc.json

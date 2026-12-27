@@ -14,7 +14,6 @@
     "@fastify/cors": "^11.0.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.0",
-    "@lofi-citadel/math-physics": "1.0.0",
     "@lofi-citadel/pqc-core": "1.0.0",
     "@lofi-citadel/shared-types": "1.0.0",
     "@lofi-citadel/sui-engine": "1.0.0",

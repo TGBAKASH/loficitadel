@@ -1,5 +1,9 @@
 # `glacier_guard` — Formal Verification (`sui-prover`) & Fuzzing (`sui-fuzzer`) Guide
 
+> Verified upstream tool commits (read-only metadata checked 2026-12-27):
+> - `asymptotic-code/sui-prover`: `ec5e3913529144a7902dabfb1265983463aaac97`
+> - `FuzzingLabs/sui-fuzzer`: `3edc451dbe3da0eedd1e5a86288d62c75e02cdf4`
+
 ## Core Security Invariants to Prove / Fuzz
 1. **Daily Spend Conservation:** Across any sequence of `authorize_and_consume` calls within one 24h window (`now < last_reset_ms + 86_400_000`), `spent_today_mist <= daily_spend_cap_mist` and `spent_today_mist` is monotonically non-decreasing.
 2. **Nonce Uniqueness:** No two successful `authorize_and_consume` invocations may share the same `nonce`.
@@ -8,20 +12,27 @@
 5. **Version Gate:** After `migrate_registry(reg, &admin, v)` where `v > CURRENT_VERSION`, version-checked mutators abort with `EWrongVersion`.
 6. **Receipt Immutability:** Once `receipt_sha256` is inserted into `GuardRegistry::receipts`, duplicate anchoring aborts with `EDuplicateReceipt`.
 
-## Trusted Official-Org Commands (Run on Linux / WSL 2)
+## Exact Verified Commands (Linux / macOS / WSL 2)
 ```bash
-# 1. Official Sui CLI Move tests + line/branch coverage
+# 1. Official Sui CLI Move tests + line/branch coverage (zero deprecation warnings)
 sui move test --path move/glacier_guard --coverage
 sui move coverage summary --path move/glacier_guard
 
-# 2. Disassemble bytecode to confirm zero unintended public entry points
+# 2. Disassemble bytecode to audit exact exposed public surface
 sui move disassemble move/glacier_guard/build/glacier_guard/bytecode_modules/guard_vault.mv
 
 # 3. Formal verification via Asymptotic Sui Prover (Boogie + Z3)
-# Repo: https://github.com/asymptotic-code/sui-prover
-sui prover --path move/glacier_guard
+# Official README recommends Homebrew + sibling specs/ package:
+brew install asymptotic-code/sui-prover/sui-prover
+# Sibling spec template:
+#   workspace/glacier_guard/Move.toml
+#   workspace/glacier_guard_specs/sources/guard_vault_specs.move
+#   (uses #[mode(spec), ext(spec(prove, target = glacier_guard::guard_vault::authorize_and_consume))])
 
 # 4. Stateful coverage-guided fuzzing via FuzzingLabs sui-fuzzer
-# Repo: https://github.com/FuzzingLabs/sui-fuzzer
-sui-fuzzer fuzz --path move/glacier_guard
+git clone --recursive https://github.com/FuzzingLabs/sui-fuzzer.git
+# Run stateful fuzzing using move/glacier_guard/sui-fuzzer.config.json
+make CONFIG_PATH="../loficitadel/move/glacier_guard/sui-fuzzer.config.json" \
+  TARGET_MODULE="guard_vault" \
+  TARGET_FUNCTIONS="create_vault,authorize_and_consume,pause_vault,unpause_vault,revoke_vault,anchor_audit_receipt"
 ```

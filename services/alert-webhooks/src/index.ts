@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+export { GLACIER_MAINNET_WATCH_CONFIG, sanitizeAlertSummary, type GlacierUpgradeWatchConfig } from './upgradeWatchConfig.js';
 
 /**
  * Outbound Alert Webhooks Dispatcher (`alert-webhooks`):
