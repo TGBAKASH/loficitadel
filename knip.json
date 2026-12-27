@@ -1,0 +1,45 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs",
+        "tools/provider-audit/*.mjs",
+        "playwright.config.ts",
+        "vitest.config.ts"
+      ]
+    },
+    "apps/web": {
+      "entry": [
+        "src/main.tsx",
+        "worker/index.ts",
+        "src/workers/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "worker/**/*.ts"
+      ]
+    },
+    "packages/*": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "services/*": {
+      "entry": ["src/index.ts", "src/server.ts"],
+      "project": ["src/**/*.ts"]
+    }
+  },
+  "ignore": [
+    "**/dist/**",
+    "**/build/**",
+    "move/**",
+    "tools/blender-pipeline/**",
+    "services/ai-orchestrator/**",
+    "services/nautilus-enclave/**"
+  ],
+  "ignoreDependencies": [
+    "tailwindcss",
+    "@tailwindcss/vite",
+    "@types/*"
+  ]
+}

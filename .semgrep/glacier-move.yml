@@ -1,0 +1,27 @@
+rules:
+  - id: glacier-move-no-raw-sender-admin-check
+    message: "Prefer Capability pattern (AdminCap / PolicyOwnerCap) over raw tx_context::sender(ctx) == @addr checks."
+    severity: WARNING
+    languages: [generic]
+    paths:
+      include:
+        - "move/glacier_guard/sources/*.move"
+    pattern-regex: sender\(ctx\)\s*==\s*@0x
+
+  - id: glacier-move-no-unchecked-left-shift-guard
+    message: "Audit any bit-shift overflow guard carefully (Cetus integer-mate checked_shlw class bug)."
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "move/**/*.move"
+    pattern-regex: 0x[Ff]{16,}\s*<<
+
+  - id: glacier-move-no-init-share-mutable-without-version
+    message: "Ensure shared objects include an explicit `version: u64` field for safe upgrades."
+    severity: INFO
+    languages: [generic]
+    paths:
+      include:
+        - "move/glacier_guard/sources/*.move"
+    pattern-regex: transfer::share_object

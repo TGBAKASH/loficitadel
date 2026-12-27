@@ -1,0 +1,69 @@
+rules:
+  - id: glacier-no-wildcard-cors
+    message: "GLACIER Worker must never emit wildcard Access-Control-Allow-Origin: *."
+    severity: ERROR
+    languages: [typescript, javascript]
+    pattern-regex: Access-Control-Allow-Origin['"]?\s*[:=,\s]\s*['"]\*['"]
+
+  - id: glacier-no-dangerously-set-inner-html
+    message: "Avoid dangerouslySetInnerHTML in React components (XSS risk)."
+    severity: ERROR
+    languages: [typescript, javascript]
+    pattern: dangerouslySetInnerHTML
+
+  - id: glacier-no-eval-or-new-function
+    message: "Dynamic eval/Function execution is forbidden."
+    severity: ERROR
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+
+  - id: glacier-no-browser-import-edge-intel
+    message: "Browser UI must never import server-only @lofi-citadel/edge-intel rules/weights."
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths:
+      include:
+        - apps/web/src/**
+    pattern-regex: from\s+['"]@lofi-citadel/edge-intel
+
+  - id: glacier-no-math-random-in-security-or-crypto
+    message: "Use crypto.getRandomValues / deterministic seeds, never Math.random() in security, PQC, or forensics logic."
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths:
+      include:
+        - packages/pqc-core/**
+        - packages/edge-intel/**
+        - packages/sui-engine/src/tribunal/**
+        - packages/sui-engine/src/forensics/**
+        - apps/web/worker/**
+    pattern: Math.random()
+
+  - id: glacier-no-env-response-echo
+    message: "Never serialize env bindings or secrets into HTTP responses."
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths:
+      include:
+        - apps/web/worker/**
+    pattern-regex: JSON\.stringify\([^)]*\benv\b
+
+  - id: glacier-fetch-requires-timeout-in-worker
+    message: "All outbound fetch() calls in Cloudflare Worker should bound execution with AbortSignal.timeout(...) and avoid following untrusted redirects."
+    severity: WARNING
+    languages: [typescript]
+    paths:
+      include:
+        - apps/web/worker/**
+    patterns:
+      - pattern: fetch($URL, $OPTS)
+      - pattern-not: fetch($URL, { ..., signal: $SIG, ... })
+
+  - id: glacier-no-hardcoded-privkey-prefix
+    message: "Potential hardcoded Sui/API secret detected."
+    severity: ERROR
+    languages: [typescript, javascript, python, json]
+    pattern-regex: (suiprivkey1[0-9a-z]{40,}|indr_pat_[A-Za-z0-9_-]{32,}|tide_(?:live|test)_[A-Za-z0-9_-]{24,})

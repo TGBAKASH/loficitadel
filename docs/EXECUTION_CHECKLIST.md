@@ -28,7 +28,7 @@
 - [x] `P1.2` Add `knip.json`, `.semgrep/glacier-invariants.yml`, `.semgrep/glacier-move.yml` (no untrusted third-party scripts)
 - [x] `P1.3` Add `tests/e2e/glacier-a11y-audit.spec.ts` (`AxeBuilder` WCAG 2.1 AA across core routes)
 - [x] `P1.4` Add `scripts/run-security-audit.mjs` orchestrator (local-only / `--metrics=off` / `--offline-scan`)
-- [~] `P1.5` Run baseline scans + manual Trail-of-Bits-style logic review (`audit-context-building`, `sharp-edges`, `entry-point-analyzer`) → write `docs/SECURITY_AND_LOGIC_AUDIT_BASELINE.md`
+- [x] `P1.5` Run baseline scans + manual Trail-of-Bits-style logic review (`audit-context-building`, `sharp-edges`, `entry-point-analyzer`) → write `docs/SECURITY_AND_LOGIC_AUDIT_BASELINE.md`
 
 ## Phase 2 — All 8 Judge-Proof Data, Forensics & Accuracy Upgrades
 - [ ] `P2.1` Purge remaining synthetic PRNG `$3.42` orderbook & route helpers from `bookClient.ts`, `useCitadelStore.ts`, `squadPlanner.ts`
