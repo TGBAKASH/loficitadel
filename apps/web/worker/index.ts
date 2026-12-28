@@ -509,6 +509,22 @@ function tideHeaders(env: Env): Record<string, string> {
   return key ? { 'x-api-key': key } : {};
 }
 
+async function readJsonBounded<T>(request: Request, maxBytes = 16_384): Promise<{ ok: true; data: T } | { ok: false; status: number; code: string }> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false, status: 413, code: 'payload_too_large' };
+  }
+  const text = await request.text();
+  if (text.length > maxBytes) {
+    return { ok: false, status: 413, code: 'payload_too_large' };
+  }
+  try {
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch {
+    return { ok: false, status: 400, code: 'invalid_json' };
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -829,22 +845,20 @@ export default {
       type InflowCandidate = { poolAddress: string; coinType?: string; symbol?: string };
       let candidates: InflowCandidate[] = [];
       if (request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { pools?: Array<{ poolAddress?: string; coinType?: string; symbol?: string }> };
-          if (Array.isArray(body.pools)) {
-            for (const item of body.pools) {
-              const p = String(item?.poolAddress ?? '').trim().toLowerCase();
-              if (SUI_ADDR_RE.test(p)) {
-                candidates.push({
-                  poolAddress: p,
-                  coinType: typeof item?.coinType === 'string' && COIN_TYPE_RE.test(item.coinType.trim()) ? item.coinType.trim() : undefined,
-                  symbol: typeof item?.symbol === 'string' ? item.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) : undefined,
-                });
-              }
+        const parsed = await readJsonBounded<{ pools?: Array<{ poolAddress?: string; coinType?: string; symbol?: string }> }>(request, 16_384);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        if (Array.isArray(body.pools)) {
+          for (const item of body.pools) {
+            const p = String(item?.poolAddress ?? '').trim().toLowerCase();
+            if (SUI_ADDR_RE.test(p)) {
+              candidates.push({
+                poolAddress: p,
+                coinType: typeof item?.coinType === 'string' && COIN_TYPE_RE.test(item.coinType.trim()) ? item.coinType.trim() : undefined,
+                symbol: typeof item?.symbol === 'string' ? item.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) : undefined,
+              });
             }
           }
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_json' }, 400, originHeader);
         }
       } else {
         const rawPools = (url.searchParams.get('pools') ?? '').trim();
@@ -1310,154 +1324,142 @@ export default {
       }
 
       if (url.pathname === '/api/edge/ai/interrogate' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { target?: string; coinType?: string; packageId?: string; network?: 'mainnet' | 'testnet' };
-          const target = String(body.target ?? body.coinType ?? body.packageId ?? '').trim();
-          const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
-          if (!target || target.length > 220) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
+        const parsed = await readJsonBounded<{ target?: string; coinType?: string; packageId?: string; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        const target = String(body.target ?? body.coinType ?? body.packageId ?? '').trim();
+        const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
+        if (!target || target.length > 220) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
 
-          const cacheKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/ai/interrogate', [
-            ['net', network],
-            ['t', target.toLowerCase()],
-          ]);
-          const cacheStore = getCacheStore();
-          if (cacheStore) {
-            const hit = await cacheStore.match(new Request(cacheKeyUrl, { method: 'GET' }));
-            if (hit) return withCorsHeaders(hit, originHeader);
-          }
-
-          const report = await runContractInterrogation(env, target, network);
-          await bumpAggregateMetric(env, 'coinsScanned');
-          if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
-          const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
-          if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
-          return res;
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        const cacheKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/ai/interrogate', [
+          ['net', network],
+          ['t', target.toLowerCase()],
+        ]);
+        const cacheStore = getCacheStore();
+        if (cacheStore) {
+          const hit = await cacheStore.match(new Request(cacheKeyUrl, { method: 'GET' }));
+          if (hit) return withCorsHeaders(hit, originHeader);
         }
+
+        const report = await runContractInterrogation(env, target, network);
+        await bumpAggregateMetric(env, 'coinsScanned');
+        if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
+        const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
+        if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
+        return res;
       }
 
       if (url.pathname === '/api/edge/ai/intent-ptb' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { prompt?: string; connectedAddress?: string | null; network?: 'mainnet' | 'testnet' };
-          const prompt = String(body.prompt ?? '').trim();
-          if (!prompt || prompt.length > 500) return edgeJsonResponse({ error: 'invalid_prompt' }, 400, originHeader);
-          const result = await runIntentToPtbPlanner(env, prompt, {
-            connectedAddress: body.connectedAddress ?? null,
-            network: body.network === 'testnet' ? 'testnet' : 'mainnet',
-          });
-          if (result.status === 'SENTINEL_VETO') await bumpAggregateMetric(env, 'threatsFlagged');
-          return edgeJsonResponse(result, 200, originHeader, 'no-store');
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
-        }
+        const parsed = await readJsonBounded<{ prompt?: string; connectedAddress?: string | null; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        const prompt = String(body.prompt ?? '').trim();
+        if (!prompt || prompt.length > 500) return edgeJsonResponse({ error: 'invalid_prompt' }, 400, originHeader);
+        const result = await runIntentToPtbPlanner(env, prompt, {
+          connectedAddress: body.connectedAddress ?? null,
+          network: body.network === 'testnet' ? 'testnet' : 'mainnet',
+        });
+        if (result.status === 'SENTINEL_VETO') await bumpAggregateMetric(env, 'threatsFlagged');
+        return edgeJsonResponse(result, 200, originHeader, 'no-store');
       }
 
       if (url.pathname === '/api/edge/ai/squad-stream' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { targetId?: string; query?: string; network?: 'mainnet' | 'testnet' };
-          const target = String(body.targetId ?? body.query ?? 'LOFI').trim().slice(0, 200);
-          const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
-          const stream = createSquadDebateSseStream(env, target, network);
-          const h = baseSecurityHeaders(false);
-          h.set('Content-Type', 'text/event-stream; charset=utf-8');
-          h.set('Cache-Control', 'no-cache, no-transform');
-          return withCorsHeaders(new Response(stream, { status: 200, headers: h }), originHeader);
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
-        }
+        const parsed = await readJsonBounded<{ targetId?: string; query?: string; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        const target = String(body.targetId ?? body.query ?? 'LOFI').trim().slice(0, 200);
+        const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
+        const stream = createSquadDebateSseStream(env, target, network);
+        const h = baseSecurityHeaders(false);
+        h.set('Content-Type', 'text/event-stream; charset=utf-8');
+        h.set('Cache-Control', 'no-cache, no-transform');
+        return withCorsHeaders(new Response(stream, { status: 200, headers: h }), originHeader);
       }
 
       if (url.pathname === '/api/edge/ai/roast-card' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as {
-            mode?: 'roast' | 'flex';
-            kind?: 'wallet' | 'coin';
-            label?: string;
-            reclaimableSui?: number;
-            spamDodged?: number;
-            objectsCount?: number;
-            liquidityUsd?: number;
-            verdict?: string;
-          };
-          const out = await runRoastOrFlexCard(env, {
-            mode: body.mode === 'flex' ? 'flex' : 'roast',
-            kind: body.kind === 'coin' ? 'coin' : 'wallet',
-            label: String(body.label ?? 'Sui Target'),
-            reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
-            spamDodged: Number(body.spamDodged ?? 0) || 0,
-            objectsCount: Number(body.objectsCount ?? 0) || 0,
-            liquidityUsd: Number(body.liquidityUsd ?? 0) || 0,
-            verdict: typeof body.verdict === 'string' ? body.verdict : undefined,
-          });
-          return edgeJsonResponse(out, 200, originHeader, 'no-store');
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
-        }
+        const parsed = await readJsonBounded<{
+          mode?: 'roast' | 'flex';
+          kind?: 'wallet' | 'coin';
+          label?: string;
+          reclaimableSui?: number;
+          spamDodged?: number;
+          objectsCount?: number;
+          liquidityUsd?: number;
+          verdict?: string;
+        }>(request, 8_192);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        const out = await runRoastOrFlexCard(env, {
+          mode: body.mode === 'flex' ? 'flex' : 'roast',
+          kind: body.kind === 'coin' ? 'coin' : 'wallet',
+          label: String(body.label ?? 'Sui Target'),
+          reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
+          spamDodged: Number(body.spamDodged ?? 0) || 0,
+          objectsCount: Number(body.objectsCount ?? 0) || 0,
+          liquidityUsd: Number(body.liquidityUsd ?? 0) || 0,
+          verdict: typeof body.verdict === 'string' ? body.verdict : undefined,
+        });
+        return edgeJsonResponse(out, 200, originHeader, 'no-store');
       }
 
       if (url.pathname === '/api/edge/v1/agent-check' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { target?: string; network?: 'mainnet' | 'testnet' };
-          const target = String(body.target ?? '').trim();
-          if (!target || target.length > 320) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
-          if (/^https?:\/\//i.test(target)) {
-            const urlRep = await auditWebsiteUrlServer(target);
-            return edgeJsonResponse(
-              {
-                ok: true,
-                kind: 'url',
-                verdict: urlRep.verdict,
-                safeToProceed: urlRep.verdict === 'OFFICIAL' || urlRep.verdict === 'LOOKS_CLEAN',
-                summary: urlRep.recommendation,
-                mystenBlocklist: urlRep.intelSources.mystenBlocklist,
-              },
-              200,
-              originHeader,
-              'public, max-age=60',
-            );
-          }
-          const report = await runContractInterrogation(env, target, body.network === 'testnet' ? 'testnet' : 'mainnet');
+        const parsed = await readJsonBounded<{ target?: string; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+        const body = parsed.data;
+        const target = String(body.target ?? '').trim();
+        if (!target || target.length > 320) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
+        if (/^https?:\/\//i.test(target)) {
+          const urlRep = await auditWebsiteUrlServer(target);
           return edgeJsonResponse(
             {
               ok: true,
-              kind: 'contract',
-              verdict: report.verdict,
-              safeToProceed: report.verdict === 'CLEAN_IMMUTABLE',
-              provenance: report.provenance,
-              summary: report.plainSummary,
-              evidence: report.evidenceSummary,
-              disclaimer: report.disclaimer,
+              kind: 'url',
+              verdict: urlRep.verdict,
+              safeToProceed: urlRep.verdict === 'OFFICIAL' || urlRep.verdict === 'LOOKS_CLEAN',
+              summary: urlRep.recommendation,
+              mystenBlocklist: urlRep.intelSources.mystenBlocklist,
             },
             200,
             originHeader,
             'public, max-age=60',
           );
-        } catch {
-          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
         }
+        const report = await runContractInterrogation(env, target, body.network === 'testnet' ? 'testnet' : 'mainnet');
+        return edgeJsonResponse(
+          {
+            ok: true,
+            kind: 'contract',
+            verdict: report.verdict,
+            safeToProceed: report.verdict === 'CLEAN_IMMUTABLE',
+            provenance: report.provenance,
+            summary: report.plainSummary,
+            evidence: report.evidenceSummary,
+            disclaimer: report.disclaimer,
+          },
+          200,
+          originHeader,
+          'public, max-age=60',
+        );
       }
     }
 
     if (url.pathname === '/api/edge/v1/blocklist-check' && request.method === 'POST') {
-      try {
-        const body = (await request.json()) as {
-          domains?: string[];
-          objects?: string[];
-          packages?: string[];
-          coins?: string[];
-        };
-        const res = await checkMystenBlocklists({
-          domains: Array.isArray(body.domains) ? body.domains : undefined,
-          objects: Array.isArray(body.objects) ? body.objects : undefined,
-          packages: Array.isArray(body.packages) ? body.packages : undefined,
-          coins: Array.isArray(body.coins) ? body.coins : undefined,
-        });
-        if (res.anyBlocked) await bumpAggregateMetric(env, 'threatsFlagged');
-        return edgeJsonResponse({ ok: true, ...res }, 200, originHeader, 'public, max-age=60');
-      } catch {
-        return edgeJsonResponse({ error: 'invalid_json' }, 400, originHeader);
-      }
+      const parsed = await readJsonBounded<{
+        domains?: string[];
+        objects?: string[];
+        packages?: string[];
+        coins?: string[];
+      }>(request, 65_536);
+      if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
+      const body = parsed.data;
+      const res = await checkMystenBlocklists({
+        domains: Array.isArray(body.domains) ? body.domains : undefined,
+        objects: Array.isArray(body.objects) ? body.objects : undefined,
+        packages: Array.isArray(body.packages) ? body.packages : undefined,
+        coins: Array.isArray(body.coins) ? body.coins : undefined,
+      });
+      if (res.anyBlocked) await bumpAggregateMetric(env, 'threatsFlagged');
+      return edgeJsonResponse({ ok: true, ...res }, 200, originHeader, 'public, max-age=60');
     }
 
     if (url.pathname === '/api/edge/v1/coin-xray') {
