@@ -174,4 +174,39 @@ describe('Deepened Cloudflare Edge Worker endpoints', () => {
     expect(staleRes.headers.get('x-glacier-stale')).toBe('1');
     expect(staleRes.headers.get('x-glacier-as-of')).toBeTruthy();
   });
+
+  it('validates /api/edge/intel/cetus-pools mode, clamps limit, maps top_vol to -vol, and serves stale-on-429', async () => {
+    _resetEdgeRateLimiterForTests();
+    const env = makeEnv();
+
+    const bad = await worker.fetch(
+      new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/intel/cetus-pools?mode=bogus'),
+      env,
+    );
+    expect(bad.status).toBe(400);
+
+    let seenUrl = '';
+    let mode: 'ok' | '429' = 'ok';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      seenUrl = String(input);
+      if (mode === '429') return new Response('rate limited', { status: 429 });
+      return new Response(JSON.stringify({ code: 0, data: { total: 10, lp_list: [] } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const reqUrl = 'https://loficitadel.tgbakash64.workers.dev/api/edge/intel/cetus-pools?mode=top_vol&limit=500';
+    const okRes = await worker.fetch(new Request(reqUrl), env);
+    expect(okRes.status).toBe(200);
+    expect(seenUrl).toContain('order_by=-vol');
+    expect(seenUrl).not.toContain('vol_in_usd_24h');
+    expect(seenUrl).toContain('limit=100');
+
+    mode = '429';
+    const staleRes = await worker.fetch(new Request(reqUrl), env);
+    fetchMock.mockRestore();
+    expect(staleRes.status).toBe(200);
+    expect(staleRes.headers.get('x-glacier-stale')).toBe('1');
+  });
 });

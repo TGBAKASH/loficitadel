@@ -10,6 +10,8 @@ export * from './live/entityRegistry.js';
 export * from './live/dexScreenerClient.js';
 export * from './live/geckoTerminalClient.js';
 export * from './live/scallopRiskClient.js';
+export * from './live/cetusYieldClient.js';
+export * from './live/cetusPositionReader.js';
 export * from './live/directPoolInspector.js';
 export * from './live/presignFirewall.js';
 export * from './live/suiMainnetClient.js';

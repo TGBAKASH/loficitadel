@@ -41,6 +41,7 @@ import {
 } from '../../components/charts';
 import { LiquidationIntelPanel } from './LiquidationIntelPanel';
 import { AmmCoinDepthPanel } from './AmmCoinDepthPanel';
+import { YieldAndLpPanel } from './YieldAndLpPanel';
 import {
   fetchDeepBookDirect,
   fetchDeepBookPoolsDirect,
@@ -410,7 +411,7 @@ export const DeepBookPanel: React.FC = () => {
   const setBookSnapshotDirect = useCitadelStore((s) => s.setBookSnapshotDirect);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
-  const [tab, setTab] = React.useState<'router' | 'canyon' | 'liquidation'>('router');
+  const [tab, setTab] = React.useState<'router' | 'canyon' | 'liquidation' | 'yield'>('router');
   const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
   const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
   const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | 'depth' | null>(null);
@@ -734,7 +735,7 @@ export const DeepBookPanel: React.FC = () => {
   }, [lastRefreshedMs]);
 
   React.useEffect(() => {
-    if (tab === 'liquidation') return;
+    if (tab === 'liquidation' || tab === 'yield') return;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (tab === 'router' && !routingBusy) {
@@ -837,6 +838,7 @@ export const DeepBookPanel: React.FC = () => {
               { id: 'router', label: 'Compare DEX Prices' },
               { id: 'canyon', label: 'Orderbook & Pool Depth', count: activePoolCount > 0 ? activePoolCount : undefined },
               { id: 'liquidation', label: 'Liquidations & Risk' },
+              { id: 'yield', label: 'LP & Yield' },
             ]}
           />
         </div>
@@ -1661,6 +1663,7 @@ export const DeepBookPanel: React.FC = () => {
         )}
 
         {tab === 'liquidation' && <LiquidationIntelPanel />}
+        {tab === 'yield' && <YieldAndLpPanel />}
       </FrostPanel>
     </div>
   );

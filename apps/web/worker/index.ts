@@ -2008,6 +2008,38 @@ export default {
       }
     }
 
+    if (url.pathname === '/api/edge/intel/cetus-pools') {
+      const modeRaw = (url.searchParams.get('mode') ?? 'incentivized').trim();
+      const mode =
+        modeRaw === 'incentivized' || modeRaw === 'top_tvl' || modeRaw === 'top_vol'
+          ? modeRaw
+          : null;
+      if (!mode) {
+        return edgeJsonResponse({ error: 'invalid_mode' }, 400, originHeader);
+      }
+      const limitRaw = Number(url.searchParams.get('limit') ?? (mode === 'incentivized' ? '25' : '60'));
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.round(limitRaw))) : 25;
+      const hasMining = mode === 'incentivized' ? 'true' : 'false';
+      const orderBy = mode === 'top_vol' ? '-vol' : '-tvl';
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['mode', mode],
+        ['limit', String(limit)],
+      ]);
+      try {
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          `https://api-sui.cetus.zone/v2/sui/stats_pools?is_vaults=false&display_all_pools=false&has_mining=${hasMining}&order_by=${orderBy}&limit=${limit}&offset=0`,
+          originHeader,
+          120,
+          { headers: { Accept: 'application/json' } },
+          env,
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
     if (url.pathname === '/api/edge/intel/navi-pools') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {

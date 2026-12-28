@@ -66,6 +66,7 @@ import {
   type UnifiedInvestigationReport,
 } from '../../lib/swarmController';
 import { WalletMirrorCard } from './WalletMirrorCard';
+import { CetusPositionsCard } from './CetusPositionsCard';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 
 const QUICK_EXAMPLES: ReadonlyArray<{ label: string; value: string; net?: 'mainnet' | 'testnet' }> = [
@@ -1565,6 +1566,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             </button>
           </div>
           <WalletMirrorCard address={result.rebate.address} network={result.rebate.network} />
+          <CetusPositionsCard address={result.rebate.address} network={result.rebate.network} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section
             className="space-y-3 rounded-xl p-4"
