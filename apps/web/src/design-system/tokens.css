@@ -272,55 +272,123 @@ html[data-theme='dark'] .igloo-photo-dusk {
   opacity: 1 !important;
 }
 
-html[data-theme='light'][data-scrolled-dusk] #elevation-ridge,
-html[data-theme='light'][data-scrolled-dusk] #elevation-shelf,
-html[data-theme='light'][data-scrolled-dusk] #elevation-table,
-html[data-theme='light'] .glacier-header {
-  /* Crisp smooth oklab transition — keeps cards high-contrast & NEVER muddy grey at 0.5! */
-  --surf-t: clamp(0, calc((var(--dusk-t, 0) - 0.36) / 0.24), 1);
-  --ink-t: clamp(0, calc((var(--dusk-t, 0) - 0.38) / 0.16), 1);
-  color: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
-  --text-primary: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
-  --text-secondary: color-mix(in oklab, #334358 calc((1 - var(--ink-t)) * 100%), #bed0e3);
-  --text-muted: color-mix(in oklab, #475970 calc((1 - var(--ink-t)) * 100%), #92a9c2);
-  --surface: color-mix(in oklab, rgba(251, 252, 254, 0.96) calc((1 - var(--surf-t)) * 100%), rgba(10, 22, 38, 0.94));
-  --surface-raised: color-mix(in oklab, rgba(255, 255, 255, 0.98) calc((1 - var(--surf-t)) * 100%), rgba(17, 33, 54, 0.96));
-  --surface-inset: color-mix(in oklab, rgba(235, 240, 246, 0.94) calc((1 - var(--surf-t)) * 100%), rgba(7, 16, 29, 0.92));
-  --surface-hover: color-mix(in oklab, rgba(237, 243, 249, 0.94) calc((1 - var(--surf-t)) * 100%), rgba(24, 44, 70, 0.88));
-  --line: color-mix(in oklab, rgba(11, 22, 38, 0.13) calc((1 - var(--surf-t)) * 100%), rgba(188, 214, 236, 0.18));
-  --line-strong: color-mix(in oklab, rgba(11, 22, 38, 0.25) calc((1 - var(--surf-t)) * 100%), rgba(188, 214, 236, 0.30));
-  --accent: color-mix(in oklab, #0f5f8c calc((1 - var(--ink-t)) * 100%), #7cc4df);
-  --accent-line: color-mix(in oklab, rgba(15, 95, 140, 0.36) calc((1 - var(--surf-t)) * 100%), rgba(124, 196, 223, 0.38));
-  --hearth-amber: color-mix(in oklab, #96570c calc((1 - var(--ink-t)) * 100%), #f2b461);
-  --ok: color-mix(in oklab, #0e684f calc((1 - var(--ink-t)) * 100%), #5ec29f);
-  --warn: color-mix(in oklab, #8f4f08 calc((1 - var(--ink-t)) * 100%), #f0b256);
-  --danger: color-mix(in oklab, #9e253e calc((1 - var(--ink-t)) * 100%), #f28397);
-  --btn-bg: color-mix(in oklab, #0b1626 calc((1 - var(--ink-t)) * 100%), #f4f7fb);
-  --btn-fg: color-mix(in oklab, #f6f8fb calc((1 - var(--ink-t)) * 100%), #07101d);
-  --btn-hover: color-mix(in oklab, #172b45 calc((1 - var(--ink-t)) * 100%), #d8e5f2);
+/* Crisp daylight <-> midnight surface choreography (zero 50%-grey contrast collapse!).
+ * The sky gradient, northern lights, and 3D igloo/Yeti canvas cross-fade smoothly
+ * across `--dusk-t: 0..1`, while cards & navbar ink transition decisively across
+ * high-contrast poles so contrast stays >= 10:1 at EVERY scroll offset (0.00..1.00). */
+html[data-theme='light'] #elevation-pulse,
+html[data-theme='light'] #elevation-shelf {
+  background-color: rgba(248, 250, 253, 0.94);
+  color: #0b1626;
+  --text-primary: #0b1626;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --surface: rgba(251, 252, 254, 0.96);
+  --surface-raised: #ffffff;
+  --surface-inset: #ebf0f6;
+  --surface-hover: #e5edf5;
+  --line: rgba(11, 22, 38, 0.13);
+  --line-strong: rgba(11, 22, 38, 0.25);
+  --accent: #0f5f8c;
+  --accent-line: rgba(15, 95, 140, 0.36);
+  --hearth-amber: #96570c;
+  --ok: #0e684f;
+  --warn: #8f4f08;
+  --danger: #9e253e;
+  --btn-bg: #0b1626;
+  --btn-fg: #f6f8fb;
+  --btn-hover: #172b45;
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
 }
 
-/* Header smoothly transitions between Snow Daylight & Twilight Dusk with continuous oklab blend */
-.glacier-header {
-  background: color-mix(in oklab, rgba(246, 248, 251, 0.88) calc((1 - var(--dusk-t, 0)) * 100%), rgba(7, 16, 29, 0.90));
-  border-bottom: 1px solid color-mix(in oklab, rgba(11, 22, 38, 0.11) calc((1 - var(--dusk-t, 0)) * 100%), rgba(188, 214, 236, 0.16));
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
+html[data-theme='light'][data-scrolled-dusk='1'] #elevation-pulse,
+html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf {
+  background-color: rgba(7, 16, 29, 0.94);
+  color: #f4f7fb;
+  --text-primary: #f4f7fb;
+  --text-secondary: #bdd0e4;
+  --text-muted: #93abc4;
+  --surface: rgba(10, 22, 38, 0.94);
+  --surface-raised: rgba(17, 33, 54, 0.96);
+  --surface-inset: rgba(7, 16, 29, 0.92);
+  --surface-hover: rgba(24, 44, 70, 0.90);
+  --line: rgba(188, 214, 236, 0.18);
+  --line-strong: rgba(188, 214, 236, 0.30);
+  --accent: #7cc4df;
+  --accent-line: rgba(124, 196, 223, 0.38);
+  --hearth-amber: #f2b461;
+  --ok: #5ec29f;
+  --warn: #f0b256;
+  --danger: #f28397;
+  --btn-bg: #f4f7fb;
+  --btn-fg: #07101d;
+  --btn-hover: #d8e5f2;
 }
-html[data-theme='dark'] .glacier-header {
-  background: rgba(7, 16, 29, 0.90);
-  border-bottom-color: rgba(188, 214, 236, 0.16);
-  color: #f1f5fa;
-  --text-primary: #f1f5fa;
-  --text-secondary: #b4c7dc;
-  --text-muted: #849bb5;
+
+/* Screener (#elevation-table at -130m) lives permanently in the Deep Fjord zone
+ * so even stopping mid-scroll at --dusk-t = 0.44 keeps >= 11:1 contrast over the 3D Yeti! */
+#elevation-table .glacier-screener-card {
+  background-color: rgba(8, 17, 30, 0.94);
+  border: 1px solid rgba(188, 214, 236, 0.18);
+  color: #f2f6fc;
+  --text-primary: #f2f6fc;
+  --text-secondary: #c0d2e6;
+  --text-muted: #9fb1c9;
+  --surface: rgba(8, 17, 30, 0.94);
+  --surface-raised: rgba(17, 33, 54, 0.96);
+  --surface-inset: rgba(6, 13, 24, 0.92);
+  --surface-hover: rgba(24, 44, 70, 0.90);
   --line: rgba(188, 214, 236, 0.16);
   --line-strong: rgba(188, 214, 236, 0.28);
-  --surface: rgba(14, 27, 45, 0.86);
-  --surface-raised: rgba(26, 46, 74, 0.96);
-  --surface-inset: rgba(9, 20, 35, 0.90);
-  --surface-hover: rgba(27, 48, 76, 0.78);
-  --btn-bg: #eef4fa;
+  --accent: #7cc4df;
+  --accent-line: rgba(124, 196, 223, 0.40);
+  --hearth-amber: #f2b461;
+  --ok: #5ec29f;
+  --warn: #f0b256;
+  --danger: #f28397;
+  --btn-bg: #f4f7fb;
+  --btn-fg: #07101d;
+  --btn-hover: #d8e5f2;
+}
+
+/* Header snaps cleanly between opaque Snow Daylight and opaque Midnight Fjord (200ms)
+ * — never pausing on an unreadable 50%-grey mix at --dusk-t = 0.46. */
+.glacier-header {
+  background-color: rgba(248, 250, 253, 0.94);
+  border-bottom: 1px solid rgba(11, 22, 38, 0.12);
+  color: #0b1626;
+  --text-primary: #0b1626;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --line: rgba(11, 22, 38, 0.13);
+  --line-strong: rgba(11, 22, 38, 0.24);
+  --surface: rgba(251, 252, 254, 0.96);
+  --surface-raised: #ffffff;
+  --surface-inset: #ebf0f6;
+  --surface-hover: #e5edf5;
+  --btn-bg: #0b1626;
+  --btn-fg: #f6f8fb;
+  --btn-hover: #172b45;
+  --accent: #0f5f8c;
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+html[data-theme='light'][data-scrolled-dusk='1'] .glacier-header,
+html[data-theme='dark'] .glacier-header {
+  background-color: rgba(7, 16, 29, 0.94);
+  border-bottom: 1px solid rgba(188, 214, 236, 0.18);
+  color: #f4f7fb;
+  --text-primary: #f4f7fb;
+  --text-secondary: #c0d2e6;
+  --text-muted: #9fb1c9;
+  --line: rgba(188, 214, 236, 0.18);
+  --line-strong: rgba(188, 214, 236, 0.30);
+  --surface: rgba(10, 22, 38, 0.94);
+  --surface-raised: rgba(17, 33, 54, 0.96);
+  --surface-inset: rgba(7, 16, 29, 0.92);
+  --surface-hover: rgba(24, 44, 70, 0.90);
+  --btn-bg: #f4f7fb;
   --btn-fg: #07101d;
   --btn-hover: #d8e5f2;
   --accent: #7cc4df;

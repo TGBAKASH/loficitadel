@@ -854,9 +854,10 @@ export const SanctuaryOverview: React.FC<{
         >
           <ScrollReveal>
             <div
+              id="elevation-pulse"
               className="space-y-6 rounded-md p-5 sm:p-7"
               style={{
-                background: 'color-mix(in srgb, var(--surface) 84%, transparent)',
+                background: 'var(--surface)',
                 backdropFilter: 'blur(16px)',
                 WebkitBackdropFilter: 'blur(16px)',
                 border: '1px solid var(--line)',
@@ -875,18 +876,20 @@ export const SanctuaryOverview: React.FC<{
                         <button
                           type="button"
                           onClick={() => setTrendingMode('active')}
+                          title="Ranks coins by highest 24h trading volume and swap activity"
                           className="rounded px-1.5 py-0.5 font-medium transition"
                           style={trendingMode === 'active' ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' } : { color: 'var(--text-muted)' }}
                         >
-                          Active
+                          Most Traded
                         </button>
                         <button
                           type="button"
                           onClick={() => setTrendingMode('gainers')}
+                          title="Hides flat stablecoins/pegged tokens moving under 1% in 24h"
                           className="rounded px-1.5 py-0.5 font-medium transition"
                           style={trendingMode === 'gainers' ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' } : { color: 'var(--text-muted)' }}
                         >
-                          ≥1% Move
+                          Biggest Movers
                         </button>
                       </div>
                     </div>
@@ -928,8 +931,8 @@ export const SanctuaryOverview: React.FC<{
                       <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
                         Top Net Inflow
                       </h2>
-                      <span className="eyebrow-label" title="Computed from real executed buy USD minus sell USD on top-volume non-stable Sui pools">
-                        Executed Trades
+                      <span className="eyebrow-label" title="Actual completed buy volume minus sell volume — positive means net buying, negative means net selling">
+                        Real Buys − Sells
                       </span>
                     </div>
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
@@ -985,7 +988,7 @@ export const SanctuaryOverview: React.FC<{
                         <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
                           New Active Pools
                         </h2>
-                        <span className="eyebrow-label">≥$1K Liq</span>
+                        <span className="eyebrow-label" title="Hides empty or dust spam pools holding under $1,000 in cash">Min $1K Cash</span>
                       </div>
                       <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                         {discoveryNew.length === 0 ? (
@@ -1077,12 +1080,10 @@ export const SanctuaryOverview: React.FC<{
       >
         <ScrollReveal variant="scale" delayMs={60}>
         <div
-          className="space-y-5 rounded-md p-5 sm:p-7"
+          className="glacier-screener-card space-y-5 rounded-md p-5 sm:p-7"
           style={{
-            background: 'color-mix(in srgb, var(--surface) 88%, transparent)',
             backdropFilter: 'blur(18px)',
             WebkitBackdropFilter: 'blur(18px)',
-            border: '1px solid var(--line)',
           }}
         >
         <IceDivider

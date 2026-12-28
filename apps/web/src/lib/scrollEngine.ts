@@ -114,7 +114,7 @@ export function attachScrollEngine(
     root.style.setProperty('--igloo-scale', iglooScale.toFixed(4));
     root.style.setProperty('--sv', v.toFixed(4));
 
-    const duskFlag = duskT >= 0.52 ? '1' : '0';
+    const duskFlag = duskT >= 0.46 ? '1' : '0';
     if (duskFlag !== lastDuskAttr) {
       lastDuskAttr = duskFlag;
       root.setAttribute('data-scrolled-dusk', duskFlag);
