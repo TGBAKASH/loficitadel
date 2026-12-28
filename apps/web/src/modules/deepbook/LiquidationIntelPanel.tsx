@@ -52,6 +52,17 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [scallopPools, setScallopPools] = React.useState<NormalizedScallopPoolRisk[]>([]);
   const [scallopTvlUsd, setScallopTvlUsd] = React.useState<number>(0);
   const [naviPools, setNaviPools] = React.useState<NormalizedNaviPoolRisk[]>([]);
+  const [suilendInfo, setSuilendInfo] = React.useState<{
+    tvlUsd: number;
+    borrowedUsd: number;
+    change24hPct: number | null;
+    onChainPackageLive: boolean;
+  } | null>(null);
+  const [tvlCliffAlerts, setTvlCliffAlerts] = React.useState<Array<{
+    name: string;
+    tvlUsd: number;
+    change24hPct: number;
+  }>>([]);
   const [spotPriceByPair, setSpotPriceByPair] = React.useState<Record<string, number>>({});
   const [updatedAt, setUpdatedAt] = React.useState<string | null>(null);
 
@@ -59,7 +70,7 @@ export const LiquidationIntelPanel: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes] = await Promise.allSettled([
+      const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes, suilendLlamaRes, suiProtocolsRes, suilendPkgRes] = await Promise.allSettled([
         fetchDeepBookPoolsLive('mainnet'),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
@@ -77,6 +88,28 @@ export const LiquidationIntelPanel: React.FC = () => {
           '/api/edge/deepbook/summary',
           'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
         ),
+        fetch('https://api.llama.fi/protocol/suilend').then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return (await r.json()) as {
+            currentChainTvls?: Record<string, number>;
+            tvl?: Array<{ totalLiquidityUSD?: number }>;
+            chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
+          };
+        }),
+        fetch('https://api.llama.fi/protocols').then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return (await r.json()) as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
+        }),
+        fetch('https://graphql.mainnet.sui.io/graphql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: '{ object(address: "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf") { address version } }',
+          }),
+        }).then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return (await r.json()) as { data?: { object?: { address?: string } | null } };
+        }),
       ]);
 
       if (poolsRaw.status === 'fulfilled') {
@@ -145,6 +178,44 @@ export const LiquidationIntelPanel: React.FC = () => {
             .filter((p) => p.totalSupplyUsd > 0 || p.totalSupply > 0 || p.ltv > 0)
             .sort((a, b) => b.totalSupplyUsd - a.totalSupplyUsd || b.totalSupply - a.totalSupply),
         );
+      }
+
+      if (suilendLlamaRes.status === 'fulfilled') {
+        const d = suilendLlamaRes.value;
+        const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
+        const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
+        const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
+        const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
+        const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
+        const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
+        setSuilendInfo({
+          tvlUsd,
+          borrowedUsd,
+          change24hPct,
+          onChainPackageLive:
+            suilendPkgRes.status === 'fulfilled' && Boolean(suilendPkgRes.value?.data?.object?.address),
+        });
+      }
+
+      if (suiProtocolsRes.status === 'fulfilled' && Array.isArray(suiProtocolsRes.value)) {
+        const cliffs = suiProtocolsRes.value
+          .filter(
+            (p) =>
+              Array.isArray(p.chains) &&
+              p.chains.includes('Sui') &&
+              (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
+              Number(p.tvl ?? 0) >= 250_000 &&
+              typeof p.change_1d === 'number' &&
+              p.change_1d <= -25,
+          )
+          .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
+          .slice(0, 4)
+          .map((p) => ({
+            name: String(p.name ?? 'Sui Protocol'),
+            tvlUsd: Number(p.tvl ?? 0),
+            change24hPct: Number(p.change_1d ?? 0),
+          }));
+        setTvlCliffAlerts(cliffs);
       }
 
       if (marginRes.status === 'rejected' && scallopRes.status === 'rejected' && naviRes.status === 'rejected') {
@@ -358,6 +429,58 @@ export const LiquidationIntelPanel: React.FC = () => {
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {tvlCliffAlerts.length > 0 && (
+        <div
+          className="space-y-1 rounded-lg px-3.5 py-2.5 text-xs"
+          style={{ background: 'rgba(217,90,102,0.10)', border: '1px solid rgba(217,90,102,0.36)', color: 'var(--danger)' }}
+        >
+          <div className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            Active 24h TVL Cliff Alert (DefiLlama Live — Possible Drain Risk)
+          </div>
+          <p className="text-[11px]" style={{ color: 'var(--text-primary)' }}>
+            {tvlCliffAlerts.map((c) => `${c.name} (${c.change24hPct.toFixed(1)}% · ${formatUsdCompact(c.tvlUsd)} left)`).join(' · ')}
+          </p>
+        </div>
+      )}
+
+      {/* Suilend (#1 Sui Lending) — Direct Sui GraphQL + DefiLlama Keyless Snapshot */}
+      {suilendInfo && suilendInfo.tvlUsd > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-xs"
+          style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <strong style={{ color: 'var(--text-primary)' }}>Suilend (#1 Sui Lending)</strong>
+              <span className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                {suilendInfo.onChainPackageLive ? 'Sui GraphQL Core Verified' : 'DefiLlama Live'}
+              </span>
+            </div>
+            <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+              Direct on-chain package + keyless DefiLlama TVL feed (public Suilend REST returns 403 RBAC).
+            </p>
+          </div>
+          <div className="tabular-mono flex flex-wrap items-center gap-5 text-[11.5px]">
+            <span>
+              <span style={{ color: 'var(--text-muted)' }}>TVL </span>
+              <strong style={{ color: 'var(--text-primary)' }}>{formatUsdCompact(suilendInfo.tvlUsd)}</strong>
+            </span>
+            {suilendInfo.borrowedUsd > 0 && (
+              <span>
+                <span style={{ color: 'var(--text-muted)' }}>Borrowed </span>
+                <strong style={{ color: 'var(--warn)' }}>{formatUsdCompact(suilendInfo.borrowedUsd)}</strong>
+              </span>
+            )}
+            {suilendInfo.change24hPct !== null && (
+              <span style={{ color: suilendInfo.change24hPct >= 0 ? 'var(--ok)' : suilendInfo.change24hPct <= -20 ? 'var(--danger)' : 'var(--warn)' }}>
+                24h {suilendInfo.change24hPct >= 0 ? '+' : ''}{suilendInfo.change24hPct.toFixed(1)}%
+              </span>
+            )}
+          </div>
         </div>
       )}
 

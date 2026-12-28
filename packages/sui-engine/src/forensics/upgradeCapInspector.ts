@@ -43,6 +43,7 @@ export interface UpgradeCapInspection {
   readonly policyCode: number | null;
   readonly policyLabel: string;
   readonly status: UpgradeAuthorityStatus;
+  readonly recentlyUpgradedHotEoa: boolean;
   readonly versionDiffs: PackageVersionDiffEntry[];
 }
 
@@ -256,13 +257,15 @@ export async function inspectUpgradeCapAndVersionsLive(
     }
 
     const latestVersion = versions.length > 0 ? versions[versions.length - 1]!.version : 1;
+    const versionCount = Math.max(1, versions.length);
+    const recentlyUpgradedHotEoa = status === 'HOT_EOA_UPGRADEABLE' && (versionCount > 1 || latestVersion > 1);
 
     return {
       live: true,
       network,
       packageId: cleanPkg,
       latestVersion,
-      versionCount: Math.max(1, versions.length),
+      versionCount,
       publishDigest,
       publishTimestampIso,
       deployerAddress,
@@ -275,6 +278,7 @@ export async function inspectUpgradeCapAndVersionsLive(
       policyCode,
       policyLabel: policyLabelFromCode(policyCode, status),
       status,
+      recentlyUpgradedHotEoa,
       versionDiffs,
     };
   } catch {
@@ -296,6 +300,7 @@ export async function inspectUpgradeCapAndVersionsLive(
       policyCode: null,
       policyLabel: 'Could not query package publish history',
       status: 'UNKNOWN',
+      recentlyUpgradedHotEoa: false,
       versionDiffs: [],
     };
   }

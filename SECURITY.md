@@ -1,43 +1,15 @@
 # Security Policy — GLACIER
 
-GLACIER takes security seriously across our Sui Move contracts, Cloudflare Edge Worker, client PTB builders, and security/forensics engines.
+## Supported Scope
+- Web app & Cloudflare Worker edge (`apps/web/`)
+- Sui forensics, ABI detectors, and PTB dry-run firewall (`packages/sui-engine/`, `packages/edge-intel/`)
+- Walrus & Post-Quantum signing wrappers (`packages/walrus-sdk/`, `packages/pqc-core/`)
+- `glacier_guard` Move package (`move/glacier_guard/`) — *pre-audit; do not deploy with unverified production TVL*
 
-## Supported Versions
-
-| Component | Branch / Version | Security Updates |
-| :--- | :--- | :--- |
-| Web App & Cloudflare Edge Worker (`apps/web`) | `main` | Yes |
-| Core Move Contract (`move/glacier_guard` / active `move/*`) | `main` | Yes |
-| Experimental Hackathon Move Packages (`move/experimental/*`) | `main` | Informational only (NOT deployed to Sui Mainnet) |
-| TypeScript Packages (`packages/*`) | `main` | Yes |
+## Honest Security Boundaries
+- **Zero custody:** GLACIER never requests, transmits, or stores private keys or seed phrases.
+- **Static ABI heuristics != formal proof:** Contract interrogation and Nemo/Typus/Kai/Cetus ABI detectors highlight known risky patterns, not mathematically exhaustive audits.
+- **Prompt injection containment:** On-chain strings passed to Workers AI are quarantined inside `<untrusted_onchain_data>` delimiters and verified against deterministic chain outputs before surfacing PTBs or veto rulings.
 
 ## Reporting a Vulnerability
-
-**Please do NOT open a public GitHub issue for suspected security vulnerabilities.**
-
-Report vulnerabilities privately via:
-1. **GitHub Private Vulnerability Reporting** (`Security` tab → `Report a vulnerability` on this repository), **or**
-2. Once onboarded to the Sui \$10M Security Fund program, via our official **HackenProof** program page.
-
-Include:
-- Affected component, file path, or Move package/object ID
-- Exact reproduction steps or Proof of Concept (prefer local/Testnet repros — **never exploit Mainnet user funds**)
-- Impact assessment and suggested remediation if available
-
-## Response Targets & Coordinated Disclosure
-
-- **Initial acknowledgement:** within 48 hours
-- **Triage & severity assessment:** within 5 business days
-- **Critical / High patch target:** within 14 days (coordinated advisory upon fix deployment)
-- **Coordinated disclosure window:** 90 days from verified report
-
-## Safe Harbor
-
-Good-faith security research performed strictly against local builds, Testnet deployments, or read-only endpoints without accessing other users' data, performing denial-of-service attacks, or tampering with Mainnet user funds is authorized and welcome.
-
-## Explicit Scope Boundaries (Honest Status)
-
-- `move/glacier_guard` is prepared for third-party audit / formal verification prior to Mainnet value custody.
-- `services/nautilus-enclave` is currently **`ENCLAVE_READY_NOT_DEPLOYED`** (not yet running on AWS Nitro).
-- `urlSafetyScanner` / `/api/edge/intel/url-audit` reports point-in-time structural, domain-age, certificate, and blocklist evidence — **not** an absolute guarantee against compromised official frontends or DNS/BGP hijacks.
-- Never paste private keys, seed phrases, `.env` values, or API tokens into issues, PRs, or public channels.
+Please report suspected vulnerabilities privately via GitHub Security Advisories (`TGBAKASH/loficitadel`) rather than opening a public issue. Include reproduction steps, affected file paths, and impact scope. Do **not** test against other users' funds or live Mainnet liquidity pools.

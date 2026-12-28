@@ -684,7 +684,7 @@ export const TxExecutionModal: React.FC = () => {
                 ))
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  <Lock className="h-3.5 w-3.5" /> Install Slush / Sui Wallet / Phantom to sign this simulated PTB.
+                  <Lock className="h-3.5 w-3.5" /> Install Slush / Suiet / Nightly / OKX Wallet to sign this simulated PTB.
                 </span>
               )}
             </div>

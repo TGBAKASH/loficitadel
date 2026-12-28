@@ -122,8 +122,11 @@ export class DualWalrusClient {
     try {
       const res = await fetch(`${relayUrl}/v1/tip-config`, {
         signal: AbortSignal.timeout(7000),
-        redirect: 'error',
+        redirect: 'manual',
       });
+      if (res.status >= 300 && res.status < 400) {
+        return { network, relayUrl, reachable: false, error: `HTTP ${res.status} redirect rejected` };
+      }
       if (!res.ok) {
         return { network, relayUrl, reachable: false, error: `HTTP ${res.status}` };
       }
@@ -169,8 +172,9 @@ export class DualWalrusClient {
       try {
         const res = await fetch(`${sec.url}/v1/blobs/${encodeURIComponent(blobId)}`, {
           signal: AbortSignal.timeout(9000),
-          redirect: 'error',
+          redirect: 'manual',
         });
+        if (res.status >= 300 && res.status < 400) continue;
         if (!res.ok) continue;
         const buf = await readBoundedBytes(res);
         const secHash = await sha256HexBytes(buf);

@@ -1,9 +1,11 @@
 /**
- * Official MystenLabs `wallet_blocklist` Synchronizer (`blocklistSync.ts`).
+ * Official MystenLabs `wallet_blocklist` 4-List Synchronizer (`blocklistSync.ts`).
  *
  * Server-only (inside `@lofi-citadel/edge-intel`).
- * Pulls Mysten Labs' official allowlist & blocklist JSONs with bounded timeout,
- * max payload guard, and 5-minute in-memory edge cache. Never follows untrusted redirects.
+ * Pulls ALL 4 official Mysten Labs blocklists + domain allowlist with bounded timeout,
+ * `5 MB` validated payload guard (fixing the previous `512 KB` silent truncation that
+ * dropped `1.34 MB` `domain-list.json`!), and `15-minute` isolate cache.
+ * Never follows untrusted redirects (`redirect: 'manual'` + explicit `3xx` rejection).
  */
 
 export interface MystenDomainLists {
@@ -13,33 +15,119 @@ export interface MystenDomainLists {
   readonly live: boolean;
 }
 
-const ALLOWLIST_URL =
-  'https://raw.githubusercontent.com/MystenLabs/wallet_blocklist/main/allowlists/domain-list.json';
-const BLOCKLIST_URL =
-  'https://raw.githubusercontent.com/MystenLabs/wallet_blocklist/main/blocklists/domain-list.json';
-const CACHE_TTL_MS = 300_000;
-const FETCH_TIMEOUT_MS = 4_500;
-const MAX_LIST_BYTES = 512 * 1024;
+export interface MystenAllBlocklists extends MystenDomainLists {
+  readonly objects: Set<string>;
+  readonly packages: Set<string>;
+  readonly coins: Set<string>;
+}
 
-let cachedLists: MystenDomainLists | null = null;
-let inflight: Promise<MystenDomainLists> | null = null;
+export interface MystenBlocklistCheckInput {
+  readonly domains?: readonly string[];
+  readonly objects?: readonly string[];
+  readonly packages?: readonly string[];
+  readonly coins?: readonly string[];
+}
 
-function parseDomainArray(raw: unknown): Set<string> {
+export interface MystenBlocklistCheckResult {
+  readonly live: boolean;
+  readonly fetchedAtMs: number;
+  readonly counts: {
+    readonly domains: number;
+    readonly allowlist: number;
+    readonly objects: number;
+    readonly packages: number;
+    readonly coins: number;
+  };
+  readonly matched: {
+    readonly domains: string[];
+    readonly objects: string[];
+    readonly packages: string[];
+    readonly coins: string[];
+  };
+  readonly anyBlocked: boolean;
+}
+
+const BASE = 'https://raw.githubusercontent.com/MystenLabs/wallet_blocklist/main';
+const ALLOWLIST_URL = `${BASE}/allowlists/domain-list.json`;
+const DOMAIN_BLOCKLIST_URL = `${BASE}/blocklists/domain-list.json`;
+const OBJECT_BLOCKLIST_URL = `${BASE}/blocklists/object-list.json`;
+const PACKAGE_BLOCKLIST_URL = `${BASE}/blocklists/package-list.json`;
+const COIN_BLOCKLIST_URL = `${BASE}/blocklists/coin-list.json`;
+
+const CACHE_TTL_MS = 900_000; // 15 minutes
+const FETCH_TIMEOUT_MS = 8_000;
+const MAX_LIST_BYTES = 5 * 1024 * 1024; // 5 MB (handles 1.34 MB domains + 74K objects safely)
+
+let cachedAll: MystenAllBlocklists | null = null;
+let inflightAll: Promise<MystenAllBlocklists> | null = null;
+
+function extractListArray(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    const rec = raw as {
+      blocklist?: unknown[];
+      allowlist?: unknown[];
+      domains?: unknown[];
+      objects?: unknown[];
+      packages?: unknown[];
+      coins?: unknown[];
+    };
+    return (
+      rec.blocklist ??
+      rec.allowlist ??
+      rec.domains ??
+      rec.objects ??
+      rec.packages ??
+      rec.coins ??
+      []
+    );
+  }
+  return [];
+}
+
+export function parseDomainArray(raw: unknown): Set<string> {
   const out = new Set<string>();
-  const list = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object'
-      ? (raw as { allowlist?: unknown[]; blocklist?: unknown[]; domains?: unknown[] }).blocklist ??
-        (raw as { allowlist?: unknown[] }).allowlist ??
-        (raw as { domains?: unknown[] }).domains ??
-        []
-      : [];
-  if (!Array.isArray(list)) return out;
-  for (const item of list) {
+  for (const item of extractListArray(raw)) {
     if (typeof item !== 'string') continue;
     const cleaned = item.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0] ?? '';
     if (cleaned && /^[a-z0-9.-]+$/.test(cleaned)) {
       out.add(cleaned);
+    }
+  }
+  return out;
+}
+
+export function normalizeHexKey(raw: string): string {
+  const m = /^0x([0-9a-fA-F]{1,64})$/.exec(raw.trim());
+  if (!m) return raw.trim().toLowerCase();
+  return `0x${m[1]!.toLowerCase().padStart(64, '0')}`;
+}
+
+export function normalizeCoinTypeKey(raw: string): string {
+  const parts = raw.trim().split('::');
+  if (parts.length !== 3) return raw.trim().toLowerCase();
+  return `${normalizeHexKey(parts[0]!)}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+export function parseHexSet(raw: unknown): Set<string> {
+  const out = new Set<string>();
+  for (const item of extractListArray(raw)) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (/^0x[0-9a-fA-F]{1,64}$/.test(clean)) {
+      out.add(normalizeHexKey(clean));
+    }
+  }
+  return out;
+}
+
+export function parseCoinTypeSet(raw: unknown): Set<string> {
+  const out = new Set<string>();
+  for (const item of extractListArray(raw)) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (clean.includes('::')) {
+      out.add(normalizeCoinTypeKey(clean));
     }
   }
   return out;
@@ -52,6 +140,7 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       redirect: 'manual',
     });
+    if (res.status >= 300 && res.status < 400) return null;
     if (!res.ok) return null;
     const declaredLen = Number(res.headers.get('content-length') ?? '0');
     if (Number.isFinite(declaredLen) && declaredLen > MAX_LIST_BYTES) {
@@ -66,33 +155,54 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
   }
 }
 
-export async function getMystenDomainLists(forceRefresh = false): Promise<MystenDomainLists> {
-  if (!forceRefresh && cachedLists && Date.now() - cachedLists.fetchedAtMs < CACHE_TTL_MS) {
-    return cachedLists;
+export async function getMystenAllBlocklists(forceRefresh = false): Promise<MystenAllBlocklists> {
+  if (!forceRefresh && cachedAll && Date.now() - cachedAll.fetchedAtMs < CACHE_TTL_MS) {
+    return cachedAll;
   }
-  if (inflight) return inflight;
+  if (inflightAll) return inflightAll;
 
-  inflight = (async () => {
-    const [allowRaw, blockRaw] = await Promise.all([
+  inflightAll = (async () => {
+    const [allowRaw, domainRaw, objRaw, pkgRaw, coinRaw] = await Promise.all([
       fetchJsonBounded(ALLOWLIST_URL),
-      fetchJsonBounded(BLOCKLIST_URL),
+      fetchJsonBounded(DOMAIN_BLOCKLIST_URL),
+      fetchJsonBounded(OBJECT_BLOCKLIST_URL),
+      fetchJsonBounded(PACKAGE_BLOCKLIST_URL),
+      fetchJsonBounded(COIN_BLOCKLIST_URL),
     ]);
-    const allowlist = parseDomainArray(allowRaw);
-    const blocklist = parseDomainArray(blockRaw);
-    const live = allowlist.size > 0 || blocklist.size > 0;
-    const result: MystenDomainLists = {
+
+    const allowlist = allowRaw ? parseDomainArray(allowRaw) : (cachedAll?.allowlist ?? new Set<string>());
+    const blocklist = domainRaw ? parseDomainArray(domainRaw) : (cachedAll?.blocklist ?? new Set<string>());
+    const objects = objRaw ? parseHexSet(objRaw) : (cachedAll?.objects ?? new Set<string>());
+    const packages = pkgRaw ? parseHexSet(pkgRaw) : (cachedAll?.packages ?? new Set<string>());
+    const coins = coinRaw ? parseCoinTypeSet(coinRaw) : (cachedAll?.coins ?? new Set<string>());
+    const live = Boolean(allowRaw || domainRaw || objRaw || pkgRaw || coinRaw);
+
+    const result: MystenAllBlocklists = {
       fetchedAtMs: Date.now(),
-      allowlist: live ? allowlist : (cachedLists?.allowlist ?? new Set()),
-      blocklist: live ? blocklist : (cachedLists?.blocklist ?? new Set()),
+      allowlist,
+      blocklist,
+      objects,
+      packages,
+      coins,
       live,
     };
-    cachedLists = result;
+    cachedAll = result;
     return result;
   })().finally(() => {
-    inflight = null;
+    inflightAll = null;
   });
 
-  return inflight;
+  return inflightAll;
+}
+
+export async function getMystenDomainLists(forceRefresh = false): Promise<MystenDomainLists> {
+  const all = await getMystenAllBlocklists(forceRefresh);
+  return {
+    fetchedAtMs: all.fetchedAtMs,
+    allowlist: all.allowlist,
+    blocklist: all.blocklist,
+    live: all.live,
+  };
 }
 
 export function matchesDomainSet(hostname: string, set: ReadonlySet<string>): boolean {
@@ -103,4 +213,60 @@ export function matchesDomainSet(hostname: string, set: ReadonlySet<string>): bo
     if (set.has(parts.slice(i).join('.'))) return true;
   }
   return false;
+}
+
+export function evaluateMystenBlocklistsSync(
+  lists: MystenAllBlocklists,
+  input: MystenBlocklistCheckInput,
+): MystenBlocklistCheckResult {
+  const matchedDomains: string[] = [];
+  for (const d of (input.domains ?? []).slice(0, 100)) {
+    const clean = String(d ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0] ?? '';
+    if (clean && matchesDomainSet(clean, lists.blocklist)) matchedDomains.push(clean);
+  }
+  const matchedObjects: string[] = [];
+  for (const o of (input.objects ?? []).slice(0, 500)) {
+    const clean = normalizeHexKey(String(o ?? ''));
+    if (clean && lists.objects.has(clean)) matchedObjects.push(clean);
+  }
+  const matchedPackages: string[] = [];
+  for (const p of (input.packages ?? []).slice(0, 200)) {
+    const clean = normalizeHexKey(String(p ?? ''));
+    if (clean && lists.packages.has(clean)) matchedPackages.push(clean);
+  }
+  const matchedCoins: string[] = [];
+  for (const c of (input.coins ?? []).slice(0, 200)) {
+    const clean = normalizeCoinTypeKey(String(c ?? ''));
+    if (clean && lists.coins.has(clean)) matchedCoins.push(clean);
+  }
+
+  return {
+    live: lists.live,
+    fetchedAtMs: lists.fetchedAtMs,
+    counts: {
+      domains: lists.blocklist.size,
+      allowlist: lists.allowlist.size,
+      objects: lists.objects.size,
+      packages: lists.packages.size,
+      coins: lists.coins.size,
+    },
+    matched: {
+      domains: matchedDomains,
+      objects: matchedObjects,
+      packages: matchedPackages,
+      coins: matchedCoins,
+    },
+    anyBlocked:
+      matchedDomains.length > 0 ||
+      matchedObjects.length > 0 ||
+      matchedPackages.length > 0 ||
+      matchedCoins.length > 0,
+  };
+}
+
+export async function checkMystenBlocklists(
+  input: MystenBlocklistCheckInput,
+): Promise<MystenBlocklistCheckResult> {
+  const lists = await getMystenAllBlocklists(false);
+  return evaluateMystenBlocklistsSync(lists, input);
 }

@@ -6,6 +6,7 @@ export * from './transport/coinMetadataRegistry.js';
 export * from './transport/coinSelection.js';
 export * from './transport/liveChainStream.js';
 export * from './live/protocolRegistry.js';
+export * from './live/entityRegistry.js';
 export * from './live/dexScreenerClient.js';
 export * from './live/geckoTerminalClient.js';
 export * from './live/scallopRiskClient.js';

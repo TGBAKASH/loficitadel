@@ -14,6 +14,7 @@
 import type { EdgeErrorCode } from '@lofi-citadel/shared-types';
 import {
   auditWebsiteUrlServer,
+  checkMystenBlocklists,
   classifyForensicsServer,
   type ForensicsScoreInput,
 } from '../../../packages/edge-intel/src/index.js';
@@ -1264,6 +1265,27 @@ export default {
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/v1/blocklist-check' && request.method === 'POST') {
+      try {
+        const body = (await request.json()) as {
+          domains?: string[];
+          objects?: string[];
+          packages?: string[];
+          coins?: string[];
+        };
+        const res = await checkMystenBlocklists({
+          domains: Array.isArray(body.domains) ? body.domains : undefined,
+          objects: Array.isArray(body.objects) ? body.objects : undefined,
+          packages: Array.isArray(body.packages) ? body.packages : undefined,
+          coins: Array.isArray(body.coins) ? body.coins : undefined,
+        });
+        if (res.anyBlocked) await bumpAggregateMetric(env, 'threatsFlagged');
+        return edgeJsonResponse({ ok: true, ...res }, 200, originHeader, 'public, max-age=60');
+      } catch {
+        return edgeJsonResponse({ error: 'invalid_json' }, 400, originHeader);
       }
     }
 

@@ -4,7 +4,8 @@ import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 
 /**
  * Hardened Sui Wallet Standard helper (`walletStandard.ts`).
- * - Discovers Slush, Sui Wallet, Phantom, Nightly, Backpack, etc. directly via Wallet Standard.
+ * - Discovers Slush, Suiet, Nightly, OKX Wallet, Backpack, etc. directly via Wallet Standard.
+ *   (Note: Phantom sunsetted Sui support on 2026-09-24.)
  * - Passes the REAL `WalletAccount` object (`publicKey`, `chains`, `features`) during signing.
  * - Supports both v2 `sui:signAndExecuteTransaction` and v1 `sui:signAndExecuteTransactionBlock`.
  * - Verifies wallet account ownership, declared chain membership, and optional SHA-256 byte equality.

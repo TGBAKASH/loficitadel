@@ -179,7 +179,103 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     ],
     keywords: ['momentum', 'mmt'],
   },
+  { id: 'suilend', name: 'Suilend', category: 'defi', officialUrl: 'https://suilend.fi', packageIds: [padSuiHex64('0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf')], keywords: ['suilend', 'send'] },
+  { id: 'springsui', name: 'SpringSui (sSUI)', category: 'defi', officialUrl: 'https://springsui.com', packageIds: [padSuiHex64('0x83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4fe')], keywords: ['springsui', 'ssui'] },
+  { id: 'steamm', name: 'Steamm', category: 'dex', officialUrl: 'https://steamm.fi', packageIds: [], keywords: ['steamm'] },
+  { id: 'fluid', name: 'Fluid Lending', category: 'defi', officialUrl: 'https://fluid.io', packageIds: [], keywords: ['fluid'] },
+  { id: 'navi', name: 'NAVI Protocol', category: 'defi', officialUrl: 'https://naviprotocol.io', packageIds: [padSuiHex64('0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca')], keywords: ['navi'] },
+  { id: 'volo', name: 'Volo (vSUI)', category: 'defi', officialUrl: 'https://volo.fi', packageIds: [padSuiHex64('0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55')], keywords: ['volo', 'vsui'] },
+  { id: 'current', name: 'Current Finance', category: 'defi', officialUrl: 'https://current.finance', packageIds: [], keywords: ['current'] },
+  { id: 'avalon', name: 'Avalon Sui Lending', category: 'defi', officialUrl: 'https://avalonfinance.xyz', packageIds: [], keywords: ['avalon'] },
+  { id: 'scallop', name: 'Scallop Protocol', category: 'defi', officialUrl: 'https://scallop.io', packageIds: [padSuiHex64('0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6')], keywords: ['scallop', 'sca'] },
+  { id: 'bucket', name: 'Bucket Protocol V2', category: 'defi', officialUrl: 'https://bucketprotocol.io', packageIds: [padSuiHex64('0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2')], keywords: ['bucket', 'buck'] },
+  { id: 'haedal', name: 'Haedal Protocol (haSUI)', category: 'defi', officialUrl: 'https://haedal.xyz', packageIds: [padSuiHex64('0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d')], keywords: ['haedal', 'hasui'] },
+  { id: 'ember', name: 'Ember RWA', category: 'defi', officialUrl: 'https://ember.so', packageIds: [], keywords: ['ember'] },
+  { id: 'r25', name: 'R25 RWA', category: 'defi', officialUrl: 'https://r25.io', packageIds: [], keywords: ['r25'] },
+  { id: 'magma', name: 'Magma Finance', category: 'dex', officialUrl: 'https://app.magmafinance.io', packageIds: [], keywords: ['magma'] },
+  { id: 'kriya', name: 'Kriya DEX', category: 'dex', officialUrl: 'https://app.kriya.finance', packageIds: [padSuiHex64('0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66')], keywords: ['kriya'] },
+  { id: '7k', name: '7K Aggregator', category: 'dex', officialUrl: 'https://7k.ag', packageIds: [], keywords: ['7k'] },
+  { id: 'seal', name: 'Mysten Seal', category: 'infra', officialUrl: 'https://seal.mystenlabs.com', packageIds: [], keywords: ['seal'] },
+  { id: 'ika', name: 'Ika dWallets', category: 'infra', officialUrl: 'https://ika.xyz', packageIds: [padSuiHex64('0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa')], keywords: ['ika'] },
+  { id: 'hashi', name: 'Hashi (hBTC)', category: 'defi', officialUrl: 'https://hashi.btc', packageIds: [], keywords: ['hashi', 'hbtc'] },
+  { id: 'movepump', name: 'MovePump', category: 'dex', officialUrl: 'https://movepump.com', packageIds: [], keywords: ['movepump'] },
+  { id: 'memez', name: 'Memez.gg', category: 'dex', officialUrl: 'https://memez.gg', packageIds: [], keywords: ['memez'] },
+  { id: 'blastfun', name: 'Blast.fun', category: 'dex', officialUrl: 'https://blast.fun', packageIds: [], keywords: ['blastfun'] },
+  { id: 'astros', name: 'Astros Perps', category: 'dex', officialUrl: 'https://astros.ag', packageIds: [], keywords: ['astros'] },
+  { id: 'diptrade', name: 'DipTrade', category: 'dex', officialUrl: 'https://diptrade.io', packageIds: [], keywords: ['diptrade'] },
+  { id: 'pyth', name: 'Pyth Oracle', category: 'infra', officialUrl: 'https://pyth.network', packageIds: [], keywords: ['pyth'] },
+  { id: 'switchboard', name: 'Switchboard Oracle', category: 'infra', officialUrl: 'https://switchboard.xyz', packageIds: [], keywords: ['switchboard'] },
+  { id: 'alphafi', name: 'AlphaFi Vaults', category: 'defi', officialUrl: 'https://alphafi.xyz', packageIds: [], keywords: ['alphafi'] },
+  { id: 'typus', name: 'Typus Finance', category: 'defi', officialUrl: 'https://typus.finance', packageIds: [], keywords: ['typus'] },
+  { id: 'kai', name: 'Kai Finance', category: 'defi', officialUrl: 'https://kai.finance', packageIds: [], keywords: ['kai'] },
+  { id: 'nemo', name: 'Nemo Protocol', category: 'defi', officialUrl: 'https://nemo.io', packageIds: [], keywords: ['nemo'] },
 ] as const;
+
+export interface CanonicalAssetClassification {
+  readonly symbol: string;
+  readonly status: 'OFFICIAL_NATIVE' | 'BRIDGED_VERIFIED' | 'LOOKALIKE_WARNING' | 'UNCLASSIFIED';
+  readonly badge: string;
+  readonly detail: string;
+}
+
+const CANONICAL_STABLES_AND_BTC: ReadonlyArray<{
+  symbol: string;
+  exactCoinTypes: readonly string[];
+  kind: 'OFFICIAL_NATIVE' | 'BRIDGED_VERIFIED';
+  issuer: string;
+}> = [
+  { symbol: 'USDC', exactCoinTypes: [padSuiHex64('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7') + '::usdc::usdc'], kind: 'OFFICIAL_NATIVE', issuer: 'Circle Native CCTP' },
+  { symbol: 'WUSDC', exactCoinTypes: [padSuiHex64('0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf') + '::coin::coin'], kind: 'BRIDGED_VERIFIED', issuer: 'Wormhole Bridged' },
+  { symbol: 'USDT', exactCoinTypes: [padSuiHex64('0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c') + '::coin::coin'], kind: 'BRIDGED_VERIFIED', issuer: 'Wormhole Bridged' },
+  { symbol: 'USDSUI', exactCoinTypes: [padSuiHex64('0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1') + '::usdsui::usdsui'], kind: 'OFFICIAL_NATIVE', issuer: 'Sui Native USDSUI' },
+  { symbol: 'AUSD', exactCoinTypes: [padSuiHex64('0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2') + '::ausd::ausd'], kind: 'OFFICIAL_NATIVE', issuer: 'Agora AUSD' },
+  { symbol: 'SUIUSDE', exactCoinTypes: [padSuiHex64('0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402') + '::sui_usde::sui_usde'], kind: 'OFFICIAL_NATIVE', issuer: 'Ethena SuiUSDe' },
+  { symbol: 'BUCK', exactCoinTypes: [padSuiHex64('0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2') + '::buck::buck'], kind: 'OFFICIAL_NATIVE', issuer: 'Bucket Protocol' },
+  { symbol: 'XBTC', exactCoinTypes: [padSuiHex64('0x876a4b7bce8aeaef60464c11f4026903e9afacab79b9b142686158aa86560b50') + '::xbtc::xbtc'], kind: 'BRIDGED_VERIFIED', issuer: 'OKX Wrapped xBTC' },
+  { symbol: 'LBTC', exactCoinTypes: [padSuiHex64('0x3e8e9423d80e1774a7ca128fccd8bf5f1f7753be658c5e645929037f7c819040') + '::lbtc::lbtc'], kind: 'BRIDGED_VERIFIED', issuer: 'Lombard LBTC' },
+  { symbol: 'HBTC', exactCoinTypes: [], kind: 'BRIDGED_VERIFIED', issuer: 'Hashi hBTC' },
+  { symbol: 'STBTC', exactCoinTypes: [], kind: 'BRIDGED_VERIFIED', issuer: 'Lorenzo stBTC' },
+];
+
+export function classifyCanonicalAsset(coinType: string, claimedSymbol?: string): CanonicalAssetClassification {
+  const parts = coinType.trim().split('::');
+  const norm = parts.length === 3 ? `${padSuiHex64(parts[0]!)}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}` : coinType.trim().toLowerCase();
+  const sym = (claimedSymbol ?? parts[2] ?? '').trim().toUpperCase();
+
+  for (const entry of CANONICAL_STABLES_AND_BTC) {
+    if (entry.exactCoinTypes.includes(norm)) {
+      return {
+        symbol: entry.symbol,
+        status: entry.kind,
+        badge: entry.kind === 'OFFICIAL_NATIVE' ? 'Official Native' : `Bridged (${entry.issuer})`,
+        detail: `Exact 64-hex canonical coinType verified as ${entry.issuer}.`,
+      };
+    }
+  }
+  const claimedMatch = CANONICAL_STABLES_AND_BTC.find((e) => e.symbol === sym && e.exactCoinTypes.length > 0);
+  if (claimedMatch) {
+    return {
+      symbol: sym,
+      status: 'LOOKALIKE_WARNING',
+      badge: 'Lookalike Warning',
+      detail: `Claims symbol ${sym}, but package ID does NOT match official ${claimedMatch.issuer}!`,
+    };
+  }
+  return {
+    symbol: sym,
+    status: 'UNCLASSIFIED',
+    badge: '',
+    detail: '',
+  };
+}
+
+export function detectLaunchpadOrigin(coinTypeOrModule: string, description = ''): 'MovePump' | 'Blast.fun' | 'Memez.gg' | null {
+  const hay = `${coinTypeOrModule} ${description}`.toLowerCase();
+  if (hay.includes('movepump')) return 'MovePump';
+  if (hay.includes('blastfun') || hay.includes('blast.fun')) return 'Blast.fun';
+  if (hay.includes('memez')) return 'Memez.gg';
+  return null;
+}
 
 export const OFFICIAL_DEX_URLS: Record<string, string> = {
   cetus_meta: 'https://app.cetus.zone/swap',

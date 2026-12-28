@@ -71,6 +71,7 @@ export const IncineratorPanel: React.FC = () => {
   const [scanProgress, setScanProgress] = React.useState<{ scanned: number; page: number } | null>(null);
   const [scanError, setScanError] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<WalletRebateReport | null>(null);
+  const [mystenFlaggedIds, setMystenFlaggedIds] = React.useState<Set<string>>(new Set());
   const scanSeqRef = React.useRef(0);
 
   const [selectedZeroIds, setSelectedZeroIds] = React.useState<Set<string>>(new Set());
@@ -118,6 +119,30 @@ export const IncineratorPanel: React.FC = () => {
       });
       if (scanSeqRef.current !== seq) return;
       setReport(res.report);
+      setMystenFlaggedIds(new Set());
+      // Non-blocking official Mysten 4-list check (74K+ objects, 2.4K+ coins)
+      const checkObjs = [
+        ...res.report.suspiciousJunk.map((s) => s.objectId),
+        ...res.report.otherObjects.map((o) => o.objectId),
+      ].slice(0, 200);
+      const checkCoins = res.report.zeroBalanceCoins.map((z) => z.coinType).slice(0, 100);
+      if (checkObjs.length > 0 || checkCoins.length > 0) {
+        void fetch('/api/edge/v1/blocklist-check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ objects: checkObjs, coins: checkCoins }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j: { matched?: { objects?: string[]; coins?: string[] } } | null) => {
+            if (!j?.matched || scanSeqRef.current !== seq) return;
+            const flagged = new Set<string>([
+              ...(j.matched.objects ?? []).map((x) => x.toLowerCase()),
+              ...(j.matched.coins ?? []).map((x) => x.toLowerCase()),
+            ]);
+            setMystenFlaggedIds(flagged);
+          })
+          .catch(() => {});
+      }
       // Pre-select ONLY safe refund-positive actions
       setSelectedZeroIds(new Set(res.report.zeroBalanceCoins.map((z) => z.objectId)));
       setSelectedMergeTypes(
@@ -492,6 +517,11 @@ export const IncineratorPanel: React.FC = () => {
                 <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Protected</p>
                 <p className="tabular-mono mt-0.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
                   {report.protectedObjects.length} locked
+                  {mystenFlaggedIds.size > 0 && (
+                    <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>
+                      {mystenFlaggedIds.size} Mysten Blocked
+                    </span>
+                  )}
                 </p>
               </div>
             </div>

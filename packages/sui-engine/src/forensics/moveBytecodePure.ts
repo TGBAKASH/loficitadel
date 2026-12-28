@@ -44,6 +44,11 @@ export interface MoveBytecodeAuditReport {
   readonly upgradeCapabilityEntryFns: string[];
   readonly friendEntryTraps: string[];
   readonly coinDrainRiskFns: string[];
+  readonly mutableGetterFns: string[];
+  readonly publicFlashWithoutReceiptFns: string[];
+  readonly unauthedOracleMutatorFns: string[];
+  readonly vaultAccountingMutatorFns: string[];
+  readonly exploitDetectorNote: string;
   readonly otwStructs: Array<{ moduleName: string; name: string; validDropOnly: boolean }>;
 }
 
@@ -81,6 +86,10 @@ export function analyzeNormalizedMoveModules(params: {
   const upgradeCapabilityEntryFns: string[] = [];
   const friendEntryTraps: string[] = [];
   const coinDrainRiskFns: string[] = [];
+  const mutableGetterFns: string[] = [];
+  const publicFlashWithoutReceiptFns: string[] = [];
+  const unauthedOracleMutatorFns: string[] = [];
+  const vaultAccountingMutatorFns: string[] = [];
   const otwStructs: MoveBytecodeAuditReport['otwStructs'] = [];
 
   let totalBytes = 0;
@@ -139,6 +148,48 @@ export function analyzeNormalizedMoveModules(params: {
         coinDrainRiskFns.push(qual);
       }
 
+      // Nemo Protocol class (Sep 2025): public read-named helper taking `&mut` non-primitive state
+      if (
+        externallyCallable &&
+        /^(get_|quote_|calc_|preview_)/i.test(fn.name) &&
+        parameterTypes.some((p) => p.includes('&mut') && !/TxContext|Clock|Random/i.test(p))
+      ) {
+        riskTags.push('State-mutating getter (Nemo-class heuristic)');
+        if (!mutableGetterFns.includes(qual)) mutableGetterFns.push(qual);
+      }
+
+      // Nemo Protocol class (Sep 2025): public flash_* returning assets with no hot-potato receipt
+      if (
+        externallyCallable &&
+        /(^|_)flash(_|$)|flashloan|flash_loan/i.test(fn.name) &&
+        returnTypes.some((r) => /::coin::Coin<|::balance::Balance</i.test(r)) &&
+        !returnTypes.some((r) => /Receipt|HotPotato|Promise|Ticket|Flash/i.test(r))
+      ) {
+        riskTags.push('Public flash-loan without receipt type (Nemo-class heuristic)');
+        if (!publicFlashWithoutReceiptFns.includes(qual)) publicFlashWithoutReceiptFns.push(qual);
+      }
+
+      // Typus Finance class (Oct 2025): oracle/price setter mutating Oracle/Price/Feed with zero *Cap auth param
+      if (
+        externallyCallable &&
+        /(^update|set_price|push_price|^feed)/i.test(fn.name) &&
+        parameterTypes.some((p) => p.includes('&mut') && /(Oracle|Price|Feed)/i.test(p)) &&
+        !parameterTypes.some((p) => /Cap\b|AdminCap|OracleCap|UpdateCap|OwnerCap|Authority/i.test(p))
+      ) {
+        riskTags.push('Oracle mutator without *Cap param (Typus-class heuristic)');
+        if (!unauthedOracleMutatorFns.includes(qual)) unauthedOracleMutatorFns.push(qual);
+      }
+
+      // Kai Finance class (Dec 2026): externally callable lending/vault debt mutators
+      if (
+        externallyCallable &&
+        /^(borrow|repay|liquidate|harvest|claim)/i.test(fn.name) &&
+        parameterTypes.some((p) => p.includes('&mut') && /(Vault|Pool|Market|Debt|Obligation|Reserve)/i.test(p))
+      ) {
+        riskTags.push('Vault/debt accounting mutator (Kai-class audit surface)');
+        if (!vaultAccountingMutatorFns.includes(qual)) vaultAccountingMutatorFns.push(qual);
+      }
+
       return {
         moduleName: rm.name,
         name: fn.name,
@@ -171,6 +222,11 @@ export function analyzeNormalizedMoveModules(params: {
     upgradeCapabilityEntryFns,
     friendEntryTraps,
     coinDrainRiskFns,
+    mutableGetterFns,
+    publicFlashWithoutReceiptFns,
+    unauthedOracleMutatorFns,
+    vaultAccountingMutatorFns,
+    exploitDetectorNote: 'STATIC_ABI_HEURISTIC — NOT FORMAL PROOF (cannot verify inline sender checks or math rounding)',
     otwStructs,
   };
 }
