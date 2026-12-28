@@ -36,6 +36,7 @@ import {
   type SkippedIncineratorObject,
 } from '../../lib/incineratorPtb';
 import { downloadShareCardPng } from '../../lib/shareCardPng';
+import { ArcticVerdictCardModal, type VerdictCardInput } from '../../components/ArcticVerdictCardModal';
 import { normalizeSuiAddress } from '../../lib/walletStandard';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { acousticDirector } from '../../engine';
@@ -72,6 +73,7 @@ export const IncineratorPanel: React.FC = () => {
   const [scanError, setScanError] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<WalletRebateReport | null>(null);
   const [mystenFlaggedIds, setMystenFlaggedIds] = React.useState<Set<string>>(new Set());
+  const [cardModalInput, setCardModalInput] = React.useState<VerdictCardInput | null>(null);
   const scanSeqRef = React.useRef(0);
 
   const [selectedZeroIds, setSelectedZeroIds] = React.useState<Set<string>>(new Set());
@@ -531,6 +533,22 @@ export const IncineratorPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
+                  setCardModalInput({
+                    kind: 'wallet',
+                    target: report.address,
+                    label: `${report.address.slice(0, 6)}…${report.address.slice(-4)}`,
+                    reclaimableSui: report.reclaimableRebateSui,
+                    spamDodged: report.suspiciousJunk.length + mystenFlaggedIds.size,
+                    objectsCount: report.totalObjectsSampled,
+                  })
+                }
+                className="btn-primary rounded-full px-3 py-1 text-[11px] font-medium"
+              >
+                Share Card (X / IG)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
                   void downloadShareCardPng({
                     eyebrow: 'Sui Rent Reclaimer',
                     headline: `${report.reclaimableRebateSui.toFixed(5)} SUI Reclaimable`,
@@ -987,6 +1005,11 @@ export const IncineratorPanel: React.FC = () => {
           </div>
         </>
       )}
+      <ArcticVerdictCardModal
+        open={cardModalInput !== null}
+        input={cardModalInput}
+        onClose={() => setCardModalInput(null)}
+      />
     </div>
   );
 };

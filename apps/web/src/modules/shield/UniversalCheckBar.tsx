@@ -46,6 +46,8 @@ import {
   inspectHoldersAndLpDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
+import { AiInterrogationCard } from '../../components/AiInterrogationCard';
+import { ArcticVerdictCardModal, type VerdictCardInput } from '../../components/ArcticVerdictCardModal';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
 import { HairlineLedger, ThermalCoreBar } from '../../design-system';
 import { acousticDirector } from '../../engine';
@@ -152,6 +154,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [walletHoldings, setWalletHoldings] = React.useState<WalletHoldingRow[]>([]);
   const [holdingsBusy, setHoldingsBusy] = React.useState(false);
   const [showUnpricedHoldings, setShowUnpricedHoldings] = React.useState(false);
+  const [shareCardInput, setShareCardInput] = React.useState<VerdictCardInput | null>(null);
 
   const checkSeqRef = React.useRef(0);
 
@@ -887,8 +890,33 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 >
                   SuiScan <ExternalLink className="h-3 w-3" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShareCardInput({
+                      kind: 'coin',
+                      target: coinType,
+                      label: sym,
+                      liquidityUsd: mkt?.totalLiquidityUsd ?? totalDirectCash,
+                      verdict:
+                        rep.honeypot.verdict === 'HONEYPOT_RISK'
+                          ? 'AVOID'
+                          : edgeVerdict?.category === 'HIGH_RISK'
+                            ? 'AVOID'
+                            : edgeVerdict?.category === 'CAUTION'
+                              ? 'CAUTION'
+                              : 'CHECKED',
+                    })
+                  }
+                  className="btn-primary inline-flex h-8 items-center gap-1.5 px-3 text-[11.5px] font-medium"
+                >
+                  Share Card
+                </button>
               </div>
             </div>
+
+            {/* Pillar 1: Adversarial Workers AI Move Contract Interrogation */}
+            <AiInterrogationCard target={coinType} network={rep.network} />
 
             {/* Thermal Core Liquidity Bar — Amber real cash vs. frosted paper side */}
             <ThermalCoreBar
@@ -1516,6 +1544,25 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       {/* WALLET VIEW: Mirror & AddressBalance Split + Token Holdings + Admin Permissions */}
       {result?.kind === 'wallet' && (
         <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                setShareCardInput({
+                  kind: 'wallet',
+                  target: result.rebate.address,
+                  label: `${result.rebate.address.slice(0, 6)}…${result.rebate.address.slice(-4)}`,
+                  reclaimableSui: result.rebate.reclaimableRebateSui,
+                  spamDodged: result.rebate.suspiciousJunk.length,
+                  objectsCount: result.rebate.totalObjectsSampled,
+                  portfolioUsd: walletHoldings.reduce((a, h) => a + h.valueUsd, 0),
+                })
+              }
+              className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium"
+            >
+              Share Wallet Card (X / IG)
+            </button>
+          </div>
           <WalletMirrorCard address={result.rebate.address} network={result.rebate.network} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section
@@ -1679,6 +1726,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
           </a>
         </section>
       )}
+      <ArcticVerdictCardModal
+        open={shareCardInput !== null}
+        input={shareCardInput}
+        onClose={() => setShareCardInput(null)}
+      />
     </div>
   );
 };

@@ -59,6 +59,18 @@ export function parseRouteFromLocation(
     };
   }
 
+  // Viral shareable `/card/:target` deep-link routes cleanly into Check with the target loaded
+  if (cleanPath.startsWith('/card/')) {
+    const rawTarget = decodeURIComponent(cleanPath.slice('/card/'.length)).trim();
+    return {
+      pathname: cleanPath,
+      district: 'shield',
+      shieldTab: 'deep',
+      query: rawTarget || undefined,
+      network,
+    };
+  }
+
   switch (cleanPath) {
     case '/squad':
       return { pathname: cleanPath, district: 'squad', squadSubTab: 'chamber' };
