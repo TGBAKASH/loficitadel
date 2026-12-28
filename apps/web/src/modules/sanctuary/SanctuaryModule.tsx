@@ -198,6 +198,7 @@ export const SanctuaryOverview: React.FC<{
   const [inflowLoading, setInflowLoading] = React.useState(true);
   const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
   const [searchingLive, setSearchingLive] = React.useState(false);
+  const [showInactivePools, setShowInactivePools] = React.useState(false);
   const [pools, setPools] = React.useState<Array<{ poolName: string; baseSymbol: string; quoteSymbol: string }>>([]);
   const [poolSummaries, setPoolSummaries] = React.useState<Map<string, DeepBookPoolSummary>>(new Map());
   const [loading, setLoading] = React.useState(true);
@@ -544,12 +545,23 @@ export const SanctuaryOverview: React.FC<{
     [activeRows],
   );
 
+  const activeDeepBookPools = React.useMemo(() => {
+    if (poolSummaries.size === 0) return pools;
+    return pools.filter((p) => {
+      const s = poolSummaries.get(p.poolName);
+      return Boolean(s && s.lastPrice > 0 && s.quoteVolume > 0);
+    });
+  }, [pools, poolSummaries]);
+
+  const inactivePoolCount = Math.max(0, pools.length - activeDeepBookPools.length);
+
   const filteredPools = React.useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    return pools.filter((p) =>
+    const base = showInactivePools || q ? pools : activeDeepBookPools;
+    return base.filter((p) =>
       !q ? true : `${p.baseSymbol}/${p.quoteSymbol}`.toLowerCase().includes(q) || p.poolName.toLowerCase().includes(q),
     );
-  }, [pools, filterText]);
+  }, [pools, activeDeepBookPools, showInactivePools, filterText]);
 
   const tickerStrip = React.useMemo(() => {
     const pick = (sym: string) => curatedRows.find((r) => r.symbol.toUpperCase() === sym);
@@ -602,19 +614,26 @@ export const SanctuaryOverview: React.FC<{
     return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
   };
 
-  // Progressive real executed Net Inflow hydration for EVERY visible Screener row!
+  // Progressive real executed Net Inflow hydration (3-tier Edge batch: Gecko primary -> DeepBook v3 -> Gecko alt pool!)
   React.useEffect(() => {
     if (tableTab === 'pools') return;
-    const missingPools = activeRows
-      .slice(0, 12)
-      .map((r) => r.poolAddress?.trim().toLowerCase())
-      .filter((p): p is string => Boolean(p && /^0x[0-9a-f]{16,64}$/.test(p) && !inflowByPool.has(p)));
-    if (missingPools.length === 0) return;
+    const missingItems = activeRows
+      .slice(0, 24)
+      .filter((r) => {
+        const p = r.poolAddress?.trim().toLowerCase();
+        return Boolean(p && /^0x[0-9a-f]{16,64}$/.test(p) && !inflowByPool.has(p));
+      })
+      .map((r) => ({
+        poolAddress: r.poolAddress!.trim().toLowerCase(),
+        coinType: r.coinType,
+        symbol: r.symbol,
+      }));
+    if (missingItems.length === 0) return;
     const ac = new AbortController();
     setInflowHydratingPools(true);
-    void fetchPoolInflowBatchDirect(missingPools, {
+    void fetchPoolInflowBatchDirect(missingItems, {
       signal: ac.signal,
-      spacingMs: 950,
+      spacingMs: 900,
       onResolved: (snap) => {
         if (ac.signal.aborted) return;
         setInflowByPool((prev) => {
@@ -685,14 +704,14 @@ export const SanctuaryOverview: React.FC<{
       const row = curatedRows.find((r) => r.symbol.toUpperCase() === up);
       return row && row.priceUsd > 0 ? row.priceUsd : 0;
     };
-    return [...pools]
+    return [...activeDeepBookPools]
       .sort((a, b) => {
         const volA = (poolSummaries.get(a.poolName)?.quoteVolume ?? 0) * quotePriceUsd(a.quoteSymbol);
         const volB = (poolSummaries.get(b.poolName)?.quoteVolume ?? 0) * quotePriceUsd(b.quoteSymbol);
         return volB - volA;
       })
       .slice(0, 5);
-  }, [pools, poolSummaries, suiUsd, curatedRows]);
+  }, [activeDeepBookPools, poolSummaries, suiUsd, curatedRows]);
 
   const openRefund = (addr?: string) => {
     const target = (addr ?? refundAddr).trim();
@@ -1035,7 +1054,9 @@ export const SanctuaryOverview: React.FC<{
                         <h2 className="font-editorial text-[20px] leading-none" style={{ color: 'var(--text-primary)' }}>
                           DeepBook Pairs
                         </h2>
-                        <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>{pools.length || 27}</span>
+                        <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {activeDeepBookPools.length > 0 ? `${activeDeepBookPools.length} active` : 'Loading'}
+                        </span>
                       </div>
                       <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                         {discoveryPools.slice(0, 4).map((p) => (
@@ -1103,7 +1124,7 @@ export const SanctuaryOverview: React.FC<{
                 { id: 'new', label: 'New Active Pools', count: realNewLaunches.length || undefined },
                 { id: 'memes', label: 'Memecoins' },
                 { id: 'bluechips', label: 'Bluechips' },
-                { id: 'pools', label: 'DeepBook', count: pools.length || 27 },
+                { id: 'pools', label: 'DeepBook', count: activeDeepBookPools.length || undefined },
               ]}
             />
           </div>
@@ -1159,14 +1180,15 @@ export const SanctuaryOverview: React.FC<{
                     })
                     .map((p) => {
                       const sum = poolSummaries.get(p.poolName);
-                      const chg = sum?.priceChangePercent24h ?? 0;
+                      const isActive = Boolean(sum && sum.lastPrice > 0 && sum.quoteVolume > 0);
+                      const chg = isActive ? (sum?.priceChangePercent24h ?? 0) : 0;
                       const isPos = chg >= 0;
                       return (
                         <tr
                           key={p.poolName}
                           onClick={() => openPool(p.poolName)}
                           className="row-accent cursor-pointer"
-                          style={{ borderBottom: '1px solid var(--line)' }}
+                          style={{ borderBottom: '1px solid var(--line)', opacity: isActive ? 1 : 0.72 }}
                         >
                           <td className="py-3 pl-2 pr-2">
                             <button
@@ -1192,18 +1214,20 @@ export const SanctuaryOverview: React.FC<{
                               : '—'}
                           </td>
                           <td className="tabular-mono py-3 px-2 text-right font-medium">
-                            {sum ? (
+                            {isActive ? (
                               <span style={{ color: isPos ? 'var(--ok)' : 'var(--danger)' }}>
                                 {isPos ? '+' : ''}{chg.toFixed(2)}%
                               </span>
                             ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                                Inactive
+                              </span>
                             )}
                           </td>
                           <td className="hidden tabular-mono py-3 px-2 text-right @min-[640px]:table-cell" style={{ color: 'var(--text-secondary)' }}>
                             {sum && sum.quoteVolume > 0
                               ? `${sum.quoteVolume >= 1000 ? sum.quoteVolume.toLocaleString(undefined, { maximumFractionDigits: 0 }) : sum.quoteVolume.toFixed(2)} ${p.quoteSymbol}`
-                              : '—'}
+                              : 'No 24h vol'}
                           </td>
                           <td className="py-3 pl-2 pr-2 text-right">
                             <ArrowRight className="row-chevron ml-auto h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -1214,6 +1238,20 @@ export const SanctuaryOverview: React.FC<{
                 )}
               </tbody>
             </table>
+            {inactivePoolCount > 0 && !filterText.trim() && (
+              <div className="mt-3 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowInactivePools((v) => !v)}
+                  className="text-[11.5px] font-medium hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {showInactivePools
+                    ? `Hide ${inactivePoolCount} inactive pair${inactivePoolCount === 1 ? '' : 's'}`
+                    : `Show ${inactivePoolCount} inactive pair${inactivePoolCount === 1 ? '' : 's'} (0 vol / 24h)`}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1320,10 +1358,10 @@ export const SanctuaryOverview: React.FC<{
                           {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
                         </td>
                         <td className="hidden py-3 px-2 @min-[840px]:table-cell">
-                          {netInflowUsd !== null && matchedInflow ? (
+                          {matchedInflow && matchedInflow.totalTradesSampled > 0 && netInflowUsd !== null ? (
                             <div
                               className="mx-auto w-[96px] space-y-1"
-                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} executed trades)`}
+                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})`}
                             >
                               <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
                                 {formatSignedUsd(netInflowUsd)}
@@ -1333,6 +1371,22 @@ export const SanctuaryOverview: React.FC<{
                                 <div style={{ width: `${100 - usdBuyPct}%`, background: 'var(--danger)' }} />
                               </div>
                             </div>
+                          ) : matchedInflow?.status === 'QUIET_ZERO_TRADES' ? (
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="0 executed trades in the recent sampling window"
+                            >
+                              Quiet
+                            </span>
+                          ) : matchedInflow?.status === 'UNINDEXED' ? (
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="Trade tape not indexed on GeckoTerminal or active DeepBook pairs"
+                            >
+                              Unindexed
+                            </span>
                           ) : inflowHydratingPools && row.poolAddress ? (
                             <span className="block text-center text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Loading…</span>
                           ) : (

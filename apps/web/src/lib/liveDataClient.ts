@@ -449,7 +449,7 @@ export async function inspectHoldersAndLpDirect(params: {
 }
 
 export async function fetchPoolInflowBatchDirect(
-  poolAddresses: readonly string[],
+  poolAddresses: readonly (string | { poolAddress: string; coinType?: string; symbol?: string })[],
   options?: { signal?: AbortSignal; spacingMs?: number; onResolved?: (snap: PoolTradesInflowSnapshot) => void },
 ): Promise<Map<string, PoolTradesInflowSnapshot>> {
   return fetchPoolInflowBatchLive(poolAddresses, options);

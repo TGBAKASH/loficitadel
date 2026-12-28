@@ -803,31 +803,70 @@ export default {
     }
 
     if (url.pathname === '/api/edge/market/inflow-batch') {
-      const rawPools = (url.searchParams.get('pools') ?? '').trim();
-      const poolList = Array.from(
-        new Set(
-          rawPools
-            .split(',')
-            .map((p) => p.trim().toLowerCase())
-            .filter((p) => SUI_ADDR_RE.test(p)),
-        ),
-      ).slice(0, 20);
+      type InflowCandidate = { poolAddress: string; coinType?: string; symbol?: string };
+      let candidates: InflowCandidate[] = [];
+      if (request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { pools?: Array<{ poolAddress?: string; coinType?: string; symbol?: string }> };
+          if (Array.isArray(body.pools)) {
+            for (const item of body.pools) {
+              const p = String(item?.poolAddress ?? '').trim().toLowerCase();
+              if (SUI_ADDR_RE.test(p)) {
+                candidates.push({
+                  poolAddress: p,
+                  coinType: typeof item?.coinType === 'string' && COIN_TYPE_RE.test(item.coinType.trim()) ? item.coinType.trim() : undefined,
+                  symbol: typeof item?.symbol === 'string' ? item.symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) : undefined,
+                });
+              }
+            }
+          }
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_json' }, 400, originHeader);
+        }
+      } else {
+        const rawPools = (url.searchParams.get('pools') ?? '').trim();
+        candidates = rawPools
+          .split(',')
+          .map((p) => p.trim().toLowerCase())
+          .filter((p) => SUI_ADDR_RE.test(p))
+          .map((poolAddress) => ({ poolAddress }));
+      }
+      const dedup = new Map<string, InflowCandidate>();
+      for (const c of candidates) {
+        if (!dedup.has(c.poolAddress)) dedup.set(c.poolAddress, c);
+      }
+      const poolList = Array.from(dedup.values()).slice(0, 24);
       if (poolList.length === 0) {
         return edgeJsonResponse({ error: 'invalid_pools' }, 400, originHeader);
       }
+
+      type InflowSnap = {
+        poolAddress: string;
+        buyVolumeUsd: number;
+        sellVolumeUsd: number;
+        netInflowUsd: number;
+        totalTradesSampled: number;
+        fetchedAtMs: number;
+        venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+        status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
+      };
+
       const cacheStore = getCacheStore();
-      const results: Record<string, { poolAddress: string; buyVolumeUsd: number; sellVolumeUsd: number; netInflowUsd: number; totalTradesSampled: number; fetchedAtMs: number } | null> = {};
-      let upstreamFetches = 0;
-      for (const addr of poolList) {
-        const kvKey = `glacier:pool-inflow:v1:${addr}`;
-        const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item', [['pool', addr]]);
+      const results: Record<string, InflowSnap | null> = {};
+      const uncached: InflowCandidate[] = [];
+
+      // Pass 1: Read Edge Cache + KV first (instant <15ms!)
+      for (const cand of poolList) {
+        const addr = cand.poolAddress;
+        const kvKey = `glacier:pool-inflow:v2:${addr}`;
+        const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v2', [['pool', addr]]);
         const reqKey = new Request(cacheUrl, { method: 'GET' });
-        let hit: typeof results[string] | undefined;
+        let hit: InflowSnap | undefined;
         if (cacheStore) {
           const cached = await cacheStore.match(reqKey);
           if (cached && cached.ok) {
             try {
-              hit = (await cached.json()) as NonNullable<typeof results[string]>;
+              hit = (await cached.json()) as InflowSnap;
             } catch {
               // ignore bad cache entry
             }
@@ -836,20 +875,90 @@ export default {
         if (!hit && env.GLACIER_KV) {
           try {
             const rawKv = await env.GLACIER_KV.get(kvKey);
-            if (rawKv) hit = JSON.parse(rawKv) as NonNullable<typeof results[string]>;
+            if (rawKv) hit = JSON.parse(rawKv) as InflowSnap;
           } catch {
             // ignore KV error
           }
         }
         if (hit) {
           results[addr] = hit;
-          continue;
+        } else {
+          uncached.push(cand);
         }
-        if (upstreamFetches >= 6) {
-          results[addr] = null;
-          continue;
+      }
+
+      // Helper: Parse GeckoTerminal trades JSON -> InflowSnap
+      const parseGeckoTrades = (raw: string, poolAddr: string, venueSource: InflowSnap['venueSource']): InflowSnap | null => {
+        try {
+          const parsed = JSON.parse(raw) as { data?: Array<{ attributes?: { kind?: string; volume_in_usd?: string | number } }> };
+          const items = Array.isArray(parsed.data) ? parsed.data : [];
+          if (items.length === 0) {
+            return {
+              poolAddress: poolAddr,
+              buyVolumeUsd: 0,
+              sellVolumeUsd: 0,
+              netInflowUsd: 0,
+              totalTradesSampled: 0,
+              fetchedAtMs: Date.now(),
+              venueSource,
+              status: 'QUIET_ZERO_TRADES',
+            };
+          }
+          let buyUsd = 0;
+          let sellUsd = 0;
+          for (const item of items) {
+            const vol = Math.max(0, Number(item.attributes?.volume_in_usd ?? 0) || 0);
+            if (String(item.attributes?.kind ?? '').toLowerCase() === 'sell') sellUsd += vol;
+            else buyUsd += vol;
+          }
+          return {
+            poolAddress: poolAddr,
+            buyVolumeUsd: Number(buyUsd.toFixed(2)),
+            sellVolumeUsd: Number(sellUsd.toFixed(2)),
+            netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
+            totalTradesSampled: items.length,
+            fetchedAtMs: Date.now(),
+            venueSource,
+            status: 'OK',
+          };
+        } catch {
+          return null;
         }
-        upstreamFetches += 1;
+      };
+
+      // Lazy-load DeepBook summary only once if any fallback candidate has a symbol
+      let deepBookActiveMap: Map<string, { lastPrice: number; quoteVolume: number; quoteSym: string }> | null = null;
+      let suiUsdSpot = 0;
+      const loadDeepBookFallbackMeta = async () => {
+        if (deepBookActiveMap) return deepBookActiveMap;
+        deepBookActiveMap = new Map();
+        try {
+          const res = await fetch('https://deepbook-indexer.mainnet.mystenlabs.com/summary', {
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'manual',
+          });
+          if (!res.ok) return deepBookActiveMap;
+          const rows = (await res.json()) as Array<{ trading_pairs?: string; last_price?: number; quote_volume?: number }>;
+          if (!Array.isArray(rows)) return deepBookActiveMap;
+          for (const r of rows) {
+            const pair = String(r.trading_pairs ?? '').toUpperCase();
+            const qVol = Number(r.quote_volume ?? 0) || 0;
+            const px = Number(r.last_price ?? 0) || 0;
+            if (pair === 'SUI_USDC' && px > 0) suiUsdSpot = px;
+            if (pair && qVol > 0 && px > 0) {
+              const quoteSym = pair.split('_')[1] ?? '';
+              deepBookActiveMap.set(pair, { lastPrice: px, quoteVolume: qVol, quoteSym });
+            }
+          }
+        } catch {
+          // ignore DeepBook error
+        }
+        return deepBookActiveMap;
+      };
+
+      const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap | null> => {
+        const addr = cand.poolAddress;
+        // Tier 1: Primary GeckoTerminal pool trades
         try {
           const upRes = await fetch(
             `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(addr)}/trades`,
@@ -859,47 +968,234 @@ export default {
               redirect: 'manual',
             },
           );
-          if (!upRes.ok) {
-            results[addr] = null;
-            continue;
-          }
-          const txt = await readBoundedResponseText(upRes, MAX_UPSTREAM_BYTES);
-          const parsed = JSON.parse(txt) as { data?: Array<{ attributes?: { kind?: string; volume_in_usd?: string | number } }> };
-          const items = Array.isArray(parsed.data) ? parsed.data : [];
-          if (items.length === 0) {
-            results[addr] = null;
-            continue;
-          }
-          let buyUsd = 0;
-          let sellUsd = 0;
-          for (const item of items) {
-            const vol = Math.max(0, Number(item.attributes?.volume_in_usd ?? 0) || 0);
-            if (String(item.attributes?.kind ?? '').toLowerCase() === 'sell') sellUsd += vol;
-            else buyUsd += vol;
-          }
-          const snap = {
-            poolAddress: addr,
-            buyVolumeUsd: Number(buyUsd.toFixed(2)),
-            sellVolumeUsd: Number(sellUsd.toFixed(2)),
-            netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
-            totalTradesSampled: items.length,
-            fetchedAtMs: Date.now(),
-          };
-          results[addr] = snap;
-          if (cacheStore) {
-            const h = baseSecurityHeaders(false);
-            h.set('Content-Type', 'application/json; charset=utf-8');
-            h.set('Cache-Control', 'public, max-age=180, s-maxage=180');
-            await cacheStore.put(reqKey, new Response(JSON.stringify(snap), { status: 200, headers: h }));
-          }
-          if (env.GLACIER_KV) {
-            void env.GLACIER_KV.put(kvKey, JSON.stringify(snap), { expirationTtl: 180 }).catch(() => {});
+          if (upRes.ok) {
+            const txt = await readBoundedResponseText(upRes, MAX_UPSTREAM_BYTES);
+            const snap = parseGeckoTrades(txt, addr, 'gecko_primary');
+            if (snap && snap.totalTradesSampled > 0) return snap;
+            if (snap && snap.status === 'QUIET_ZERO_TRADES' && !cand.coinType && !cand.symbol) return snap;
           }
         } catch {
-          results[addr] = null;
+          // continue to tier 2/3
         }
+
+        // Tier 2: Active DeepBook v3 pool trades ({SYMBOL}_USDC or {SYMBOL}_SUI)
+        if (cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
+          const dbMap = await loadDeepBookFallbackMeta();
+          const pairName = dbMap.has(`${cand.symbol}_USDC`)
+            ? `${cand.symbol}_USDC`
+            : dbMap.has(`${cand.symbol}_SUI`)
+              ? `${cand.symbol}_SUI`
+              : null;
+          if (pairName) {
+            const meta = dbMap.get(pairName)!;
+            const quoteUsd = meta.quoteSym === 'USDC' ? 1 : meta.quoteSym === 'SUI' ? suiUsdSpot : 0;
+            if (quoteUsd > 0) {
+              try {
+                const trRes = await fetch(
+                  `https://deepbook-indexer.mainnet.mystenlabs.com/trades/${encodeURIComponent(pairName)}?limit=200`,
+                  { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
+                );
+                if (trRes.ok) {
+                  const fills = (await trRes.json()) as Array<{ type?: string; quote_volume?: number }>;
+                  if (Array.isArray(fills) && fills.length > 0) {
+                    let buyUsd = 0;
+                    let sellUsd = 0;
+                    for (const f of fills) {
+                      const qv = Math.max(0, Number(f.quote_volume ?? 0) || 0) * quoteUsd;
+                      if (String(f.type ?? '').toLowerCase() === 'sell') sellUsd += qv;
+                      else buyUsd += qv;
+                    }
+                    return {
+                      poolAddress: addr,
+                      buyVolumeUsd: Number(buyUsd.toFixed(2)),
+                      sellVolumeUsd: Number(sellUsd.toFixed(2)),
+                      netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
+                      totalTradesSampled: fills.length,
+                      fetchedAtMs: Date.now(),
+                      venueSource: 'deepbook_v3',
+                      status: 'OK',
+                    };
+                  }
+                }
+              } catch {
+                // continue to tier 3
+              }
+            }
+          }
+        }
+
+        // Tier 3: GeckoTerminal #1 indexed pool for coinType (handles Aftermath/Bluefin pair-ID mismatch!)
+        if (cand.coinType) {
+          try {
+            const tokPoolsCacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/gecko-tok-top-pool', [['ct', normalizeCanonicalCoinType(cand.coinType)]]);
+            const tokReq = new Request(tokPoolsCacheUrl, { method: 'GET' });
+            let altPoolAddr: string | null = null;
+            if (cacheStore) {
+              const hitTok = await cacheStore.match(tokReq);
+              if (hitTok && hitTok.ok) {
+                const j = (await hitTok.json()) as { poolAddress?: string | null };
+                altPoolAddr = j.poolAddress ?? null;
+              }
+            }
+            if (!altPoolAddr) {
+              const pRes = await fetch(
+                `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(cand.coinType)}/pools`,
+                {
+                  headers: { Accept: 'application/json;version=20230203' },
+                  signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                  redirect: 'manual',
+                },
+              );
+              if (pRes.ok) {
+                const pTxt = await readBoundedResponseText(pRes, MAX_UPSTREAM_BYTES);
+                const pJson = JSON.parse(pTxt) as {
+                  data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number; volume_usd?: { h24?: string | number } } }>;
+                };
+                const sorted = (pJson.data ?? [])
+                  .filter((p) => p.attributes?.address && p.attributes.address.toLowerCase() !== addr)
+                  .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
+                altPoolAddr = sorted[0]?.attributes?.address?.toLowerCase() ?? null;
+                if (cacheStore && altPoolAddr) {
+                  const h = baseSecurityHeaders(false);
+                  h.set('Content-Type', 'application/json; charset=utf-8');
+                  h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+                  await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: altPoolAddr }), { status: 200, headers: h }));
+                }
+              }
+            }
+            if (altPoolAddr && SUI_ADDR_RE.test(altPoolAddr)) {
+              const altRes = await fetch(
+                `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(altPoolAddr)}/trades`,
+                {
+                  headers: { Accept: 'application/json;version=20230203' },
+                  signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                  redirect: 'manual',
+                },
+              );
+              if (altRes.ok) {
+                const altTxt = await readBoundedResponseText(altRes, MAX_UPSTREAM_BYTES);
+                const altSnap = parseGeckoTrades(altTxt, addr, 'gecko_fallback_pool');
+                if (altSnap && altSnap.totalTradesSampled > 0) return altSnap;
+                if (altSnap) return altSnap;
+              }
+            }
+          } catch {
+            // fall through to honest unindexed/null
+          }
+        }
+        return {
+          poolAddress: addr,
+          buyVolumeUsd: 0,
+          sellVolumeUsd: 0,
+          netInflowUsd: 0,
+          totalTradesSampled: 0,
+          fetchedAtMs: Date.now(),
+          status: 'UNINDEXED',
+        };
+      };
+
+      // Pass 2: Fetch up to 14 uncached candidates in 4-concurrency chunks
+      const toFetch = uncached.slice(0, 14);
+      for (let i = 0; i < toFetch.length; i += 4) {
+        const chunk = toFetch.slice(i, i + 4);
+        await Promise.all(
+          chunk.map(async (cand) => {
+            const snap = await fetchAndResolveCandidate(cand);
+            results[cand.poolAddress] = snap;
+            if (!snap) return;
+            const ttl = snap.status === 'OK' ? 120 : 90;
+            const kvKey = `glacier:pool-inflow:v2:${cand.poolAddress}`;
+            const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v2', [['pool', cand.poolAddress]]);
+            if (cacheStore) {
+              const h = baseSecurityHeaders(false);
+              h.set('Content-Type', 'application/json; charset=utf-8');
+              h.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
+              await cacheStore.put(new Request(cacheUrl, { method: 'GET' }), new Response(JSON.stringify(snap), { status: 200, headers: h }));
+            }
+            if (env.GLACIER_KV) {
+              void env.GLACIER_KV.put(kvKey, JSON.stringify(snap), { expirationTtl: ttl }).catch(() => {});
+            }
+          }),
+        );
+      }
+      for (const skipped of uncached.slice(14)) {
+        results[skipped.poolAddress] = null;
       }
       return edgeJsonResponse({ ok: true, results, timestampIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=45');
+    }
+
+    if (url.pathname === '/api/edge/market/pool-ohlcv') {
+      const poolAddress = (url.searchParams.get('poolAddress') ?? '').trim().toLowerCase();
+      const coinType = (url.searchParams.get('coinType') ?? '').trim();
+      const tfRaw = (url.searchParams.get('tf') ?? '1h').trim().toLowerCase();
+      const tfMap: Record<string, { path: string; aggregate: string }> = {
+        '1m': { path: 'minute', aggregate: '1' },
+        '5m': { path: 'minute', aggregate: '5' },
+        '15m': { path: 'minute', aggregate: '15' },
+        '1h': { path: 'hour', aggregate: '1' },
+        '4h': { path: 'hour', aggregate: '4' },
+        '1d': { path: 'day', aggregate: '1' },
+      };
+      const tf = tfMap[tfRaw] ?? tfMap['1h']!;
+      let targetPool = SUI_ADDR_RE.test(poolAddress) ? poolAddress : '';
+      if (!targetPool && COIN_TYPE_RE.test(coinType)) {
+        try {
+          const pRes = await fetch(
+            `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
+            { headers: { Accept: 'application/json;version=20230203' }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
+          );
+          if (pRes.ok) {
+            const pJson = (await pRes.json()) as { data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number } }> };
+            const top = (pJson.data ?? [])
+              .filter((p) => p.attributes?.address)
+              .sort((a, b) => (Number(b.attributes?.reserve_in_usd ?? 0) || 0) - (Number(a.attributes?.reserve_in_usd ?? 0) || 0))[0];
+            if (top?.attributes?.address) targetPool = top.attributes.address.toLowerCase();
+          }
+        } catch {
+          // handled below
+        }
+      }
+      if (!targetPool || !SUI_ADDR_RE.test(targetPool)) {
+        return edgeJsonResponse({ error: 'pool_not_found' }, 404, originHeader);
+      }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
+        ['pool', targetPool],
+        ['tf', tfRaw],
+      ]);
+      try {
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(targetPool)}/ohlcv/${tf.path}?aggregate=${tf.aggregate}&limit=72`,
+          originHeader,
+          60,
+          { headers: { Accept: 'application/json;version=20230203' } },
+          env,
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/market/pool-trades') {
+      const poolAddress = (url.searchParams.get('poolAddress') ?? '').trim().toLowerCase();
+      if (!SUI_ADDR_RE.test(poolAddress)) {
+        return edgeJsonResponse({ error: 'invalid_pool_address' }, 400, originHeader);
+      }
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['pool', poolAddress]]);
+      try {
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddress)}/trades`,
+          originHeader,
+          45,
+          { headers: { Accept: 'application/json;version=20230203' } },
+          env,
+        );
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
     }
 
     if (url.pathname === '/api/edge/market/gecko-screener') {

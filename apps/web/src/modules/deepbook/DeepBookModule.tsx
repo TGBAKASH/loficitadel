@@ -40,6 +40,7 @@ import {
   type CandleInterval,
 } from '../../components/charts';
 import { LiquidationIntelPanel } from './LiquidationIntelPanel';
+import { AmmCoinDepthPanel } from './AmmCoinDepthPanel';
 import {
   fetchDeepBookDirect,
   fetchDeepBookPoolsDirect,
@@ -412,7 +413,8 @@ export const DeepBookPanel: React.FC = () => {
   const [tab, setTab] = React.useState<'router' | 'canyon' | 'liquidation'>('router');
   const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
   const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
-  const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | null>(null);
+  const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | 'depth' | null>(null);
+  const [depthCoin, setDepthCoin] = React.useState<DexTokenSpec | null>(null);
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
   const [liveRoute, setLiveRoute] = React.useState<MultiDexComparisonResult | null>(null);
@@ -789,8 +791,13 @@ export const DeepBookPanel: React.FC = () => {
       <BackNavButton label="Back" onFallbackHome={() => setDistrict('sanctuary')} />
       <TokenPickerModal
         open={pickerSlot !== null}
-        title={pickerSlot === 'from' ? 'Select From Token' : 'Select To Token'}
+        title={pickerSlot === 'depth' ? 'Pick Any Sui Coin for AMM Depth & Candles' : pickerSlot === 'from' ? 'Select From Token' : 'Select To Token'}
         onSelect={(tok) => {
+          if (pickerSlot === 'depth') {
+            setDepthCoin(tok);
+            setTab('canyon');
+            return;
+          }
           const nextFrom = pickerSlot === 'from' ? tok : fromToken;
           const nextTo = pickerSlot === 'to' ? tok : toToken;
           if (pickerSlot === 'from') setFromToken(tok);
@@ -828,7 +835,7 @@ export const DeepBookPanel: React.FC = () => {
             }}
             tabs={[
               { id: 'router', label: 'Compare DEX Prices' },
-              { id: 'canyon', label: 'Live Orderbook', count: allPools.length },
+              { id: 'canyon', label: 'Orderbook & Pool Depth', count: activePoolCount > 0 ? activePoolCount : undefined },
               { id: 'liquidation', label: 'Liquidations & Risk' },
             ]}
           />
@@ -1266,7 +1273,55 @@ export const DeepBookPanel: React.FC = () => {
 
         {tab === 'canyon' && (
           <div className="space-y-4">
-            {/* Search & Select across ALL 27 Live DeepBook Pools */}
+            {/* Switch between True DeepBook CLOB Orderbooks & ANY Top Sui Coin AMM Depth/Candles */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDepthCoin(null)}
+                  className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                  style={
+                    !depthCoin
+                      ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
+                      : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
+                  }
+                >
+                  DeepBook CLOB ({activePoolCount > 0 ? `${activePoolCount} active` : allPools.length})
+                </button>
+                {SUPPORTED_SWAP_TOKENS.filter((t) => ['LOFI', 'CETUS', 'BLUB', 'SCA', 'BUCK', 'AFSUI', 'WAL', 'DEEP'].includes(t.symbol)).map((tok) => {
+                  const selected = depthCoin?.coinType.toLowerCase() === tok.coinType.toLowerCase();
+                  return (
+                    <button
+                      key={tok.coinType}
+                      type="button"
+                      onClick={() => setDepthCoin(tok)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition"
+                      style={
+                        selected
+                          ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
+                          : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
+                      }
+                    >
+                      <TokenAvatar symbol={tok.symbol} coinType={tok.coinType} size={14} />
+                      {tok.symbol}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerSlot('depth')}
+                className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+              >
+                <Search className="h-3 w-3" /> Any Sui Coin / CA
+              </button>
+            </div>
+
+            {depthCoin ? (
+              <AmmCoinDepthPanel coin={depthCoin} />
+            ) : (
+            <>
+            {/* Search & Select across Active DeepBook CLOB Pools */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div
                 className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2"
@@ -1276,7 +1331,7 @@ export const DeepBookPanel: React.FC = () => {
                 <input
                   value={poolSearch}
                   onChange={(e) => setPoolSearch(e.target.value)}
-                  placeholder={`Search ${allPools.length} live DeepBook pairs (WAL, NS, IKA, SEND, XBTC…)`}
+                  placeholder={`Search ${activePoolCount || allPools.length} active DeepBook pairs (or pick any Sui coin above)…`}
                   aria-label="Search DeepBook pools"
                   className="w-full bg-transparent text-xs outline-none"
                   style={{ color: 'var(--text-primary)' }}
@@ -1325,7 +1380,9 @@ export const DeepBookPanel: React.FC = () => {
                   className="rounded-md px-2.5 py-1 text-[10.5px] font-medium transition hover:underline"
                   style={{ color: 'var(--accent)' }}
                 >
-                  {showInactivePools ? `Active only (${activePoolCount})` : `Show all ${allPools.length} listed pools`}
+                  {showInactivePools
+                    ? `Hide ${allPools.length - activePoolCount} inactive pairs`
+                    : `Show ${allPools.length - activePoolCount} inactive pairs`}
                 </button>
               )}
             </div>
@@ -1597,6 +1654,8 @@ export const DeepBookPanel: React.FC = () => {
                   ))}
                 </div>
               </div>
+            )}
+            </>
             )}
           </div>
         )}

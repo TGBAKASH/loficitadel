@@ -37,6 +37,8 @@ export interface PoolTradesInflowSnapshot {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
+  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
   readonly rateLimited?: boolean;
   readonly fetchedAtMs: number;
 }
@@ -151,11 +153,12 @@ export async function fetchPoolTradesTapeOnly(
 
 /**
  * Resolves real executed Net Inflow (`buyVolumeUsd - sellVolumeUsd`) for a list of visible
- * Screener pool addresses. Tries the Worker edge batch cache first (`/api/edge/market/inflow-batch`),
- * then gently hydrates any remaining uncached pools sequentially without aborting the whole batch on 1 429.
+ * Screener pool addresses. Accepts plain pool strings OR enriched `{ poolAddress, coinType, symbol }`
+ * descriptors so the Cloudflare Worker can run 3-tier resolution (Gecko primary -> DeepBook v3
+ * -> Gecko #1 indexed pool for coinType) and return honest `QUIET_ZERO_TRADES` / `UNINDEXED` states.
  */
 export async function fetchPoolInflowBatchLive(
-  poolAddresses: readonly string[],
+  poolAddresses: readonly (string | { poolAddress: string; coinType?: string; symbol?: string })[],
   options?: {
     signal?: AbortSignal;
     spacingMs?: number;
@@ -163,42 +166,48 @@ export async function fetchPoolInflowBatchLive(
   },
 ): Promise<Map<string, PoolTradesInflowSnapshot>> {
   const out = new Map<string, PoolTradesInflowSnapshot>();
-  const unique = Array.from(
-    new Set(poolAddresses.map((p) => p.trim().toLowerCase()).filter((p) => /^0x[0-9a-f]{16,64}$/.test(p))),
-  ).slice(0, 20);
-  if (unique.length === 0) return out;
+  const normalized = new Map<string, { poolAddress: string; coinType?: string; symbol?: string }>();
+  for (const item of poolAddresses) {
+    const addr = (typeof item === 'string' ? item : item.poolAddress).trim().toLowerCase();
+    if (!/^0x[0-9a-f]{16,64}$/.test(addr) || normalized.has(addr)) continue;
+    normalized.set(addr, typeof item === 'string' ? { poolAddress: addr } : { ...item, poolAddress: addr });
+  }
+  const uniqueList = Array.from(normalized.values()).slice(0, 24);
+  if (uniqueList.length === 0) return out;
 
-  const missing: string[] = [];
-  for (const addr of unique) {
-    const cached = readPoolTapeSnap(addr);
+  const missing: Array<{ poolAddress: string; coinType?: string; symbol?: string }> = [];
+  for (const entry of uniqueList) {
+    const cached = readPoolTapeSnap(entry.poolAddress);
     if (cached) {
-      out.set(addr, cached);
+      out.set(entry.poolAddress, cached);
       options?.onResolved?.(cached);
     } else {
-      missing.push(addr);
+      missing.push(entry);
     }
   }
   if (missing.length === 0) return out;
 
-  // Try Worker edge batch endpoint first (returns cached pools in <30ms!)
+  // Try Worker edge POST batch endpoint first (3-tier Gecko + DeepBook + alt pool resolution!)
   if (typeof window !== 'undefined') {
     try {
-      const edgeRes = await fetch(
-        `/api/edge/market/inflow-batch?pools=${encodeURIComponent(missing.join(','))}`,
-        { headers: { Accept: 'application/json' }, signal: options?.signal },
-      );
+      const edgeRes = await fetch('/api/edge/market/inflow-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ pools: missing }),
+        signal: options?.signal,
+      });
       if (edgeRes.ok) {
         const json = (await edgeRes.json()) as {
           results?: Record<string, PoolTradesInflowSnapshot | null>;
         };
         const results = json.results ?? {};
-        for (const addr of [...missing]) {
-          const hit = results[addr];
-          if (hit && hit.totalTradesSampled > 0) {
+        for (const entry of [...missing]) {
+          const hit = results[entry.poolAddress];
+          if (hit && (hit.totalTradesSampled > 0 || hit.status === 'QUIET_ZERO_TRADES' || hit.status === 'UNINDEXED')) {
             writePoolTapeSnap(hit);
-            out.set(addr, hit);
+            out.set(entry.poolAddress, hit);
             options?.onResolved?.(hit);
-            const idx = missing.indexOf(addr);
+            const idx = missing.findIndex((m) => m.poolAddress === entry.poolAddress);
             if (idx >= 0) missing.splice(idx, 1);
           }
         }
@@ -214,7 +223,7 @@ export async function fetchPoolInflowBatchLive(
     if (options?.signal?.aborted) break;
     if (i > 0) await new Promise((r) => setTimeout(r, spacingMs));
     if (options?.signal?.aborted) break;
-    const addr = missing[i]!;
+    const addr = missing[i]!.poolAddress;
     const snap = await fetchPoolTradesTapeOnly(addr, { signal: options?.signal });
     if (!snap) continue;
     if (snap.rateLimited) {
