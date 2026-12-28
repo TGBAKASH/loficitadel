@@ -98,7 +98,9 @@ function extractAiText(raw: unknown): string {
   if (raw && typeof raw === 'object') {
     const rec = raw as { response?: unknown; result?: { response?: unknown } };
     if (typeof rec.response === 'string') return rec.response.trim();
+    if (rec.response && typeof rec.response === 'object') return JSON.stringify(rec.response);
     if (typeof rec.result?.response === 'string') return rec.result.response.trim();
+    if (rec.result?.response && typeof rec.result.response === 'object') return JSON.stringify(rec.result.response);
   }
   return '';
 }
@@ -124,27 +126,42 @@ export async function runEdgeLlm(
     maxTokens?: number;
     temperature?: number;
   },
-): Promise<{ text: string; provenance: AiProvenance; model: string }> {
+): Promise<{ text: string; provenance: AiProvenance; model: string; aiDiag?: string }> {
   const model = params.model ?? PRIMARY_MODEL;
   const maxTokens = Math.min(1200, Math.max(80, params.maxTokens ?? 520));
   const temperature = params.temperature ?? 0.2;
+  let aiDiag: string | undefined;
 
-  // 1. Primary: Built-in $0 Cloudflare Workers AI binding
+  // 1. Primary: Built-in $0 Cloudflare Workers AI binding (with automatic model fallback)
   if (env.AI && typeof env.AI.run === 'function') {
-    try {
-      const out = await env.AI.run(model, {
-        messages: [
-          { role: 'system', content: params.system },
-          { role: 'user', content: params.user },
-        ],
-        max_tokens: maxTokens,
-        temperature,
-      });
-      const text = extractAiText(out);
-      if (text) return { text, provenance: 'LIVE_WORKERS_AI', model };
-    } catch {
-      // Fall through cleanly if Workers AI daily free neurons exhausted or local stub
+    const modelCandidates = Array.from(
+      new Set([
+        model,
+        '@cf/meta/llama-3.1-8b-instruct-fast',
+        '@cf/meta/llama-3.1-8b-instruct',
+        '@cf/mistral/mistral-7b-instruct-v0.1',
+      ]),
+    );
+    for (const candidate of modelCandidates) {
+      try {
+        const out = await env.AI.run(candidate, {
+          messages: [
+            { role: 'system', content: params.system },
+            { role: 'user', content: params.user },
+          ],
+          max_tokens: maxTokens,
+          temperature,
+        });
+        const text = extractAiText(out);
+        if (text) return { text, provenance: 'LIVE_WORKERS_AI', model: candidate };
+        aiDiag = `empty_response:${candidate}`;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        aiDiag = sanitizeUntrustedOnchainText(`${candidate}:${msg}`, 140);
+      }
     }
+  } else {
+    aiDiag = 'env_ai_unbound';
   }
 
   // 2. Optional server-side Groq fallback (never required!)
@@ -210,7 +227,7 @@ export async function runEdgeLlm(
     }
   }
 
-  return { text: '', provenance: 'DETERMINISTIC_FALLBACK', model: 'deterministic_evidence_engine' };
+  return { text: '', provenance: 'DETERMINISTIC_FALLBACK', model: 'deterministic_evidence_engine', aiDiag };
 }
 
 function resolveTargetCoinType(raw: string): string | null {
@@ -919,7 +936,7 @@ export async function runRoastOrFlexCard(
     liquidityUsd?: number;
     verdict?: string;
   },
-): Promise<{ ok: true; provenance: AiProvenance; archetype: string; tagline: string }> {
+): Promise<{ ok: true; provenance: AiProvenance; archetype: string; tagline: string; aiDiag?: string }> {
   const safeLabel = sanitizeUntrustedOnchainText(stats.label, 32);
   const llm = await runEdgeLlm(env, {
     system:
@@ -957,6 +974,7 @@ export async function runRoastOrFlexCard(
             : spam > 0
               ? `Collected ${spam} sketchy airdrop(s) and somehow still standing.`
               : 'Suspiciously spotless wallet — barely gave the Yeti anything to roast.',
+        ...(llm.aiDiag ? { aiDiag: llm.aiDiag } : {}),
       };
     }
     return {
