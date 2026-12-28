@@ -122,23 +122,31 @@ export const IncineratorPanel: React.FC = () => {
       if (scanSeqRef.current !== seq) return;
       setReport(res.report);
       setMystenFlaggedIds(new Set());
-      // Non-blocking official Mysten 4-list check (74K+ objects, 2.4K+ coins)
+      // Non-blocking official Mysten 4-list check (74,617 object types, 18,159 packages, 2,443 coins)
       const checkObjs = [
-        ...res.report.suspiciousJunk.map((s) => s.objectId),
-        ...res.report.otherObjects.map((o) => o.objectId),
+        ...res.report.suspiciousJunk.map((s) => s.typeRepr || s.objectId),
+        ...res.report.otherObjects.map((o) => o.typeRepr || o.objectId),
       ].slice(0, 200);
+      const checkPkgs = Array.from(
+        new Set(
+          [...res.report.suspiciousJunk, ...res.report.otherObjects]
+            .map((x) => (x.typeRepr || '').split('<')[0]?.split('::')[0] ?? '')
+            .filter((p) => /^0x[0-9a-fA-F]{1,64}$/.test(p)),
+        ),
+      ).slice(0, 100);
       const checkCoins = res.report.zeroBalanceCoins.map((z) => z.coinType).slice(0, 100);
-      if (checkObjs.length > 0 || checkCoins.length > 0) {
+      if (checkObjs.length > 0 || checkCoins.length > 0 || checkPkgs.length > 0) {
         void fetch('/api/edge/v1/blocklist-check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ objects: checkObjs, coins: checkCoins }),
+          body: JSON.stringify({ objects: checkObjs, packages: checkPkgs, coins: checkCoins }),
         })
           .then((r) => (r.ok ? r.json() : null))
-          .then((j: { matched?: { objects?: string[]; coins?: string[] } } | null) => {
+          .then((j: { matched?: { objects?: string[]; packages?: string[]; coins?: string[] } } | null) => {
             if (!j?.matched || scanSeqRef.current !== seq) return;
             const flagged = new Set<string>([
               ...(j.matched.objects ?? []).map((x) => x.toLowerCase()),
+              ...(j.matched.packages ?? []).map((x) => x.toLowerCase()),
               ...(j.matched.coins ?? []).map((x) => x.toLowerCase()),
             ]);
             setMystenFlaggedIds(flagged);

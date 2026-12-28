@@ -245,7 +245,7 @@ export function _resetEdgeRateLimiterForTests(): void {
 
 export function checkEdgeRateLimit(
   clientIp: string,
-  bucketName: 'paid' | 'public' | 'url_audit',
+  bucketName: 'paid' | 'public' | 'url_audit' | 'ai',
   nowMs = Date.now(),
 ): { allowed: boolean; retryAfterSec: number } {
   const cfg =
@@ -253,7 +253,9 @@ export function checkEdgeRateLimit(
       ? PAID_RATE_LIMIT
       : bucketName === 'url_audit'
         ? URL_AUDIT_RATE_LIMIT
-        : PUBLIC_RATE_LIMIT;
+        : bucketName === 'ai'
+          ? AI_RATE_LIMIT
+          : PUBLIC_RATE_LIMIT;
   const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
   const key = `${bucketName}:${safeIp}`;
   if (rateBuckets.size > MAX_RATE_BUCKETS) {
@@ -530,7 +532,14 @@ export default {
 
       const isPostAllowedRoute =
         url.pathname === '/api/edge/intel/forensics-score' ||
-        url.pathname === '/api/edge/v1/ptb-dryrun';
+        url.pathname === '/api/edge/v1/ptb-dryrun' ||
+        url.pathname === '/api/edge/v1/blocklist-check' ||
+        url.pathname === '/api/edge/v1/agent-check' ||
+        url.pathname === '/api/edge/market/inflow-batch' ||
+        url.pathname === '/api/edge/ai/interrogate' ||
+        url.pathname === '/api/edge/ai/intent-ptb' ||
+        url.pathname === '/api/edge/ai/squad-stream' ||
+        url.pathname === '/api/edge/ai/roast-card';
       if (request.method !== 'GET' && !(request.method === 'POST' && isPostAllowedRoute)) {
         return edgeJsonResponse({ error: 'method_not_allowed' }, 405, originHeader);
       }
@@ -1295,7 +1304,7 @@ export default {
     // Pillar 1, 2, 3, 4 & Viral Roast Card — Cloudflare Workers AI ($0 binding)
     if (url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check') {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
-      const rl = checkRateLimit(`ai:${clientIp}`, AI_RATE_LIMIT);
+      const rl = checkEdgeRateLimit(clientIp, 'ai');
       if (!rl.allowed) {
         return edgeJsonResponse({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec }, 429, originHeader);
       }

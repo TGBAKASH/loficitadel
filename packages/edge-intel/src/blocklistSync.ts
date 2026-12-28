@@ -55,8 +55,8 @@ const PACKAGE_BLOCKLIST_URL = `${BASE}/blocklists/package-list.json`;
 const COIN_BLOCKLIST_URL = `${BASE}/blocklists/coin-list.json`;
 
 const CACHE_TTL_MS = 900_000; // 15 minutes
-const FETCH_TIMEOUT_MS = 8_000;
-const MAX_LIST_BYTES = 5 * 1024 * 1024; // 5 MB (handles 1.34 MB domains + 74K objects safely)
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_LIST_BYTES = 10 * 1024 * 1024; // 10 MB (handles 6.94 MB object-list.json + 1.34 MB domain-list.json)
 
 let cachedAll: MystenAllBlocklists | null = null;
 let inflightAll: Promise<MystenAllBlocklists> | null = null;
@@ -116,6 +116,9 @@ export function parseHexSet(raw: unknown): Set<string> {
     const clean = item.trim();
     if (/^0x[0-9a-fA-F]{1,64}$/.test(clean)) {
       out.add(normalizeHexKey(clean));
+    } else if (clean.includes('::')) {
+      // Mysten's object-list.json stores `0x<pkg>::<mod>::<Struct>` type strings!
+      out.add(normalizeCoinTypeKey(clean));
     }
   }
   return out;
@@ -226,8 +229,10 @@ export function evaluateMystenBlocklistsSync(
   }
   const matchedObjects: string[] = [];
   for (const o of (input.objects ?? []).slice(0, 500)) {
-    const clean = normalizeHexKey(String(o ?? ''));
-    if (clean && lists.objects.has(clean)) matchedObjects.push(clean);
+    const rawStr = String(o ?? '').trim();
+    if (!rawStr) continue;
+    const clean = rawStr.includes('::') ? normalizeCoinTypeKey(rawStr) : normalizeHexKey(rawStr);
+    if (clean && lists.objects.has(clean)) matchedObjects.push(rawStr);
   }
   const matchedPackages: string[] = [];
   for (const p of (input.packages ?? []).slice(0, 200)) {
