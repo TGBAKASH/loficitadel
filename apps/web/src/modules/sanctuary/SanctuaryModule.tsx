@@ -5,7 +5,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
-import { LOFI_COIN_TYPE, LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
+import { LOFI_COIN_TYPE, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import {
   ESTABLISHED_BLUECHIP_SYMBOLS,
   OFFICIAL_SUI_PROTOCOLS,
@@ -43,9 +43,6 @@ import { pushAppRoute } from '../../lib/router';
 import { IceDivider, SlidingTabs, TickFlashValue } from '../../design-system';
 import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
-
-const DEPLOYED_EXPLORER =
-  'https://suiscan.xyz/testnet/object/0x7fff882917f0125c24c76a080180c74309ac71a1836628d15b227ede7c8b0f35';
 
 const WATCH_TOKENS = SUPPORTED_SWAP_TOKENS.filter(
   (t) => t.symbol !== 'USDC' && t.symbol !== 'USDT' && t.symbol !== 'SUI',
@@ -1539,15 +1536,6 @@ export const SanctuaryOverview: React.FC<{
                 </button>
               </form>
               {refundErr && <p className="text-[11.5px]" style={{ color: 'var(--danger)' }}>{refundErr}</p>}
-              <button
-                type="button"
-                onClick={() => openRefund(LOFI_FOUNDATION_TREASURY)}
-                className="text-[11.5px] font-medium hover:underline"
-                style={{ color: 'var(--hearth-amber)' }}
-                title="Read-only demo using public wallet 0xb1a9…69c (Lofi Foundation)"
-              >
-                Preview sample wallet (0xb1a9…69c)
-              </button>
             </div>
 
             {/* Right: Clean Hairline Quick Tools (zero AI-slop 3D thumbnails) */}
@@ -1580,9 +1568,9 @@ export const SanctuaryOverview: React.FC<{
                   className="row-accent flex w-full items-center justify-between gap-4 px-1 py-3.5 text-left"
                 >
                   <div>
-                    <p className="text-[13.5px] font-medium text-[#f4f7fb]">Live AI Debate Room (Workers AI)</p>
+                    <p className="text-[13.5px] font-medium text-[#f4f7fb]">AI Token &amp; Contract Review</p>
                     <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--fjord-muted)' }}>
-                      Watch Prosecutor, Liquidity Analyst &amp; Judge debate any Sui token live with ML-DSA-65 signed proofs.
+                      Live multi-angle safety review of any Sui token contract, liquidity, and exit risk.
                     </p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-[#e59a3c]" />
@@ -1673,21 +1661,6 @@ export const SanctuaryOverview: React.FC<{
                 Status
               </button>
             </div>
-
-            <a
-              href={DEPLOYED_EXPLORER}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tabular-mono inline-flex items-center gap-1.5 hover:text-white hover:underline"
-            >
-              <span
-                className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide"
-                style={{ background: 'rgba(229,154,60,0.16)', color: 'var(--hearth-amber)', border: '1px solid rgba(229,154,60,0.35)' }}
-              >
-                Testnet Contract
-              </span>
-              yeti_tribunal 0x7fff…0f35 <ArrowUpRight className="h-3 w-3" />
-            </a>
           </footer>
         </div>
       </section>
