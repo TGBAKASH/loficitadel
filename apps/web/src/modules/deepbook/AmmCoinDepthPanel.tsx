@@ -114,6 +114,8 @@ export const AmmCoinDepthPanel: React.FC<{
         low: Number(r[3] ?? 0),
         close: Number(r[4] ?? 0),
         volumeBase: Number(r[5] ?? 0),
+        buyVolumeBase: 0,
+        sellVolumeBase: 0,
         tradeCount: 0,
       }))
       .sort((a, b) => a.bucketStartMs - b.bucketStartMs);
@@ -154,19 +156,18 @@ export const AmmCoinDepthPanel: React.FC<{
       void loadOhlcv(resolvedPool, coin.coinType, tf, seq);
 
       // Direct Sui GraphQL Pool Vault X-Ray (real withdrawable quote cash!)
-      if (dexInfo?.pools && dexInfo.pools.length > 0 && quoteUsd > 0) {
+      if (quoteUsd > 0) {
         void inspectDirectPoolsDirect({
           coinType: coin.coinType,
-          dexPools: dexInfo.pools.slice(0, 4),
-          tokenPriceUsd: px,
-          suiPriceUsd: quoteUsd,
+          decimals: resolvedDecimals,
+          suiUsd: quoteUsd,
           network: 'mainnet',
         })
           .then((rep) => {
-            if (seqRef.current !== seq || !rep.live) return;
+            if (seqRef.current !== seq || !rep || !rep.live) return;
             setDirectVaultSummary({
               poolCount: rep.pools.length,
-              quoteCashUsd: rep.totalWithdrawableQuoteUsd,
+              quoteCashUsd: rep.totalRealQuoteUsd,
             });
           })
           .catch(() => {});

@@ -116,7 +116,7 @@ html[data-theme='dark'] {
 
   --text-primary: #f1f5fa;
   --text-secondary: #a4b8cf;
-  --text-muted: #6f86a1;
+  --text-muted: #8ea5bf;
 
   --btn-bg: #eef4fa;
   --btn-fg: #07101d;
@@ -298,7 +298,6 @@ html[data-theme='light'] #elevation-shelf {
   --btn-bg: #0b1626;
   --btn-fg: #f6f8fb;
   --btn-hover: #172b45;
-  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
 }
 
 html[data-theme='light'][data-scrolled-dusk='1'] #elevation-pulse,
@@ -372,7 +371,14 @@ html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf {
   --accent: #0f5f8c;
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
-  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+/* Lock header child color/bg transitions to 0ms so crossing --dusk-t = 0.46
+ * never produces a single mid-transition white-on-white or dark-on-dark frame. */
+.glacier-header,
+.glacier-header button,
+.glacier-header a,
+.glacier-header span {
+  transition-property: opacity, transform !important;
 }
 html[data-theme='light'][data-scrolled-dusk='1'] .glacier-header,
 html[data-theme='dark'] .glacier-header {

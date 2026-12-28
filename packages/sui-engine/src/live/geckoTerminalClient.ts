@@ -573,6 +573,8 @@ export interface RealPoolInflowRow {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
+  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
   readonly poolUrl: string;
 }
 

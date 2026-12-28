@@ -115,6 +115,11 @@ export async function inspectMoveBytecodeLive(
         upgradeCapabilityEntryFns: [],
         friendEntryTraps: [],
         coinDrainRiskFns: [],
+        mutableGetterFns: [],
+        publicFlashWithoutReceiptFns: [],
+        unauthedOracleMutatorFns: [],
+        vaultAccountingMutatorFns: [],
+        exploitDetectorNote: 'STATIC_ABI_HEURISTIC — NOT FORMAL PROOF (no modules retrieved)',
         otwStructs: [],
       };
     }
@@ -154,6 +159,11 @@ export async function inspectMoveBytecodeLive(
       upgradeCapabilityEntryFns: [],
       friendEntryTraps: [],
       coinDrainRiskFns: [],
+      mutableGetterFns: [],
+      publicFlashWithoutReceiptFns: [],
+      unauthedOracleMutatorFns: [],
+      vaultAccountingMutatorFns: [],
+      exploitDetectorNote: 'STATIC_ABI_HEURISTIC — NOT FORMAL PROOF (inspection error)',
       otwStructs: [],
     };
   }
