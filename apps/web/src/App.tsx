@@ -5,7 +5,6 @@ import {
   Bot,
   Box,
   Code2,
-  Crown,
   Database,
   Globe,
   Keyboard,
@@ -50,6 +49,7 @@ import {
   WalletConnectModal,
 } from './components/GlobalOverlays';
 import { TxExecutionModal } from './components/TxExecutionModal';
+import { ArcticVerdictCardModal, type VerdictCardInput } from './components/ArcticVerdictCardModal';
 import {
   ChainHeartbeatStrip,
   SplitWorkspaceContainer,
@@ -65,9 +65,6 @@ import { attachScrollEngine, type ScrollEngineHandle } from './lib/scrollEngine'
 
 const CitadelCanvas = React.lazy(() =>
   import('./components/CitadelCanvas').then((m) => ({ default: m.CitadelCanvas })),
-);
-const YetiRunwayModule = React.lazy(() =>
-  import('./modules/runway/YetiRunwayModule').then((m) => ({ default: m.YetiRunwayModule })),
 );
 const YetiSquadPanel = React.lazy(() =>
   import('./modules/squad/YetiSquadModule').then((m) => ({ default: m.YetiSquadPanel })),
@@ -161,7 +158,7 @@ const NAV_ITEMS: NavEntry[] = [
   { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
   { id: 'squad', label: 'Squad', desc: 'Live multi-angle token & contract review', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
   { id: 'shield', label: 'Check', desc: 'Token checker & free rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
+  { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & active DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
   { id: 'walrus', label: 'Storage', desc: 'Saved audit proof files (Walrus)', icon: Database, group: 'Ecosystem', shortcut: '3' },
   { id: 'wellspring', label: 'Impact', desc: 'Clean water donations ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
   { id: 'sdk', label: 'Developers', desc: 'Developer snippets & API tools', icon: Code2, group: 'Developer', shortcut: '0' },
@@ -224,6 +221,7 @@ export const App: React.FC = () => {
   const [splitRatio, setSplitRatio] = React.useState<number>(0.48);
   const [scrollZone, setScrollZone] = React.useState<number>(0);
   const [squadSubTab, setSquadSubTab] = React.useState<'chamber' | 'tribunal'>('chamber');
+  const [deepLinkCard, setDeepLinkCard] = React.useState<VerdictCardInput | null>(null);
   const mainScrollRef = React.useRef<HTMLDivElement>(null);
   const scrollEngineRef = React.useRef<ScrollEngineHandle | null>(null);
   const view3D = surfaceMode !== 'terminal';
@@ -365,6 +363,43 @@ export const App: React.FC = () => {
             activeScanTarget: parsed.query,
             activeScanNetwork: parsed.network ?? (st.networkMode === 'testnet' ? 'testnet' : 'mainnet'),
           });
+        }
+        if (parsed.cardTarget) {
+          const tgt = parsed.cardTarget.trim();
+          const isWallet = /^0x[0-9a-fA-F]{32,64}$/.test(tgt);
+          const label = isWallet
+            ? `${tgt.slice(0, 6)}…${tgt.slice(-4)}`
+            : (tgt.includes('::') ? tgt.split('::')[2] : tgt) ?? tgt;
+          setDeepLinkCard({
+            kind: isWallet ? 'wallet' : 'coin',
+            target: tgt,
+            label,
+          });
+          // Hydrate real on-chain card stats in background for `/card/:target`
+          if (!isWallet) {
+            void fetch('/api/edge/ai/interrogate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ target: tgt, network: parsed.network ?? 'mainnet' }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((j: { verdict?: string; evidenceSummary?: { liquidityUsd?: number | null; mystenBlocked?: boolean; hasActiveDenyCap?: boolean; hasMutableTreasuryCap?: boolean } } | null) => {
+                if (!j) return;
+                setDeepLinkCard((cur) =>
+                  cur && cur.target === tgt
+                    ? {
+                        ...cur,
+                        liquidityUsd: j.evidenceSummary?.liquidityUsd ?? undefined,
+                        verdict: j.verdict === 'EXPLOIT_OR_RUG_VECTOR' ? 'AVOID' : j.verdict === 'PRIVILEGED_CAUTION' ? 'CAUTION' : 'CHECKED',
+                        mystenBlocked: j.evidenceSummary?.mystenBlocked,
+                        hasActiveDenyCap: j.evidenceSummary?.hasActiveDenyCap,
+                        hasMutableTreasuryCap: j.evidenceSummary?.hasMutableTreasuryCap,
+                      }
+                    : cur,
+                );
+              })
+              .catch(() => {});
+          }
         }
       }
     } else if (parsed.district === 'deepbook') {
@@ -693,7 +728,7 @@ export const App: React.FC = () => {
                       </div>
                     </div>
                     <div className="space-y-0.5 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
-                      {supports3D && (
+                      {supports3D && (district === 'squad' || district === 'walrus') && (
                         <button type="button" onClick={() => { setView3D((v) => !v); setPrefsOpen(false); }} className="flex w-full items-center justify-between rounded-[4px] px-2.5 py-2 text-xs transition hover:opacity-75">
                           <span className="inline-flex items-center gap-2"><Box className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> 3D World</span>
                           <span style={{ color: 'var(--text-muted)' }}>{view3D ? 'On' : 'Off'}</span>
@@ -787,16 +822,16 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Contextual Sub-Nav when inside Squad / Tribunal / Yeti Runway */}
-      {!cinemaMode && (district === 'squad' || district === 'vault') && (
+      {/* Contextual Sub-Nav when inside Squad / Policy Firewall */}
+      {!cinemaMode && district === 'squad' && (
         <div className="glacier-header flex h-10 shrink-0 items-center justify-start gap-7 px-4 sm:px-6 lg:px-10">
           <button
             type="button"
             onClick={() => selectDistrict('squad', undefined, 'chamber')}
             className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
             style={{
-              color: district === 'squad' && squadSubTab === 'chamber' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: district === 'squad' && squadSubTab === 'chamber' ? 'var(--hearth-amber)' : 'transparent',
+              color: squadSubTab === 'chamber' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: squadSubTab === 'chamber' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
             <Radio className="h-3.5 w-3.5" /> Debate Room
@@ -806,22 +841,11 @@ export const App: React.FC = () => {
             onClick={() => selectDistrict('squad', undefined, 'tribunal')}
             className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
             style={{
-              color: district === 'squad' && squadSubTab === 'tribunal' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: district === 'squad' && squadSubTab === 'tribunal' ? 'var(--hearth-amber)' : 'transparent',
+              color: squadSubTab === 'tribunal' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              borderBottomColor: squadSubTab === 'tribunal' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
             <Shield className="h-3.5 w-3.5" /> Policy Firewall
-          </button>
-          <button
-            type="button"
-            onClick={() => selectDistrict('vault')}
-            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
-            style={{
-              color: district === 'vault' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: district === 'vault' ? 'var(--hearth-amber)' : 'transparent',
-            }}
-          >
-            <Crown className="h-3.5 w-3.5" /> Gallery
           </button>
         </div>
       )}
@@ -902,13 +926,7 @@ export const App: React.FC = () => {
             )}
             <div id="citadel-callouts" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
 
-            {district === 'vault' ? (
-              <div className="glass-scope h-full w-full overflow-hidden">
-                <React.Suspense fallback={<div className="p-8"><PanelFallback /></div>}>
-                  <YetiRunwayModule onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')} />
-                </React.Suspense>
-              </div>
-            ) : district === 'squad' && squadSubTab === 'chamber' && view3D && supports3D ? (
+            {district === 'squad' && squadSubTab === 'chamber' && view3D && supports3D ? (
               !cinemaMode && (
                 <div key="surface-squad-3d" className="glass-scope mode-stage-enter pointer-events-none absolute inset-0 z-20 overflow-hidden">
                   <React.Suspense fallback={<PanelFallback />}>
@@ -1038,6 +1056,11 @@ export const App: React.FC = () => {
           }}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        <ArcticVerdictCardModal
+          open={deepLinkCard !== null}
+          input={deepLinkCard}
+          onClose={() => setDeepLinkCard(null)}
+        />
       </div>
     </div>
   );

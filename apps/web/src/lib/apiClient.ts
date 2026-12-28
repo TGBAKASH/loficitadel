@@ -300,7 +300,7 @@ export async function persistArtifactToBackend(payload: {
   });
 }
 
-// --- AEGIS-Q Live Mainnet/Testnet Read Spine & Threat Crystal Network ---
+// --- GLACIER Live Mainnet/Testnet Read Spine & Threat Crystal Network ---
 
 export async function fetchLivePackageAudit(packageId: string, network: 'mainnet' | 'testnet') {
   return fetchJsonWithTimeout<{

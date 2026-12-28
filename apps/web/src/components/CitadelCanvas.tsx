@@ -23,9 +23,6 @@ import { ErrorBoundary, ReducedMotionFallback } from '../design-system';
 const WalrusArchiveWorld = React.lazy(() =>
   import('../scenes/walrus-archive/WalrusArchiveWorld').then((m) => ({ default: m.WalrusArchiveWorld })),
 );
-const YetiVaultWorld = React.lazy(() =>
-  import('../scenes/yeti-vault/YetiVaultWorld').then((m) => ({ default: m.YetiVaultWorld })),
-);
 const DeepBookWorld = React.lazy(() =>
   import('../scenes/deepbook-glacier/DeepBookWorld').then((m) => ({ default: m.DeepBookWorld })),
 );
@@ -471,8 +468,6 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
               explode={explode}
               onToggleNode={toggleSliverNode}
             />
-          ) : district === 'vault' ? (
-            <YetiVaultWorld />
           ) : district === 'deepbook' ? (
             <DeepBookWorld frames={bookReplayFrames} activeFrameIndex={replayHourIndex} />
           ) : district === 'wellspring' ? (

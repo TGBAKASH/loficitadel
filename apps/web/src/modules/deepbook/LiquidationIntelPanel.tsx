@@ -52,6 +52,15 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [scallopPools, setScallopPools] = React.useState<NormalizedScallopPoolRisk[]>([]);
   const [scallopTvlUsd, setScallopTvlUsd] = React.useState<number>(0);
   const [naviPools, setNaviPools] = React.useState<NormalizedNaviPoolRisk[]>([]);
+  const [aftermathPerps, setAftermathPerps] = React.useState<Array<{
+    symbol: string;
+    indexPrice: number;
+    openInterestUsd: number;
+    fundingPctHr: number;
+    maxLeverage: number;
+    maintMarginPct: number;
+  }>>([]);
+  const [aftermathTotalMarkets, setAftermathTotalMarkets] = React.useState<number>(0);
   const [suilendInfo, setSuilendInfo] = React.useState<{
     tvlUsd: number;
     borrowedUsd: number;
@@ -70,7 +79,7 @@ export const LiquidationIntelPanel: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes, suilendLlamaRes, suiProtocolsRes, suilendPkgRes] = await Promise.allSettled([
+      const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes, suilendEdgeRes, tvlCliffsEdgeRes, aftermathRes] = await Promise.allSettled([
         fetchDeepBookPoolsLive('mainnet'),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
@@ -88,27 +97,28 @@ export const LiquidationIntelPanel: React.FC = () => {
           '/api/edge/deepbook/summary',
           'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
         ),
-        fetch('https://api.llama.fi/protocol/suilend').then(async (r) => {
+        fetchJsonWithEdgeFallback<{
+          tvlUsd?: number;
+          borrowedUsd?: number;
+          change24hPct?: number | null;
+          onChainPackageLive?: boolean;
+          currentChainTvls?: Record<string, number>;
+          tvl?: Array<{ totalLiquidityUSD?: number }>;
+          chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
+        }>('/api/edge/intel/suilend', 'https://api.llama.fi/protocol/suilend'),
+        fetchJsonWithEdgeFallback<{
+          cliffs?: Array<{ name: string; tvlUsd: number; change24hPct: number }>;
+        }>('/api/edge/intel/tvl-cliffs', 'https://api.llama.fi/protocols'),
+        fetch('/api/edge/intel/perps').then(async (r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return (await r.json()) as {
-            currentChainTvls?: Record<string, number>;
-            tvl?: Array<{ totalLiquidityUSD?: number }>;
-            chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
+            markets?: Array<{
+              marketParams?: { baseAssetSymbol?: string; marginRatioInitial?: number; marginRatioMaintenance?: number };
+              marketState?: { openInterest?: number };
+              indexPrice?: number;
+              estimatedFundingRate?: number;
+            }>;
           };
-        }),
-        fetch('https://api.llama.fi/protocols').then(async (r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return (await r.json()) as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
-        }),
-        fetch('https://graphql.mainnet.sui.io/graphql', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            query: '{ object(address: "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf") { address version } }',
-          }),
-        }).then(async (r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return (await r.json()) as { data?: { object?: { address?: string } | null } };
         }),
       ]);
 
@@ -180,42 +190,76 @@ export const LiquidationIntelPanel: React.FC = () => {
         );
       }
 
-      if (suilendLlamaRes.status === 'fulfilled') {
-        const d = suilendLlamaRes.value;
-        const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
-        const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
-        const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
-        const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
-        const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
-        const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
-        setSuilendInfo({
-          tvlUsd,
-          borrowedUsd,
-          change24hPct,
-          onChainPackageLive:
-            suilendPkgRes.status === 'fulfilled' && Boolean(suilendPkgRes.value?.data?.object?.address),
-        });
+      if (suilendEdgeRes.status === 'fulfilled') {
+        const d = suilendEdgeRes.value;
+        if (typeof d.tvlUsd === 'number') {
+          setSuilendInfo({
+            tvlUsd: d.tvlUsd,
+            borrowedUsd: Number(d.borrowedUsd ?? 0),
+            change24hPct: typeof d.change24hPct === 'number' ? d.change24hPct : null,
+            onChainPackageLive: Boolean(d.onChainPackageLive),
+          });
+        } else {
+          const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
+          const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
+          const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
+          const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
+          const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
+          const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
+          setSuilendInfo({ tvlUsd, borrowedUsd, change24hPct, onChainPackageLive: false });
+        }
       }
 
-      if (suiProtocolsRes.status === 'fulfilled' && Array.isArray(suiProtocolsRes.value)) {
-        const cliffs = suiProtocolsRes.value
-          .filter(
-            (p) =>
-              Array.isArray(p.chains) &&
-              p.chains.includes('Sui') &&
-              (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
-              Number(p.tvl ?? 0) >= 250_000 &&
-              typeof p.change_1d === 'number' &&
-              p.change_1d <= -25,
-          )
-          .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
-          .slice(0, 4)
-          .map((p) => ({
-            name: String(p.name ?? 'Sui Protocol'),
-            tvlUsd: Number(p.tvl ?? 0),
-            change24hPct: Number(p.change_1d ?? 0),
-          }));
-        setTvlCliffAlerts(cliffs);
+      if (tvlCliffsEdgeRes.status === 'fulfilled') {
+        const val = tvlCliffsEdgeRes.value as unknown;
+        if (val && typeof val === 'object' && Array.isArray((val as { cliffs?: unknown[] }).cliffs)) {
+          setTvlCliffAlerts((val as { cliffs: Array<{ name: string; tvlUsd: number; change24hPct: number }> }).cliffs.slice(0, 4));
+        } else if (Array.isArray(val)) {
+          const list = val as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
+          const cliffs = list
+            .filter(
+              (p) =>
+                Array.isArray(p.chains) &&
+                p.chains.includes('Sui') &&
+                (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
+                Number(p.tvl ?? 0) >= 250_000 &&
+                typeof p.change_1d === 'number' &&
+                p.change_1d <= -25,
+            )
+            .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
+            .slice(0, 4)
+            .map((p) => ({
+              name: String(p.name ?? 'Sui Protocol'),
+              tvlUsd: Number(p.tvl ?? 0),
+              change24hPct: Number(p.change_1d ?? 0),
+            }));
+          setTvlCliffAlerts(cliffs);
+        }
+      }
+
+      if (aftermathRes.status === 'fulfilled' && Array.isArray(aftermathRes.value?.markets)) {
+        const all = aftermathRes.value.markets;
+        setAftermathTotalMarkets(all.length);
+        const parsed = all
+          .map((m) => {
+            const sym = String(m.marketParams?.baseAssetSymbol ?? '').trim();
+            const px = Number(m.indexPrice ?? 0) || 0;
+            const oiBase = Number(m.marketState?.openInterest ?? 0) || 0;
+            const initMargin = Number(m.marketParams?.marginRatioInitial ?? 0) || 0;
+            const maintMargin = Number(m.marketParams?.marginRatioMaintenance ?? 0) || 0;
+            return {
+              symbol: sym,
+              indexPrice: px,
+              openInterestUsd: oiBase * px,
+              fundingPctHr: (Number(m.estimatedFundingRate ?? 0) || 0) * 100,
+              maxLeverage: initMargin > 0 ? Math.round(1 / initMargin) : 0,
+              maintMarginPct: maintMargin * 100,
+            };
+          })
+          .filter((m) => Boolean(m.symbol) && m.indexPrice > 0)
+          .sort((a, b) => b.openInterestUsd - a.openInterestUsd)
+          .slice(0, 10);
+        setAftermathPerps(parsed);
       }
 
       if (marginRes.status === 'rejected' && scallopRes.status === 'rejected' && naviRes.status === 'rejected') {
@@ -669,6 +713,44 @@ export const LiquidationIntelPanel: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Live Aftermath Perpetuals Risk Feed (Worker Edge Proxy — HTTP 200 live) */}
+      <div className="rounded-lg p-3.5" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <Layers className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            Aftermath Perps Markets (Live · {aftermathTotalMarkets || '—'} Listed)
+          </h4>
+          <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            Top by OI · Index · Est Funding/hr · Max Lev
+          </span>
+        </div>
+        {aftermathPerps.length === 0 ? (
+          <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {busy ? 'Loading live Aftermath Perps markets…' : 'Aftermath Perps feed unavailable right now.'}
+          </p>
+        ) : (
+          <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+            {aftermathPerps.map((m) => (
+              <div key={m.symbol} className="tabular-mono grid grid-cols-[1fr_0.85fr_0.85fr_0.8fr_0.75fr] items-center gap-2 py-1.5 text-[11px]">
+                <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{m.symbol}</span>
+                <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
+                  {formatTokenPriceUsd(m.indexPrice)}
+                </span>
+                <span className="text-right" style={{ color: 'var(--text-primary)' }}>
+                  {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : '—'}
+                </span>
+                <span className="text-right text-[10px]" style={{ color: m.fundingPctHr > 0 ? 'var(--ok)' : m.fundingPctHr < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
+                  {m.fundingPctHr >= 0 ? '+' : ''}{m.fundingPctHr.toFixed(4)}%
+                </span>
+                <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {m.maxLeverage > 0 ? `${m.maxLeverage}x` : '—'} / {m.maintMarginPct.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

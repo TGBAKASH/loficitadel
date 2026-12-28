@@ -886,22 +886,29 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 </a>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
+                    const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+                    const hasActiveDenyCap = Boolean(dCap && dCap.ownerKind !== 'Immutable');
+                    const hasMutableTreasuryCap = Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly);
                     setShareCardInput({
                       kind: 'coin',
                       target: coinType,
                       label: sym,
                       liquidityUsd: mkt?.totalLiquidityUsd ?? totalDirectCash,
+                      hasActiveDenyCap,
+                      hasMutableTreasuryCap,
+                      exitRetentionPct: rep.honeypot.tested ? rep.honeypot.retentionPct : null,
                       verdict:
-                        rep.honeypot.verdict === 'HONEYPOT_RISK'
+                        hasActiveDenyCap || rep.honeypot.verdict === 'HONEYPOT_RISK'
                           ? 'AVOID'
                           : edgeVerdict?.category === 'HIGH_RISK'
                             ? 'AVOID'
                             : edgeVerdict?.category === 'CAUTION'
                               ? 'CAUTION'
                               : 'CHECKED',
-                    })
-                  }
+                    });
+                  }}
                   className="btn-primary inline-flex h-8 items-center gap-1.5 px-3 text-[11.5px] font-medium"
                 >
                   Share Card

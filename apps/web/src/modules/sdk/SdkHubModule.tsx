@@ -21,8 +21,8 @@ export const SdkHubPanel: React.FC = () => {
   const [hmacSig, setHmacSig] = React.useState('');
   const [hmacStatus, setHmacStatus] = React.useState<string | null>(null);
 
-  // OpenAPI & Edge Tester state (defaults to live Cloudflare Edge routes when no local gateway is set)
-  const [endpoint, setEndpoint] = React.useState('/api/intel/status');
+  // OpenAPI & Edge Tester state (defaults to live Cloudflare Edge health route)
+  const [endpoint, setEndpoint] = React.useState('/api/edge/health');
   const [apiOut, setApiOut] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -122,28 +122,32 @@ export const SdkHubPanel: React.FC = () => {
           <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Edge &amp; OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
             <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
-              <option value="/api/intel/status">GET /api/intel/status (Edge Live)</option>
+              <option value="/api/edge/health">GET /api/edge/health (Build Version &amp; AI Status)</option>
               <option value="/llms.txt">GET /llms.txt (Agent Discovery)</option>
               <option value="/.well-known/mcp.json">GET /.well-known/mcp.json (Read-Only MCP Spec)</option>
               <option value="/api/edge/v1/url-audit?url=https%3A%2F%2Fapp.cetus.zone">GET /api/edge/v1/url-audit (Edge RDAP + Blocklist)</option>
               <option value="/api/edge/metrics/summary">GET /api/edge/metrics/summary (Zero-PII Counters)</option>
-              <option value="/api/edge/health">GET /api/edge/health (Build Version)</option>
               <option value="/api/edge/deepbook/pools">GET /api/edge/deepbook/pools (Edge Live)</option>
               <option value="/api/edge/deepbook/summary">GET /api/edge/deepbook/summary (Edge Live)</option>
               <option value="/api/edge/intel/navi-pools">GET /api/edge/intel/navi-pools (Edge Live)</option>
-              <option value="/api/edge/intel/perps">GET /api/edge/intel/perps (Edge Live)</option>
+              <option value="/api/edge/intel/suilend">GET /api/edge/intel/suilend (Suilend TVL Proxy)</option>
+              <option value="/api/edge/intel/tvl-cliffs">GET /api/edge/intel/tvl-cliffs (24h TVL Cliff Alerts)</option>
+              <option value="/api/edge/intel/perps">GET /api/edge/intel/perps (Aftermath Perps Live · 87 Markets)</option>
               <option value="/api/health">GET /api/health (Optional Gateway)</option>
               <option value="/api/openapi.json">GET /api/openapi.json (Optional Gateway)</option>
             </select>
             <button
               type="button"
               onClick={async () => {
-                if (endpoint.startsWith('/api/edge/') || endpoint === '/api/intel/status') {
+                if (endpoint.startsWith('/api/edge/') || endpoint === '/llms.txt' || endpoint === '/.well-known/mcp.json') {
                   const t0 = performance.now();
                   try {
                     const r = await fetch(endpoint);
-                    const data = await r.json();
-                    setApiOut(`${r.status} · ${Math.round(performance.now() - t0)}ms\n${JSON.stringify(data, null, 2).slice(0, 320)}`);
+                    const ct = r.headers.get('content-type') ?? '';
+                    const bodyText = ct.includes('json')
+                      ? JSON.stringify(await r.json(), null, 2)
+                      : await r.text();
+                    setApiOut(`${r.status} · ${Math.round(performance.now() - t0)}ms\n${bodyText.slice(0, 320)}`);
                   } catch (err) {
                     setApiOut(`EDGE ERROR · ${err instanceof Error ? err.message : 'unreachable'}`);
                   }

@@ -15,9 +15,10 @@ const DEFAULT_STOPS: readonly ElevationStop[] = [
 ];
 
 /**
- * Sleek Bottom-Centered Section Jump Pill (`ElevationRuler.tsx`).
- * Docked cleanly at the bottom-center on desktop so it NEVER overlaps the right-side
- * "Inside the Igloo" card or right-side controls at any viewport width!
+ * In-Flow Section Jump Bar (`ElevationRuler.tsx`).
+ *
+ * Rendered cleanly inside the page flow (never `fixed` over MARKET OVERVIEW cards)
+ * so there is guaranteed `0px` overlap at `1280×720`, `1440×900`, and `390×844`.
  */
 export const ElevationRuler: React.FC<{
   activeZone: number;
@@ -27,11 +28,11 @@ export const ElevationRuler: React.FC<{
   return (
     <nav
       aria-label="Page sections"
-      className="pointer-events-auto fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-1 rounded-full px-2 py-1 shadow-sm md:flex"
+      className="mx-auto my-2 flex w-fit max-w-full flex-wrap items-center justify-center gap-1 rounded-full px-2 py-1"
       style={{
-        background: 'color-mix(in oklab, var(--surface) 88%, transparent)',
-        backdropFilter: 'blur(14px)',
-        WebkitBackdropFilter: 'blur(14px)',
+        background: 'color-mix(in oklab, var(--surface) 92%, transparent)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
         border: '1px solid var(--line-strong)',
       }}
     >

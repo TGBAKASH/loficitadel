@@ -224,8 +224,7 @@ export const YetiSquadPanel: React.FC<{
         return;
       }
       const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
-      const wantsForcedBadFixture = t.toLowerCase().includes('0xbad000');
-      if (p === 'custom' && !wantsForcedBadFixture) {
+      if (p === 'custom') {
         const dag = await executeAgentDagLive(t || q, net, controller.signal).catch(() => null);
         if (controller.signal.aborted) return;
         if (dag && dag.posts.length > 0) {
@@ -263,9 +262,7 @@ export const YetiSquadPanel: React.FC<{
           return;
         }
       }
-      const liveBrowser = wantsForcedBadFixture
-        ? null
-        : await runLiveSquadMission({
+      const liveBrowser = await runLiveSquadMission({
             preset: p,
             query: q,
             targetId: t,
@@ -389,17 +386,11 @@ export const YetiSquadPanel: React.FC<{
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              void handleLaunch(
-                'check_before_ape',
-                '0xbad0000000000000000000000000000000000000000000000000000000000bad',
-                'Audit a risky coin with DenyCap and unburned TreasuryCap',
-              )
-            }
+            onClick={() => onOpenTribunal?.()}
             className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
-            style={{ color: 'var(--danger)' }}
+            style={{ color: 'var(--warn)' }}
           >
-            <ShieldAlert className="h-3.5 w-3.5" /> Test Rug Veto
+            <ShieldAlert className="h-3.5 w-3.5" /> Exploit Time-Machine
           </button>
           {mission && (
             <button

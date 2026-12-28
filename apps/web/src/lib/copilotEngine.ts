@@ -675,11 +675,9 @@ export function parseBotIntent(rawInput: string, ctx: BotContextSnapshot): BotIn
     return { kind: 'foundation', network: explicitNet ? network : 'mainnet' };
   }
 
-  // Squad / 3D Swarm mission
+  // Squad / AI Debate mission
   if (/\b(squad|swarm|war table|5 yetis|rug veto)\b/i.test(low)) {
-    const target = /bad|rug|scam/i.test(low)
-      ? '0xbad0000000000000000000000000000000000000000000000000000000000bad'
-      : ctx.activeScanTarget || 'LOFI';
+    const target = ctx.activeScanTarget || 'LOFI';
     return { kind: 'squad', target, query: raw };
   }
 

@@ -1,5 +1,5 @@
 /**
- * AEGIS-Q Post-Quantum Lattice Shield Shader (`pqcLatticeShield.glsl.ts`).
+ * GLACIER Post-Quantum Lattice Shield Shader (`pqcLatticeShield.glsl.ts`).
  * Renders an iridescent geodesic hexagonal energy barrier reacting live to:
  *  - `uExposure` (0.0 = cryo aqua locked, 1.0 = amber warning / exposed key)
  *  - `uTamper` (0.0 = intact, 1.0 = sharp rose integrity-fault flash)

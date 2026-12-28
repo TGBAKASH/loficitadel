@@ -1,6 +1,8 @@
 import React from 'react';
 import { Copy, Download, ExternalLink, RefreshCw, Share2, X } from 'lucide-react';
 import { formatUsdCompact } from '@lofi-citadel/sui-engine';
+import { drawQrOnCanvas } from '../lib/qrCanvas';
+import { useCitadelStore } from '../stores/useCitadelStore';
 
 export interface VerdictCardInput {
   kind: 'wallet' | 'coin';
@@ -12,22 +14,63 @@ export interface VerdictCardInput {
   portfolioUsd?: number;
   liquidityUsd?: number;
   verdict?: string;
+  mystenBlocked?: boolean;
+  hasActiveDenyCap?: boolean;
+  hasMutableTreasuryCap?: boolean;
+  exitRetentionPct?: number | null;
 }
 
-type CardAspect = 'x_16_9' | 'ig_4_5';
+type CardAspect = 'x_16_9' | 'ig_4_5' | 'ig_9_16';
+
+const BANNED_INSULT_RE =
+  /\b(loser|losers|zero|crypto\s*zero|broke|idiot|idiots|poor|stupid|clown|clowns|rekt|spamming|spammer|trash|garbage|scammer|dumb|worthless|pathetic|moron|noob|poverty|failed)\b/i;
+
+function buildSafeCopy(cardInput: VerdictCardInput, mode: 'flex' | 'roast'): { archetype: string; tagline: string } {
+  if (cardInput.kind === 'wallet') {
+    const rent = cardInput.reclaimableSui ?? 0;
+    const spam = cardInput.spamDodged ?? 0;
+    if (mode === 'roast') {
+      return {
+        archetype: rent > 0.05 ? 'Rent Philanthropist' : spam > 0 ? 'Scam-Dodging Yeti' : 'Clean-Ice Minimalist',
+        tagline:
+          rent > 0.05
+            ? `Tipping Sui validators ${rent.toFixed(4)} SUI in empty coin rent — reclaim it at 0% fee.`
+            : spam > 0
+              ? `Sidestepped ${spam} sketchy airdrop(s) and kept crossing the glacier.`
+              : 'Spotless Sui wallet — barely a speck of dust left to reclaim.',
+      };
+    }
+    return {
+      archetype: spam > 0 ? 'Blizzard Survivor' : 'Diamond-Glacier Holder',
+      tagline: `${rent.toFixed(4)} SUI reclaimable · ${spam} risky object(s) flagged live.`,
+    };
+  }
+  return {
+    archetype:
+      cardInput.verdict === 'AVOID'
+        ? 'Thin Ice Warning'
+        : (cardInput.liquidityUsd ?? 0) >= 250_000
+          ? 'Deep Glacier Pool'
+          : 'Early-Trail Scout',
+    tagline: `${cardInput.label} checked live · ${cardInput.liquidityUsd ? formatUsdCompact(cardInput.liquidityUsd) : 'Live'} pool cash.`,
+  };
+}
 
 export const ArcticVerdictCardModal: React.FC<{
   open: boolean;
   input: VerdictCardInput | null;
   onClose: () => void;
 }> = ({ open, input, onClose }) => {
+  const setDistrict = useCitadelStore((s) => s.setDistrict);
+  const setShieldTab = useCitadelStore((s) => s.setShieldTab);
+
   const [tone, setTone] = React.useState<'flex' | 'roast'>('flex');
   const [aspect, setAspect] = React.useState<CardAspect>('x_16_9');
-  const [showUsd, setShowUsd] = React.useState(false); // Privacy-first: OFF by default!
+  const [showUsd, setShowUsd] = React.useState(false); // Privacy-first: OFF by default
   const [busy, setBusy] = React.useState(false);
-  const [archetype, setArchetype] = React.useState('Diamond Yeti');
+  const [archetype, setArchetype] = React.useState('Diamond-Glacier Holder');
   const [tagline, setTagline] = React.useState('Verified live on Sui Mainnet — zero guesswork.');
-  const [provenance, setProvenance] = React.useState<string>('DETERMINISTIC');
+  const [provenance, setProvenance] = React.useState<string>('VERIFIED STATS');
   const [copiedMsg, setCopiedMsg] = React.useState<string | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
@@ -50,36 +93,21 @@ export const ArcticVerdictCardModal: React.FC<{
       });
       if (res.ok) {
         const j = (await res.json()) as { archetype?: string; tagline?: string; provenance?: string };
-        if (j.archetype) setArchetype(j.archetype);
-        if (j.tagline) setTagline(j.tagline);
-        setProvenance(j.provenance === 'LIVE_WORKERS_AI' ? 'LIVE AI' : 'VERIFIED STATS');
-        return;
+        if (j.archetype && j.tagline && !BANNED_INSULT_RE.test(j.archetype) && !BANNED_INSULT_RE.test(j.tagline)) {
+          setArchetype(j.archetype);
+          setTagline(j.tagline);
+          setProvenance(j.provenance === 'LIVE_WORKERS_AI' ? 'LIVE AI' : 'VERIFIED STATS');
+          return;
+        }
       }
     } catch {
       // Offline / Vite preview fallback grounded strictly in real stats
     } finally {
       setBusy(false);
     }
-    if (cardInput.kind === 'wallet') {
-      const rent = cardInput.reclaimableSui ?? 0;
-      const spam = cardInput.spamDodged ?? 0;
-      if (mode === 'roast') {
-        setArchetype(rent > 0.05 ? 'Rent Philanthropist' : spam > 0 ? 'Spam Magnet Yeti' : 'Clean-Ice Minimalist');
-        setTagline(
-          rent > 0.05
-            ? `Leaving ${rent.toFixed(4)} SUI locked in empty coin accounts like a charity.`
-            : spam > 0
-              ? `Dodged ${spam} sketchy airdrop(s) and somehow kept walking.`
-              : 'Spotless Sui wallet — barely gave the Yeti anything to roast.',
-        );
-      } else {
-        setArchetype(spam > 0 ? 'Blizzard Survivor' : 'Diamond Yeti');
-        setTagline(`${rent.toFixed(4)} SUI reclaimable · ${spam} risky object(s) flagged live.`);
-      }
-    } else {
-      setArchetype(cardInput.verdict === 'AVOID' ? 'Thin Ice Alert' : 'Arctic Outpost');
-      setTagline(`${cardInput.label} checked live · ${cardInput.liquidityUsd ? formatUsdCompact(cardInput.liquidityUsd) : 'Live'} pool cash.`);
-    }
+    const safe = buildSafeCopy(cardInput, mode);
+    setArchetype(safe.archetype);
+    setTagline(safe.tagline);
     setProvenance('VERIFIED STATS');
   }, []);
 
@@ -88,18 +116,34 @@ export const ArcticVerdictCardModal: React.FC<{
     void fetchCopy(input, tone);
   }, [open, input, tone, fetchCopy]);
 
-  // High-DPI Svalbard Midnight Aurora Canvas Renderer (1200x675 X or 1080x1350 Instagram)
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://loficitadel.tgbakash64.workers.dev';
+  const shareUrl = input ? `${origin}/card/${encodeURIComponent(input.target)}` : origin;
+  const displaySlug = input
+    ? input.target.length > 26
+      ? `${input.target.slice(0, 12)}…${input.target.slice(-8)}`
+      : input.target
+    : '';
+  // Compact QR target fits comfortably inside ISO QR Version 5 (<=106 bytes)
+  const qrPayload =
+    shareUrl.length <= 104
+      ? shareUrl
+      : `${origin}/card/${encodeURIComponent(input?.label || 'SUI').slice(0, 24)}`;
+
+  // High-DPI Svalbard Midnight Aurora Canvas Renderer (16:9 X, 4:5 IG Feed, 9:16 IG Story)
   React.useEffect(() => {
     if (!open || !input || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const W = aspect === 'x_16_9' ? 1200 : 1080;
-    const H = aspect === 'x_16_9' ? 675 : 1350;
+    const H = aspect === 'x_16_9' ? 675 : aspect === 'ig_4_5' ? 1350 : 1920;
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Deep Svalbard midnight backdrop + subtle polar aurora glow (zero generic neon slop)
+    const isWide = aspect === 'x_16_9';
+    const isStory = aspect === 'ig_9_16';
+
+    // Deep Svalbard midnight backdrop + subtle polar aurora glow
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, '#050c17');
     bg.addColorStop(0.55, '#0a182b');
@@ -108,7 +152,7 @@ export const ArcticVerdictCardModal: React.FC<{
     ctx.fillRect(0, 0, W, H);
 
     const aurora = ctx.createRadialGradient(W * 0.82, H * 0.18, 20, W * 0.82, H * 0.18, W * 0.55);
-    aurora.addColorStop(0, tone === 'roast' ? 'rgba(229, 154, 60, 0.20)' : 'rgba(124, 196, 223, 0.22)');
+    aurora.addColorStop(0, tone === 'roast' ? 'rgba(229, 154, 60, 0.22)' : 'rgba(124, 196, 223, 0.22)');
     aurora.addColorStop(0.6, 'rgba(14, 104, 79, 0.08)');
     aurora.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = aurora;
@@ -132,10 +176,9 @@ export const ArcticVerdictCardModal: React.FC<{
     ctx.lineWidth = 2;
     ctx.strokeRect(36, 36, W - 72, H - 72);
 
-    const padX = aspect === 'x_16_9' ? 84 : 80;
-    const headerY = aspect === 'x_16_9' ? 100 : 120;
+    const padX = isWide ? 80 : 80;
+    const headerY = isWide ? 96 : isStory ? 180 : 120;
 
-    // Brand mark
     ctx.fillStyle = '#7cc4df';
     ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText('GLACIER  ·  SUI MAINNET VERIFIED', padX, headerY);
@@ -146,39 +189,36 @@ export const ArcticVerdictCardModal: React.FC<{
     ctx.fillText(tone === 'roast' ? 'YETI ROAST MODE' : 'ARCTIC FLEX MODE', W - padX, headerY);
     ctx.textAlign = 'left';
 
-    // Target snippet
-    const shortTarget =
-      input.target.length > 26 ? `${input.target.slice(0, 12)}…${input.target.slice(-8)}` : input.target;
     ctx.fillStyle = '#93abc4';
     ctx.font = '500 22px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText(`${input.kind === 'wallet' ? 'WALLET' : 'TOKEN'}  ${shortTarget}`, padX, headerY + 56);
+    ctx.fillText(`${input.kind === 'wallet' ? 'WALLET' : 'TOKEN'}  ${displaySlug}`, padX, headerY + 54);
 
     // Hero Archetype headline
-    const heroY = aspect === 'x_16_9' ? 260 : 340;
+    const heroY = isWide ? 248 : isStory ? 440 : 340;
     ctx.fillStyle = '#f4f7fb';
-    ctx.font = aspect === 'x_16_9' ? '400 74px Georgia, "Times New Roman", serif' : '400 84px Georgia, "Times New Roman", serif';
+    ctx.font = isWide ? '400 72px Georgia, "Times New Roman", serif' : '400 84px Georgia, "Times New Roman", serif';
     ctx.fillText(archetype, padX, heroY);
 
     // Wrapped tagline
     ctx.fillStyle = '#c0d2e6';
-    ctx.font = aspect === 'x_16_9' ? '400 28px "Plus Jakarta Sans", system-ui, sans-serif' : '400 34px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = isWide ? '400 26px "Plus Jakarta Sans", system-ui, sans-serif' : '400 34px "Plus Jakarta Sans", system-ui, sans-serif';
     const maxLineW = W - padX * 2;
     const words = tagline.split(' ');
     let line = '';
-    let ly = heroY + (aspect === 'x_16_9' ? 56 : 74);
+    let ly = heroY + (isWide ? 54 : 74);
     for (const w of words) {
       const test = line ? `${line} ${w}` : w;
       if (ctx.measureText(test).width > maxLineW) {
         ctx.fillText(line, padX, ly);
         line = w;
-        ly += aspect === 'x_16_9' ? 38 : 48;
+        ly += isWide ? 36 : 48;
       } else {
         line = test;
       }
     }
     if (line) ctx.fillText(line, padX, ly);
 
-    // 3 Verified On-Chain Metric Pillars
+    // Verified on-chain safety badges
     const metrics: Array<{ label: string; value: string; accent?: string }> =
       input.kind === 'wallet'
         ? [
@@ -189,43 +229,69 @@ export const ArcticVerdictCardModal: React.FC<{
               : { label: 'OBJECTS INSPECTED', value: String(input.objectsCount ?? 0) },
           ]
         : [
-            { label: 'SAFETY VERDICT', value: input.verdict ?? 'CHECKED', accent: input.verdict === 'AVOID' ? '#f28397' : '#5ec29f' },
-            { label: 'POOL LIQUIDITY', value: input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : 'Unverified' },
-            { label: 'TOKEN', value: input.label.slice(0, 10) },
+            {
+              label: 'SAFETY / MYSTEN STATUS',
+              value: input.mystenBlocked ? 'BLOCKLISTED' : input.verdict ?? 'CHECKED',
+              accent: input.mystenBlocked || input.verdict === 'AVOID' ? '#f28397' : '#5ec29f',
+            },
+            {
+              label: 'MINT / FREEZE CAPS',
+              value: input.hasActiveDenyCap
+                ? 'FREEZE LIVE'
+                : input.hasMutableTreasuryCap
+                  ? 'MINTABLE'
+                  : 'NONE / LOCKED',
+              accent: input.hasActiveDenyCap ? '#f28397' : input.hasMutableTreasuryCap ? '#f2b461' : '#5ec29f',
+            },
+            {
+              label: input.exitRetentionPct != null ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',
+              value:
+                input.exitRetentionPct != null
+                  ? `${input.exitRetentionPct.toFixed(1)}% · ${input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : '—'}`
+                  : input.liquidityUsd
+                    ? formatUsdCompact(input.liquidityUsd)
+                    : 'Unverified',
+            },
           ];
 
-    const gridY = aspect === 'x_16_9' ? 445 : 740;
-    const cols = aspect === 'x_16_9' ? 3 : 1;
+    const gridY = isWide ? 415 : isStory ? 920 : 720;
+    const cols = isWide ? 3 : 1;
     const cellW = (W - padX * 2) / cols;
     metrics.forEach((m, idx) => {
-      const mx = aspect === 'x_16_9' ? padX + idx * cellW : padX;
-      const my = aspect === 'x_16_9' ? gridY : gridY + idx * 145;
+      const mx = isWide ? padX + idx * cellW : padX;
+      const my = isWide ? gridY : gridY + idx * (isStory ? 180 : 145);
       ctx.fillStyle = 'rgba(188, 214, 236, 0.14)';
-      ctx.fillRect(mx, my - 26, aspect === 'x_16_9' ? cellW - 28 : W - padX * 2, 2);
+      ctx.fillRect(mx, my - 26, isWide ? cellW - 28 : W - padX * 2, 2);
       ctx.fillStyle = '#8fa6bf';
-      ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = '600 15px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(m.label, mx, my + 8);
       ctx.fillStyle = m.accent ?? '#f4f7fb';
-      ctx.font = aspect === 'x_16_9' ? '600 36px "JetBrains Mono", ui-monospace, monospace' : '600 46px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillText(m.value, mx, my + (aspect === 'x_16_9' ? 58 : 68));
+      ctx.font = isWide ? '600 28px "JetBrains Mono", ui-monospace, monospace' : '600 44px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(m.value, mx, my + (isWide ? 52 : 66));
     });
 
-    // Footer viral CTA
-    const footY = H - 72;
+    // Footer viral CTA + real scannable QR code linking to `/card/<target>`
+    const qrSize = isWide ? 104 : isStory ? 180 : 136;
+    const footY = isWide ? H - 78 : isStory ? H - 170 : H - 108;
+    const qrX = W - padX - qrSize;
+    const qrY = H - (isWide ? 152 : isStory ? 280 : 204);
+    drawQrOnCanvas(ctx, qrPayload, qrX, qrY, qrSize);
+
     ctx.fillStyle = '#7cc4df';
-    ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = isWide ? '600 19px "Plus Jakarta Sans", system-ui, sans-serif' : '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText('Check your own wallet rent (0% fee) & coin safety:', padX, footY - 12);
     ctx.fillStyle = '#f4f7fb';
-    ctx.font = '500 22px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText('loficitadel.tgbakash64.workers.dev/card', padX, footY + 20);
-  }, [open, input, tone, aspect, showUsd, archetype, tagline]);
+    ctx.font = isWide ? '500 20px "JetBrains Mono", ui-monospace, monospace' : '500 22px "JetBrains Mono", ui-monospace, monospace';
+    const hostLabel = origin.replace(/^https?:\/\//, '');
+    ctx.fillText(`${hostLabel}/card/${displaySlug}`.slice(0, isWide ? 52 : 42), padX, footY + 20);
+  }, [open, input, tone, aspect, showUsd, archetype, tagline, displaySlug, origin, qrPayload]);
 
   if (!open || !input) return null;
 
-  const shareUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://loficitadel.tgbakash64.workers.dev'}/card/${encodeURIComponent(input.target)}`;
+  // No unverified @mention handle until user provides their official X handle
   const tweetText =
     input.kind === 'wallet'
-      ? `My Sui wallet got graded "${archetype}" on @GLACIER — ${(input.reclaimableSui ?? 0).toFixed(4)} SUI locked rent waiting to claim (0% fee). Check yours:`
+      ? `My Sui wallet got "${archetype}" on GLACIER — ${(input.reclaimableSui ?? 0).toFixed(4)} SUI locked rent waiting to claim (0% fee). Check yours free:`
       : `Checked $${input.label} live on GLACIER: "${archetype}" — ${tagline}`;
   const xIntentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(shareUrl)}`;
 
@@ -268,7 +334,7 @@ export const ArcticVerdictCardModal: React.FC<{
       aria-label="Shareable Arctic Verdict Card"
     >
       <div
-        className="max-h-[92vh] w-full max-w-[780px] space-y-4 overflow-y-auto rounded-xl p-5"
+        className="max-h-[92vh] w-full max-w-[820px] space-y-4 overflow-y-auto rounded-xl p-5"
         style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
       >
         <div className="flex items-center justify-between gap-3">
@@ -309,7 +375,7 @@ export const ArcticVerdictCardModal: React.FC<{
               className="rounded-md px-2.5 py-1 text-[11px]"
               style={aspect === 'x_16_9' ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-line)' } : { background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}
             >
-              X / Twitter (16:9)
+              X (16:9)
             </button>
             <button
               type="button"
@@ -317,7 +383,15 @@ export const ArcticVerdictCardModal: React.FC<{
               className="rounded-md px-2.5 py-1 text-[11px]"
               style={aspect === 'ig_4_5' ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-line)' } : { background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}
             >
-              Instagram (4:5)
+              IG Feed (4:5)
+            </button>
+            <button
+              type="button"
+              onClick={() => setAspect('ig_9_16')}
+              className="rounded-md px-2.5 py-1 text-[11px]"
+              style={aspect === 'ig_9_16' ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-line)' } : { background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}
+            >
+              IG Story (9:16)
             </button>
           </div>
 
@@ -343,7 +417,21 @@ export const ArcticVerdictCardModal: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px]" style={{ color: 'var(--ok)' }}>{copiedMsg ?? 'Privacy-safe default: USD net worth hidden.'}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[11px]" style={{ color: 'var(--ok)' }}>{copiedMsg ?? 'Privacy-safe default: USD net worth hidden.'}</span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                setShieldTab('cleaner');
+                setDistrict('shield');
+              }}
+              className="text-[11px] font-medium hover:underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              Check Your Own Wallet Free →
+            </button>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => void copyImage()} className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium">
               <Copy className="h-3.5 w-3.5" /> Copy Image

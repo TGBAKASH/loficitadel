@@ -145,10 +145,13 @@ export const TxExecutionModal: React.FC = () => {
     setDigest(null);
     setOverrideWarn(false);
 
-    // Use connected wallet address for exact coin-input/dry-run simulation, or read-only preview fallback address
-    const simSender =
-      walletAddress ||
-      '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c';
+    // Never substitute a third-party treasury address as the simulation sender
+    const simSender = walletAddress?.trim() ?? '';
+    if (!simSender) {
+      setErrMsg('Connect your Sui wallet to simulate exact coin inputs and balance changes.');
+      setStage('error');
+      return;
+    }
 
     try {
       const tx = await proposal.buildTx(simSender);
@@ -663,6 +666,14 @@ export const TxExecutionModal: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Clear-Signing Hijack Defense Notice */}
+        <p
+          className="mt-3 rounded-[4px] border px-2.5 py-1.5 text-[10.5px] leading-snug"
+          style={{ borderColor: 'var(--line)', background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}
+        >
+          Never approve if your wallet&apos;s simulated balance change differs from above — protects you even if this site is compromised.
+        </p>
 
         {/* Wallet Connection or Action Footer */}
         <div

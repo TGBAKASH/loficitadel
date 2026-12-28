@@ -26,6 +26,16 @@ import { compileAndSimulateSwapPtb } from '@lofi-citadel/sui-engine';
 import { buildDirectWaterDonationPtb } from '../../lib/waterDonationLive';
 import { LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 
+interface ActionCardPlan {
+  label: string;
+  district: 'shield' | 'deepbook';
+  shieldTab?: 'deep' | 'cleaner' | 'firewall';
+  target?: string;
+  amountSui?: number;
+  maxSlippagePct?: number;
+  status: 'SENTINEL_VETO' | 'VERIFIED_ACTION_PLAN';
+}
+
 interface TranscriptEntry {
   id: string;
   requestId?: string;
@@ -34,6 +44,7 @@ interface TranscriptEntry {
   card: BotCard;
   steps: BotToolStep[];
   followUps: string[];
+  actionCard?: ActionCardPlan;
   fromCache?: boolean;
 }
 
@@ -83,8 +94,8 @@ const QUICK_STARTERS: ReadonlyArray<{ readonly label: string; readonly prompt: s
   { label: 'Best price 10 SUI → LOFI', prompt: 'Best price for 10 SUI to LOFI' },
   { label: '/depth SUI/USDC', prompt: '/depth SUI/USDC' },
   {
-    label: 'Rent refund (0xb1a9…69c)',
-    prompt: 'Check rent refund for 0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c',
+    label: 'Scan my wallet rent (0% fee)',
+    prompt: 'Check empty coin rent refund for my wallet',
   },
   { label: '/gas', prompt: '/gas' },
 ];
@@ -216,16 +227,20 @@ export const CopilotDock: React.FC = () => {
                 const isVeto = plan.status === 'SENTINEL_VETO';
                 if (isVeto) acousticDirector.playSentinelVetoHorn();
                 else acousticDirector.playUiClick('confirm');
-                if (plan.action?.district === 'shield' && plan.action.target) {
-                  setShieldTab(plan.action.shieldTab ?? 'deep');
-                  if (plan.action.shieldTab === 'cleaner') setPendingRefundAddress(plan.action.target);
-                  else requestCheckTarget(plan.action.target, networkMode === 'mainnet' ? 'mainnet' : 'testnet');
-                }
                 const bullets = [
                   plan.explanation ?? '',
                   ...(plan.risks ?? []).slice(0, 3),
-                  plan.action?.label ? `Next: ${plan.action.label}` : '',
                 ].filter(Boolean);
+                const actionCard: ActionCardPlan | undefined =
+                  plan.action?.label && plan.action.district
+                    ? {
+                        label: plan.action.label,
+                        district: plan.action.district,
+                        shieldTab: plan.action.shieldTab,
+                        target: plan.action.target,
+                        status: isVeto ? 'SENTINEL_VETO' : 'VERIFIED_ACTION_PLAN',
+                      }
+                    : undefined;
                 setEntries((prev) => [
                   ...prev.slice(-(MAX_SAVED_ENTRIES - 1)),
                   {
@@ -240,6 +255,7 @@ export const CopilotDock: React.FC = () => {
                         ? [`/check ${plan.action.target.slice(0, 24)}`, '/gas']
                         : ['/check LOFI', '/gas'],
                     },
+                    actionCard,
                     steps: [
                       {
                         id: 'edge_ai_intent',
@@ -689,6 +705,39 @@ export const CopilotDock: React.FC = () => {
                 )}
 
                 <BotCardView card={entry.card} actions={actions} />
+
+                {entry.actionCard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ac = entry.actionCard!;
+                      const net = networkMode === 'mainnet' ? 'mainnet' : 'testnet';
+                      if (ac.district === 'deepbook') {
+                        if (ac.target && ac.target.includes('::')) {
+                          setPendingSwapCoinType(ac.target);
+                        }
+                        setDistrict('deepbook');
+                        return;
+                      }
+                      const tab = ac.shieldTab ?? 'deep';
+                      setShieldTab(tab);
+                      if (tab === 'cleaner') {
+                        if (ac.target) setPendingRefundAddress(ac.target);
+                        setDistrict('shield');
+                      } else if (tab === 'firewall') {
+                        setDistrict('shield');
+                      } else if (ac.target) {
+                        requestCheckTarget(ac.target, net);
+                      } else {
+                        setDistrict('shield');
+                      }
+                    }}
+                    className={entry.actionCard.status === 'SENTINEL_VETO' ? 'btn-secondary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-medium' : 'btn-primary inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-medium'}
+                    style={entry.actionCard.status === 'SENTINEL_VETO' ? { borderColor: 'var(--danger)', color: 'var(--danger)' } : undefined}
+                  >
+                    {entry.actionCard.label} →
+                  </button>
+                )}
 
                 {entry.followUps.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">

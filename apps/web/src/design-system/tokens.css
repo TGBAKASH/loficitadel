@@ -300,28 +300,32 @@ html[data-theme='light'] #elevation-shelf {
   --btn-hover: #172b45;
 }
 
+/* Keep upper #elevation-pulse & #elevation-shelf consistently Daylight Paper in
+ * Light mode so nothing snaps mid-scroll at --dusk-t = 0.46! Meanwhile the sky
+ * backdrop, 240-frame igloo sequence, and northern lights transition smoothly,
+ * and #elevation-table stays anchored in crisp Midnight Fjord below. */
 html[data-theme='light'][data-scrolled-dusk='1'] #elevation-pulse,
 html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf {
-  background-color: rgba(7, 16, 29, 0.94);
-  color: #f4f7fb;
-  --text-primary: #f4f7fb;
-  --text-secondary: #bdd0e4;
-  --text-muted: #93abc4;
-  --surface: rgba(10, 22, 38, 0.94);
-  --surface-raised: rgba(17, 33, 54, 0.96);
-  --surface-inset: rgba(7, 16, 29, 0.92);
-  --surface-hover: rgba(24, 44, 70, 0.90);
-  --line: rgba(188, 214, 236, 0.18);
-  --line-strong: rgba(188, 214, 236, 0.30);
-  --accent: #7cc4df;
-  --accent-line: rgba(124, 196, 223, 0.38);
-  --hearth-amber: #f2b461;
-  --ok: #5ec29f;
-  --warn: #f0b256;
-  --danger: #f28397;
-  --btn-bg: #f4f7fb;
-  --btn-fg: #07101d;
-  --btn-hover: #d8e5f2;
+  background-color: rgba(248, 250, 253, 0.95);
+  color: #0b1626;
+  --text-primary: #0b1626;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --surface: rgba(251, 252, 254, 0.97);
+  --surface-raised: #ffffff;
+  --surface-inset: #ebf0f6;
+  --surface-hover: #e5edf5;
+  --line: rgba(11, 22, 38, 0.13);
+  --line-strong: rgba(11, 22, 38, 0.25);
+  --accent: #0f5f8c;
+  --accent-line: rgba(15, 95, 140, 0.36);
+  --hearth-amber: #96570c;
+  --ok: #0e684f;
+  --warn: #8f4f08;
+  --danger: #9e253e;
+  --btn-bg: #0b1626;
+  --btn-fg: #f6f8fb;
+  --btn-hover: #172b45;
 }
 
 /* Screener (#elevation-table at -130m) lives permanently in the Deep Fjord zone

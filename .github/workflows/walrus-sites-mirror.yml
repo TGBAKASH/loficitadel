@@ -1,0 +1,39 @@
+name: Walrus Sites Immutable Mirror (Optional)
+
+# Publishes a read-only static copy of GLACIER (`apps/web/dist`) to Walrus Sites
+# so users have an off-Cloudflare mirror immune to Cloudflare DNS/Worker hijacks.
+# Trigger manually after configuring `SUI_WALRUS_KEYPAIR` & `WALRUS_SITE_CONFIG` secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: Target Sui/Walrus network
+        type: choice
+        options:
+          - testnet
+          - mainnet
+        default: testnet
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - run: node scripts/generate-build-manifest.mjs
+      - name: Upload build-manifest.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: glacier-build-manifest
+          path: apps/web/dist/build-manifest.json
+      - name: Walrus Sites publish instructions
+        run: |
+          echo "Install MystenLabs/walrus-sites CLI (`site-builder`) with your hardware/multisig Sui wallet"
+          echo "and run: site-builder --config site-builder.yaml publish ./apps/web/dist --epochs 5"
+          echo "Do NOT store Mainnet private keys directly in CI secrets for production mirrors."

@@ -86,7 +86,7 @@ const PROTOCOL_SUMMARIES: Record<string, string> = {
   walrus: 'Decentralized blob storage',
   deepbook: 'Native Sui CLOB v3',
   cetus: 'Concentrated liquidity DEX',
-  bluefin: 'Spot CLMM & perps DEX',
+  bluefin: 'Spot CLMM DEX',
   aftermath: 'Smart order router & LST',
 };
 

@@ -47,7 +47,7 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -885,7 +885,8 @@ export default {
         totalTradesSampled: number;
         fetchedAtMs: number;
         venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
-        status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
+        status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+        upstreamStatus?: number;
       };
 
       const cacheStore = getCacheStore();
@@ -917,7 +918,7 @@ export default {
             // ignore KV error
           }
         }
-        if (hit) {
+        if (hit && hit.status !== 'RATE_LIMITED' && hit.status !== 'UPSTREAM_ERROR') {
           results[addr] = hit;
         } else {
           uncached.push(cand);
@@ -993,26 +994,57 @@ export default {
         return deepBookActiveMap;
       };
 
-      const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap | null> => {
-        const addr = cand.poolAddress;
-        // Tier 1: Primary GeckoTerminal pool trades
-        try {
-          const upRes = await fetch(
-            `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(addr)}/trades`,
-            {
+      const fetchGeckoWithRetry = async (targetUrl: string): Promise<Response | { failedStatus: number }> => {
+        let lastStatus = 0;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetch(targetUrl, {
               headers: { Accept: 'application/json;version=20230203' },
               signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
               redirect: 'manual',
-            },
-          );
-          if (upRes.ok) {
-            const txt = await readBoundedResponseText(upRes, MAX_UPSTREAM_BYTES);
-            const snap = parseGeckoTrades(txt, addr, 'gecko_primary');
-            if (snap && snap.totalTradesSampled > 0) return snap;
-            if (snap && snap.status === 'QUIET_ZERO_TRADES' && !cand.coinType && !cand.symbol) return snap;
+            });
+            lastStatus = res.status;
+            if (res.ok || res.status === 404) return res;
+            if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+              await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 150)));
+              continue;
+            }
+            return { failedStatus: res.status };
+          } catch {
+            lastStatus = 0;
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 120)));
+              continue;
+            }
           }
-        } catch {
-          // continue to tier 2/3
+        }
+        return { failedStatus: lastStatus };
+      };
+
+      const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap | null> => {
+        const addr = cand.poolAddress;
+        let sawRateLimit = false;
+        let sawUpstreamError = false;
+        let lastHttpStatus = 0;
+
+        // Tier 1: Primary GeckoTerminal pool trades (with jittered retry on 429/5xx)
+        const t1 = await fetchGeckoWithRetry(
+          `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(addr)}/trades`,
+        );
+        if (t1 instanceof Response) {
+          lastHttpStatus = t1.status;
+          if (t1.ok) {
+            const txt = await readBoundedResponseText(t1, MAX_UPSTREAM_BYTES);
+            const snap = parseGeckoTrades(txt, addr, 'gecko_primary');
+            if (snap && snap.totalTradesSampled > 0) return { ...snap, upstreamStatus: t1.status };
+            if (snap && snap.status === 'QUIET_ZERO_TRADES' && !cand.coinType && !cand.symbol) {
+              return { ...snap, upstreamStatus: t1.status };
+            }
+          }
+        } else {
+          lastHttpStatus = t1.failedStatus;
+          if (t1.failedStatus === 429) sawRateLimit = true;
+          else if (t1.failedStatus === 0 || t1.failedStatus >= 500 || t1.failedStatus === 403) sawUpstreamError = true;
         }
 
         // Tier 2: Active DeepBook v3 pool trades ({SYMBOL}_USDC or {SYMBOL}_SUI)
@@ -1051,6 +1083,7 @@ export default {
                       fetchedAtMs: Date.now(),
                       venueSource: 'deepbook_v3',
                       status: 'OK',
+                      upstreamStatus: trRes.status,
                     };
                   }
                 }
@@ -1075,51 +1108,61 @@ export default {
               }
             }
             if (!altPoolAddr) {
-              const pRes = await fetch(
+              const pResp = await fetchGeckoWithRetry(
                 `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(cand.coinType)}/pools`,
-                {
-                  headers: { Accept: 'application/json;version=20230203' },
-                  signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-                  redirect: 'manual',
-                },
               );
-              if (pRes.ok) {
-                const pTxt = await readBoundedResponseText(pRes, MAX_UPSTREAM_BYTES);
-                const pJson = JSON.parse(pTxt) as {
-                  data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number; volume_usd?: { h24?: string | number } } }>;
-                };
-                const sorted = (pJson.data ?? [])
-                  .filter((p) => p.attributes?.address && p.attributes.address.toLowerCase() !== addr)
-                  .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
-                altPoolAddr = sorted[0]?.attributes?.address?.toLowerCase() ?? null;
-                if (cacheStore && altPoolAddr) {
-                  const h = baseSecurityHeaders(false);
-                  h.set('Content-Type', 'application/json; charset=utf-8');
-                  h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
-                  await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: altPoolAddr }), { status: 200, headers: h }));
+              if (pResp instanceof Response) {
+                lastHttpStatus = pResp.status;
+                if (pResp.ok) {
+                  const pTxt = await readBoundedResponseText(pResp, MAX_UPSTREAM_BYTES);
+                  const pJson = JSON.parse(pTxt) as {
+                    data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number; volume_usd?: { h24?: string | number } } }>;
+                  };
+                  const sorted = (pJson.data ?? [])
+                    .filter((p) => p.attributes?.address && p.attributes.address.toLowerCase() !== addr)
+                    .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
+                  altPoolAddr = sorted[0]?.attributes?.address?.toLowerCase() ?? null;
+                  if (cacheStore && altPoolAddr) {
+                    const h = baseSecurityHeaders(false);
+                    h.set('Content-Type', 'application/json; charset=utf-8');
+                    h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+                    await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: altPoolAddr }), { status: 200, headers: h }));
+                  }
                 }
+              } else {
+                lastHttpStatus = pResp.failedStatus;
+                if (pResp.failedStatus === 429) sawRateLimit = true;
+                else if (pResp.failedStatus === 0 || pResp.failedStatus >= 500 || pResp.failedStatus === 403) sawUpstreamError = true;
               }
             }
             if (altPoolAddr && SUI_ADDR_RE.test(altPoolAddr)) {
-              const altRes = await fetch(
+              const altResp = await fetchGeckoWithRetry(
                 `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(altPoolAddr)}/trades`,
-                {
-                  headers: { Accept: 'application/json;version=20230203' },
-                  signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-                  redirect: 'manual',
-                },
               );
-              if (altRes.ok) {
-                const altTxt = await readBoundedResponseText(altRes, MAX_UPSTREAM_BYTES);
-                const altSnap = parseGeckoTrades(altTxt, addr, 'gecko_fallback_pool');
-                if (altSnap && altSnap.totalTradesSampled > 0) return altSnap;
-                if (altSnap) return altSnap;
+              if (altResp instanceof Response) {
+                lastHttpStatus = altResp.status;
+                if (altResp.ok) {
+                  const altTxt = await readBoundedResponseText(altResp, MAX_UPSTREAM_BYTES);
+                  const altSnap = parseGeckoTrades(altTxt, addr, 'gecko_fallback_pool');
+                  if (altSnap) return { ...altSnap, upstreamStatus: altResp.status };
+                }
+              } else {
+                lastHttpStatus = altResp.failedStatus;
+                if (altResp.failedStatus === 429) sawRateLimit = true;
+                else if (altResp.failedStatus === 0 || altResp.failedStatus >= 500 || altResp.failedStatus === 403) sawUpstreamError = true;
               }
             }
           } catch {
-            // fall through to honest unindexed/null
+            sawUpstreamError = true;
           }
         }
+
+        // Honest error distinction: NEVER mask 429/403/5xx/network failure as UNINDEXED!
+        const finalStatus: InflowSnap['status'] = sawRateLimit
+          ? 'RATE_LIMITED'
+          : sawUpstreamError
+            ? 'UPSTREAM_ERROR'
+            : 'UNINDEXED';
         return {
           poolAddress: addr,
           buyVolumeUsd: 0,
@@ -1127,7 +1170,8 @@ export default {
           netInflowUsd: 0,
           totalTradesSampled: 0,
           fetchedAtMs: Date.now(),
-          status: 'UNINDEXED',
+          status: finalStatus,
+          ...(lastHttpStatus ? { upstreamStatus: lastHttpStatus } : {}),
         };
       };
 
@@ -1140,7 +1184,9 @@ export default {
             const snap = await fetchAndResolveCandidate(cand);
             results[cand.poolAddress] = snap;
             if (!snap) return;
-            const ttl = snap.status === 'OK' ? 120 : 90;
+            // CRITICAL: Never poison Cache API or KV with transient RATE_LIMITED / UPSTREAM_ERROR results!
+            if (snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
+            const ttl = snap.status === 'OK' ? 120 : 60;
             const kvKey = `glacier:pool-inflow:v2:${cand.poolAddress}`;
             const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v2', [['pool', cand.poolAddress]]);
             if (cacheStore) {
@@ -1783,6 +1829,145 @@ export default {
       }
     }
 
+    if (url.pathname === '/api/edge/intel/suilend') {
+      const cacheStore = getCacheStore();
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      const reqKey = new Request(keyUrl, { method: 'GET' });
+      if (cacheStore) {
+        const hit = await cacheStore.match(reqKey);
+        if (hit) return withCorsHeaders(hit, originHeader);
+      }
+      try {
+        const [llamaRes, pkgRes] = await Promise.allSettled([
+          fetch('https://api.llama.fi/protocol/suilend', {
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'manual',
+          }).then(async (r) => {
+            if (!r.ok) throw new Error(`llama_${r.status}`);
+            return (await r.json()) as {
+              currentChainTvls?: Record<string, number>;
+              tvl?: Array<{ totalLiquidityUSD?: number }>;
+              chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
+            };
+          }),
+          fetch('https://graphql.mainnet.sui.io/graphql', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query: '{ object(address: "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf") { address version } }',
+            }),
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'manual',
+          }).then(async (r) => (r.ok ? ((await r.json()) as { data?: { object?: { address?: string } | null } }) : null)),
+        ]);
+        const d = llamaRes.status === 'fulfilled' ? llamaRes.value : null;
+        if (!d) return edgeJsonResponse({ error: 'suilend_upstream_error' }, 502, originHeader);
+        const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
+        const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
+        const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
+        const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
+        const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
+        const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
+        const payload = {
+          ok: true,
+          tvlUsd,
+          borrowedUsd,
+          change24hPct,
+          onChainPackageLive: pkgRes.status === 'fulfilled' && Boolean(pkgRes.value?.data?.object?.address),
+          source: 'defillama_plus_sui_graphql',
+          asOfIso: new Date().toISOString(),
+        };
+        const out = edgeJsonResponse(payload, 200, originHeader, 'public, max-age=120, s-maxage=120');
+        if (cacheStore) await cacheStore.put(reqKey, out.clone());
+        return out;
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/intel/tvl-cliffs') {
+      const cacheStore = getCacheStore();
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      const reqKey = new Request(keyUrl, { method: 'GET' });
+      if (cacheStore) {
+        const hit = await cacheStore.match(reqKey);
+        if (hit) return withCorsHeaders(hit, originHeader);
+      }
+      try {
+        const res = await fetch('https://api.llama.fi/protocols', {
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'manual',
+        });
+        if (!res.ok) return edgeJsonResponse({ error: 'llama_upstream_error' }, res.status, originHeader);
+        const list = (await res.json()) as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
+        const cliffs = (Array.isArray(list) ? list : [])
+          .filter(
+            (p) =>
+              Array.isArray(p.chains) &&
+              p.chains.includes('Sui') &&
+              (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
+              Number(p.tvl ?? 0) >= 250_000 &&
+              typeof p.change_1d === 'number' &&
+              p.change_1d <= -25,
+          )
+          .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
+          .slice(0, 6)
+          .map((p) => ({
+            name: String(p.name ?? 'Sui Protocol'),
+            tvlUsd: Number(p.tvl ?? 0),
+            change24hPct: Number(p.change_1d ?? 0),
+          }));
+        const out = edgeJsonResponse({ ok: true, cliffs, asOfIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=180, s-maxage=180');
+        if (cacheStore) await cacheStore.put(reqKey, out.clone());
+        return out;
+      } catch (err) {
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/card-og.svg') {
+      const rawTarget = (url.searchParams.get('target') ?? 'SUI').trim().slice(0, 64);
+      const escapeXml = (s: string) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const shortLabel =
+        rawTarget.length > 26 ? `${rawTarget.slice(0, 12)}…${rawTarget.slice(-8)}` : rawTarget;
+      const isWallet = /^0x[0-9a-fA-F]{32,64}$/.test(rawTarget);
+      const kindLabel = isWallet ? 'SUI WALLET SAFETY & RENT CARD' : 'SUI TOKEN PRE-FLIGHT RECEIPT';
+      const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050c17"/>
+      <stop offset="55%" stop-color="#0a182b"/>
+      <stop offset="100%" stop-color="#07101d"/>
+    </linearGradient>
+    <radialGradient id="aurora" cx="82%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#7cc4df" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#0e684f" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#aurora)"/>
+  <polygon points="0,630 0,480 280,395 540,460 880,355 1200,455 1200,630" fill="#bcd6ec" fill-opacity="0.06"/>
+  <rect x="34" y="34" width="1132" height="562" fill="none" stroke="#bcd6ec" stroke-opacity="0.24" stroke-width="2"/>
+  <text x="84" y="108" fill="#7cc4df" font-family="system-ui, sans-serif" font-size="22" font-weight="600" letter-spacing="2">GLACIER · SUI PRE-FLIGHT FIREWALL</text>
+  <text x="84" y="176" fill="#93abc4" font-family="ui-monospace, monospace" font-size="20">${escapeXml(kindLabel)}</text>
+  <text x="84" y="295" fill="#f4f7fb" font-family="Georgia, serif" font-size="68">${escapeXml(shortLabel)}</text>
+  <text x="84" y="362" fill="#c0d2e6" font-family="system-ui, sans-serif" font-size="28">Verify real pool cash, Move caps, Mysten blocklist &amp; 0%-fee SUI rent live.</text>
+  <line x1="84" y1="455" x2="1116" y2="455" stroke="#bcd6ec" stroke-opacity="0.18" stroke-width="2"/>
+  <text x="84" y="516" fill="#7cc4df" font-family="system-ui, sans-serif" font-size="22" font-weight="600">Check your own wallet rent (0% fee) &amp; coin safety:</text>
+  <text x="84" y="552" fill="#f4f7fb" font-family="ui-monospace, monospace" font-size="24">${escapeXml(url.origin.replace(/^https?:\/\//, ''))}/card/${escapeXml(encodeURIComponent(rawTarget).slice(0, 48))}</text>
+</svg>`;
+      const headers = baseSecurityHeaders(false);
+      headers.set('Content-Type', 'image/svg+xml; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=300, s-maxage=300');
+      headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+      return new Response(svg, { status: 200, headers });
+    }
+
     if (url.pathname === '/api/edge/intel/perps') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
@@ -1975,6 +2160,47 @@ export default {
       return applySecurityHeaders(assetRes, {
         'Cache-Control': 'public, max-age=31536000, immutable',
       });
+    }
+
+    // Inject dynamic OG/Twitter meta tags for shareable `/card/:target` and `/check?q=...` routes!
+    if (url.pathname.startsWith('/card/') || url.pathname === '/check') {
+      const spaRes = await env.ASSETS.fetch(new Request(new URL('/', url.origin)));
+      const ct = (spaRes.headers.get('content-type') ?? '').toLowerCase();
+      if (spaRes.ok && ct.includes('text/html')) {
+        const html = await spaRes.text();
+        const rawTarget = url.pathname.startsWith('/card/')
+          ? decodeURIComponent(url.pathname.slice('/card/'.length)).trim()
+          : (url.searchParams.get('q') ?? '').trim();
+        const safeTarget = rawTarget.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 80);
+        if (safeTarget) {
+          const escAttr = (s: string) =>
+            s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const short = safeTarget.length > 26 ? `${safeTarget.slice(0, 12)}…${safeTarget.slice(-8)}` : safeTarget;
+          const title = url.pathname.startsWith('/card/')
+            ? `GLACIER Verdict Card — ${short}`
+            : `GLACIER Safety Check — ${short}`;
+          const desc = `Live Sui Mainnet safety, liquidity, Move ABI, and 0%-fee SUI rent check for ${short}.`;
+          const ogImg = `${url.origin}/api/edge/card-og.svg?target=${encodeURIComponent(safeTarget)}`;
+          const metaTags = [
+            `<title>${escAttr(title)}</title>`,
+            `<meta property="og:title" content="${escAttr(title)}" />`,
+            `<meta property="og:description" content="${escAttr(desc)}" />`,
+            `<meta property="og:type" content="website" />`,
+            `<meta property="og:url" content="${escAttr(url.toString())}" />`,
+            `<meta property="og:image" content="${escAttr(ogImg)}" />`,
+            `<meta name="twitter:card" content="summary_large_image" />`,
+            `<meta name="twitter:title" content="${escAttr(title)}" />`,
+            `<meta name="twitter:description" content="${escAttr(desc)}" />`,
+            `<meta name="twitter:image" content="${escAttr(ogImg)}" />`,
+          ].join('\n    ');
+          const patched = html.replace(/<title>[\s\S]*?<\/title>/i, metaTags);
+          const out = applySecurityHeaders(
+            new Response(patched, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+          );
+          return out;
+        }
+      }
+      return applySecurityHeaders(spaRes);
     }
 
     const assetRes = await env.ASSETS.fetch(request);

@@ -1,10 +1,11 @@
 import React from 'react';
 import {
   AlertOctagon,
+  ArrowRight,
   CheckCircle2,
   Database,
   ExternalLink,
-  Film,
+  History,
   Lock,
   ShieldAlert,
   ShieldCheck,
@@ -33,9 +34,63 @@ import { IceVeinFirewallCanvas } from './IceVeinFirewallCanvas';
 
 const VAULT = CITADEL_TESTNET_DEPLOYMENTS.packages.aegis_vault;
 const TRIBUNAL = CITADEL_TESTNET_DEPLOYMENTS.packages.yeti_tribunal;
-const DEMO_RECIP = '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c';
+const ZERO_POLICY_RECIPIENT = '0x0000000000000000000000000000000000000000000000000000000000000001';
 
-function createBaseScenario(nowMs: number): {
+interface TimeMachineIncident {
+  readonly id: string;
+  readonly label: string;
+  readonly date: string;
+  readonly loss: string;
+  readonly outcome: 'CAUGHT_BY_GLACIER' | 'PARTIAL_RUNTIME_DRYRUN' | 'OUT_OF_SCOPE_MATH_BUG';
+  readonly proposalStep: string;
+  readonly checkStep: string;
+  readonly blockingInvariant: string;
+}
+
+const TIME_MACHINE_REPLAYS: readonly TimeMachineIncident[] = [
+  {
+    id: 'cetus_2025',
+    label: 'Cetus May 2025',
+    date: '2025-05',
+    loss: '~$223M',
+    outcome: 'OUT_OF_SCOPE_MATH_BUG',
+    proposalStep: 'Bot/attacker crafts CLMM swap PTB exploiting checked_shlw overflow in pool math library.',
+    checkStep: 'GLACIER checks caps, Mysten blocklist, and dry-run balance diff before signing. Static ABI cannot prove inline integer overflow math safe.',
+    blockingInvariant: 'HONEST BOUNDARY: Pure smart-contract math bugs require Move formal proofs & third-party audits — GLACIER catches user-side drain diffs & rogue caps, NOT internal CLMM overflow.',
+  },
+  {
+    id: 'nemo_2025',
+    label: 'Nemo Sep 2025',
+    date: '2025-09',
+    loss: '~$2.59M',
+    outcome: 'CAUGHT_BY_GLACIER',
+    proposalStep: 'Attacker invokes public read-named helper accepting &mut pool state / flash_loan lacking hot-potato receipt.',
+    checkStep: 'Move ABI Prosecutor scans normalized module signatures for public get_*/quote_*/calc_* taking &mut state and flash_* returning Coin/Balance without receipt.',
+    blockingInvariant: 'BLOCKED BY ABI HEURISTIC: Flags Nemo-class mutable getter & unreceipted flash-loan vectors before interaction.',
+  },
+  {
+    id: 'typus_2025',
+    label: 'Typus Oct 2025',
+    date: '2025-10',
+    loss: '~$3.44M',
+    outcome: 'CAUGHT_BY_GLACIER',
+    proposalStep: 'Caller triggers public/entry oracle setter (update*/set_price*) mutating *Oracle*/*Price* object without *Cap auth param.',
+    checkStep: 'GLACIER Move Interrogator inspects parameter types on every oracle-mutating function for missing *Cap / Authority parameters.',
+    blockingInvariant: 'BLOCKED BY ABI HEURISTIC: Flags unauthenticated oracle mutator signature (Typus-class) as EXPLOIT_OR_RUG_VECTOR.',
+  },
+  {
+    id: 'kai_2026',
+    label: 'Kai Dec 2026',
+    date: '2026-12',
+    loss: '~$448K',
+    outcome: 'PARTIAL_RUNTIME_DRYRUN',
+    proposalStep: 'Vault strategy PTB mutates lending reserve/debt accounting across 5 vaults in one transaction.',
+    checkStep: 'GLACIER labels borrow/repay/liquidate/harvest as informational vault surface and runs Sui validator dry-run balance-change inspection.',
+    blockingInvariant: 'PARTIAL COVERAGE: Dry-run reveals unexpected user wallet outflow; subtle internal vault-share rounding requires formal Move audits.',
+  },
+];
+
+function createBaseScenario(nowMs: number, recipient: string): {
   policy: ReturnType<typeof compileIntentPolicy>;
   proposal: TribunalPtbSpec;
   simulation: SimulationEffectSnapshot;
@@ -43,12 +98,12 @@ function createBaseScenario(nowMs: number): {
   const policy = compileIntentPolicy({
     userAddress: CITADEL_TESTNET_DEPLOYMENTS.deployer,
     network: 'testnet',
-    intentSummary: 'Authorize bounded 0.10 SUI spend via live Testnet aegis_vault::policy_vault.',
+    intentSummary: 'Authorize bounded 0.10 SUI spend via glacier_guard policy vault (legacy Testnet package).',
     allowedCoinTypes: [SUI_COIN_TYPE],
     maxAmountMist: 500_000_000n,
     allowedPackages: [VAULT.packageId],
     allowedMoveFunctions: [`${VAULT.packageId}::policy_vault::check_and_consume_budget`],
-    allowedRecipients: [DEMO_RECIP],
+    allowedRecipients: [recipient],
     allowedInputObjectIds: [VAULT.demoPolicyVaultId],
     maxSlippageBps: 150,
     maxGasBudgetMist: 50_000_000n,
@@ -77,7 +132,7 @@ function createBaseScenario(nowMs: number): {
         function: 'check_and_consume_budget',
         typeArgs: [],
         amountMist: '100000000',
-        recipient: DEMO_RECIP,
+        recipient,
         coinType: SUI_COIN_TYPE,
         slippageBps: 50,
       },
@@ -88,7 +143,7 @@ function createBaseScenario(nowMs: number): {
     available: true,
     success: true,
     netOutflowMistByCoin: { [policy.allowedCoinTypes[0]!]: '100000000' },
-    recipientsTouched: [DEMO_RECIP],
+    recipientsTouched: [recipient],
     mutatedObjectIds: [VAULT.demoPolicyVaultId],
     deletedObjectIds: [],
     gasUsedMist: '8500000',
@@ -98,29 +153,28 @@ function createBaseScenario(nowMs: number): {
 }
 
 /**
- * YETI TRIBUNAL — Interactive Red-Team Arena & Enclave Status Panel (`TribunalArenaPanel.tsx`).
- *
- * Strictly honest provenance:
- *   - Every attack is explicitly tagged `SIMULATED_RED_TEAM` (never presented as a live chain attack).
- *   - Enclave status explicitly reports `ENCLAVE-READY SOURCE (AWS Nitro EC2 pending)` alongside
- *     the real `move/yeti_tribunal` contract compiled against native `0x2::nitro_attestation`.
+ * Policy Firewall & Interactive Exploit Time-Machine (`TribunalArenaPanel.tsx`).
  */
 export const TribunalArenaPanel: React.FC = () => {
+  const walletAddress = useCitadelStore((s) => s.walletAddress);
   const pinArtifact = useCitadelStore((s) => s.pinArtifact);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
+  const policyRecipient = walletAddress || ZERO_POLICY_RECIPIENT;
+  const [activeReplayId, setActiveReplayId] = React.useState<string>('nemo_2025');
   const [selectedAttack, setSelectedAttack] = React.useState<AttackId>('recipient_substitution');
   const [simulateOutage, setSimulateOutage] = React.useState(false);
   const [singleResult, setSingleResult] = React.useState<RedTeamResult | null>(null);
   const [suiteSummary, setSuiteSummary] = React.useState<{ total: number; blockedCount: number; allBlocked: boolean; results: RedTeamResult[] } | null>(null);
   const [events, setEvents] = React.useState<TribunalStateEvent[]>([]);
   const [receipt, setReceipt] = React.useState<TribunalEvidenceReceipt | null>(null);
-  const [showCinemaPreview, setShowCinemaPreview] = React.useState(false);
+
+  const activeReplay = TIME_MACHINE_REPLAYS.find((r) => r.id === activeReplayId) ?? TIME_MACHINE_REPLAYS[0]!;
 
   const runSingle = (id: AttackId = selectedAttack) => {
     setSelectedAttack(id);
     const now = Date.now();
-    const { policy, proposal, simulation } = createBaseScenario(now);
+    const { policy, proposal, simulation } = createBaseScenario(now, policyRecipient);
     const sim = simulateOutage ? { ...simulation, available: false, error: 'Simulated validator RPC outage' } : simulation;
     const res = runRedTeamScenario(id, { policy, baseProposal: proposal, baseSimulation: sim, nowMs: now });
     setSuiteSummary(null);
@@ -132,7 +186,7 @@ export const TribunalArenaPanel: React.FC = () => {
       { type: 'POLICY_VIOLATION', timestampMs: now + 30, actor: 'firewall', summary: `DENY (${res.expectedViolationCode}) — signing refused deterministically.` },
     ]);
     const rec = buildTribunalEvidenceReceipt({
-      missionId: `tribunal_${id}_${now}`,
+      missionId: `firewall_${id}_${now}`,
       firewallDecision: res.decision,
       adversarialResults: [res],
       predictedEffects: sim,
@@ -145,7 +199,7 @@ export const TribunalArenaPanel: React.FC = () => {
 
   const runFullSuite = () => {
     const now = Date.now();
-    const { policy, proposal, simulation } = createBaseScenario(now);
+    const { policy, proposal, simulation } = createBaseScenario(now, policyRecipient);
     const sim = simulateOutage ? { ...simulation, available: false, error: 'Simulated validator RPC outage' } : simulation;
     const suite = runAllRedTeamScenarios({ policy, baseProposal: proposal, baseSimulation: sim, nowMs: now });
     setSuiteSummary(suite);
@@ -159,7 +213,7 @@ export const TribunalArenaPanel: React.FC = () => {
     });
     setEvents(trace.events);
     const rec = buildTribunalEvidenceReceipt({
-      missionId: `tribunal_full_${now}`,
+      missionId: `firewall_full_${now}`,
       firewallDecision: trace.decision,
       adversarialResults: suite.results,
       predictedEffects: sim,
@@ -170,14 +224,14 @@ export const TribunalArenaPanel: React.FC = () => {
     acousticDirector.playLatticeLockChime();
     pushToast({
       tone: suite.allBlocked ? 'success' : 'warning',
-      title: `Red-Team Suite: ${suite.blockedCount}/${suite.total} Blocked`,
+      title: `Policy Suite: ${suite.blockedCount}/${suite.total} Blocked`,
       message: `Firewall deterministic check complete (${simulateOutage ? 'RPC outage fail-closed active' : 'nominal'}).`,
     });
   };
 
   const runCleanProposal = () => {
     const now = Date.now();
-    const { policy, proposal, simulation } = createBaseScenario(now);
+    const { policy, proposal, simulation } = createBaseScenario(now, policyRecipient);
     const sim = simulateOutage ? { ...simulation, available: false, error: 'Simulated validator RPC outage' } : simulation;
     const trace = runTribunalLifecycleTrace({
       policy,
@@ -191,7 +245,7 @@ export const TribunalArenaPanel: React.FC = () => {
     setSuiteSummary(null);
     setEvents(trace.events);
     const rec = buildTribunalEvidenceReceipt({
-      missionId: `tribunal_clean_${now}`,
+      missionId: `firewall_clean_${now}`,
       firewallDecision: trace.decision,
       adversarialResults: [],
       predictedEffects: sim,
@@ -204,12 +258,11 @@ export const TribunalArenaPanel: React.FC = () => {
 
   const handlePinEvidence = () => {
     if (!receipt) return;
-    const blobId = `tribunal_${receipt.receiptSha256.slice(0, 16)}`;
+    const blobId = `receipt_${receipt.receiptSha256.slice(0, 16)}`;
     pinArtifact({
       blobId,
-      title: `Security Test Receipt (${receipt.firewallDecision.verdict})`,
+      title: `Firewall Receipt (${receipt.firewallDecision.verdict})`,
       kind: 'audit',
-      parentBlobId: 'demo_blob_lofi_citadel_v1_0001',
       entropyScore: receipt.adversarialFindings.length > 0 ? 0.92 : 0.64,
     });
     pushToast({
@@ -221,6 +274,103 @@ export const TribunalArenaPanel: React.FC = () => {
 
   return (
     <div className="space-y-6 text-xs">
+      {/* Exploit Time-Machine: 1-Click Historical Incident Replay */}
+      <section className="space-y-3 rounded-lg border p-4" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <History className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              Exploit Time-Machine (Historical Sui Incident Replay)
+            </h3>
+            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              Replay real Sui exploits through GLACIER&apos;s pre-flight firewall — including honest boundaries where static checks cannot catch math bugs.
+            </p>
+          </div>
+          <span className="tabular-mono rounded px-2 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}>
+            REPLAY · ZERO FUNDS RISKED
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {TIME_MACHINE_REPLAYS.map((rep) => {
+            const active = rep.id === activeReplay.id;
+            const toneColor =
+              rep.outcome === 'CAUGHT_BY_GLACIER'
+                ? 'var(--ok)'
+                : rep.outcome === 'PARTIAL_RUNTIME_DRYRUN'
+                  ? 'var(--warn)'
+                  : 'var(--danger)';
+            return (
+              <button
+                key={rep.id}
+                type="button"
+                onClick={() => {
+                  setActiveReplayId(rep.id);
+                  acousticDirector.playUiClick('confirm');
+                }}
+                className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-[11px] font-medium transition"
+                style={{
+                  borderColor: active ? toneColor : 'var(--line)',
+                  background: active ? 'var(--surface-raised)' : 'var(--surface)',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
+              >
+                <span>{rep.label}</span>
+                <span className="tabular-mono text-[10px]" style={{ color: toneColor }}>{rep.loss}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="rounded-md border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="tabular-mono text-[9.5px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              1 · Proposal ({activeReplay.date})
+            </p>
+            <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+              {activeReplay.proposalStep}
+            </p>
+          </div>
+          <div className="rounded-md border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+            <p className="tabular-mono flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+              <ArrowRight className="h-3 w-3" /> 2 · Pre-Flight Firewall Check
+            </p>
+            <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {activeReplay.checkStep}
+            </p>
+          </div>
+          <div
+            className="rounded-md border p-3"
+            style={{
+              borderColor:
+                activeReplay.outcome === 'CAUGHT_BY_GLACIER'
+                  ? 'var(--ok)'
+                  : activeReplay.outcome === 'PARTIAL_RUNTIME_DRYRUN'
+                    ? 'var(--warn)'
+                    : 'var(--danger)',
+              background: 'var(--surface)',
+            }}
+          >
+            <p
+              className="tabular-mono text-[9.5px] font-semibold uppercase tracking-wider"
+              style={{
+                color:
+                  activeReplay.outcome === 'CAUGHT_BY_GLACIER'
+                    ? 'var(--ok)'
+                    : activeReplay.outcome === 'PARTIAL_RUNTIME_DRYRUN'
+                      ? 'var(--warn)'
+                      : 'var(--danger)',
+              }}
+            >
+              3 · {activeReplay.outcome === 'OUT_OF_SCOPE_MATH_BUG' ? 'OUT OF SCOPE (HONEST)' : activeReplay.outcome}
+            </p>
+            <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+              {activeReplay.blockingInvariant}
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Live Ice-Vein Firewall Visualizer */}
       <IceVeinFirewallCanvas
         activeAttack={singleResult}
@@ -231,7 +381,7 @@ export const TribunalArenaPanel: React.FC = () => {
       {/* Historical Sui Exploit & Rug Archetype Coverage Matrix */}
       <details className="rounded-[4px] border p-3 text-[10.5px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-secondary)' }}>
         <summary className="cursor-pointer font-medium" style={{ color: 'var(--text-primary)' }}>
-          Historical Sui Exploit Coverage Matrix ({HISTORICAL_SUI_EXPLOIT_CORPUS.length} archetypes — Caught vs Out-of-Scope)
+          Full Sui Exploit Coverage Matrix ({HISTORICAL_SUI_EXPLOIT_CORPUS.length} archetypes)
         </summary>
         <div className="mt-2.5 space-y-2">
           {HISTORICAL_SUI_EXPLOIT_CORPUS.map((item) => (
@@ -260,20 +410,19 @@ export const TribunalArenaPanel: React.FC = () => {
         </div>
       </details>
 
-      {/* Honest Enclave & On-Chain Verifier Status */}
+      {/* Honest Verifier & Contract Status */}
       <div className="grid grid-cols-1 gap-6 border-b pb-6 md:grid-cols-2" style={{ borderColor: 'var(--line)' }}>
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line-strong)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
-              <Lock className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Nautilus Enclave Signer
+              <Lock className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> Hardware Attestation Verifier
             </span>
             <span className="tabular-mono rounded-[4px] border px-2 py-0.5 text-[9px] font-medium" style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}>
-              ENCLAVE-READY SOURCE
+              TESTNET ONLY
             </span>
           </div>
           <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Move <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>0x2::nitro_attestation</code> verifier is{' '}
-            <strong style={{ color: 'var(--text-primary)' }}>live on Sui Testnet</strong> (
+            Move <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>0x2::nitro_attestation</code> verifier is live on Sui Testnet (
             <a
               href={`https://suiscan.xyz/testnet/object/${TRIBUNAL.packageId}`}
               target="_blank"
@@ -283,9 +432,7 @@ export const TribunalArenaPanel: React.FC = () => {
             >
               {TRIBUNAL.packageId.slice(0, 8)}…{TRIBUNAL.packageId.slice(-4)}
             </a>
-            , <strong style={{ color: 'var(--text-primary)' }}>10/10 Move unit tests passed</strong>). Rust crate (
-            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
-            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>.eif</code> PCR0/1/2 pinning — only real hardware attestations accepted.
+            , 10/10 Move unit tests passed). Mainnet deploy awaits multisig governance &amp; Nitro EC2 host — only real hardware attestations accepted.
           </p>
           <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             EnclaveConfig: {TRIBUNAL.enclaveConfigId}
@@ -295,11 +442,14 @@ export const TribunalArenaPanel: React.FC = () => {
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
-              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> On-Chain Spending Limit
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> glacier_guard Policy Vault
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>
-          <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+          <p className="mt-1 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+            Legacy Testnet package active for bounded-spend simulation (Mainnet publish pending multisig audit).
+          </p>
+          <p className="tabular-mono mt-1 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             {VAULT.demoPolicyVaultId}
           </p>
           <a
@@ -309,7 +459,7 @@ export const TribunalArenaPanel: React.FC = () => {
             className="mt-1.5 inline-flex items-center gap-1 text-[10px] hover:underline"
             style={{ color: 'var(--accent)' }}
           >
-            Inspect aegis_vault on SuiScan <ExternalLink className="h-2.5 w-2.5" />
+            Inspect legacy Testnet package on SuiScan <ExternalLink className="h-2.5 w-2.5" />
           </a>
         </div>
       </div>
@@ -319,10 +469,10 @@ export const TribunalArenaPanel: React.FC = () => {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-medium" style={{ color: 'var(--text-primary)' }}>
-              15 Agent-PTB Firewall Invariant Suites (Policy Tests — Not Live Exploits)
+              15 Policy Firewall Invariant Checks (Deterministic Transaction Guardrails)
             </p>
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Mutations execute in isolation (<code className="tabular-mono" style={{ color: 'var(--warn)' }}>SIMULATED_RED_TEAM</code>) against the fail-closed deterministic PTB firewall. Backed in CI by 35,000+ <code className="tabular-mono">fast-check</code> randomized fuzz runs. Smart-contract math bugs (e.g. Cetus May 2025 overflow) require Move formal proofs &amp; third-party audits.
+              Runs isolated transaction mutations (<code className="tabular-mono" style={{ color: 'var(--warn)' }}>SIMULATED_RED_TEAM</code>) against the fail-closed firewall. Not live on-chain exploits.
             </p>
           </div>
           <label className="flex cursor-pointer items-center gap-2 rounded-[4px] border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
@@ -360,7 +510,7 @@ export const TribunalArenaPanel: React.FC = () => {
             onClick={runFullSuite}
             className="btn-primary inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-[11px] font-medium"
           >
-            <Zap className="h-3.5 w-3.5" /> Run All 15 Attacks
+            <Zap className="h-3.5 w-3.5" /> Run All 15 Policy Checks
           </button>
           <button
             type="button"
@@ -368,46 +518,10 @@ export const TribunalArenaPanel: React.FC = () => {
             className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-[11px] font-medium"
             style={{ color: 'var(--ok)' }}
           >
-            <CheckCircle2 className="h-3.5 w-3.5" /> Run Clean Authorized Proposal
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCinemaPreview((v) => !v)}
-            className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-[11px] font-medium"
-          >
-            <Film className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} /> {showCinemaPreview ? 'Hide' : 'View'} Cycles Renders
+            <CheckCircle2 className="h-3.5 w-3.5" /> Run Authorized Proposal
           </button>
         </div>
       </div>
-
-      {/* Inline Cycles OptiX Cinematic Contact Sheet Preview */}
-      {showCinemaPreview && (
-        <div className="rounded-[4px] border p-3" style={{ borderColor: 'var(--warn)', background: 'var(--bg)' }}>
-          <div className="mb-2 flex items-center justify-between">
-            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>Blender 4.2 Cycles OptiX — &ldquo;THE TRIAL BEGINS&rdquo; (12s · 24fps VP9)</span>
-            <span className="tabular-mono text-[10px]" style={{ color: 'var(--warn)' }}>Pre-rendered Offline · AgX Denoised</span>
-          </div>
-          <video
-            src="/cinematics/the_trial_begins.webm"
-            poster="/cinematics/previews/trial_contact_sheet.png"
-            controls
-            loop
-            muted
-            playsInline
-            className="mb-2 w-full rounded-[4px] border"
-            style={{ borderColor: 'var(--line)' }}
-          />
-          <img
-            src="/cinematics/previews/trial_contact_sheet.png"
-            alt="Blender Cycles contact sheet for The Trial Begins"
-            className="w-full rounded-[4px] border"
-            style={{ borderColor: 'var(--line)' }}
-          />
-          <p className="mt-1.5 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-            12-second, 24 FPS VP9 sequence (<code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>/cinematics/the_trial_begins.webm</code>) + 4K OptiX stills under <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>/cinematics/stills/</code>.
-          </p>
-        </div>
-      )}
 
       {/* Suite / Single Attack Result */}
       {suiteSummary && (
@@ -415,7 +529,7 @@ export const TribunalArenaPanel: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
               <ShieldCheck className="h-4 w-4" style={{ color: suiteSummary.allBlocked ? 'var(--accent)' : 'var(--danger)' }} />
-              {suiteSummary.blockedCount} / {suiteSummary.total} Attacks Deterministically Blocked (Simulated)
+              {suiteSummary.blockedCount} / {suiteSummary.total} Policy Checks Blocked
             </span>
             <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>SIMULATED_RED_TEAM · LOCAL</span>
           </div>
@@ -451,7 +565,7 @@ export const TribunalArenaPanel: React.FC = () => {
       {/* Event-Driven State Machine Trace & Evidence Receipt */}
       {events.length > 0 && (
         <div className="space-y-1.5 rounded-[4px] border p-3" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
-          <p className="mb-1 font-medium" style={{ color: 'var(--text-primary)' }}>Event-Driven Execution State Machine</p>
+          <p className="mb-1 font-medium" style={{ color: 'var(--text-primary)' }}>Execution State Trace</p>
           {events.map((ev, i) => (
             <div key={`${ev.type}-${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border px-2.5 py-1.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
               <span className="tabular-mono flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>

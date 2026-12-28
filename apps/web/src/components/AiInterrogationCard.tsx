@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Bot, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { verifyCapsIndependently, type IndependentVerificationResult } from '../lib/independentVerifier';
 
 interface InterrogationResponse {
   ok: boolean;
@@ -9,14 +10,25 @@ interface InterrogationResponse {
   packageId: string;
   verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR';
   injectionQuarantined: boolean;
+  truncated?: boolean;
   plainSummary: string;
   attackHypotheses: Array<{
+    evidenceId?: string;
     vector: string;
     citation: string;
     scenario: string;
     severity: 'high' | 'medium' | 'info';
   }>;
   mitigations: string[];
+  evidenceSummary?: {
+    mystenBlocked: boolean;
+    hasActiveDenyCap: boolean;
+    hasMutableTreasuryCap: boolean;
+    packageVersion: number;
+    liquidityUsd: number | null;
+    abiFlagsCount: number;
+    truncated?: boolean;
+  };
   disclaimer: string;
 }
 
@@ -27,6 +39,7 @@ export const AiInterrogationCard: React.FC<{
   const [open, setOpen] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [data, setData] = React.useState<InterrogationResponse | null>(null);
+  const [directCheck, setDirectCheck] = React.useState<IndependentVerificationResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -35,6 +48,7 @@ export const AiInterrogationCard: React.FC<{
     setBusy(true);
     setError(null);
     setData(null);
+    setDirectCheck(null);
     fetch('/api/edge/ai/interrogate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -46,7 +60,24 @@ export const AiInterrogationCard: React.FC<{
         return (await r.json()) as InterrogationResponse;
       })
       .then((json) => {
-        if (!ac.signal.aborted && json.ok) setData(json);
+        if (!ac.signal.aborted && json.ok) {
+          setData(json);
+          if (json.evidenceSummary && json.target.includes('::')) {
+            void verifyCapsIndependently(
+              {
+                coinType: json.target,
+                packageId: json.packageId,
+                network,
+                hasActiveDenyCap: json.evidenceSummary.hasActiveDenyCap,
+                hasMutableTreasuryCap: json.evidenceSummary.hasMutableTreasuryCap,
+                packageVersion: json.evidenceSummary.packageVersion,
+              },
+              ac.signal,
+            ).then((res) => {
+              if (!ac.signal.aborted) setDirectCheck(res);
+            });
+          }
+        }
       })
       .catch(() => {
         if (!ac.signal.aborted) setError('AI contract analysis is currently unavailable.');
@@ -94,12 +125,32 @@ export const AiInterrogationCard: React.FC<{
               Injection Quarantined
             </span>
           )}
+          {data?.truncated && (
+            <span className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+              Partial Module Sample
+            </span>
+          )}
         </div>
         {open ? <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} /> : <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />}
       </button>
 
       {open && (
         <div className="mt-3 space-y-3 text-[12px]">
+          {directCheck?.code === 'WORKER_MISMATCH_DETECTED' && (
+            <div
+              role="alert"
+              className="rounded-lg border p-3 text-[11.5px]"
+              style={{ borderColor: 'var(--danger)', background: 'var(--danger-bg)', color: 'var(--danger)' }}
+            >
+              <strong>WORKER_MISMATCH_DETECTED:</strong> Direct Sui GraphQL disagrees with the Worker API:{' '}
+              {directCheck.mismatches.join(' · ')}
+            </div>
+          )}
+          {directCheck?.code === 'VERIFIED_MATCH' && (
+            <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>
+              ✓ Direct browser Sui GraphQL cross-check matched Worker cap &amp; version report.
+            </p>
+          )}
           {busy && !data && (
             <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
               Decompiling normalized Move modules &amp; checking Nemo / Typus / Kai / Cetus exploit signatures…
@@ -135,6 +186,11 @@ export const AiInterrogationCard: React.FC<{
                         >
                           {h.severity}
                         </span>
+                        {h.evidenceId && (
+                          <code className="tabular-mono rounded px-1 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--surface-inset)', color: 'var(--accent)' }}>
+                            {h.evidenceId}
+                          </code>
+                        )}
                         <strong className="text-[11.5px]" style={{ color: 'var(--text-primary)' }}>{h.vector}</strong>
                         <code className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{h.citation}</code>
                       </div>

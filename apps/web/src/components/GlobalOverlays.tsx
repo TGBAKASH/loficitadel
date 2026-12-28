@@ -15,7 +15,7 @@ export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string 
     LIVE_MAINNET: 'Live Mainnet',
     LIVE_TESTNET: 'Live Testnet',
     CLIENT_REAL_CRYPTO: 'Real PQC',
-    LOCAL_SANDBOX: 'Offline',
+    LOCAL_SANDBOX: 'Not connected',
   };
   return (
     <span

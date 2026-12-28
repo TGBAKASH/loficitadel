@@ -121,34 +121,29 @@ export const IglooHearthPortalCard: React.FC<{
 
   if (!entered) {
     return (
-      <div className="flex min-h-[240px] flex-col items-start justify-end lg:min-h-[380px] lg:items-end">
+      <div className="flex min-h-[220px] flex-col items-start justify-end lg:min-h-[420px] lg:items-end lg:translate-y-8">
         <button
           type="button"
           onClick={() => toggle(true)}
-          className="group inline-flex items-center gap-3 px-4 py-3 text-left shadow-lg transition hover:-translate-y-0.5"
+          className="group inline-flex items-center gap-2.5 px-3.5 py-2.5 text-left shadow-lg transition hover:-translate-y-0.5"
           style={{
-            background: 'rgba(7, 16, 29, 0.86)',
+            background: 'rgba(7, 16, 29, 0.88)',
             backdropFilter: 'blur(16px)',
             WebkitBackdropFilter: 'blur(16px)',
-            border: '1px solid rgba(229, 154, 60, 0.55)',
-            borderRadius: '8px',
+            border: '1px solid rgba(229, 154, 60, 0.50)',
+            borderRadius: '9999px',
           }}
         >
           <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
             style={{ background: 'rgba(229, 154, 60, 0.2)', color: '#f2b461' }}
           >
-            <Flame className="h-4 w-4" />
+            <Flame className="h-3.5 w-3.5" />
           </span>
-          <span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f2b461]">
-              Quick Start
-            </span>
-            <span className="block text-[13px] font-semibold text-[#f6f8fb]">
-              4 Free Safety Tools
-            </span>
+          <span className="text-[12px] font-semibold text-[#f6f8fb]">
+            4 Free Safety Tools
           </span>
-          <ArrowRight className="ml-1 h-4 w-4 text-[#f2b461] transition-transform group-hover:translate-x-0.5" />
+          <ArrowRight className="ml-0.5 h-3.5 w-3.5 text-[#f2b461] transition-transform group-hover:translate-x-0.5" />
         </button>
       </div>
     );

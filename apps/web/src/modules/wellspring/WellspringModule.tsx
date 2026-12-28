@@ -167,7 +167,6 @@ export const WellspringPanel: React.FC = () => {
       blobId,
       title: `${liters.toLocaleString()} L Water Cert (${site.country})`,
       kind: 'certificate',
-      parentBlobId: 'demo_blob_pk_solar_well_0002',
       entropyScore: 0.61,
     });
     downloadCertificateSvg();

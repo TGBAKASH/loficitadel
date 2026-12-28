@@ -68,7 +68,7 @@ export const WalrusArchivePanel: React.FC = () => {
   const [tab, setTab] = React.useState<'crystal' | 'redstuff' | 'quilt' | 'threats' | 'capsule'>('crystal');
   const [draftId, setDraftId] = React.useState(blobId);
   const [showCrystalDiff, setShowCrystalDiff] = React.useState(false);
-  const [passphrase, setPassphrase] = React.useState('arctic-yeti-2026');
+  const [passphrase, setPassphrase] = React.useState('');
   const [capsuleDigest, setCapsuleDigest] = React.useState<string | null>(null);
   const [pqStatus, setPqStatus] = React.useState<string | null>(null);
   const [liveWalrusMsg, setLiveWalrusMsg] = React.useState<string | null>(null);
@@ -251,8 +251,8 @@ export const WalrusArchivePanel: React.FC = () => {
   }, [blobId, offlineNodes]);
 
   const handleQuorumVerify = async () => {
-    if (blobId.startsWith('demo_blob_') || blobId.startsWith('msn_') || blobId.startsWith('cap_') || blobId.startsWith('pqcap_')) {
-      setVerifyNote('Local fixture — upload a real blob or paste a live Walrus Blob ID to verify Mainnet quorum.');
+    if (!blobId.trim() || blobId.startsWith('local_') || blobId.startsWith('msn_') || blobId.startsWith('cap_') || blobId.startsWith('pqcap_') || blobId.startsWith('receipt_')) {
+      setVerifyNote('Upload a live file above or paste a real Walrus Blob ID to verify Mainnet quorum.');
       return;
     }
     setVerifyNote('Cross-checking SHA-256 across 2 Walrus aggregators…');
@@ -291,10 +291,10 @@ export const WalrusArchivePanel: React.FC = () => {
   const handleSealPqCapsule = async () => {
     try {
       const kp = generateMlKem768Keypair();
-      const plain = new TextEncoder().encode(`AEGIS-Q Post-Quantum archive for ${blobId} @ ${new Date().toISOString()}`);
-      const env = await sealPqCapsule(plain, kp.publicKey, { originalName: 'aegis-vault.txt' });
+      const plain = new TextEncoder().encode(`GLACIER Post-Quantum archive for ${blobId} @ ${new Date().toISOString()}`);
+      const env = await sealPqCapsule(plain, kp.publicKey, { originalName: 'glacier-vault.txt' });
       const opened = await openPqCapsule(env.packedBytes, kp.secretKey);
-      const ok = new TextDecoder().decode(opened.plaintext).startsWith('AEGIS-Q');
+      const ok = new TextDecoder().decode(opened.plaintext).startsWith('GLACIER');
       setPqStatus(
         ok
           ? `ML-KEM-768 + AES-256-GCM OK · ct=${env.header.kemCipherTextBytes}B · sha=${env.header.ciphertextSha256.slice(0, 12)}…`
@@ -316,8 +316,8 @@ export const WalrusArchivePanel: React.FC = () => {
   const handleSubmitThreatSample = async () => {
     const kp = generateMlDsa65Keypair();
     const title = `SENTINEL Alert: ${blobId.slice(0, 14)}`;
-    const pkg = '0xbad0000000000000000000000000000000000000000000000000000000000bad';
-    const summary = 'ML-DSA-65 signed Threat Crystal submitted from Walrus Archive.';
+    const pkg = '0x0000000000000000000000000000000000000000000000000000000000000000';
+    const summary = 'ML-DSA-65 signed Threat Crystal submitted from Walrus Storage.';
     const digest = await sha256HexAsync(utf8ToBytes(`${pkg}:denycap_freeze:${title}:${summary}`));
     const sig = signMlDsa65(utf8ToBytes(digest), kp.secretKey);
     const sigB64 = bytesToBase64(sig);
@@ -355,7 +355,7 @@ export const WalrusArchivePanel: React.FC = () => {
   };
 
   const sealPreview = React.useMemo(
-    () => renderSealMovePolicySnippet(buildSealPolicyPreview({ movePackageId: '0x0::aegis_vault', ruleKind: 'mystic_yeti_holder', threshold: 3, totalKeyServers: 5 })),
+    () => renderSealMovePolicySnippet(buildSealPolicyPreview({ movePackageId: '0x0::glacier_guard', ruleKind: 'guardian_threshold', threshold: 3, totalKeyServers: 5 })),
     [],
   );
 
@@ -568,9 +568,9 @@ export const WalrusArchivePanel: React.FC = () => {
               </div>
             )}
             <div className="max-h-32 space-y-1 overflow-y-auto border-t pt-2" style={{ borderColor: 'var(--line)' }}>
-              {artifacts.every((a) => a.blobId.startsWith('demo_') || a.blobId.startsWith('msn_')) && (
-                <p className="mb-1 text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--warn)' }}>
-                  Local Fixtures (upload live above)
+              {artifacts.length === 0 && (
+                <p className="py-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  No saved proofs yet — upload text/file to Walrus above or pin a firewall receipt.
                 </p>
               )}
               {artifacts.slice(0, 5).map((art) => (

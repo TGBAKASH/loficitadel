@@ -17,6 +17,7 @@ export interface RouteTarget {
   readonly address?: string;
   readonly pool?: string;
   readonly swapCoinType?: string;
+  readonly cardTarget?: string;
 }
 
 export interface ParsedRoute extends RouteTarget {
@@ -26,7 +27,7 @@ export interface ParsedRoute extends RouteTarget {
 const PATH_BY_DISTRICT: Partial<Record<CitadelDistrictId, string>> = {
   sanctuary: '/',
   squad: '/squad',
-  vault: '/runway',
+  vault: '/squad',
   shield: '/check',
   deepbook: '/markets',
   walrus: '/archive',
@@ -59,7 +60,7 @@ export function parseRouteFromLocation(
     };
   }
 
-  // Viral shareable `/card/:target` deep-link routes cleanly into Check with the target loaded
+  // Viral shareable `/card/:target` opens Verdict Card modal directly with live on-chain stats
   if (cleanPath.startsWith('/card/')) {
     const rawTarget = decodeURIComponent(cleanPath.slice('/card/'.length)).trim();
     return {
@@ -67,6 +68,7 @@ export function parseRouteFromLocation(
       district: 'shield',
       shieldTab: 'deep',
       query: rawTarget || undefined,
+      cardTarget: rawTarget || undefined,
       network,
     };
   }
@@ -78,7 +80,7 @@ export function parseRouteFromLocation(
       return { pathname: '/tribunal', district: 'squad', squadSubTab: 'tribunal' };
     case '/runway':
     case '/vault':
-      return { pathname: '/runway', district: 'vault' };
+      return { pathname: '/squad', district: 'squad', squadSubTab: 'chamber' };
     case '/check':
     case '/shield':
       return {

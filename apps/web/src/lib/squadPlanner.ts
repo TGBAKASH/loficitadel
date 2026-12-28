@@ -66,7 +66,7 @@ export const SQUAD_PRESETS: readonly SquadPresetSpec[] = [
     badge: 'ADVERSARIAL',
     pitch: 'ROUTER hunts profit while SENTINEL tries to break caps & drain approval paths.',
     defaultQuery: 'Adversarial red-team check on suspect DenyCap contract',
-    sampleTarget: '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+    sampleTarget: 'LOFI',
   },
   {
     id: 'glow_up_wallet',
@@ -97,8 +97,8 @@ export const SQUAD_PRESETS: readonly SquadPresetSpec[] = [
     label: 'Custom Mission',
     badge: 'FREEFORM',
     pitch: 'Describe any goal — GLACIER dynamically assigns the right specialist Yetis.',
-    defaultQuery: 'Audit a risky coin with DenyCap and test Walrus shard durability',
-    sampleTarget: '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+    defaultQuery: 'Audit a coin contract and verify Walrus shard durability',
+    sampleTarget: 'LOFI',
   },
 ] as const;
 
@@ -153,7 +153,7 @@ export function runLocalSquadMission(params: {
     const audit = isLofi
       ? buildPresetLofiAudit()
       : auditNormalizedMovePackage({
-          packageId: rawTarget.startsWith('0x') ? rawTarget : '0xbad0000000000000000000000000000000000000000000000000000000000bad',
+          packageId: rawTarget.startsWith('0x') ? rawTarget : '0x0000000000000000000000000000000000000000000000000000000000000000',
           symbol: 'FAKE',
           treasuryCapBurned: false,
           upgradeCapImmutable: false,
@@ -385,7 +385,7 @@ export function runLocalSquadMission(params: {
       kind: 'finding',
       status: 'verified',
       headline: `2% split funds ~${sim.estimatedLitersFunded.toLocaleString()} L clean water`,
-      summarySimple: `Routes ${sim.waterDonationSui} SUI atomically to Lofi Foundation’s Tharparkar Solar Hub.`,
+      summarySimple: `Routes ${sim.waterDonationSui} SUI directly to the verified Lofi Foundation clean-water treasury.`,
       summaryPro: `water_sui=${sim.waterDonationSui} liters=${sim.estimatedLitersFunded} site=pk-thar`,
       toolName: 'foundation_estimator',
       durationMs: 5,
