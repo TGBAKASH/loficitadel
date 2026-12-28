@@ -1131,10 +1131,10 @@ export default {
         };
       };
 
-      // Pass 2: Fetch up to 14 uncached candidates in 4-concurrency chunks
-      const toFetch = uncached.slice(0, 14);
-      for (let i = 0; i < toFetch.length; i += 4) {
-        const chunk = toFetch.slice(i, i + 4);
+      // Pass 2: Fetch up to 20 uncached candidates in parallel waves of 8
+      const toFetch = uncached.slice(0, 20);
+      for (let i = 0; i < toFetch.length; i += 8) {
+        const chunk = toFetch.slice(i, i + 8);
         await Promise.all(
           chunk.map(async (cand) => {
             const snap = await fetchAndResolveCandidate(cand);
@@ -1155,7 +1155,7 @@ export default {
           }),
         );
       }
-      for (const skipped of uncached.slice(14)) {
+      for (const skipped of uncached.slice(20)) {
         results[skipped.poolAddress] = null;
       }
       return edgeJsonResponse({ ok: true, results, timestampIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=45');

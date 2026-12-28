@@ -294,51 +294,56 @@ export async function gatherLiveCoinEvidence(
     volume24hUsd: null,
   };
 
-  // Mysten 4-list blocklist check
-  try {
-    const bl = await checkMystenBlocklists({
+  // Run Mysten blocklist (skips 6.94 MB object-list when checking coins/pkgs!), Sui GraphQL & DexScreener in PARALLEL!
+  const isCoin = Boolean(resolvedCoin);
+  const query = isCoin
+    ? `query AiEvidence($ct: String!, $pkg: SuiAddress!, $t: String!, $d: String!, $d2: String!) {
+        coinMetadata(coinType: $ct) { name symbol description }
+        treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+        deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+        denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+        object(address: $pkg) { version asMovePackage { modules(first: 18) { nodes { name fileFormatVersion structs(first: 20) { nodes { name abilities fields { name type { repr } } } } functions(first: 30) { nodes { name isEntry visibility parameters { repr } return { repr } } } } } } }
+      }`
+    : `query AiPkgEvidence($pkg: SuiAddress!) {
+        object(address: $pkg) { version asMovePackage { modules(first: 18) { nodes { name fileFormatVersion structs(first: 20) { nodes { name abilities fields { name type { repr } } } } functions(first: 30) { nodes { name isEntry visibility parameters { repr } return { repr } } } } } } }
+      }`;
+  const vars = isCoin
+    ? {
+        ct: target,
+        pkg: packageId,
+        t: `0x2::coin::TreasuryCap<${target}>`,
+        d: `0x2::coin::DenyCap<${target}>`,
+        d2: `0x2::coin::DenyCapV2<${target}>`,
+      }
+    : { pkg: packageId };
+
+  const [blTask, gqlTask, dexTask] = await Promise.allSettled([
+    checkMystenBlocklists({
       packages: [packageId],
       coins: resolvedCoin ? [resolvedCoin] : [],
-    });
-    ev.mystenBlocked = bl.anyBlocked;
-  } catch {
-    // non-fatal
-  }
-
-  // Live Sui GraphQL: Metadata + Caps + Normalized Move Package Modules
-  try {
-    const isCoin = Boolean(resolvedCoin);
-    const query = isCoin
-      ? `query AiEvidence($ct: String!, $pkg: SuiAddress!, $t: String!, $d: String!, $d2: String!) {
-          coinMetadata(coinType: $ct) { name symbol description }
-          treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-          deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-          denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-          object(address: $pkg) { version asMovePackage { modules(first: 18) { nodes { name fileFormatVersion structs(first: 20) { nodes { name abilities fields { name type { repr } } } } functions(first: 30) { nodes { name isEntry visibility parameters { repr } return { repr } } } } } } }
-        }`
-      : `query AiPkgEvidence($pkg: SuiAddress!) {
-          object(address: $pkg) { version asMovePackage { modules(first: 18) { nodes { name fileFormatVersion structs(first: 20) { nodes { name abilities fields { name type { repr } } } } functions(first: 30) { nodes { name isEntry visibility parameters { repr } return { repr } } } } } } }
-        }`;
-
-    const vars = isCoin
-      ? {
-          ct: target,
-          pkg: packageId,
-          t: `0x2::coin::TreasuryCap<${target}>`,
-          d: `0x2::coin::DenyCap<${target}>`,
-          d2: `0x2::coin::DenyCapV2<${target}>`,
-        }
-      : { pkg: packageId };
-
-    const gRes = await fetch(gqlUrl, {
+    }),
+    fetch(gqlUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ query, variables: vars }),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'manual',
-    });
-    if (gRes.ok) {
-      const gJson = (await gRes.json()) as {
+    }).then(async (r) => (r.ok ? ((await r.json()) as Record<string, unknown>) : null)),
+    resolvedCoin && network === 'mainnet'
+      ? fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(resolvedCoin)}`, {
+          signal: AbortSignal.timeout(5_000),
+          redirect: 'manual',
+        }).then(async (r) => (r.ok ? ((await r.json()) as Record<string, unknown>) : null))
+      : Promise.resolve(null),
+  ]);
+
+  if (blTask.status === 'fulfilled') {
+    ev.mystenBlocked = blTask.value.anyBlocked;
+  }
+
+  if (gqlTask.status === 'fulfilled' && gqlTask.value) {
+    try {
+      const gJson = gqlTask.value as {
         data?: {
           coinMetadata?: { name?: string; symbol?: string; description?: string } | null;
           treasury?: { nodes?: Array<{ owner?: { __typename?: string; address?: { address?: string } } }> };
@@ -413,34 +418,27 @@ export async function gatherLiveCoinEvidence(
         ev.vaultAccountingMutatorFns = abi.vaultAccountingMutatorFns;
         ev.coinDrainRiskFns = abi.coinDrainRiskFns;
       }
+    } catch {
+      // non-fatal
     }
-  } catch {
-    // non-fatal
   }
 
-  // DexScreener quick liquidity snapshot for coins on Mainnet
-  if (resolvedCoin && network === 'mainnet') {
+  if (dexTask.status === 'fulfilled' && dexTask.value) {
     try {
-      const dx = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(resolvedCoin)}`, {
-        signal: AbortSignal.timeout(5_000),
-        redirect: 'manual',
-      });
-      if (dx.ok) {
-        const dj = (await dx.json()) as {
-          pairs?: Array<{
-            chainId?: string;
-            priceUsd?: string | number;
-            liquidity?: { usd?: number };
-            volume?: { h24?: number };
-          }>;
-        };
-        const suiPairs = (dj.pairs ?? []).filter((p) => p.chainId === 'sui');
-        if (suiPairs.length > 0) {
-          ev.liquidityUsd = suiPairs.reduce((a, p) => a + (Number(p.liquidity?.usd ?? 0) || 0), 0);
-          ev.volume24hUsd = suiPairs.reduce((a, p) => a + (Number(p.volume?.h24 ?? 0) || 0), 0);
-          const top = suiPairs.sort((a, b) => Number(b.liquidity?.usd ?? 0) - Number(a.liquidity?.usd ?? 0))[0];
-          ev.priceUsd = Number(top?.priceUsd ?? 0) || null;
-        }
+      const dj = dexTask.value as {
+        pairs?: Array<{
+          chainId?: string;
+          priceUsd?: string | number;
+          liquidity?: { usd?: number };
+          volume?: { h24?: number };
+        }>;
+      };
+      const suiPairs = (dj.pairs ?? []).filter((p) => p.chainId === 'sui');
+      if (suiPairs.length > 0) {
+        ev.liquidityUsd = suiPairs.reduce((a, p) => a + (Number(p.liquidity?.usd ?? 0) || 0), 0);
+        ev.volume24hUsd = suiPairs.reduce((a, p) => a + (Number(p.volume?.h24 ?? 0) || 0), 0);
+        const top = suiPairs.sort((a, b) => Number(b.liquidity?.usd ?? 0) - Number(a.liquidity?.usd ?? 0))[0];
+        ev.priceUsd = Number(top?.priceUsd ?? 0) || null;
       }
     } catch {
       // non-fatal

@@ -158,17 +158,26 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
   }
 }
 
-export async function getMystenAllBlocklists(forceRefresh = false): Promise<MystenAllBlocklists> {
-  if (!forceRefresh && cachedAll && Date.now() - cachedAll.fetchedAtMs < CACHE_TTL_MS) {
+export async function getMystenAllBlocklists(
+  forceRefresh = false,
+  opts?: { includeObjects?: boolean },
+): Promise<MystenAllBlocklists> {
+  const wantObjects = opts?.includeObjects !== false;
+  if (
+    !forceRefresh &&
+    cachedAll &&
+    Date.now() - cachedAll.fetchedAtMs < CACHE_TTL_MS &&
+    (!wantObjects || cachedAll.objects.size > 0)
+  ) {
     return cachedAll;
   }
-  if (inflightAll) return inflightAll;
+  if (inflightAll && wantObjects) return inflightAll;
 
-  inflightAll = (async () => {
+  const runner = (async () => {
     const [allowRaw, domainRaw, objRaw, pkgRaw, coinRaw] = await Promise.all([
       fetchJsonBounded(ALLOWLIST_URL),
       fetchJsonBounded(DOMAIN_BLOCKLIST_URL),
-      fetchJsonBounded(OBJECT_BLOCKLIST_URL),
+      wantObjects ? fetchJsonBounded(OBJECT_BLOCKLIST_URL) : Promise.resolve(null),
       fetchJsonBounded(PACKAGE_BLOCKLIST_URL),
       fetchJsonBounded(COIN_BLOCKLIST_URL),
     ]);
@@ -191,15 +200,19 @@ export async function getMystenAllBlocklists(forceRefresh = false): Promise<Myst
     };
     cachedAll = result;
     return result;
-  })().finally(() => {
-    inflightAll = null;
-  });
+  })();
 
-  return inflightAll;
+  if (wantObjects) {
+    inflightAll = runner.finally(() => {
+      inflightAll = null;
+    });
+    return inflightAll;
+  }
+  return runner;
 }
 
 export async function getMystenDomainLists(forceRefresh = false): Promise<MystenDomainLists> {
-  const all = await getMystenAllBlocklists(forceRefresh);
+  const all = await getMystenAllBlocklists(forceRefresh, { includeObjects: false });
   return {
     fetchedAtMs: all.fetchedAtMs,
     allowlist: all.allowlist,
@@ -272,6 +285,7 @@ export function evaluateMystenBlocklistsSync(
 export async function checkMystenBlocklists(
   input: MystenBlocklistCheckInput,
 ): Promise<MystenBlocklistCheckResult> {
-  const lists = await getMystenAllBlocklists(false);
+  const includeObjects = Array.isArray(input.objects) && input.objects.length > 0;
+  const lists = await getMystenAllBlocklists(false, { includeObjects });
   return evaluateMystenBlocklistsSync(lists, input);
 }

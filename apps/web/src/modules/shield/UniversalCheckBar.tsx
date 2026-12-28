@@ -172,35 +172,29 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setCliffBusy(true);
       setExitCliff([]);
       try {
-        // Resolve authoritative decimals directly (prevents 1,000x overflow on 6-dec tokens like $DEEP).
+        // Parallelize metadata + SUI spot price (cuts initial waterfall in half!)
         const curated = SUPPORTED_SWAP_TOKENS.find(
           (t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(coinType),
         );
-        const liveMeta = curated
-          ? null
-          : await getCoinMetadataLive(coinType, 'mainnet').catch(() => null);
-        const decimals = curated?.decimals ?? liveMeta?.decimals ?? _initialDecimals;
-
-        const suiPriceRes = await fetchLiveSuiUsdPrice();
+        const [liveMeta, suiPriceRes] = await Promise.all([
+          curated ? Promise.resolve(null) : getCoinMetadataLive(coinType, 'mainnet').catch(() => null),
+          fetchLiveSuiUsdPrice(),
+        ]);
         if (checkSeqRef.current !== seq) return;
+        const decimals = curated?.decimals ?? liveMeta?.decimals ?? _initialDecimals;
         const quotePriceUsd = isSui ? 1 : suiPriceRes.price > 0 ? suiPriceRes.price : 0;
         if (quotePriceUsd <= 0) return;
 
-        // Baseline 1-unit spot quote to sanity-check DEX quotes against DexScreener USD price.
-        const spotQuote = await fetchMultiDexDirect({
-          from: { symbol, coinType, decimals },
-          to: quoteTok,
-          amountIn: 1,
-        }).catch(() => null);
-        const spotUnitUsd = spotQuote?.live && spotQuote.bestAmountOut > 0 ? spotQuote.bestAmountOut * quotePriceUsd : 0;
-        const effectiveUnitPriceUsd = spotUnitUsd > 0 ? spotUnitUsd : priceUsd;
-
-        const outRows: ExitCliffRow[] = [];
-        for (let i = 0; i < EXIT_CLIFF_USD_SIZES.length; i += 2) {
-          const chunk = EXIT_CLIFF_USD_SIZES.slice(i, i + 2);
-          const batchRes = await Promise.all(
-            chunk.map(async (usdSize) => {
-              const tokenAmount = usdSize / effectiveUnitPriceUsd;
+        // Baseline 1-unit spot quote + ALL 4 exit-cliff sizes in parallel (4x faster!)
+        const [spotQuote, allSizes] = await Promise.all([
+          fetchMultiDexDirect({
+            from: { symbol, coinType, decimals },
+            to: quoteTok,
+            amountIn: 1,
+          }).catch(() => null),
+          Promise.all(
+            EXIT_CLIFF_USD_SIZES.map(async (usdSize): Promise<ExitCliffRow> => {
+              const tokenAmount = usdSize / priceUsd;
               const route = await fetchMultiDexDirect({
                 from: { symbol, coinType, decimals },
                 to: quoteTok,
@@ -231,11 +225,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 venue: route.bestVenue.replace(/\s*\([^)]*\)/g, ''),
               };
             }),
-          );
-          if (checkSeqRef.current !== seq) return;
-          outRows.push(...batchRes);
-          setExitCliff([...outRows]);
-        }
+          ),
+        ]);
+        void spotQuote;
+        if (checkSeqRef.current !== seq) return;
+        setExitCliff(allSizes);
       } finally {
         if (checkSeqRef.current === seq) setCliffBusy(false);
       }

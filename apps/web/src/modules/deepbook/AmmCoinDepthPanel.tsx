@@ -216,40 +216,40 @@ export const AmmCoinDepthPanel: React.FC<{
         void fetchTape();
       }
 
-      // Live 4-size Buy & Sell AMM Depth Ladder (real 8-DEX router quotes!)
+      // Live 4-size Buy & Sell AMM Depth Ladder — ALL 4 tiers fired in parallel (4x faster!)
       if (px > 0 && quoteUsd > 0) {
-        const rows: DepthTierRow[] = [];
-        for (const usdSize of NOTIONAL_TIERS) {
-          const quoteIn = usdSize / quoteUsd;
-          const baseIn = usdSize / px;
-          const [buyQ, sellQ] = await Promise.all([
-            fetchMultiDexDirect({ from: quoteTok, to: baseTok, amountIn: Number(quoteIn.toPrecision(6)) }).catch(() => null),
-            fetchMultiDexDirect({ from: baseTok, to: quoteTok, amountIn: Number(baseIn.toPrecision(6)) }).catch(() => null),
-          ]);
-          if (seqRef.current !== seq) return;
-          const buyOut = buyQ?.live ? buyQ.bestAmountOut : 0;
-          const buyEff = buyOut > 0 ? usdSize / buyOut : 0;
-          const buyImpact = buyEff > 0 && px > 0 ? ((buyEff - px) / px) * 100 : 0;
+        const rows = await Promise.all(
+          NOTIONAL_TIERS.map(async (usdSize): Promise<DepthTierRow> => {
+            const quoteIn = usdSize / quoteUsd;
+            const baseIn = usdSize / px;
+            const [buyQ, sellQ] = await Promise.all([
+              fetchMultiDexDirect({ from: quoteTok, to: baseTok, amountIn: Number(quoteIn.toPrecision(6)) }).catch(() => null),
+              fetchMultiDexDirect({ from: baseTok, to: quoteTok, amountIn: Number(baseIn.toPrecision(6)) }).catch(() => null),
+            ]);
+            const buyOut = buyQ?.live ? buyQ.bestAmountOut : 0;
+            const buyEff = buyOut > 0 ? usdSize / buyOut : 0;
+            const buyImpact = buyEff > 0 && px > 0 ? ((buyEff - px) / px) * 100 : 0;
 
-          const sellOutUsd = sellQ?.live ? sellQ.bestAmountOut * quoteUsd : 0;
-          const sellEff = baseIn > 0 && sellOutUsd > 0 ? sellOutUsd / baseIn : 0;
-          const sellImpact = sellEff > 0 && px > 0 ? ((px - sellEff) / px) * 100 : 0;
+            const sellOutUsd = sellQ?.live ? sellQ.bestAmountOut * quoteUsd : 0;
+            const sellEff = baseIn > 0 && sellOutUsd > 0 ? sellOutUsd / baseIn : 0;
+            const sellImpact = sellEff > 0 && px > 0 ? ((px - sellEff) / px) * 100 : 0;
 
-          rows.push({
-            usdSize,
-            amountInBase: baseIn,
-            buyOutTokens: buyOut,
-            buyEffUsd: buyEff,
-            buyImpactPct: Number(buyImpact.toFixed(2)),
-            buyVenue: buyQ?.bestVenue?.replace(' (Cetus v3)', '') ?? '—',
-            buyOk: Boolean(buyQ?.live && buyOut > 0),
-            sellOutUsd,
-            sellEffUsd: sellEff,
-            sellImpactPct: Number(sellImpact.toFixed(2)),
-            sellVenue: sellQ?.bestVenue?.replace(' (Cetus v3)', '') ?? '—',
-            sellOk: Boolean(sellQ?.live && sellOutUsd > 0),
-          });
-        }
+            return {
+              usdSize,
+              amountInBase: baseIn,
+              buyOutTokens: buyOut,
+              buyEffUsd: buyEff,
+              buyImpactPct: Number(buyImpact.toFixed(2)),
+              buyVenue: buyQ?.bestVenue?.replace(' (Cetus v3)', '') ?? '—',
+              buyOk: Boolean(buyQ?.live && buyOut > 0),
+              sellOutUsd,
+              sellEffUsd: sellEff,
+              sellImpactPct: Number(sellImpact.toFixed(2)),
+              sellVenue: sellQ?.bestVenue?.replace(' (Cetus v3)', '') ?? '—',
+              sellOk: Boolean(sellQ?.live && sellOutUsd > 0),
+            };
+          }),
+        );
         if (seqRef.current === seq) setTiers(rows);
       }
     } finally {

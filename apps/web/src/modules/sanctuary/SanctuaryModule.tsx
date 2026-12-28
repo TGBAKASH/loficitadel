@@ -2,9 +2,6 @@ import React from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  Box,
-  Crown,
-  Radio,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -150,8 +147,8 @@ export const SanctuaryOverview: React.FC<{
   onOpenTribunal?: () => void;
   isSplitPane?: boolean;
 }> = ({
-  onOpen3D,
-  onOpenTribunal,
+  onOpen3D: _onOpen3D,
+  onOpenTribunal: _onOpenTribunal,
   isSplitPane = false,
 }) => {
   const setDistrict = useCitadelStore((s) => s.setDistrict);
@@ -192,7 +189,19 @@ export const SanctuaryOverview: React.FC<{
   const [trendingMode, setTrendingMode] = React.useState<'active' | 'gainers'>('active');
   const [showHiddenNew, setShowHiddenNew] = React.useState(false);
   const [realInflow, setRealInflow] = React.useState<RealPoolInflowRow[]>([]);
-  const [inflowByPool, setInflowByPool] = React.useState<Map<string, PoolTradesInflowSnapshot>>(new Map());
+  const [inflowByPool, setInflowByPool] = React.useState<Map<string, PoolTradesInflowSnapshot>>(() => {
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('glacier-home-inflow-v2') : null;
+      if (!raw) return new Map();
+      const parsed = JSON.parse(raw) as { at?: number; entries?: Array<[string, PoolTradesInflowSnapshot]> };
+      if (typeof parsed.at === 'number' && Array.isArray(parsed.entries) && Date.now() - parsed.at < 120_000) {
+        return new Map(parsed.entries);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Map();
+  });
   const [inflowHydratingPools, setInflowHydratingPools] = React.useState(false);
   const [inflowRateLimited, setInflowRateLimited] = React.useState(false);
   const [inflowLoading, setInflowLoading] = React.useState(true);
@@ -639,6 +648,16 @@ export const SanctuaryOverview: React.FC<{
         setInflowByPool((prev) => {
           const next = new Map(prev);
           next.set(snap.poolAddress.toLowerCase(), snap);
+          try {
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem(
+                'glacier-home-inflow-v2',
+                JSON.stringify({ at: Date.now(), entries: Array.from(next.entries()).slice(-60) }),
+              );
+            }
+          } catch {
+            // ignore quota errors
+          }
           return next;
         });
       },
@@ -1494,8 +1513,7 @@ export const SanctuaryOverview: React.FC<{
                 Free SUI rent refund
               </h2>
               <p className="max-w-md text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Empty coins and duplicate splits lock your own SUI storage deposits on-chain.
-                Scan any address read-only inside the hearth and reclaim every mist at 0% fee.
+                Paste any Sui address to preview empty coin accounts and duplicate splits you can close on-chain to reclaim locked SUI deposits at 0% fee.
               </p>
               <form
                 onSubmit={(e) => {
@@ -1532,67 +1550,56 @@ export const SanctuaryOverview: React.FC<{
               </button>
             </div>
 
-            {/* Right: 3D Experiences & Sanctuary Plates */}
-            <div className="space-y-5">
+            {/* Right: Clean Hairline Quick Tools (zero AI-slop 3D thumbnails) */}
+            <div className="space-y-4">
               <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--fjord-line)' }}>
-                <h2 className="font-editorial text-[24px] text-[#f4f7fb]">3D experiences</h2>
-                <span className="eyebrow-label">Spatial</span>
+                <h2 className="font-editorial text-[24px] text-[#f4f7fb]">More tools</h2>
+                <span className="eyebrow-label">Read-only · Free</span>
               </div>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="divide-y" style={{ borderColor: 'var(--fjord-line)' }}>
                 <button
                   type="button"
                   onClick={() => {
-                    if (onOpenTribunal) {
-                      onOpenTribunal();
-                    } else {
-                      pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' });
-                      setDistrict('squad');
-                    }
+                    pushAppRoute({ district: 'shield', shieldTab: 'firewall' });
+                    setShieldTab('firewall');
+                    setDistrict('shield');
                   }}
-                  className="group space-y-2.5 text-left"
+                  className="row-accent flex w-full items-center justify-between gap-4 px-1 py-3.5 text-left"
                 >
-                  <ArcticImagePlate
-                    src="/arctic/citadel_exterior_dusk.webp"
-                    alt="Arctic twilight fortress exterior rendered in Blender Cycles"
-                    aspectClass="aspect-[16/10]"
-                    priority
-                    mask
-                  />
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-medium text-[#f4f7fb] group-hover:underline">Scam &amp; Exploit Simulator (15 Tests)</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#e59a3c]" />
+                  <div>
+                    <p className="text-[13.5px] font-medium text-[#f4f7fb]">Pre-Sign Transaction &amp; Link Check</p>
+                    <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--fjord-muted)' }}>
+                      Dry-run unsigned Sui transactions on live validators and check phishing links before approving.
+                    </p>
                   </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#7cc4df]" />
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateDistrict('squad')}
-                  className="group space-y-2.5 text-left"
+                  className="row-accent flex w-full items-center justify-between gap-4 px-1 py-3.5 text-left"
                 >
-                  <ArcticImagePlate
-                    src="/arctic/macro_ice_crystal.webp"
-                    alt="Refracting hexagonal glacier ice crystals with amber bounce"
-                    aspectClass="aspect-[16/10]"
-                    priority
-                    mask
-                  />
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-medium text-[#f4f7fb] group-hover:underline">3D Live Check Room</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#7cc4df]" />
+                  <div>
+                    <p className="text-[13.5px] font-medium text-[#f4f7fb]">Live AI Debate Room (Workers AI)</p>
+                    <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--fjord-muted)' }}>
+                      Watch Prosecutor, Liquidity Analyst &amp; Judge debate any Sui token live with ML-DSA-65 signed proofs.
+                    </p>
                   </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#e59a3c]" />
                 </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-3 text-[12px]" style={{ borderColor: 'var(--fjord-line)' }}>
-                <button type="button" onClick={() => navigateDistrict('squad')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                  <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Live 3D Check Room
+                <button
+                  type="button"
+                  onClick={() => navigateDistrict('deepbook')}
+                  className="row-accent flex w-full items-center justify-between gap-4 px-1 py-3.5 text-left"
+                >
+                  <div>
+                    <p className="text-[13.5px] font-medium text-[#f4f7fb]">Orderbook, AMM Depth &amp; Lending Risk</p>
+                    <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--fjord-muted)' }}>
+                      Compare 8 Sui DEX quotes, inspect active DeepBook CLOB books, AMM slippage curves &amp; Suilend/NAVI/Scallop risk.
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#5ec29f]" />
                 </button>
-                <button type="button" onClick={() => navigateDistrict('vault')} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                  <Crown className="h-3.5 w-3.5 text-[#e59a3c]" /> Yeti Style Gallery (6 Looks)
-                </button>
-                {onOpen3D && (
-                  <button type="button" onClick={onOpen3D} className="inline-flex items-center gap-1.5 text-[#c8d8e8] hover:text-white">
-                    <Box className="h-3.5 w-3.5 text-[#5ec29f]" /> 3D Scene
-                  </button>
-                )}
               </div>
             </div>
           </div>
