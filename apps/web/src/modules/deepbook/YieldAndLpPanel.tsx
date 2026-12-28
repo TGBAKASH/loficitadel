@@ -132,7 +132,12 @@ export const YieldAndLpPanel: React.FC = () => {
     };
   }, [selectedPool, halfPct, depositUsd, targetMovePct, days, suiUsd]);
 
-  const fmtApr = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)}%`);
+  const fmtApr = (v: number | null) => {
+    if (v === null) return '—';
+    if (v > 0 && v < 0.05) return '<0.1%';
+    if (v > 0 && v < 1) return `${v.toFixed(2)}%`;
+    return `${v.toFixed(1)}%`;
+  };
 
   return (
     <div className="space-y-4">
@@ -296,7 +301,7 @@ export const YieldAndLpPanel: React.FC = () => {
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         {p.activeRewards.map((r) => (
                           <span key={`${p.poolAddress}-${r.coinType}`} className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                            +{r.symbol} {r.aprPct.toFixed(1)}%
+                            +{r.symbol} {fmtApr(r.aprPct)}
                           </span>
                         ))}
                       </div>

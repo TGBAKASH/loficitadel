@@ -92,6 +92,19 @@ function extractRewardCoinType(entry: Record<string, unknown>): string | null {
   return name.startsWith('0x') ? name : `0x${name}`;
 }
 
+function sqrtPriceX64ToHumanPrice(
+  sqrtPriceRaw: string | null,
+  decimalsA: number,
+  decimalsB: number,
+): number | null {
+  if (!sqrtPriceRaw || !/^\d+$/.test(sqrtPriceRaw)) return null;
+  if (!Number.isInteger(decimalsA) || !Number.isInteger(decimalsB)) return null;
+  const s = Number(sqrtPriceRaw) / Math.pow(2, 64);
+  if (!Number.isFinite(s) || s <= 0) return null;
+  const p = s * s * Math.pow(10, decimalsA - decimalsB);
+  return Number.isFinite(p) && p > 0 ? p : null;
+}
+
 function symbolFromCoinType(ct: string): string {
   const parts = ct.split('::');
   return (parts[parts.length - 1] ?? 'REWARD').toUpperCase();
@@ -186,6 +199,12 @@ export function parseCetusStatsPoolsPayload(
 
     const decA = parseFinite(coinARaw.decimals);
     const decB = parseFinite(coinBRaw.decimals);
+    const resolvedDecA = decA !== null && Number.isInteger(decA) ? decA : 9;
+    const resolvedDecB = decB !== null && Number.isInteger(decB) ? decB : 9;
+    const sqrtRaw = typeof objRaw.current_sqrt_price === 'string' ? objRaw.current_sqrt_price : null;
+    // Derive exact on-chain pool spot price (`coinB` per `1 coinA`) from `current_sqrt_price`,
+    // because Cetus `stats_pools.price` can be wildly skewed (e.g. `USDC-USDsui = 66.51` vs exact `1.000008`!).
+    const derivedPrice = sqrtPriceX64ToHumanPrice(sqrtRaw, resolvedDecA, resolvedDecB);
 
     pools.push({
       poolAddress,
@@ -196,7 +215,7 @@ export function parseCetusStatsPoolsPayload(
       coinA: {
         address: typeof coinARaw.address === 'string' ? coinARaw.address : String(item.coin_a_address ?? ''),
         symbol: typeof coinARaw.symbol === 'string' ? coinARaw.symbol : 'A',
-        decimals: decA !== null && Number.isInteger(decA) ? decA : 9,
+        decimals: resolvedDecA,
         balanceHuman: typeof coinARaw.balance === 'string' ? coinARaw.balance : null,
         logoUrl: typeof coinARaw.logo_url === 'string' && coinARaw.logo_url.startsWith('https://') ? coinARaw.logo_url : null,
         isTrusted: Boolean(coinARaw.is_trusted),
@@ -204,7 +223,7 @@ export function parseCetusStatsPoolsPayload(
       coinB: {
         address: typeof coinBRaw.address === 'string' ? coinBRaw.address : String(item.coin_b_address ?? ''),
         symbol: typeof coinBRaw.symbol === 'string' ? coinBRaw.symbol : 'B',
-        decimals: decB !== null && Number.isInteger(decB) ? decB : 9,
+        decimals: resolvedDecB,
         balanceHuman: typeof coinBRaw.balance === 'string' ? coinBRaw.balance : null,
         logoUrl: typeof coinBRaw.logo_url === 'string' && coinBRaw.logo_url.startsWith('https://') ? coinBRaw.logo_url : null,
         isTrusted: Boolean(coinBRaw.is_trusted),
@@ -212,8 +231,8 @@ export function parseCetusStatsPoolsPayload(
       tvlUsd: parseFinite(item.pure_tvl_in_usd),
       volume24hUsd: parseFinite(item.vol_in_usd_24h),
       fee24hUsd: parseFinite(item.fee_24_h),
-      price: parseFinite(item.price),
-      currentSqrtPriceRaw: typeof objRaw.current_sqrt_price === 'string' ? objRaw.current_sqrt_price : null,
+      price: derivedPrice ?? parseFinite(item.price),
+      currentSqrtPriceRaw: sqrtRaw,
       activeLiquidityRaw:
         typeof objRaw.liquidity === 'string' || typeof objRaw.liquidity === 'number'
           ? String(objRaw.liquidity)

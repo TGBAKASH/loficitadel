@@ -87,6 +87,29 @@ describe('Cetus Yield Truth Client & Position Reader', () => {
     expect(deepPool.fee24hUsd).toBeNull();
   });
 
+  it('derives exact spot price from current_sqrt_price instead of skewed stats_pools.price', () => {
+    const snap = parseCetusStatsPoolsPayload({
+      data: {
+        total: 1,
+        lp_list: [
+          {
+            symbol: 'USDC-USDsui',
+            address: '0xstable',
+            is_closed: false,
+            price: '66.5125', // skewed upstream field
+            coin_a: { symbol: 'USDC', decimals: 6 },
+            coin_b: { symbol: 'USDsui', decimals: 6 },
+            object: {
+              // Exact sqrt(1.0) * 2^64
+              current_sqrt_price: '18446744073709551616',
+            },
+          },
+        ],
+      },
+    });
+    expect(snap.pools[0]!.price).toBeCloseTo(1.0, 5);
+  });
+
   it('prevents naive 170x APR inflation by using active-L share for fee estimates', () => {
     const res = simulateClmmRangeVsHold({
       depositUsd: 10_000,
