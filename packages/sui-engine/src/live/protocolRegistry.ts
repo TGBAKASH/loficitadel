@@ -11,6 +11,10 @@ import {
 /**
  * Verified Official Sui Protocol & Contract Registry (`protocolRegistry.ts`).
  *
+ * Honesty note (`2026-12-28`): Contains 42 protocol entries — **24** with live Sui
+ * Mainnet GraphQL-verified `packageIds` and **18** keyword/URL-only entries (left empty
+ * rather than guessing hex IDs). `HBTC` and `STBTC` coin types also remain unverified.
+ *
  * Prevents false-positive scam flags on legitimate Walrus, Lofi, SuiNS, DeepBook,
  * and DEX objects/vouchers by matching **normalized original package IDs** — NEVER
  * flagging an object solely because its name contains words like "voucher" or "airdrop"!
@@ -192,7 +196,17 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
   { id: 'haedal', name: 'Haedal Protocol (haSUI)', category: 'defi', officialUrl: 'https://haedal.xyz', packageIds: [padSuiHex64('0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d')], keywords: ['haedal', 'hasui'] },
   { id: 'ember', name: 'Ember RWA', category: 'defi', officialUrl: 'https://ember.so', packageIds: [], keywords: ['ember'] },
   { id: 'r25', name: 'R25 RWA', category: 'defi', officialUrl: 'https://r25.io', packageIds: [], keywords: ['r25'] },
-  { id: 'magma', name: 'Magma Finance', category: 'dex', officialUrl: 'https://app.magmafinance.io', packageIds: [], keywords: ['magma'] },
+  {
+    id: 'magma',
+    name: 'Magma Finance',
+    category: 'dex',
+    officialUrl: 'https://app.magmafinance.io',
+    packageIds: [
+      padSuiHex64('0xc7f4524aad685d7a334b559aea1a1464287a2a62d571243be1877ef53e2a916b'),
+      padSuiHex64('0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529'),
+    ],
+    keywords: ['magma'],
+  },
   { id: 'kriya', name: 'Kriya DEX', category: 'dex', officialUrl: 'https://app.kriya.finance', packageIds: [padSuiHex64('0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66')], keywords: ['kriya'] },
   { id: '7k', name: '7K Aggregator', category: 'dex', officialUrl: 'https://7k.ag', packageIds: [], keywords: ['7k'] },
   { id: 'seal', name: 'Mysten Seal', category: 'infra', officialUrl: 'https://seal.mystenlabs.com', packageIds: [], keywords: ['seal'] },
@@ -204,8 +218,26 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
   { id: 'astros', name: 'Astros Perps', category: 'dex', officialUrl: 'https://astros.ag', packageIds: [], keywords: ['astros'] },
   { id: 'diptrade', name: 'DipTrade', category: 'dex', officialUrl: 'https://diptrade.io', packageIds: [], keywords: ['diptrade'] },
   { id: 'pyth', name: 'Pyth Oracle', category: 'infra', officialUrl: 'https://pyth.network', packageIds: [], keywords: ['pyth'] },
-  { id: 'switchboard', name: 'Switchboard Oracle', category: 'infra', officialUrl: 'https://switchboard.xyz', packageIds: [], keywords: ['switchboard'] },
-  { id: 'alphafi', name: 'AlphaFi Vaults', category: 'defi', officialUrl: 'https://alphafi.xyz', packageIds: [], keywords: ['alphafi'] },
+  {
+    id: 'switchboard',
+    name: 'Switchboard Oracle',
+    category: 'infra',
+    officialUrl: 'https://switchboard.xyz',
+    packageIds: [
+      padSuiHex64('0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655'),
+    ],
+    keywords: ['switchboard'],
+  },
+  {
+    id: 'alphafi',
+    name: 'AlphaFi Vaults',
+    category: 'defi',
+    officialUrl: 'https://alphafi.xyz',
+    packageIds: [
+      padSuiHex64('0xfe3afec26c59e874f3c1d60b8203cb3852d2bb2aa415df9548b8d688e6683f93'),
+    ],
+    keywords: ['alphafi'],
+  },
   { id: 'typus', name: 'Typus Finance', category: 'defi', officialUrl: 'https://typus.finance', packageIds: [], keywords: ['typus'] },
   { id: 'kai', name: 'Kai Finance', category: 'defi', officialUrl: 'https://kai.finance', packageIds: [], keywords: ['kai'] },
   { id: 'nemo', name: 'Nemo Protocol', category: 'defi', officialUrl: 'https://nemo.io', packageIds: [], keywords: ['nemo'] },

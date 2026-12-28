@@ -1296,7 +1296,7 @@ export default {
           : `https://api.geckoterminal.com/api/v2/networks/sui-network/${feed}?include=base_token,quote_token,dex`;
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['feed', feed]]);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           upstreamUrl,
           originHeader,
@@ -1304,6 +1304,18 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
+        // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
+        // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
+        if (res.status === 429) {
+          return edgeJsonResponse(
+            { data: [], included: [], rateLimited: true, source: 'gecko_rate_limited' },
+            200,
+            originHeader,
+            'public, max-age=20',
+            { 'X-Glacier-Rate-Limited': '1' },
+          );
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -1319,7 +1331,7 @@ export default {
         // Default: return cached top-volume pools list so clients coalesce trade fetches cleanly
         const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['mode', 'top_pools']]);
         try {
-          return await cachedCoalescedUpstreamJson(
+          const res = await cachedCoalescedUpstreamJson(
             keyUrl,
             'https://api.geckoterminal.com/api/v2/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex',
             originHeader,
@@ -1327,6 +1339,10 @@ export default {
             { headers: { Accept: 'application/json;version=20230203' } },
             env,
           );
+          if (res.status === 429) {
+            return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20');
+          }
+          return res;
         } catch (err) {
           const mapped = edgeErrorCode(err);
           return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -1336,7 +1352,7 @@ export default {
         ['poolAddress', poolAddress.toLowerCase()],
       ]);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddress)}/trades`,
           originHeader,
@@ -1344,6 +1360,10 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
+        if (res.status === 429) {
+          return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20');
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);

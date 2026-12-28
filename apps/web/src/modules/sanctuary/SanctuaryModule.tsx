@@ -494,25 +494,32 @@ export const SanctuaryOverview: React.FC<{
 
     let source: ScreenerRow[];
     if (tableTab === 'trending') {
-      source = geckoTrending
-        .filter((r) => !isPureStablePool(r.pairLabel))
-        .map((r) => ({
-          key: r.normalizedCoinType,
-          coinType: r.coinType,
-          symbol: r.symbol,
-          name: r.name,
-          iconUrl: r.iconUrl,
-          poolAddress: r.poolAddress,
-          priceUsd: r.priceUsd,
-          change1h: r.priceChange1h,
-          change24h: r.priceChange24h,
-          volume24hUsd: r.volume24hUsd,
-          liquidityUsd: r.liquidityUsd,
-          buys24h: r.buys24h,
-          sells24h: r.sells24h,
-          dexId: r.dexId,
-          ageLabel: formatAgeBadge(r.poolCreatedAtIso),
-        }));
+      if (geckoTrending.length > 0) {
+        source = geckoTrending
+          .filter((r) => !isPureStablePool(r.pairLabel))
+          .map((r) => ({
+            key: r.normalizedCoinType,
+            coinType: r.coinType,
+            symbol: r.symbol,
+            name: r.name,
+            iconUrl: r.iconUrl,
+            poolAddress: r.poolAddress,
+            priceUsd: r.priceUsd,
+            change1h: r.priceChange1h,
+            change24h: r.priceChange24h,
+            volume24hUsd: r.volume24hUsd,
+            liquidityUsd: r.liquidityUsd,
+            buys24h: r.buys24h,
+            sells24h: r.sells24h,
+            dexId: r.dexId,
+            ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+          }));
+      } else {
+        // Real live DexScreener fallback when GeckoTerminal rate-limits Cloudflare egress (zero fake rows!)
+        source = [...curatedRows]
+          .filter((r) => r.priceUsd > 0 && r.volume24hUsd > 0 && !['USDC', 'USDT', 'BUCK', 'AUSD', 'USDSUI'].includes(r.symbol.toUpperCase()))
+          .sort((a, b) => b.volume24hUsd - a.volume24hUsd);
+      }
     } else if (tableTab === 'new') {
       source = realNewLaunches.map((r) => ({
         key: r.normalizedCoinType,
@@ -682,29 +689,36 @@ export const SanctuaryOverview: React.FC<{
   }, [realInflow]);
 
   const discoveryTrending = React.useMemo<ScreenerRow[]>(() => {
-    const clean = geckoTrending.filter((r) => !isPureStablePool(r.pairLabel));
+    const clean: ScreenerRow[] =
+      geckoTrending.length > 0
+        ? geckoTrending
+            .filter((r) => !isPureStablePool(r.pairLabel))
+            .map((r) => ({
+              key: r.normalizedCoinType,
+              coinType: r.coinType,
+              symbol: r.symbol,
+              name: r.name,
+              iconUrl: r.iconUrl,
+              poolAddress: r.poolAddress,
+              priceUsd: r.priceUsd,
+              change1h: r.priceChange1h,
+              change24h: r.priceChange24h,
+              volume24hUsd: r.volume24hUsd,
+              liquidityUsd: r.liquidityUsd,
+              buys24h: r.buys24h,
+              sells24h: r.sells24h,
+              dexId: r.dexId,
+              ageLabel: formatAgeBadge(r.poolCreatedAtIso),
+            }))
+        : [...curatedRows]
+            .filter((r) => r.priceUsd > 0 && r.volume24hUsd > 0 && !['USDC', 'USDT', 'BUCK', 'AUSD', 'USDSUI'].includes(r.symbol.toUpperCase()))
+            .sort((a, b) => b.volume24hUsd - a.volume24hUsd);
     const filtered =
       trendingMode === 'gainers'
-        ? [...clean].filter((r) => Math.abs(r.priceChange24h) >= 1).sort((a, b) => Math.abs(b.priceChange24h) - Math.abs(a.priceChange24h))
+        ? [...clean].filter((r) => Math.abs(r.change24h) >= 1).sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
         : clean;
-    return (filtered.length > 0 ? filtered : clean).slice(0, 5).map((r) => ({
-      key: r.normalizedCoinType,
-      coinType: r.coinType,
-      symbol: r.symbol,
-      name: r.name,
-      iconUrl: r.iconUrl,
-      poolAddress: r.poolAddress,
-      priceUsd: r.priceUsd,
-      change1h: r.priceChange1h,
-      change24h: r.priceChange24h,
-      volume24hUsd: r.volume24hUsd,
-      liquidityUsd: r.liquidityUsd,
-      buys24h: r.buys24h,
-      sells24h: r.sells24h,
-      dexId: r.dexId,
-      ageLabel: formatAgeBadge(r.poolCreatedAtIso),
-    }));
-  }, [geckoTrending, trendingMode]);
+    return (filtered.length > 0 ? filtered : clean).slice(0, 5);
+  }, [geckoTrending, curatedRows, trendingMode]);
 
   // 100% real executed USD (buyVolume - sellVolume), pure stable-to-stable pools excluded!
   const discoveryInflow = React.useMemo(
@@ -931,10 +945,16 @@ export const SanctuaryOverview: React.FC<{
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                       {discoveryTrending.length === 0 ? (
                         <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                          {loading ? 'Loading live trending pools…' : 'Live feed rate-limited — retrying shortly.'}
+                          {loading ? 'Loading live trending pools…' : 'Live market feed unavailable — retrying shortly.'}
                         </p>
                       ) : (
-                        discoveryTrending.map((r, i) => (
+                        <>
+                          {geckoTrending.length === 0 && (
+                            <p className="pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                              Live via DexScreener (GeckoTerminal rate-limited)
+                            </p>
+                          )}
+                          {discoveryTrending.map((r, i) => (
                           <button
                             key={r.key}
                             type="button"
@@ -956,7 +976,8 @@ export const SanctuaryOverview: React.FC<{
                               {formatPctSmart(r.change24h)}
                             </span>
                           </button>
-                        ))
+                          ))}
+                        </>
                       )}
                     </div>
                   </SpotlightCard>

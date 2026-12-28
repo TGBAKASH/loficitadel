@@ -94,6 +94,7 @@ export async function fetchPoolTradesTapeOnly(
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let res: Response | null = null;
+      let edgeRateLimited = false;
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
@@ -101,9 +102,22 @@ export async function fetchPoolTradesTapeOnly(
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok) res = edgeRes;
+          else if (edgeRes.status === 429) edgeRateLimited = true;
         } catch {
           // Dev server without Worker falls through to direct fetch
         }
+      }
+      if (edgeRateLimited) {
+        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+        return {
+          poolAddress: clean,
+          buyVolumeUsd: 0,
+          sellVolumeUsd: 0,
+          netInflowUsd: 0,
+          totalTradesSampled: 0,
+          rateLimited: true,
+          fetchedAtMs: Date.now(),
+        };
       }
       if (!res) {
         res = await fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${clean}/trades`, {
@@ -130,7 +144,19 @@ export async function fetchPoolTradesTapeOnly(
         };
       }
       if (!res.ok) return null;
-      const json = (await res.json()) as { data?: RawGeckoTradeItem[] };
+      const json = (await res.json()) as { data?: RawGeckoTradeItem[]; rateLimited?: boolean };
+      if (json.rateLimited) {
+        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+        return {
+          poolAddress: clean,
+          buyVolumeUsd: 0,
+          sellVolumeUsd: 0,
+          netInflowUsd: 0,
+          totalTradesSampled: 0,
+          rateLimited: true,
+          fetchedAtMs: Date.now(),
+        };
+      }
       const rawList = Array.isArray(json.data) ? json.data : [];
       if (rawList.length === 0) return null;
       const analysis = analyzeExecutedPoolTrades(rawList);
@@ -637,7 +663,11 @@ export async function fetchGeckoTerminalPoolsLive(
       return cached?.data ?? [];
     }
     if (!res.ok) throw new Error(`GeckoTerminal ${feed} HTTP ${res.status}`);
-    const json = (await res.json()) as RawGeckoPoolResponse;
+    const json = (await res.json()) as RawGeckoPoolResponse & { rateLimited?: boolean };
+    if (json.rateLimited) {
+      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+      return cached?.data ?? [];
+    }
     const includedTokens = new Map<string, { address: string; name: string; symbol: string; imageUrl?: string }>();
     for (const inc of json.included ?? []) {
       if (inc.type !== 'token' || !inc.id) continue;

@@ -795,7 +795,7 @@ export async function runContractInterrogation(
   const evidencePrompt = [
     `Symbol: ${sanitizeUntrustedOnchainText(ev.symbol, 24)}`,
     `Package: ${ev.packageId} (v${ev.packageVersion}, modulesSampled=${ev.sampledModuleCount}, truncated=${ev.modulesTruncated})`,
-    `VerdictClass: ${baseVerdict}`,
+    `Overall risk status: ${baseVerdict.toLowerCase().replace(/_/g, ' ')}`,
     `EvidenceLedger (ONLY cite IDs from this exact list):`,
     ledger.length > 0
       ? ledger.map((l) => `- [${l.id}] (${l.severity}) ${l.title} | citation=${l.citation} | ${l.detail}`).join('\n')
@@ -828,7 +828,15 @@ export async function runContractInterrogation(
     validatedLlmHypotheses.length > 0 ? validatedLlmHypotheses.slice(0, 5) : deterministicHypotheses.slice(0, 6);
 
   const symSafe = sanitizeUntrustedOnchainText(ev.symbol, 16);
-  const rawSummary = parsed?.plainSummary ? sanitizeUntrustedOnchainText(parsed.plainSummary, 280) : '';
+  const rawSummary = parsed?.plainSummary
+    ? sanitizeUntrustedOnchainText(parsed.plainSummary, 280)
+        .replace(/\bwith a VerdictClass,?\s*/gi, '')
+        .replace(/\bVerdictClass\b/gi, 'risk status')
+        .replace(/\bCLEAN_IMMUTABLE\b/g, 'clean and immutable')
+        .replace(/\bPRIVILEGED_CAUTION\b/g, 'privileged (use caution)')
+        .replace(/\bEXPLOIT_OR_RUG_VECTOR\b/g, 'high-risk')
+        .trim()
+    : '';
   const summaryEchoesDesc =
     ev.description.length > 20 &&
     rawSummary.toLowerCase().includes(sanitizeUntrustedOnchainText(ev.description, 40).toLowerCase().slice(0, 22));
