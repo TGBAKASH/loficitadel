@@ -79,7 +79,7 @@ export const SQUAD_PRESETS: readonly SquadPresetSpec[] = [
   {
     id: 'make_me_viral',
     label: 'Make Me Viral',
-    badge: 'ZERO SLOP',
+    badge: 'VERIFIED STATS',
     pitch: 'Lock verified on-chain stats, write a sharp caption, and prep Flurry 4K studio.',
     defaultQuery: 'Turn today’s clean water milestone into a crisp Flurry card',
     sampleTarget: 'pk-thar',
@@ -200,7 +200,7 @@ export function runLocalSquadMission(params: {
       status: 'needs_you',
       headline: 'Live DEX quote unavailable in offline mode',
       summarySimple:
-        'Offline preview does not invent synthetic prices or slippage. Run Swarm while online to query live Cetus v3 & Aftermath SOR Mainnet quotes.',
+        'Offline mode does not invent synthetic prices or slippage. Run while online to query live Cetus v3 & Aftermath SOR Mainnet quotes.',
       summaryPro: 'offline_mode=true synthetic_quotes=disabled live_router_required=true',
       toolName: 'live_router_required',
       durationMs: 1,
@@ -443,7 +443,7 @@ export function runLocalSquadMission(params: {
   }
 
   if (params.preset === 'make_me_viral') {
-    title = 'Zero-Slop Viral Card: Clean Water & $LOFI Stats';
+    title = 'Shareable Card: Clean Water & $LOFI Stats';
     push({
       from: 'glacier',
       to: 'all',
@@ -473,7 +473,7 @@ export function runLocalSquadMission(params: {
       to: 'ripple',
       kind: 'finding',
       status: 'verified',
-      headline: 'Cleared copy: zero fake promises or phishing links',
+      headline: 'Cleared copy: verified stats only, no phishing links',
       summarySimple: 'Caption passes community safety guidelines and contains zero unverified APY claims.',
       summaryPro: 'prompt_guard=0.00 url_check=clean',
       toolName: 'prompt_guard',
@@ -521,7 +521,7 @@ export function runLocalSquadMission(params: {
       dagSha256: blobSeed,
       walrusBlobId,
       recommendedAction: {
-        label: 'Open Yeti Gallery',
+        label: 'Open Avatar Gallery',
         district: 'vault',
         kind: 'open_flurry',
       },
@@ -564,7 +564,7 @@ export function runLocalSquadMission(params: {
       status: 'verified',
       headline: isRedTeam ? 'Liquidity probe requires live Mainnet quotes' : 'Orderbook probe requires live Mainnet connection',
       summarySimple: isRedTeam
-        ? 'Offline sandbox mode does not fabricate profit or fee windows — awaiting @sentinel exploit test.'
+        ? 'Offline mode does not fabricate profit or fee windows — awaiting @sentinel exploit test.'
         : 'No cached live DeepBook quote available offline; focus on safe key migration.',
       summaryPro: 'offline_mode=true synthetic_quotes=disabled',
       toolName: 'live_router_required',
@@ -723,7 +723,7 @@ export function runLocalSquadMission(params: {
     dagSha256: blobSeed,
     walrusBlobId,
     recommendedAction: {
-      label: 'Open Yeti Tribunal',
+      label: 'Open Policy Firewall',
       district: 'squad',
       kind: 'open_trials',
     },

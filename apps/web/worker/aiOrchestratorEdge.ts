@@ -742,7 +742,7 @@ export async function runIntentToPtbPlanner(
     status: 'VERIFIED_ACTION_PLAN',
     injectionQuarantined: false,
     headline: `Verified 0-Custody Ticket: ${amountSui} SUI -> ${interrogation.target.split('::')[2] ?? rawTarget} (max ${maxSlippage}% slippage)`,
-    explanation: `${interrogation.plainSummary} No Mysten blocklist or active freeze-cap hit found. Preview live 8-DEX routes in Markets before launching the official DEX.`,
+    explanation: `${interrogation.plainSummary} No Mysten blocklist or active freeze-cap hit found. Check live 8-DEX routes in Markets before launching the official DEX.`,
     risks: interrogation.attackHypotheses.map((h) => `${h.vector}: ${h.scenario}`),
     action: {
       label: 'Open Verified Quote in Markets',

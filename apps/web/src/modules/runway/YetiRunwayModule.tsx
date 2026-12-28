@@ -622,7 +622,7 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
               <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#4D7EAF]">
                 LOFI Yeti Lookbook · Interactive 3D Ring
               </p>
-              <h2 className="rw__title">Try the Look.</h2>
+              <h2 className="rw__title">Customize Style.</h2>
               <p className="rw__sub">
                 Six canonical LOFI Yetis rendered in studio depth. Drag the ring, click the front Yeti to inspect trait pins, or save a custom loadout.
               </p>
@@ -662,7 +662,7 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
             tabIndex={0}
             role="region"
             aria-roledescription="carousel"
-            aria-label="Yeti Gallery — use arrow keys or drag to switch looks"
+            aria-label="Avatar Gallery — use arrow keys or drag to switch styles"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -1023,9 +1023,9 @@ export const YetiRunwayModule: React.FC<{ onOpenChamber3D?: () => void }> = ({ o
                       }
                     }}
                     className="btn-secondary rounded-lg px-3 py-2.5 text-xs font-medium transition"
-                    title="View this equipped Yeti in the 3D Chamber"
+                    title="View this equipped Yeti in the Debate Room"
                   >
-                    3D Chamber
+                    Debate Room
                   </button>
                 </div>
               </div>

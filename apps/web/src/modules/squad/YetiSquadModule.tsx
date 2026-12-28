@@ -664,7 +664,7 @@ export const YetiSquadPanel: React.FC<{
       {tab === 'custom' && (
         <div className="space-y-3 py-1">
           <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-            Ask the 5-Yeti Squad
+            Ask the AI Squad
             <textarea
               rows={3}
               value={query}
@@ -838,7 +838,7 @@ export const YetiSquadPanel: React.FC<{
           }}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
-          Open Tribunal
+          Open Policy Firewall
         </button>
 
         {/* Unified Sleek 3D Squad Bottom Command Dock */}
@@ -965,7 +965,7 @@ export const YetiSquadPanel: React.FC<{
               ['Investigate LOFI', LOFI_COIN_TYPE],
               ['BLUB (Meme)', 'BLUB'],
               ['HIPPO (Meme)', 'HIPPO'],
-              ['Test Phish URL', 'https://cetus.zone.claim-airdrop.xyz/connect'],
+              ['Phish URL', 'https://cetus.zone.claim-airdrop.xyz/connect'],
             ] as const).map(([label, value]) => (
               <button
                 key={label}
@@ -1020,10 +1020,10 @@ export const YetiSquadPanel: React.FC<{
         <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--fjord-line)' }}>
           <div className="space-y-1.5">
             <p className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
-              Adversarial Verification Courtroom · /tribunal
+              Exploit &amp; Policy Checks · /tribunal
             </p>
             <h1 className="font-editorial text-[clamp(2.1rem,3.6vw,3.1rem)] leading-[1.02] text-[#f4f7fb]">
-              Yeti Tribunal
+              Policy Firewall
             </h1>
             <p className="max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               Five AI agents propose transactions; a deterministic firewall tries to break every proposal
@@ -1036,7 +1036,7 @@ export const YetiSquadPanel: React.FC<{
               onClick={onOpenChamber3D}
               className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12px] text-[#f1f5fa]"
             >
-              <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Enter 3D Chamber
+              <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Open Debate Room
             </button>
           )}
         </header>

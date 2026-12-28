@@ -243,7 +243,7 @@ export const CopilotDock: React.FC = () => {
                     steps: [
                       {
                         id: 'edge_ai_intent',
-                        label: plan.provenance === 'LIVE_WORKERS_AI' ? 'Workers AI Intent + Veto' : 'Edge Intent + Safety Gate',
+                        label: plan.provenance === 'LIVE_WORKERS_AI' ? 'AI Intent & Safety Check' : 'Intent & Safety Check',
                         state: isVeto ? 'error' : 'done',
                       },
                     ],

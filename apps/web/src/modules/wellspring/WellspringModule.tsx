@@ -130,12 +130,12 @@ export const WellspringPanel: React.FC = () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
       <rect width="960" height="540" fill="#0d0e10"/>
       <rect x="28" y="28" width="904" height="484" rx="8" fill="#131518" stroke="#262a2f" stroke-width="2"/>
-      <text x="72" y="106" fill="#d49a3a" font-family="monospace" font-size="16" letter-spacing="3">LOFI FOUNDATION · CLEAN WATER CERTIFICATE (DEMO)</text>
+      <text x="72" y="106" fill="#d49a3a" font-family="monospace" font-size="16" letter-spacing="3">LOFI FOUNDATION · CLEAN WATER ESTIMATE CERTIFICATE</text>
       <text x="72" y="182" fill="#f0f1ed" font-family="sans-serif" font-size="48" font-weight="700">${escapeXml(liters.toLocaleString())} Liters</text>
       <text x="72" y="232" fill="#a0a6ad" font-family="sans-serif" font-size="22">${escapeXml(site.country)} — ${escapeXml(site.region)}</text>
       <text x="72" y="302" fill="#6ea8e0" font-family="monospace" font-size="18">Contribution: ${donateSui} ${escapeXml(donateCoin)}  ·  Treasury: ${LOFI_FOUNDATION_TREASURY.slice(0, 14)}…69c</text>
       <text x="72" y="346" fill="#a0a6ad" font-family="monospace" font-size="14">Timestamp: ${new Date().toISOString()}</text>
-      <text x="72" y="454" fill="#d49a3a" font-family="monospace" font-size="15">DEMO PRESET — NOT AN ON-CHAIN RECEIPT</text>
+      <text x="72" y="454" fill="#d49a3a" font-family="monospace" font-size="15">ESTIMATE ONLY — NOT AN ON-CHAIN RECEIPT</text>
     </svg>`;
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
@@ -160,7 +160,7 @@ export const WellspringPanel: React.FC = () => {
       amountSui: Number(suiEquivalent.toFixed(4)),
       litersFunded: liters,
       source: 'direct',
-      donorLabel: 'glacier-guest.sui',
+      donorLabel: 'anonymous-donor',
     });
     const blobId = `wat_${site.id.replace('-', '')}_${Date.now().toString(36)}`;
     pinArtifact({
@@ -173,8 +173,8 @@ export const WellspringPanel: React.FC = () => {
     downloadCertificateSvg();
     pushToast({
       tone: 'success',
-      title: 'Demo Certificate Downloaded & Pinned Locally',
-      message: `${donateSui} ${donateCoin} demo estimate for ${site.country} (~${liters.toLocaleString()} L).`,
+      title: 'Estimate Certificate Downloaded',
+      message: `${donateSui} ${donateCoin} estimate for ${site.country} (~${liters.toLocaleString()} L) — not an on-chain receipt.`,
     });
   };
 
@@ -308,7 +308,7 @@ export const WellspringPanel: React.FC = () => {
         )}
       </FrostPanel>
 
-      <FrostPanel eyebrow="IMPACT CALCULATOR & DEMO DONOR WALL" title={translate(locale, 'wellspring.impactCalc')}>
+      <FrostPanel eyebrow="IMPACT CALCULATOR &amp; RECEIPTS" title={translate(locale, 'wellspring.impactCalc')}>
         <div className="mb-1 flex justify-between text-xs">
           <span style={{ color: 'var(--text-secondary)' }}>Contribution ({donateCoin})</span>
           <span className="tabular-mono font-medium" style={{ color: 'var(--ok)' }}>
@@ -391,7 +391,7 @@ export const WellspringPanel: React.FC = () => {
             onClick={handleFireDonationAndCert}
             className="btn-secondary rounded-[4px] px-3 py-2 text-xs font-medium"
           >
-            Demo Cert
+            Estimate Cert
           </button>
         </div>
         {dryRunNote && <p className="tabular-mono mt-2 text-[10px] leading-snug" style={{ color: 'var(--ok)' }}>{dryRunNote}</p>}

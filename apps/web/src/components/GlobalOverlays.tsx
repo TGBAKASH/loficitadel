@@ -1,5 +1,5 @@
 import React from 'react';
-import { Keyboard, SlidersHorizontal, X, Eye, Radio, Wallet, ShieldCheck, Globe } from 'lucide-react';
+import { Keyboard, SlidersHorizontal, X, Eye, Radio, Wallet, Globe } from 'lucide-react';
 import type { DataOriginBadge, NetworkMode } from '@lofi-citadel/shared-types';
 import { connectSuiWallet, discoverSuiWallets, isValidSuiAddress, type DiscoveredSuiWallet } from '../lib/walletStandard';
 import { useCitadelStore } from '../stores/useCitadelStore';
@@ -15,7 +15,7 @@ export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string 
     LIVE_MAINNET: 'Live Mainnet',
     LIVE_TESTNET: 'Live Testnet',
     CLIENT_REAL_CRYPTO: 'Real PQC',
-    LOCAL_SANDBOX: 'Sandbox',
+    LOCAL_SANDBOX: 'Offline',
   };
   return (
     <span
@@ -47,7 +47,7 @@ export const NetworkSwitchPill: React.FC = () => {
   const options: Array<{ id: NetworkMode; label: string; meta: string }> = [
     { id: 'mainnet', label: 'Mainnet', meta: 'Live Sui data + clear-signed PTBs' },
     { id: 'testnet', label: 'Testnet', meta: 'Published Move contracts & Walrus' },
-    { id: 'sandbox', label: 'Sandbox', meta: 'Local deterministic mode' },
+    { id: 'sandbox', label: 'Offline', meta: 'Local read-only mode' },
   ];
 
   return (
@@ -108,7 +108,6 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
   const connectedName = useCitadelStore((s) => s.connectedWalletName);
   const walletAddress = useCitadelStore((s) => s.walletAddress);
   const setConnectedWallet = useCitadelStore((s) => s.setConnectedWallet);
-  const toggleWalletDemo = useCitadelStore((s) => s.toggleWalletDemo);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [wallets, setWallets] = React.useState<DiscoveredSuiWallet[]>([]);
@@ -146,7 +145,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
 
         {walletAddress && (
           <div className="mb-3 rounded-[4px] border p-3 text-xs" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
-            <p className="font-medium" style={{ color: 'var(--ok)' }}>Active: {connectedName ?? 'Guest Sandbox'}</p>
+            <p className="font-medium" style={{ color: 'var(--ok)' }}>Active: {connectedName ?? 'Connected Wallet'}</p>
             <p className="tabular-mono mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-primary)' }}>{walletAddress}</p>
             <button
               type="button"
@@ -212,13 +211,6 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => { toggleWalletDemo(); onClose(); }}
-          className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-xs font-medium"
-        >
-          <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Toggle Guest Sandbox Persona
-        </button>
       </div>
     </div>
   );

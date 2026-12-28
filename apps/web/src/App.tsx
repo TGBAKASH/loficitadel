@@ -159,7 +159,7 @@ interface NavEntry {
 
 const NAV_ITEMS: NavEntry[] = [
   { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
-  { id: 'squad', label: 'Squad', desc: '5-step live check & 3D room', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
+  { id: 'squad', label: 'Squad', desc: 'Live multi-angle token & contract review', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
   { id: 'shield', label: 'Check', desc: 'Token checker & free rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
   { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & 27 DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
   { id: 'walrus', label: 'Storage', desc: 'Saved audit proof files (Walrus)', icon: Database, group: 'Ecosystem', shortcut: '3' },
@@ -183,7 +183,6 @@ export const App: React.FC = () => {
   const setLocale = useCitadelStore((s) => s.setLocale);
   const walletConnected = useCitadelStore((s) => s.walletConnected);
   const connectedWalletName = useCitadelStore((s) => s.connectedWalletName);
-  const persona = useCitadelStore((s) => s.persona);
   const muted = useCitadelStore((s) => s.muted);
   const setMuted = useCitadelStore((s) => s.setMuted);
   const commandOpen = useCitadelStore((s) => s.commandOpen);
@@ -465,8 +464,8 @@ export const App: React.FC = () => {
         district: item.id,
         action: () => selectDistrict(item.id),
       })),
-      { id: 'nav-tribunal', label: 'Yeti Tribunal (15-Attack Courtroom)', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
-      { id: 'nav-runway', label: 'Yeti Gallery (6 Styles)', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
+      { id: 'nav-tribunal', label: 'Policy Firewall & Exploit Check', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
+      { id: 'nav-runway', label: 'Avatar Gallery', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
       { id: 'cmd-theme', label: effectiveTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
@@ -727,12 +726,12 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setWalletModalOpen(true)}
-              aria-label={walletConnected ? (connectedWalletName ?? persona.suins) : 'Guest wallet menu'}
+              aria-label={walletConnected ? (connectedWalletName ?? 'Connected wallet') : 'Connect wallet'}
               className="btn-primary inline-flex h-8 w-8 items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium sm:w-auto sm:px-3.5"
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden max-w-[110px] truncate sm:inline">
-                {walletConnected ? (connectedWalletName ?? persona.suins) : 'Connect'}
+                {walletConnected ? (connectedWalletName ?? 'Connected') : 'Connect'}
               </span>
             </button>
           </div>
@@ -800,7 +799,7 @@ export const App: React.FC = () => {
               borderBottomColor: district === 'squad' && squadSubTab === 'chamber' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
-            <Radio className="h-3.5 w-3.5" /> 5-Yeti Chamber
+            <Radio className="h-3.5 w-3.5" /> Debate Room
           </button>
           <button
             type="button"
@@ -811,7 +810,7 @@ export const App: React.FC = () => {
               borderBottomColor: district === 'squad' && squadSubTab === 'tribunal' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
-            <Shield className="h-3.5 w-3.5" /> Tribunal
+            <Shield className="h-3.5 w-3.5" /> Policy Firewall
           </button>
           <button
             type="button"
@@ -822,7 +821,7 @@ export const App: React.FC = () => {
               borderBottomColor: district === 'vault' ? 'var(--hearth-amber)' : 'transparent',
             }}
           >
-            <Crown className="h-3.5 w-3.5" /> Yeti Gallery
+            <Crown className="h-3.5 w-3.5" /> Gallery
           </button>
         </div>
       )}
@@ -883,7 +882,7 @@ export const App: React.FC = () => {
                         color: shieldSplitView === 'swarm' ? 'var(--accent-ink)' : 'var(--text-secondary)',
                       }}
                     >
-                      5-Yeti Swarm
+                      AI Squad
                     </button>
                   </div>
                 )}

@@ -142,10 +142,10 @@ export const IglooHearthPortalCard: React.FC<{
           </span>
           <span>
             <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f2b461]">
-              New here? Start here
+              Quick Start
             </span>
             <span className="block text-[13px] font-semibold text-[#f6f8fb]">
-              Inside the Igloo · 4 Free Tools
+              4 Free Safety Tools
             </span>
           </span>
           <ArrowRight className="ml-1 h-4 w-4 text-[#f2b461] transition-transform group-hover:translate-x-0.5" />
@@ -160,7 +160,7 @@ export const IglooHearthPortalCard: React.FC<{
       badge: 'Free · Live Chain',
       title: 'Check if a Coin is Safe',
       desc: 'See how much real cash is inside the pool, whether top wallets belong to the creator, and whether you can sell.',
-      example: 'Example: Paste $LOFI or any 0x coin address.',
+      example: 'Paste $LOFI or any 0x coin address.',
       cta: 'Check a Coin',
       accent: '#7cc4df',
       onClick: onOpenChecker ?? onOpenFirewall,
@@ -170,18 +170,18 @@ export const IglooHearthPortalCard: React.FC<{
       badge: '0% Fee Refund',
       title: 'Get Back Locked SUI',
       desc: 'Every token leaves behind a tiny storage deposit. Close empty $0 accounts and send real SUI straight back to you.',
-      example: 'Example: 25 empty coins ≈ +0.05 SUI refunded.',
+      example: '25 empty coins ≈ +0.05 SUI refunded.',
       cta: 'Scan My Wallet',
       accent: '#f2b461',
       onClick: onOpenRentRefund,
     },
     {
       icon: Flame,
-      badge: 'Pre-Sign Preview',
-      title: 'Test a Link or Transaction',
+      badge: 'Pre-Sign Check',
+      title: 'Check a Link or Transaction',
       desc: 'Simulate any unsigned transaction or suspicious website before clicking Approve in your wallet.',
-      example: 'Example: Catches hidden drains & fake airdrop sites.',
-      cta: 'Test Before Signing',
+      example: 'Catches hidden drains & fake airdrop sites.',
+      cta: 'Check Before Signing',
       accent: '#7cc4df',
       onClick: onOpenFirewall,
     },
@@ -190,7 +190,7 @@ export const IglooHearthPortalCard: React.FC<{
       badge: '8 Live DEX Routes',
       title: 'Compare Best Swap Prices',
       desc: 'Checks Cetus, Aftermath, Momentum, Magma, DeepBook, Turbos & Bluefin at once and links to the official DEX.',
-      example: 'Example: Best payout for 10 SUI → USDC right now.',
+      example: 'Compare payout for 10 SUI → USDC right now.',
       cta: 'Compare Prices',
       accent: '#5ec29f',
       onClick: onOpenMarkets ?? onOpenChecker ?? onOpenFirewall,
@@ -212,13 +212,13 @@ export const IglooHearthPortalCard: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f2b461]">
-            <Flame className="h-3.5 w-3.5" /> Inside Glacier
+            <Flame className="h-3.5 w-3.5" /> Glacier Tools
           </p>
           <h3 className="font-editorial mt-1 text-[25px] leading-tight text-[#f6f8fb]">
             Pick what you want to do
           </h3>
           <p className="mt-1 text-[12px] text-[#b4c7dc]">
-            Read-only previews — nothing touches your wallet unless you approve it yourself.
+            Read-only checks — nothing touches your wallet unless you approve it yourself.
           </p>
         </div>
         <button

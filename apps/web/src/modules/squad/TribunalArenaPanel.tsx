@@ -285,7 +285,7 @@ export const TribunalArenaPanel: React.FC = () => {
             </a>
             , <strong style={{ color: 'var(--text-primary)' }}>10/10 Move unit tests passed</strong>). Rust crate (
             <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>services/nautilus-enclave</code>) awaits an AWS Nitro EC2 host for real{' '}
-            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>.eif</code> PCR0/1/2 pinning — zero fake attestations claimed.
+            <code className="tabular-mono" style={{ color: 'var(--text-primary)' }}>.eif</code> PCR0/1/2 pinning — only real hardware attestations accepted.
           </p>
           <p className="tabular-mono mt-1.5 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             EnclaveConfig: {TRIBUNAL.enclaveConfigId}

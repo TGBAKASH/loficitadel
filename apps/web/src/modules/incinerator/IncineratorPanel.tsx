@@ -15,10 +15,6 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
-  CITADEL_TESTNET_DEPLOYMENTS,
-  LOFI_FOUNDATION_TREASURY,
-} from '@lofi-citadel/shared-types';
-import {
   mistToSui,
   type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
@@ -42,15 +38,6 @@ import { useCitadelStore } from '../../stores/useCitadelStore';
 import { acousticDirector } from '../../engine';
 import { renderHighlightedHomoglyph } from '../shared/securityHelpers';
 
-const REBATE_PRESETS: ReadonlyArray<{
-  label: string;
-  address: string;
-  network: 'mainnet' | 'testnet';
-}> = [
-  { label: 'Lofi Foundation Treasury (Live Mainnet)', address: LOFI_FOUNDATION_TREASURY, network: 'mainnet' },
-  { label: 'Glacier Deployer (Testnet)', address: CITADEL_TESTNET_DEPLOYMENTS.deployer, network: 'testnet' },
-];
-
 /**
  * Clean, user-friendly Sui Rent Reclaimer (`IncineratorPanel.tsx`).
  *
@@ -67,7 +54,6 @@ export const IncineratorPanel: React.FC = () => {
   const initialAddr = pendingRefundAddress ?? connectedAddress ?? '';
   const [address, setAddress] = React.useState<string>(initialAddr);
   const [net, setNet] = React.useState<'mainnet' | 'testnet'>('mainnet');
-  const [usingExample, setUsingExample] = React.useState<boolean>(false);
   const [scanning, setScanning] = React.useState(false);
   const [scanProgress, setScanProgress] = React.useState<{ scanned: number; page: number } | null>(null);
   const [scanError, setScanError] = React.useState<string | null>(null);
@@ -186,7 +172,6 @@ export const IncineratorPanel: React.FC = () => {
     initRef.current = true;
     const urlAddr = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('address') : null;
     const target = (pendingRefundAddress ?? urlAddr ?? connectedAddress ?? '').trim();
-    setUsingExample(false);
     if (pendingRefundAddress) setPendingRefundAddress(null);
     if (initialUrlNet !== net) setNet(initialUrlNet);
     if (target) {
@@ -197,7 +182,6 @@ export const IncineratorPanel: React.FC = () => {
 
   React.useEffect(() => {
     if (!pendingRefundAddress || !initRef.current) return;
-    setUsingExample(false);
     setAddress(pendingRefundAddress);
     setPendingRefundAddress(null);
     void runScan(pendingRefundAddress, net);
@@ -267,10 +251,10 @@ export const IncineratorPanel: React.FC = () => {
           tone: summary.allOk ? (summary.totalNetProfitSui > 0 ? 'success' : 'warning') : 'error',
           title: summary.allOk
             ? `${summary.totalBatches} batches verified: +${summary.totalNetProfitSui.toFixed(6)} SUI`
-            : 'Preview failed on one or more batches',
+            : 'Simulation failed on one or more batches',
           message: summary.allOk
             ? `Refund ${summary.totalStorageRebateSui.toFixed(6)} SUI · Gas ${summary.totalGasGrossSui.toFixed(6)} SUI`
-            : primary?.error ?? 'Could not preview transaction.',
+            : primary?.error ?? 'Could not simulate transaction.',
         });
       } else {
         const isolated = await dryRunIncineratorWithIsolation(selectedPlan, report.address, report.network);
@@ -290,12 +274,12 @@ export const IncineratorPanel: React.FC = () => {
           tone: isolated.receipt.ok ? (isolated.receipt.netProfitSui > 0 ? 'success' : 'warning') : 'error',
           title: isolated.receipt.ok
             ? `Net refund proven: +${isolated.receipt.netProfitSui.toFixed(6)} SUI`
-            : 'Preview failed',
+            : 'Simulation failed',
           message: isolated.receipt.ok
             ? isolated.skippedObjects.length > 0
               ? `Skipped ${isolated.skippedObjects.length} frozen/restricted object(s) automatically.`
               : `Refund ${isolated.receipt.storageRebateSui.toFixed(6)} SUI · Gas ${isolated.receipt.gasFeeGrossSui.toFixed(6)} SUI`
-            : isolated.receipt.error ?? 'Could not preview transaction.',
+            : isolated.receipt.error ?? 'Could not simulate transaction.',
         });
       }
     } finally {
@@ -369,7 +353,7 @@ export const IncineratorPanel: React.FC = () => {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-            0% Glacier fee · Read-only first · Preview exact refund minus gas before signing.
+            0% Glacier fee · Read-only first · Simulate exact refund minus gas before signing.
           </p>
           <button
             type="button"
@@ -396,37 +380,14 @@ export const IncineratorPanel: React.FC = () => {
               <p className="mt-0.5">Only empty coins are removed. Duplicate coin copies are combined with 100% of your balance preserved.</p>
             </div>
             <div>
-              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>3. Preview before signing</p>
-              <p className="mt-0.5">Every claim runs a free network preview proving exact refund minus gas before your wallet asks to sign.</p>
+              <p className="font-medium" style={{ color: 'var(--text-primary)' }}>3. Simulate before signing</p>
+              <p className="mt-0.5">Every claim runs a free network simulation proving exact refund minus gas before your wallet asks to sign.</p>
             </div>
           </div>
         )}
 
-        <div className="flex flex-wrap gap-1.5">
-          {REBATE_PRESETS.map((p) => {
-            const active = address === p.address && net === p.network;
-            return (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => {
-                  setUsingExample(p.address === LOFI_FOUNDATION_TREASURY);
-                  setAddress(p.address);
-                  setNet(p.network);
-                  void runScan(p.address, p.network);
-                }}
-                className="rounded-[4px] px-3 py-1 text-[11px] font-medium transition"
-                style={{
-                  background: active ? 'var(--btn-bg)' : 'transparent',
-                  color: active ? 'var(--btn-fg)' : 'var(--text-secondary)',
-                  border: `1px solid ${active ? 'var(--btn-bg)' : 'var(--line)'}`,
-                }}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-          {connectedAddress && (
+        {connectedAddress && (
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -437,13 +398,12 @@ export const IncineratorPanel: React.FC = () => {
             >
               Use Connected Wallet
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            setUsingExample(address.trim() === LOFI_FOUNDATION_TREASURY);
             void runScan();
           }}
           className="flex flex-col gap-2 sm:flex-row"
@@ -498,14 +458,6 @@ export const IncineratorPanel: React.FC = () => {
             style={{ borderColor: 'var(--glass-border)' }}
           >
             <div className="flex flex-wrap items-baseline gap-6">
-              {usingExample && (
-                <div
-                  className="w-full rounded-lg px-3 py-2 text-[11px]"
-                  style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', color: 'var(--text-primary)' }}
-                >
-                  <strong>Public Treasury Preview:</strong> Viewing Lofi Foundation Treasury (<span className="tabular-mono">0xb1a9…69c</span>, Live Mainnet) read-only so you can preview exact storage rent refunds before pasting your own wallet.
-                </div>
-              )}
               <div>
                 <p className="text-[10px] uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>Gross Refund</p>
                 <p className="tabular-mono mt-0.5 text-lg font-semibold" style={{ color: 'var(--ok)' }}>
@@ -573,7 +525,7 @@ export const IncineratorPanel: React.FC = () => {
                     bullets: [
                       report.summary,
                       'Official Sui 99.99% storage refund rule',
-                      'Zero custody · 0% fee · Preview before signing',
+                      'Zero custody · 0% fee · Simulate before signing',
                     ],
                     footerNote: 'Glacier · Sui Security & Market Intelligence',
                   }, `sui-rent-${report.address.slice(0, 10)}.png`)
@@ -895,7 +847,7 @@ export const IncineratorPanel: React.FC = () => {
                 className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-xs font-medium disabled:opacity-45"
               >
                 <ShieldCheck className="h-4 w-4" />
-                {dryRunBusy ? 'Checking exact refund…' : 'Preview Refund (Free)'}
+                {dryRunBusy ? 'Checking exact refund…' : 'Simulate Refund (Free)'}
               </button>
               <button
                 type="button"
@@ -956,7 +908,7 @@ export const IncineratorPanel: React.FC = () => {
                   tone={!dryRunReceipt.ok ? 'risk' : dryRunReceipt.isProfitable ? 'verified' : 'caution'}
                   badge={
                     !dryRunReceipt.ok
-                      ? 'Preview Failed'
+                      ? 'Simulation Failed'
                       : batchSummary && batchSummary.totalBatches > 1
                         ? `Verified · ${batchSummary.totalBatches} Batches`
                         : 'Verified by Simulation'
@@ -968,7 +920,7 @@ export const IncineratorPanel: React.FC = () => {
                   }
                   explanation={
                     !dryRunReceipt.ok
-                      ? dryRunReceipt.error ?? 'Could not preview transaction on Sui.'
+                      ? dryRunReceipt.error ?? 'Could not simulate transaction on Sui.'
                       : `Verified by Sui ${report.network} simulation: closing ${selectedPlan.zeroCoins.length} empty coin(s) and combining ${selectedPlan.mergeGroups.reduce((a, g) => a + g.mergeCount, 0)} split balance(s) will add ${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui) >= 0 ? '+' : ''}${(batchSummary?.totalNetProfitSui ?? dryRunReceipt.netProfitSui).toFixed(5)} SUI net to your wallet (after ${(batchSummary?.totalGasGrossSui ?? dryRunReceipt.gasFeeGrossSui).toFixed(5)} SUI network gas). ${report.protectedObjects.length} important items remain safely locked.`
                   }
                   pills={

@@ -75,7 +75,7 @@ export const OpsConsolePanel: React.FC = () => {
         if (tok) setCbSyncStatus('Admin token rejected (401)');
       }
     } else {
-      setServerMem('Sandbox');
+      setServerMem('Offline');
     }
   };
 
@@ -119,7 +119,7 @@ export const OpsConsolePanel: React.FC = () => {
             }}
           >
             <Radio className="h-2.5 w-2.5" />
-            {backendMode === 'live_sqlite' ? `LIVE ${backendLatencyMs}ms` : 'SANDBOX'}
+            {backendMode === 'live_sqlite' ? `LIVE ${backendLatencyMs}ms` : 'OFFLINE'}
           </span>
         }
       >

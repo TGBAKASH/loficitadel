@@ -157,7 +157,7 @@ export const ChainHeartbeatStrip: React.FC = () => {
             className="h-1.5 w-1.5 rounded-full"
             style={{ background: pulse ? 'var(--ok)' : 'var(--text-muted)' }}
           />
-          {networkMode === 'sandbox' ? 'SANDBOX' : `SUI ${activeNet.toUpperCase()}`}
+          {networkMode === 'sandbox' ? 'OFFLINE' : `SUI ${activeNet.toUpperCase()}`}
         </span>
         {pulse && (
           <>

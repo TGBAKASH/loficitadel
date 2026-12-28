@@ -172,7 +172,7 @@ export const IceVeinFirewallCanvas: React.FC<{
       );
       ctx.textAlign = 'right';
       ctx.fillStyle = '#e59a3c';
-      ctx.fillText('SIGNING HEARTH', hearthX + 26, 26);
+      ctx.fillText('WALLET SIGNER', hearthX + 26, 26);
 
       ctx.font = '500 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';

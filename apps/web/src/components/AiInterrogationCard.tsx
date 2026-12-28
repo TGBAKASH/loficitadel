@@ -49,7 +49,7 @@ export const AiInterrogationCard: React.FC<{
         if (!ac.signal.aborted && json.ok) setData(json);
       })
       .catch(() => {
-        if (!ac.signal.aborted) setError('Edge AI interrogator unavailable in local static preview.');
+        if (!ac.signal.aborted) setError('AI contract analysis is currently unavailable.');
       })
       .finally(() => {
         if (!ac.signal.aborted) setBusy(false);
@@ -86,7 +86,7 @@ export const AiInterrogationCard: React.FC<{
               className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
               style={{ background: 'var(--surface-inset)', color: data.provenance === 'DETERMINISTIC_FALLBACK' ? 'var(--text-muted)' : 'var(--accent)' }}
             >
-              {data.provenance === 'LIVE_WORKERS_AI' ? 'LIVE WORKERS AI' : data.provenance === 'DETERMINISTIC_FALLBACK' ? 'DETERMINISTIC ABI' : data.provenance}
+              {data.provenance === 'LIVE_WORKERS_AI' ? 'LIVE AI' : data.provenance === 'DETERMINISTIC_FALLBACK' ? 'STATIC ABI' : data.provenance}
             </span>
           )}
           {data?.injectionQuarantined && (

@@ -347,7 +347,7 @@ const SceneLoadProgressBadge: React.FC = () => {
       }}
     >
       <YetiRunningLoader
-        label="Loading 3D Room"
+        label="Loading Scene"
         sublabel={total > 0 ? `${loaded}/${total} models${cleanName ? ` · ${cleanName}` : ''}` : 'Preparing Yeti specialists…'}
         progressPct={pct}
       />

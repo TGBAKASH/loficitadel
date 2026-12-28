@@ -16,7 +16,7 @@ export const SdkHubPanel: React.FC = () => {
   const [explode, setExplode] = React.useState(0.25);
 
   // HMAC Verifier state
-  const [hmacSecret, setHmacSecret] = React.useState('glacier-demo-secret');
+  const [hmacSecret, setHmacSecret] = React.useState('replace-with-your-webhook-secret');
   const [hmacBody, setHmacBody] = React.useState('{"event":"waterDonation","liters":21250}');
   const [hmacSig, setHmacSig] = React.useState('');
   const [hmacStatus, setHmacStatus] = React.useState<string | null>(null);
@@ -46,7 +46,7 @@ export const SdkHubPanel: React.FC = () => {
           <div ref={crystalBoxRef} className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-              <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> Live Embed Preview
+              <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> Live Embed Widget
             </p>
             <p className="tabular-mono mt-0.5 truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{activeBlobId}</p>
             <label className="mt-2 block text-[10px]" style={{ color: 'var(--text-secondary)' }}>
@@ -178,7 +178,7 @@ const sim = await fetch('/api/edge/v1/ptb-dryrun', {
 
 // MCP manifest: /.well-known/mcp.json · Agent index: /llms.txt`}</pre>
           <div className="mt-2 space-y-1 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
-            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Public Mainnet Proof Registry (Zero Fake Digests)</p>
+            <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Public Mainnet Proof Registry</p>
             {MAINNET_PROOF_REGISTRY.map((p) => (
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-[9.5px]">
                 <span style={{ color: 'var(--text-secondary)' }}>{p.title}</span>

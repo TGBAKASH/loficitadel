@@ -369,7 +369,7 @@ const initialFrames = [
 ];
 const SEED_MISSION = runLocalSquadMission({
   preset: 'check_before_ape',
-  query: 'Offline fallback preview — click Run Swarm for live Sui Mainnet verification',
+  query: 'Offline state — run a check for live Sui Mainnet verification',
 });
 
 export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
@@ -409,8 +409,8 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       packageId: '0xbad0000000000000000000000000000000000000000000000000000000000bad',
       family: 'denycap_freeze',
       severity: 'critical',
-      title: 'Sample Threat: Active DenyCap + MintCap',
-      evidenceSummary: 'Deterministic bytecode fixture proving freeze & unlimited mint capability.',
+      title: 'Reference Case: Active DenyCap + MintCap',
+      evidenceSummary: 'Reference ABI case showing freeze & unlimited mint capability.',
       deterministicProof: true,
       sha256Hex: 'a7f8c2d9e1b304567890abcdef1234567890abcdef1234567890abcdef123456',
       verified: true,
@@ -423,7 +423,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
       packageId: '0x000000000000000000000000000000000000000000000000000000000000ba17',
       family: 'homoglyph_bait',
       severity: 'high',
-      title: 'Sample Threat: Cyrillic "LОFI Voucher" Lure',
+      title: 'Reference Case: Cyrillic "LОFI Voucher" Lure',
       evidenceSummary: 'Mixed Cyrillic O (U+041E) spoofing trusted $LOFI ticker with phishing lure.',
       deterministicProof: true,
       parentBlobId: 'demo_threat_denycap_0001',

@@ -52,7 +52,7 @@ export const ArcticVerdictCardModal: React.FC<{
         const j = (await res.json()) as { archetype?: string; tagline?: string; provenance?: string };
         if (j.archetype) setArchetype(j.archetype);
         if (j.tagline) setTagline(j.tagline);
-        setProvenance(j.provenance === 'LIVE_WORKERS_AI' ? 'WORKERS AI' : 'VERIFIED STATS');
+        setProvenance(j.provenance === 'LIVE_WORKERS_AI' ? 'LIVE AI' : 'VERIFIED STATS');
         return;
       }
     } catch {
@@ -338,7 +338,7 @@ export const ArcticVerdictCardModal: React.FC<{
           <canvas
             ref={canvasRef}
             className="h-auto max-h-[420px] w-auto max-w-full rounded"
-            aria-label={`GLACIER ${tone} card preview for ${input.label}`}
+            aria-label={`GLACIER ${tone} card for ${input.label}`}
           />
         </div>
 

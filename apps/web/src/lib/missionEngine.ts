@@ -35,7 +35,7 @@ export function getTodayDayKey(nowMs = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
-export function createInitialProfile(displayName = 'guest-yeti.sui', nowMs = Date.now()): CitadelProfileState {
+export function createInitialProfile(displayName = 'wallet.sui', nowMs = Date.now()): CitadelProfileState {
   return {
     displayName,
     totalXp: 0,

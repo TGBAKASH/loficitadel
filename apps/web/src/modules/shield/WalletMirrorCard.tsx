@@ -293,7 +293,7 @@ export const WalletMirrorCard: React.FC<{
                   className="tabular-mono inline-flex items-center gap-1 pt-0.5 text-[10.5px] hover:underline"
                   style={{ color: 'var(--accent)' }}
                 >
-                  Sample tx {mirror.citedTxDigest.slice(0, 12)}… <ExternalLink className="h-2.5 w-2.5" />
+                  Cited tx {mirror.citedTxDigest.slice(0, 12)}… <ExternalLink className="h-2.5 w-2.5" />
                 </a>
               )}
             </div>

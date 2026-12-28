@@ -277,7 +277,7 @@ export function createArcticRenderer(options: ArcticRendererOptions = {}): Arcti
   });
 
   if (!gl) {
-    throw new Error('WebGL2 context could not be initialized for Lofi Citadel rendering engine.');
+    throw new Error('WebGL2 context could not be initialized for Glacier rendering engine.');
   }
 
   const capabilities = detectWebGLCapabilities(gl);

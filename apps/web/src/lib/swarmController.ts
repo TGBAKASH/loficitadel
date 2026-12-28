@@ -344,7 +344,7 @@ export async function runSwarmInvestigation(
         from: 'ripple',
         to: 'all',
         topic: `${rebate.reclaimableRebateSui.toFixed(5)} SUI claimable`,
-        detail: 'Open Security → Sui Rent Reclaimer to preview refund',
+        detail: 'Open Check → Rent Refund to inspect reclaimable SUI',
         badge: 'WALLET READY',
         status: 'ok',
       });

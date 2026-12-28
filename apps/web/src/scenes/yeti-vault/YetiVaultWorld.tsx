@@ -77,7 +77,7 @@ export const YetiVaultWorld: React.FC<{ activeTier?: 'og' | 'sage' | 'legend' | 
 
       ctx.fillStyle = '#38BDF8';
       ctx.font = 'bold 24px monospace';
-      ctx.fillText('LOFI CITADEL · YETIPASS', 54, 96);
+      ctx.fillText('GLACIER · PASS', 54, 96);
       ctx.fillStyle = '#EDF4FC';
       ctx.font = 'bold 48px sans-serif';
       ctx.fillText(persona.suins, 54, 174);

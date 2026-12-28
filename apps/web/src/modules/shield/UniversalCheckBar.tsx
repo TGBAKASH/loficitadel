@@ -73,7 +73,7 @@ const QUICK_EXAMPLES: ReadonlyArray<{ label: string; value: string; net?: 'mainn
   { label: 'BLUB', value: 'BLUB', net: 'mainnet' },
   { label: 'WAL', value: 'WAL', net: 'mainnet' },
   { label: 'Official Lofi URL', value: 'https://www.lofitheyeti.com' },
-  { label: 'Fake Phish URL', value: 'https://cetus.zone.claim-airdrop.xyz/connect-wallet' },
+  { label: 'Phish URL', value: 'https://cetus.zone.claim-airdrop.xyz/connect-wallet' },
 ];
 
 const EXIT_CLIFF_USD_SIZES = [25, 250, 1000, 5000] as const;
@@ -1421,7 +1421,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 <div>
                   <h4 className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                     <Search className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                    E. Glacier Direct-Chain Pool Cash vs. Fake Depth X-Ray
+                    E. Direct-Chain Pool Cash vs. Quoted Depth
                   </h4>
                   <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                     Read straight from official Sui validators — zero DexScreener or GeckoTerminal required.

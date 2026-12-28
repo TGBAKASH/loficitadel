@@ -150,7 +150,7 @@ export const CommandPalette: React.FC<{
                 <Radio className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium">
-                    Investigate with 5-Yeti Swarm: <span className="tabular-mono">{trimmed}</span>
+                    Analyze with AI Squad: <span className="tabular-mono">{trimmed}</span>
                   </p>
                   <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                     Live Sui GraphQL, DexScreener liquidity &amp; DEX route check

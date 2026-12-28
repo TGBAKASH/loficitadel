@@ -62,7 +62,7 @@ const ProvenanceTag: React.FC<{ value: BotProvenance }> = ({ value }) => {
   return (
     <span className="tabular-mono inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.06em]" style={{ color }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-      {value}
+      {value === 'DEMO' ? 'OFFLINE' : value}
     </span>
   );
 };
@@ -203,7 +203,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
         </div>
         {card.isExample && (
           <div className="text-[11px]" style={{ color: 'var(--warn)' }}>
-            Example wallet (Lofi Treasury) — pass your own 0x address to scan yours.
+            Public Lofi Treasury — enter any 0x address to scan yours.
           </div>
         )}
         <div className="grid grid-cols-3 gap-2 py-2" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
@@ -443,7 +443,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
         </div>
         {card.isExample && (
           <div className="text-[11px]" style={{ color: 'var(--warn)' }}>
-            Example wallet — pass your own 0x address to check yours.
+            Enter any 0x address to check your own wallet.
           </div>
         )}
         <div className="py-1.5 text-[11px]" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
@@ -682,7 +682,7 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
           onClick={() => actions.onNavigate('squad')}
           className="btn-primary rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
         >
-          Open 3D War Table
+          Open AI Debate Room
         </button>
       </div>
     );

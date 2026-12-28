@@ -161,7 +161,7 @@ export const TxDryRunDrawer: React.FC<{
         <div className="flex items-start justify-between pb-4" style={{ borderBottom: '1px solid var(--glass-border)' }}>
           <div>
             <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-              Pre-Execution Balance-Diff Preview
+              Balance-Change Check
             </p>
             <h3 className="display-heading mt-1 text-lg font-semibold">
               Transaction Dry-Run Receipt

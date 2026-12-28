@@ -292,7 +292,7 @@ export async function discoverUserPolicyVaultsLive(
       vaults: [],
       treasuryVaults: [],
       live: true,
-      error: `aegis_vault is staged for Mainnet publish; Testnet demo vault remains active.`,
+      error: `aegis_vault is staged for Mainnet publish; Testnet vault remains active.`,
     };
   }
 

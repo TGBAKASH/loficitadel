@@ -59,7 +59,7 @@ export const Overview3DHud: React.FC<{
       <div className="flex items-center justify-between gap-2 pb-3" style={{ borderBottom: '1px solid #262a2f' }}>
         <div>
           <p className="tabular-mono text-[10px] uppercase tracking-[0.06em]" style={{ color: '#8b929a' }}>
-            Live Sanctuary · {networkMode === 'testnet' ? 'Testnet' : 'Mainnet'}
+            Live Sui · {networkMode === 'testnet' ? 'Testnet' : 'Mainnet'}
           </p>
           <h3 className="mt-0.5 text-[15px] font-medium">Glacier 3D</h3>
         </div>
@@ -102,7 +102,7 @@ export const Overview3DHud: React.FC<{
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Coin CA, wallet, URL, or BLUB…"
-            aria-label="Inspect in 3D Room"
+            aria-label="Inspect target"
             className="tabular-mono min-w-0 flex-1 bg-transparent text-[11px] outline-none"
             style={{ color: '#f0f1ed' }}
           />
@@ -112,7 +112,7 @@ export const Overview3DHud: React.FC<{
           className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium transition hover:opacity-90"
           style={{ background: '#f0f1ed', color: '#0d0e10' }}
         >
-          Run 5-Yeti Swarm <ArrowRight className="h-3 w-3" />
+          Run AI Squad <ArrowRight className="h-3 w-3" />
         </button>
       </form>
 

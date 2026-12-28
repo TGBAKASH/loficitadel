@@ -252,7 +252,7 @@ export const WalrusArchivePanel: React.FC = () => {
 
   const handleQuorumVerify = async () => {
     if (blobId.startsWith('demo_blob_') || blobId.startsWith('msn_') || blobId.startsWith('cap_') || blobId.startsWith('pqcap_')) {
-      setVerifyNote('Demo/local fixture — upload a real blob or paste a live Walrus Blob ID to verify Mainnet quorum.');
+      setVerifyNote('Local fixture — upload a real blob or paste a live Walrus Blob ID to verify Mainnet quorum.');
       return;
     }
     setVerifyNote('Cross-checking SHA-256 across 2 Walrus aggregators…');
@@ -274,7 +274,7 @@ export const WalrusArchivePanel: React.FC = () => {
 
   const handleSealQuilt = () => {
     const packed = packQuilt('Glacier Research Pack', [
-      { path: 'audit.json', mimeType: 'application/json', bytes: new TextEncoder().encode(JSON.stringify({ blobId, grade: 'A+' })) },
+      { path: 'audit.json', mimeType: 'application/json', bytes: new TextEncoder().encode(JSON.stringify({ blobId, status: 'local_pack' })) },
       { path: 'notes.md', mimeType: 'text/markdown', bytes: new TextEncoder().encode('# Walrus Archive Quilt') },
     ]);
     setQuiltRoot(packed.manifest.rootSha256.slice(0, 18));
@@ -444,7 +444,7 @@ export const WalrusArchivePanel: React.FC = () => {
                     }
                   }
                   setDataOrigin('walrus', 'LOCAL_SANDBOX');
-                  setLiveWalrusMsg('Demo crystal compiled locally (offline preview).');
+                  setLiveWalrusMsg('Receipt compiled locally (offline mode).');
                   pushToast({ tone: 'success', title: 'Walrus Proof Loaded', message: id.slice(0, 18) });
                 }}
                 className="btn-primary rounded-[4px] px-3 py-2 text-xs font-medium"
@@ -534,7 +534,7 @@ export const WalrusArchivePanel: React.FC = () => {
             </div>
             <div>
               <div className="mb-1 flex justify-between text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                <span>Shard Recovery Preview</span>
+                <span>Shard Recovery Level</span>
                 <span className="tabular-mono" style={{ color: 'var(--accent)' }}>{Math.round(explode * 100)}%</span>
               </div>
               <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full" style={{ accentColor: 'var(--accent)' }} />
@@ -570,7 +570,7 @@ export const WalrusArchivePanel: React.FC = () => {
             <div className="max-h-32 space-y-1 overflow-y-auto border-t pt-2" style={{ borderColor: 'var(--line)' }}>
               {artifacts.every((a) => a.blobId.startsWith('demo_') || a.blobId.startsWith('msn_')) && (
                 <p className="mb-1 text-[9.5px] uppercase tracking-[0.06em]" style={{ color: 'var(--warn)' }}>
-                  Sample Blobs (demo starters — upload live above)
+                  Local Fixtures (upload live above)
                 </p>
               )}
               {artifacts.slice(0, 5).map((art) => (
@@ -596,7 +596,7 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'redstuff' && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <TelemetryMetric label="Offline Racks (Demo)" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
+              <TelemetryMetric label="Offline Nodes (Simulation)" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
               <TelemetryMetric label="GF(2⁸) Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : undefined} />
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
@@ -615,9 +615,9 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'quilt' && (
           <div className="space-y-3 text-xs">
-            <p style={{ color: 'var(--text-secondary)' }}>Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt crystal (demo preview).</p>
+            <p style={{ color: 'var(--text-secondary)' }}>Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt bundle (local simulation).</p>
             <button type="button" onClick={handleSealQuilt} className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[4px] py-2 text-xs font-medium">
-              <Package className="h-4 w-4" /> Pack &amp; Pin Sample Quilt
+              <Package className="h-4 w-4" /> Pack &amp; Pin Quilt Bundle
             </button>
             {quiltRoot && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>Root SHA-256: {quiltRoot}…</p>}
           </div>

@@ -73,7 +73,7 @@ export const BOT_SLASH_COMMANDS: readonly BotSlashCommand[] = [
   { cmd: '/prove', usage: '/prove <txDigest>', description: 'Hash tx receipt (SHA-256) & anchor live to Walrus Testnet', example: '/prove', argMode: 'required' },
   { cmd: '/walrus', usage: '/walrus <blobId>', description: 'Fetch & SHA-256 verify any Walrus Testnet blob live', example: '/walrus', argMode: 'required' },
   { cmd: '/foundation', usage: '/foundation', description: 'Check live Lofi Foundation treasury balance', example: '/foundation', argMode: 'none' },
-  { cmd: '/squad', usage: '/squad <target>', description: 'Launch 5-Yeti mission on the 3D War Table', example: '/squad LOFI', argMode: 'required' },
+  { cmd: '/squad', usage: '/squad <target>', description: 'Run multi-agent analysis on a target', example: '/squad LOFI', argMode: 'required' },
   { cmd: '/history', usage: '/history', description: 'Show recent commands run in this session', example: '/history', argMode: 'none' },
   { cmd: '/clear', usage: '/clear', description: 'Clear saved bot transcript', example: '/clear', argMode: 'none' },
   { cmd: '/help', usage: '/help', description: 'List all live commands & examples', example: '/help', argMode: 'none' },
@@ -703,7 +703,7 @@ export function parseBotIntent(rawInput: string, ctx: BotContextSnapshot): BotIn
     return { kind: 'navigate', district: 'sdk', reason: 'Opened SDK Hub.' };
   }
   if (/\b(open|go to|show)\s+(runway|vault)\b/i.test(low)) {
-    return { kind: 'navigate', district: 'vault', reason: 'Opened Yeti Gallery.' };
+    return { kind: 'navigate', district: 'vault', reason: 'Opened Avatar Gallery.' };
   }
   if (/\b(help|commands|what can you do)\b/i.test(low)) return { kind: 'help' };
 

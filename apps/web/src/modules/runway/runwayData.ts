@@ -388,7 +388,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
           { id: 'paladin-cape-char', available: true, option: 'Charcoal' },
         ],
         thumbIcon: 'shirt',
-        description: 'Tailored sanctuary cape inspired by the Prophecy split artwork.',
+        description: 'Tailored glacier cape inspired by the Prophecy split artwork.',
       },
       {
         id: 'paladin-staff',

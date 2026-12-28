@@ -780,7 +780,7 @@ export const SanctuaryOverview: React.FC<{
               </h1>
               <p className="max-w-[500px] text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 See real withdrawable cash inside Sui pools, check if top wallets belong to the creator,
-                preview unsigned transactions before signing, and reclaim locked SUI rent at 0% fee.
+                check unsigned transactions before signing, and reclaim locked SUI rent at 0% fee.
               </p>
             </div>
 
@@ -1510,7 +1510,7 @@ export const SanctuaryOverview: React.FC<{
                 Free SUI rent refund
               </h2>
               <p className="max-w-md text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Paste any Sui address to preview empty coin accounts and duplicate splits you can close on-chain to reclaim locked SUI deposits at 0% fee.
+                Paste any Sui address to find empty coin accounts and duplicate splits you can close on-chain to reclaim locked SUI deposits at 0% fee.
               </p>
               <form
                 onSubmit={(e) => {
