@@ -123,6 +123,8 @@ export const SdkHubPanel: React.FC = () => {
           <div className="flex gap-1.5">
             <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
               <option value="/api/intel/status">GET /api/intel/status (Edge Live)</option>
+              <option value="/llms.txt">GET /llms.txt (Agent Discovery)</option>
+              <option value="/.well-known/mcp.json">GET /.well-known/mcp.json (Read-Only MCP Spec)</option>
               <option value="/api/edge/v1/url-audit?url=https%3A%2F%2Fapp.cetus.zone">GET /api/edge/v1/url-audit (Edge RDAP + Blocklist)</option>
               <option value="/api/edge/metrics/summary">GET /api/edge/metrics/summary (Zero-PII Counters)</option>
               <option value="/api/edge/health">GET /api/edge/health (Build Version)</option>
@@ -161,15 +163,20 @@ export const SdkHubPanel: React.FC = () => {
         {/* Wallet & DeFAI Agent 10-Line Pre-Sign Integration Snippet */}
         <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Wallet &amp; DeFAI Agent Pre-Sign API (No API Key Required)</p>
-          <pre className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Check phishing URL (server-side RDAP + CT + MystenLabs blocklist)
-const urlVerdict = await fetch('/api/edge/v1/url-audit?url=' + encodeURIComponent(dappUrl)).then(r => r.json());
-if (urlVerdict.verdict === 'PHISHING_RISK') throw new Error(urlVerdict.recommendation);
+          <pre className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Unified Agent-to-Agent Check (coinType, Move package, or URL)
+const check = await fetch('/api/edge/v1/agent-check', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ target: '0xf22da9...::LOFI::LOFI', network: 'mainnet' }),
+}).then(r => r.json());
+if (!check.safeToProceed) throw new Error(check.summary);
 
 // 2. Dry-run unsigned Sui PTB before asking user / agent to sign
 const sim = await fetch('/api/edge/v1/ptb-dryrun', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ txBytesBase64, network: 'mainnet' }),
-}).then(r => r.json());`}</pre>
+}).then(r => r.json());
+
+// MCP manifest: /.well-known/mcp.json · Agent index: /llms.txt`}</pre>
           <div className="mt-2 space-y-1 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
             <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Public Mainnet Proof Registry (Zero Fake Digests)</p>
             {MAINNET_PROOF_REGISTRY.map((p) => (

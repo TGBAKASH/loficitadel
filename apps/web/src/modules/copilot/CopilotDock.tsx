@@ -189,6 +189,75 @@ export const CopilotDock: React.FC = () => {
       setRunning(true);
 
       try {
+        // Pillar 2: Route natural-language (non-slash) prompts through live Workers AI Intent-to-PTB / Auto-Veto first!
+        if (!clean.startsWith('/') && clean.length >= 6) {
+          try {
+            const aiRes = await fetch('/api/edge/ai/intent-ptb', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                prompt: clean,
+                connectedAddress: walletConnected ? connectedAddress : null,
+                network: networkMode === 'mainnet' ? 'mainnet' : 'testnet',
+              }),
+              signal: controller.signal,
+            });
+            if (aiRes.ok) {
+              const plan = (await aiRes.json()) as {
+                ok?: boolean;
+                provenance?: string;
+                status?: 'SENTINEL_VETO' | 'VERIFIED_ACTION_PLAN';
+                headline?: string;
+                explanation?: string;
+                risks?: string[];
+                action?: { label?: string; district?: 'shield' | 'deepbook'; shieldTab?: 'deep' | 'cleaner' | 'firewall'; target?: string };
+              };
+              if (plan.ok && plan.headline && !controller.signal.aborted) {
+                const isVeto = plan.status === 'SENTINEL_VETO';
+                if (isVeto) acousticDirector.playSentinelVetoHorn();
+                else acousticDirector.playUiClick('confirm');
+                if (plan.action?.district === 'shield' && plan.action.target) {
+                  setShieldTab(plan.action.shieldTab ?? 'deep');
+                  if (plan.action.shieldTab === 'cleaner') setPendingRefundAddress(plan.action.target);
+                  else requestCheckTarget(plan.action.target, networkMode === 'mainnet' ? 'mainnet' : 'testnet');
+                }
+                const bullets = [
+                  plan.explanation ?? '',
+                  ...(plan.risks ?? []).slice(0, 3),
+                  plan.action?.label ? `Next: ${plan.action.label}` : '',
+                ].filter(Boolean);
+                setEntries((prev) => [
+                  ...prev.slice(-(MAX_SAVED_ENTRIES - 1)),
+                  {
+                    id: `ai_${Date.now().toString(36)}`,
+                    query: clean,
+                    timestampMs: Date.now(),
+                    card: {
+                      kind: 'text',
+                      provenance: plan.provenance === 'LIVE_WORKERS_AI' ? 'LIVE' : 'LOCAL',
+                      text: `${isVeto ? '⛔ ' : '✅ '}${plan.headline}\n${bullets.map((b) => `• ${b}`).join('\n')}`,
+                      suggestions: plan.action?.target
+                        ? [`/check ${plan.action.target.slice(0, 24)}`, '/gas']
+                        : ['/check LOFI', '/gas'],
+                    },
+                    steps: [
+                      {
+                        id: 'edge_ai_intent',
+                        label: plan.provenance === 'LIVE_WORKERS_AI' ? 'Workers AI Intent + Veto' : 'Edge Intent + Safety Gate',
+                        state: isVeto ? 'error' : 'done',
+                      },
+                    ],
+                    followUps: isVeto ? ['/check LOFI', '/help'] : ['Compare 10 SUI to LOFI', '/gas'],
+                  },
+                ]);
+                return;
+              }
+            }
+          } catch {
+            // Static dev preview without Worker falls through cleanly to local command router below
+          }
+        }
+
         const res = await executeBotIntent(
           clean,
           {

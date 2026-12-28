@@ -18,6 +18,15 @@ import {
   classifyForensicsServer,
   type ForensicsScoreInput,
 } from '../../../packages/edge-intel/src/index.js';
+import {
+  buildLlmsTxt,
+  buildMcpManifest,
+  createSquadDebateSseStream,
+  runContractInterrogation,
+  runIntentToPtbPlanner,
+  runRoastOrFlexCard,
+  type WorkersAiLike,
+} from './aiOrchestratorEdge.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
@@ -28,6 +37,9 @@ export interface Env {
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
+  AI?: WorkersAiLike;
+  GEMINI_API_KEY?: string;
+  GROQ_API_KEY?: string;
   TIDE_API_KEY?: string;
   INODRA_API_KEY?: string;
   BUILD_VERSION?: string;
@@ -45,6 +57,7 @@ const NEGATIVE_CACHE_TTL_SEC = 45;
 
 const PAID_RATE_LIMIT = { maxRequests: 30, windowMs: 60_000 };
 const URL_AUDIT_RATE_LIMIT = { maxRequests: 20, windowMs: 60_000 };
+const AI_RATE_LIMIT = { maxRequests: 12, windowMs: 60_000 };
 const PUBLIC_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 };
 const MAX_RATE_BUCKETS = 2_048;
 const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((64 * 1024 * 4) / 3) + 16;
@@ -1265,6 +1278,155 @@ export default {
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    // Pillar 4: Machine-readable LLM & MCP discovery manifests (zero custody, read-only)
+    if (url.pathname === '/llms.txt') {
+      const h = baseSecurityHeaders(false);
+      h.set('Content-Type', 'text/plain; charset=utf-8');
+      h.set('Cache-Control', 'public, max-age=300');
+      return new Response(buildLlmsTxt(url.origin), { status: 200, headers: h });
+    }
+    if (url.pathname === '/.well-known/mcp.json') {
+      return edgeJsonResponse(buildMcpManifest(url.origin), 200, originHeader, 'public, max-age=300');
+    }
+
+    // Pillar 1, 2, 3, 4 & Viral Roast Card — Cloudflare Workers AI ($0 binding)
+    if (url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check') {
+      const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
+      const rl = checkRateLimit(`ai:${clientIp}`, AI_RATE_LIMIT);
+      if (!rl.allowed) {
+        return edgeJsonResponse({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec }, 429, originHeader);
+      }
+
+      if (url.pathname === '/api/edge/ai/interrogate' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { target?: string; coinType?: string; packageId?: string; network?: 'mainnet' | 'testnet' };
+          const target = String(body.target ?? body.coinType ?? body.packageId ?? '').trim();
+          const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
+          if (!target || target.length > 220) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
+
+          const cacheKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/ai/interrogate', [
+            ['net', network],
+            ['t', target.toLowerCase()],
+          ]);
+          const cacheStore = getCacheStore();
+          if (cacheStore) {
+            const hit = await cacheStore.match(new Request(cacheKeyUrl, { method: 'GET' }));
+            if (hit) return withCorsHeaders(hit, originHeader);
+          }
+
+          const report = await runContractInterrogation(env, target, network);
+          await bumpAggregateMetric(env, 'coinsScanned');
+          if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
+          const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
+          if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
+          return res;
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        }
+      }
+
+      if (url.pathname === '/api/edge/ai/intent-ptb' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { prompt?: string; connectedAddress?: string | null; network?: 'mainnet' | 'testnet' };
+          const prompt = String(body.prompt ?? '').trim();
+          if (!prompt || prompt.length > 500) return edgeJsonResponse({ error: 'invalid_prompt' }, 400, originHeader);
+          const result = await runIntentToPtbPlanner(env, prompt, {
+            connectedAddress: body.connectedAddress ?? null,
+            network: body.network === 'testnet' ? 'testnet' : 'mainnet',
+          });
+          if (result.status === 'SENTINEL_VETO') await bumpAggregateMetric(env, 'threatsFlagged');
+          return edgeJsonResponse(result, 200, originHeader, 'no-store');
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        }
+      }
+
+      if (url.pathname === '/api/edge/ai/squad-stream' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { targetId?: string; query?: string; network?: 'mainnet' | 'testnet' };
+          const target = String(body.targetId ?? body.query ?? 'LOFI').trim().slice(0, 200);
+          const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
+          const stream = createSquadDebateSseStream(env, target, network);
+          const h = baseSecurityHeaders(false);
+          h.set('Content-Type', 'text/event-stream; charset=utf-8');
+          h.set('Cache-Control', 'no-cache, no-transform');
+          return withCorsHeaders(new Response(stream, { status: 200, headers: h }), originHeader);
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        }
+      }
+
+      if (url.pathname === '/api/edge/ai/roast-card' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as {
+            mode?: 'roast' | 'flex';
+            kind?: 'wallet' | 'coin';
+            label?: string;
+            reclaimableSui?: number;
+            spamDodged?: number;
+            objectsCount?: number;
+            liquidityUsd?: number;
+            verdict?: string;
+          };
+          const out = await runRoastOrFlexCard(env, {
+            mode: body.mode === 'flex' ? 'flex' : 'roast',
+            kind: body.kind === 'coin' ? 'coin' : 'wallet',
+            label: String(body.label ?? 'Sui Target'),
+            reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
+            spamDodged: Number(body.spamDodged ?? 0) || 0,
+            objectsCount: Number(body.objectsCount ?? 0) || 0,
+            liquidityUsd: Number(body.liquidityUsd ?? 0) || 0,
+            verdict: typeof body.verdict === 'string' ? body.verdict : undefined,
+          });
+          return edgeJsonResponse(out, 200, originHeader, 'no-store');
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        }
+      }
+
+      if (url.pathname === '/api/edge/v1/agent-check' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { target?: string; network?: 'mainnet' | 'testnet' };
+          const target = String(body.target ?? '').trim();
+          if (!target || target.length > 320) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
+          if (/^https?:\/\//i.test(target)) {
+            const urlRep = await auditWebsiteUrlServer(target);
+            return edgeJsonResponse(
+              {
+                ok: true,
+                kind: 'url',
+                verdict: urlRep.verdict,
+                safeToProceed: urlRep.verdict === 'OFFICIAL' || urlRep.verdict === 'LOOKS_CLEAN',
+                summary: urlRep.recommendation,
+                mystenBlocklist: urlRep.intelSources.mystenBlocklist,
+              },
+              200,
+              originHeader,
+              'public, max-age=60',
+            );
+          }
+          const report = await runContractInterrogation(env, target, body.network === 'testnet' ? 'testnet' : 'mainnet');
+          return edgeJsonResponse(
+            {
+              ok: true,
+              kind: 'contract',
+              verdict: report.verdict,
+              safeToProceed: report.verdict === 'CLEAN_IMMUTABLE',
+              provenance: report.provenance,
+              summary: report.plainSummary,
+              evidence: report.evidenceSummary,
+              disclaimer: report.disclaimer,
+            },
+            200,
+            originHeader,
+            'public, max-age=60',
+          );
+        } catch {
+          return edgeJsonResponse({ error: 'invalid_request' }, 400, originHeader);
+        }
       }
     }
 

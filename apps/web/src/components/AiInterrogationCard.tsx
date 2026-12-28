@@ -1,0 +1,156 @@
+import React from 'react';
+import { AlertTriangle, Bot, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+
+interface InterrogationResponse {
+  ok: boolean;
+  provenance: 'LIVE_WORKERS_AI' | 'LIVE_GROQ' | 'LIVE_GEMINI' | 'DETERMINISTIC_FALLBACK';
+  model: string;
+  target: string;
+  packageId: string;
+  verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR';
+  injectionQuarantined: boolean;
+  plainSummary: string;
+  attackHypotheses: Array<{
+    vector: string;
+    citation: string;
+    scenario: string;
+    severity: 'high' | 'medium' | 'info';
+  }>;
+  mitigations: string[];
+  disclaimer: string;
+}
+
+export const AiInterrogationCard: React.FC<{
+  target: string;
+  network: 'mainnet' | 'testnet';
+}> = ({ target, network }) => {
+  const [open, setOpen] = React.useState(true);
+  const [busy, setBusy] = React.useState(false);
+  const [data, setData] = React.useState<InterrogationResponse | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!target) return;
+    const ac = new AbortController();
+    setBusy(true);
+    setError(null);
+    setData(null);
+    fetch('/api/edge/ai/interrogate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, network }),
+      signal: ac.signal,
+    })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return (await r.json()) as InterrogationResponse;
+      })
+      .then((json) => {
+        if (!ac.signal.aborted && json.ok) setData(json);
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setError('Edge AI interrogator unavailable in local static preview.');
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setBusy(false);
+      });
+    return () => ac.abort();
+  }, [target, network]);
+
+  if (error) return null;
+
+  const badgeTone =
+    data?.verdict === 'EXPLOIT_OR_RUG_VECTOR'
+      ? { bg: 'var(--danger-bg)', fg: 'var(--danger)' }
+      : data?.verdict === 'PRIVILEGED_CAUTION'
+        ? { bg: 'var(--warn-bg)', fg: 'var(--warn)' }
+        : { bg: 'var(--ok-bg)', fg: 'var(--ok)' };
+
+  return (
+    <section
+      className="rounded-xl p-4"
+      style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Bot className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+          <h4 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            AI Contract Interrogation (Move ABI + Attack Paths)
+          </h4>
+          {data && (
+            <span
+              className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+              style={{ background: 'var(--surface-inset)', color: data.provenance === 'DETERMINISTIC_FALLBACK' ? 'var(--text-muted)' : 'var(--accent)' }}
+            >
+              {data.provenance === 'LIVE_WORKERS_AI' ? 'LIVE WORKERS AI' : data.provenance === 'DETERMINISTIC_FALLBACK' ? 'DETERMINISTIC ABI' : data.provenance}
+            </span>
+          )}
+          {data?.injectionQuarantined && (
+            <span className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>
+              Injection Quarantined
+            </span>
+          )}
+        </div>
+        {open ? <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} /> : <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />}
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3 text-[12px]">
+          {busy && !data && (
+            <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+              Decompiling normalized Move modules &amp; checking Nemo / Typus / Kai / Cetus exploit signatures…
+            </p>
+          )}
+          {data && (
+            <>
+              <div
+                className="flex flex-wrap items-start gap-2 rounded-lg p-3"
+                style={{ background: badgeTone.bg, color: badgeTone.fg }}
+              >
+                {data.verdict === 'CLEAN_IMMUTABLE' ? (
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                  {data.plainSummary}
+                </p>
+              </div>
+
+              {data.attackHypotheses.length > 0 && (
+                <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+                  {data.attackHypotheses.map((h, i) => (
+                    <div key={`${h.citation}-${i}`} className="py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase"
+                          style={{
+                            background: h.severity === 'high' ? 'var(--danger-bg)' : h.severity === 'medium' ? 'var(--warn-bg)' : 'var(--accent-soft)',
+                            color: h.severity === 'high' ? 'var(--danger)' : h.severity === 'medium' ? 'var(--warn)' : 'var(--accent)',
+                          }}
+                        >
+                          {h.severity}
+                        </span>
+                        <strong className="text-[11.5px]" style={{ color: 'var(--text-primary)' }}>{h.vector}</strong>
+                        <code className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{h.citation}</code>
+                      </div>
+                      <p className="mt-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>{h.scenario}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {data.disclaimer}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

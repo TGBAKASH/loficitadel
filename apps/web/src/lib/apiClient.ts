@@ -128,7 +128,15 @@ export interface SquadProviderStatus {
 }
 
 export async function fetchAiProviderStatus(): Promise<SquadProviderStatus | null> {
-  return fetchJsonWithTimeout<SquadProviderStatus>(`${API_BASE}/api/ai/providers`, { method: 'GET' }, 2200);
+  if (IS_GATEWAY_CONFIGURED) {
+    return fetchJsonWithTimeout<SquadProviderStatus>(`${API_BASE}/api/ai/providers`, { method: 'GET' }, 2200);
+  }
+  return {
+    activeProvider: 'workers_ai_edge',
+    activeModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    liveLlmAvailable: true,
+    tools: ['sui_graphql_cap_and_abi_scan', 'dexscreener_pool_depth', 'mysten_4list_blocklist'],
+  };
 }
 
 export async function streamSquadMissionLive(
@@ -146,9 +154,11 @@ export async function streamSquadMissionLive(
     signal?: AbortSignal;
   } = {},
 ): Promise<SquadMissionResult | null> {
-  if (!IS_GATEWAY_CONFIGURED) return null;
+  const endpoint = IS_GATEWAY_CONFIGURED
+    ? `${API_BASE}/api/squad/mission/stream`
+    : '/api/edge/ai/squad-stream';
   try {
-    const res = await fetch(`${API_BASE}/api/squad/mission/stream`, {
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
