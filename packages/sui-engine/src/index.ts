@@ -12,6 +12,7 @@ export * from './live/dexScreenerClient.js';
 export * from './live/geckoTerminalClient.js';
 export * from './live/scallopRiskClient.js';
 export * from './live/cetusYieldClient.js';
+export * from './live/multiDexYieldClient.js';
 export * from './live/cetusPositionReader.js';
 export * from './live/directPoolInspector.js';
 export * from './live/presignFirewall.js';

@@ -34,6 +34,14 @@ import {
   type LlamaCoinPriceMap,
   type ScallopOnChainGqlTables,
 } from '../../../packages/sui-engine/src/live/scallopRiskClient.js';
+import {
+  parseBluefinPools,
+  parseCetusDlmmPools,
+  parseMomentumPools,
+  parseTurbosPools,
+  type MultiDexYieldPoolRow,
+  type MultiDexYieldVenue,
+} from '../../../packages/sui-engine/src/live/multiDexYieldClient.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
@@ -2403,6 +2411,116 @@ export default {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
+    }
+
+    if (url.pathname === '/api/edge/intel/multi-dex-yield') {
+      const venueRaw = (url.searchParams.get('venue') ?? 'all').trim().toLowerCase();
+      const allowedVenues: readonly MultiDexYieldVenue[] = ['cetus_dlmm', 'bluefin', 'turbos', 'momentum'];
+      const requested: MultiDexYieldVenue[] =
+        venueRaw === 'all'
+          ? [...allowedVenues]
+          : allowedVenues.includes(venueRaw as MultiDexYieldVenue)
+            ? [venueRaw as MultiDexYieldVenue]
+            : [];
+      if (requested.length === 0) {
+        return edgeJsonResponse({ error: 'invalid_venue' }, 400, originHeader);
+      }
+
+      const fetchVenueRows = async (venue: MultiDexYieldVenue): Promise<MultiDexYieldPoolRow[]> => {
+        if (venue === 'cetus_dlmm') {
+          const r = await cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'cetus_dlmm']]),
+            'https://api-sui.cetus.zone/v3/sui/dlmm/stats_pools',
+            originHeader,
+            120,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ limit: 40, offset: 0, order_by: '-tvl' }),
+            },
+            env,
+            {
+              maxBytes: 4 * 1024 * 1024,
+              transform: (raw) => JSON.stringify(parseCetusDlmmPools(JSON.parse(raw))),
+            },
+          );
+          if (!r.ok) throw new Error(`cetus_dlmm_${r.status}`);
+          return (await r.json()) as MultiDexYieldPoolRow[];
+        }
+        if (venue === 'bluefin') {
+          const r = await cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'bluefin']]),
+            'https://swap.api.sui-prod.bluefin.io/api/v1/pools/info',
+            originHeader,
+            120,
+            {},
+            env,
+            {
+              maxBytes: 4 * 1024 * 1024,
+              transform: (raw) => JSON.stringify(parseBluefinPools(JSON.parse(raw))),
+            },
+          );
+          if (!r.ok) throw new Error(`bluefin_${r.status}`);
+          return (await r.json()) as MultiDexYieldPoolRow[];
+        }
+        if (venue === 'turbos') {
+          const r = await cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'turbos']]),
+            'https://api.turbos.finance/pools?page=1&pageSize=40&orderBy=tvl',
+            originHeader,
+            120,
+            {},
+            env,
+            {
+              maxBytes: 4 * 1024 * 1024,
+              transform: (raw) => JSON.stringify(parseTurbosPools(JSON.parse(raw))),
+            },
+          );
+          if (!r.ok) throw new Error(`turbos_${r.status}`);
+          return (await r.json()) as MultiDexYieldPoolRow[];
+        }
+        const r = await cachedCoalescedUpstreamJson(
+          buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'momentum']]),
+          'https://api.mmt.finance/pools/v3',
+          originHeader,
+          120,
+          {},
+          env,
+          {
+            maxBytes: 4 * 1024 * 1024,
+            transform: (raw) => JSON.stringify(parseMomentumPools(JSON.parse(raw))),
+          },
+        );
+        if (!r.ok) throw new Error(`momentum_${r.status}`);
+        return (await r.json()) as MultiDexYieldPoolRow[];
+      };
+
+      const settled = await Promise.allSettled(requested.map(fetchVenueRows));
+      const pools: MultiDexYieldPoolRow[] = [];
+      const venuesOk: MultiDexYieldVenue[] = [];
+      const venuesFailed: MultiDexYieldVenue[] = [];
+      settled.forEach((res, idx) => {
+        const v = requested[idx]!;
+        if (res.status === 'fulfilled') {
+          venuesOk.push(v);
+          pools.push(...res.value);
+        } else {
+          venuesFailed.push(v);
+        }
+      });
+      pools.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
+      return edgeJsonResponse(
+        {
+          ok: venuesOk.length > 0,
+          venuesOk,
+          venuesFailed,
+          pools: pools.slice(0, 80),
+          asOfIso: new Date().toISOString(),
+        },
+        venuesOk.length > 0 ? 200 : 502,
+        originHeader,
+        'public, max-age=120, s-maxage=120',
+      );
     }
 
     if (url.pathname === '/api/edge/intel/navi-pools') {

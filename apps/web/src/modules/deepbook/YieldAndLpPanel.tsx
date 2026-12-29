@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, ExternalLink, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import {
   fetchCetusYieldPoolsLive,
+  fetchMultiDexYieldPoolsLive,
   formatTokenPriceUsd,
   formatUsdCompact,
   resolveQuoteUsdPriceHint,
@@ -9,6 +10,8 @@ import {
   type CetusPoolSortMode,
   type CetusYieldPoolRow,
   type CetusYieldSnapshot,
+  type MultiDexYieldSnapshot,
+  type MultiDexYieldVenue,
 } from '@lofi-citadel/sui-engine';
 import { fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
 import { verifyCetusPoolIndependently, type CetusPoolDirectCheckResult } from '../../lib/independentVerifier';
@@ -23,14 +26,27 @@ import { verifyCetusPoolIndependently, type CetusPoolDirectCheckResult } from '.
  */
 
 type RangePreset = 'narrow' | 'medium' | 'wide' | 'custom';
+type YieldVenueTab = 'cetus_clmm' | 'all' | MultiDexYieldVenue;
+
+const VENUE_TABS: readonly { id: YieldVenueTab; label: string }[] = [
+  { id: 'cetus_clmm', label: 'Cetus CLMM' },
+  { id: 'all', label: 'All Other DEXs' },
+  { id: 'cetus_dlmm', label: 'Cetus DLMM' },
+  { id: 'bluefin', label: 'Bluefin' },
+  { id: 'turbos', label: 'Turbos' },
+  { id: 'momentum', label: 'Momentum' },
+];
 
 export const YieldAndLpPanel: React.FC = () => {
+  const [venueTab, setVenueTab] = React.useState<YieldVenueTab>('cetus_clmm');
   const [mode, setMode] = React.useState<CetusPoolSortMode>('incentivized');
+  const [multiSort, setMultiSort] = React.useState<'tvl' | 'apr' | 'vol'>('tvl');
   const [vaultOnly, setVaultOnly] = React.useState(false);
   const [search, setSearch] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [snapshot, setSnapshot] = React.useState<CetusYieldSnapshot | null>(null);
+  const [multiSnap, setMultiSnap] = React.useState<MultiDexYieldSnapshot | null>(null);
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
   const [selectedAddr, setSelectedAddr] = React.useState<string | null>(null);
   const [poolDirectCheck, setPoolDirectCheck] = React.useState<{ poolAddress: string; res: CetusPoolDirectCheckResult } | null>(null);
@@ -67,16 +83,56 @@ export const YieldAndLpPanel: React.FC = () => {
     }
   }, []);
 
+  const loadMulti = React.useCallback(async (venue: 'all' | MultiDexYieldVenue, signal?: AbortSignal) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const snap = await fetchMultiDexYieldPoolsLive({ venue, signal });
+      if (!signal?.aborted) setMultiSnap(snap);
+    } catch (err) {
+      if (!signal?.aborted) {
+        setError(err instanceof Error ? err.message : 'Unable to load multi-DEX LP pools right now.');
+      }
+    } finally {
+      if (!signal?.aborted) setBusy(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     const ac = new AbortController();
-    void load(mode, ac.signal);
+    if (venueTab === 'cetus_clmm') {
+      void load(mode, ac.signal);
+    } else {
+      void loadMulti(venueTab, ac.signal);
+    }
     void fetchLiveSuiUsdPrice()
       .then((r) => {
         if (!ac.signal.aborted && r.live && r.price > 0) setSuiUsd(r.price);
       })
       .catch(() => {});
     return () => ac.abort();
-  }, [mode, load]);
+  }, [venueTab, mode, load, loadMulti]);
+
+  const visibleMultiPools = React.useMemo(() => {
+    const all = multiSnap?.pools ?? [];
+    const q = search.trim().toLowerCase();
+    const filtered = all.filter((p) => {
+      if (vaultOnly && !p.hasVault) return false;
+      if (!q) return true;
+      return (
+        p.symbol.toLowerCase().includes(q) ||
+        p.venueLabel.toLowerCase().includes(q) ||
+        p.poolAddress.toLowerCase().includes(q)
+      );
+    });
+    return [...filtered].sort((a, b) =>
+      multiSort === 'apr'
+        ? (b.totalAprPct ?? 0) - (a.totalAprPct ?? 0)
+        : multiSort === 'vol'
+          ? (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)
+          : (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0),
+    );
+  }, [multiSnap, vaultOnly, search, multiSort]);
 
   const visiblePools = React.useMemo(() => {
     const all = snapshot?.pools ?? [];
@@ -168,30 +224,71 @@ export const YieldAndLpPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* Phase-2 Multi-DEX Venue Switcher (compact single-row, zero new top-level tabs) */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+        {VENUE_TABS.map((vt) => (
+          <button
+            key={vt.id}
+            type="button"
+            onClick={() => setVenueTab(vt.id)}
+            className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+            style={
+              venueTab === vt.id
+                ? { background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-line)' }
+                : { background: 'transparent', color: 'var(--text-secondary)', border: '1px solid transparent' }
+            }
+          >
+            {vt.label}
+          </button>
+        ))}
+      </div>
+
       {/* Header Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'incentivized', label: `Incentivized${mode === 'incentivized' && snapshot ? ` (${snapshot.totalReported})` : ''}` },
-              { id: 'top_tvl', label: 'Top TVL' },
-              { id: 'top_vol', label: 'Top Vol' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setMode(item.id)}
-              className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
-              style={
-                mode === item.id
-                  ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
-                  : { background: 'var(--surface-inset)', color: 'var(--text-secondary)', border: '1px solid var(--line)' }
-              }
-            >
-              {item.label}
-            </button>
-          ))}
+          {venueTab === 'cetus_clmm'
+            ? (
+                [
+                  { id: 'incentivized', label: `Incentivized${mode === 'incentivized' && snapshot ? ` (${snapshot.totalReported})` : ''}` },
+                  { id: 'top_tvl', label: 'Top TVL' },
+                  { id: 'top_vol', label: 'Top Vol' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setMode(item.id)}
+                  className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                  style={
+                    mode === item.id
+                      ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
+                      : { background: 'var(--surface-inset)', color: 'var(--text-secondary)', border: '1px solid var(--line)' }
+                  }
+                >
+                  {item.label}
+                </button>
+              ))
+            : (
+                [
+                  { id: 'tvl', label: 'Top TVL' },
+                  { id: 'vol', label: 'Top Vol' },
+                  { id: 'apr', label: 'Top APR' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setMultiSort(item.id)}
+                  className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                  style={
+                    multiSort === item.id
+                      ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
+                      : { background: 'var(--surface-inset)', color: 'var(--text-secondary)', border: '1px solid var(--line)' }
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
           <button
             type="button"
             onClick={() => setVaultOnly((v) => !v)}
@@ -217,14 +314,14 @@ export const YieldAndLpPanel: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter pair…"
-              aria-label="Filter Cetus pools"
+              aria-label="Filter LP pools"
               className="w-28 bg-transparent text-[11px] outline-none sm:w-36"
               style={{ color: 'var(--text-primary)' }}
             />
           </label>
           <button
             type="button"
-            onClick={() => void load(mode)}
+            onClick={() => (venueTab === 'cetus_clmm' ? void load(mode) : void loadMulti(venueTab))}
             className="btn-secondary inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px]"
             disabled={busy}
           >
@@ -238,11 +335,18 @@ export const YieldAndLpPanel: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-mono rounded px-1.5 py-0.5 font-medium" style={{ background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}>
-            Cetus CLMM · 24h gross snapshot
+            {venueTab === 'cetus_clmm'
+              ? 'Cetus CLMM · 24h gross snapshot'
+              : `${venueTab === 'all' ? '4 Sui DEXs' : VENUE_TABS.find((v) => v.id === venueTab)?.label} · 24h yield truth`}
           </span>
-          {snapshot?.stale && (
+          {venueTab === 'cetus_clmm' && snapshot?.stale && (
             <span className="tabular-mono rounded px-1.5 py-0.5 font-semibold" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
               Stale cached
+            </span>
+          )}
+          {venueTab !== 'cetus_clmm' && multiSnap && multiSnap.venuesFailed.length > 0 && (
+            <span className="tabular-mono rounded px-1.5 py-0.5 font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+              Unavailable: {multiSnap.venuesFailed.join(', ')}
             </span>
           )}
           <span>Fees (teal) vs. token subsidies (amber)</span>
@@ -259,6 +363,100 @@ export const YieldAndLpPanel: React.FC = () => {
           <span>{error}</span>
         </div>
       )}
+
+      {venueTab !== 'cetus_clmm' ? (
+        <div className="overflow-x-auto rounded-lg" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
+          <div className="min-w-[660px]">
+            <div
+              className="tabular-mono grid grid-cols-[1.55fr_0.7fr_0.75fr_1.45fr_0.6fr] gap-3 border-b px-3.5 py-2 text-[10px] font-semibold uppercase tracking-wider"
+              style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
+            >
+              <span>Pool · Venue · Fee</span>
+              <span className="text-right">TVL</span>
+              <span className="text-right">24h Vol</span>
+              <span>Real Fees vs. Rewards APR</span>
+              <span className="text-right">Total APR</span>
+            </div>
+            {busy && !multiSnap && (
+              <p className="px-3.5 py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                Loading live multi-DEX LP yields…
+              </p>
+            )}
+            {!busy && visibleMultiPools.length === 0 && !error && (
+              <p className="px-3.5 py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                No matching active pools returned for this filter.
+              </p>
+            )}
+            <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
+              {visibleMultiPools.slice(0, 30).map((p) => {
+                const feePct = p.feeSharePct ?? 0;
+                const rewPct = p.rewardSharePct ?? 0;
+                return (
+                  <a
+                    key={p.id}
+                    href={p.poolUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="grid w-full grid-cols-[1.55fr_0.7fr_0.75fr_1.45fr_0.6fr] items-center gap-3 px-3.5 py-2.5 text-left transition hover:opacity-90"
+                    title={p.methodologyNote}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {p.symbol}
+                        </span>
+                        <span className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}>
+                          {p.venueLabel}
+                        </span>
+                        {p.feeTierPct !== null && (
+                          <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {p.feeTierPct.toFixed(2)}%
+                          </span>
+                        )}
+                        {p.hasVault && (
+                          <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                            Vault
+                          </span>
+                        )}
+                        {p.rewardHeavy && (
+                          <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                            Reward-heavy
+                          </span>
+                        )}
+                      </div>
+                      {p.activeRewardSymbols.length > 0 && (
+                        <p className="mt-0.5 truncate text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
+                          +{p.activeRewardSymbols.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <span className="tabular-mono text-right text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                      {p.tvlUsd !== null ? formatUsdCompact(p.tvlUsd) : '—'}
+                    </span>
+                    <span className="tabular-mono text-right text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                      {p.volume24hUsd !== null ? formatUsdCompact(p.volume24hUsd) : '—'}
+                    </span>
+                    <div className="space-y-1">
+                      <div className="flex h-2 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
+                        {feePct > 0 && <div style={{ width: `${feePct}%`, background: 'var(--ok)' }} title={`Real trading fees: ${fmtApr(p.feeAprPct)}`} />}
+                        {rewPct > 0 && <div style={{ width: `${rewPct}%`, background: 'var(--warn)' }} title={`Token incentives: ${fmtApr(p.rewardAprPct)}`} />}
+                      </div>
+                      <div className="tabular-mono flex items-center justify-between text-[9.5px]">
+                        <span style={{ color: 'var(--ok)' }}>Fees {fmtApr(p.feeAprPct)}</span>
+                        <span style={{ color: rewPct > 0 ? 'var(--warn)' : 'var(--text-muted)' }}>Rew {fmtApr(p.rewardAprPct)}</span>
+                      </div>
+                    </div>
+                    <span className="tabular-mono inline-flex items-center justify-end gap-1 text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {fmtApr(p.totalAprPct)} <ExternalLink className="h-2.5 w-2.5 opacity-60" />
+                    </span>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Pool List — Clean Hairline Rows (zero card soup) */}
       <div className="overflow-x-auto rounded-lg" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
@@ -565,6 +763,8 @@ export const YieldAndLpPanel: React.FC = () => {
               : 'Fee estimate unavailable without a stablecoin/SUI USD anchor price in this pair. IL and range comparisons remain exact.'}
           </p>
         </section>
+      )}
+        </>
       )}
     </div>
   );

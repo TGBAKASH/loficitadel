@@ -320,6 +320,18 @@ await Promise.all([
       `sqrt_price spotApi=${spotApi.toFixed(4)} vs gql=${spotGql.toFixed(4)} (Δ ${spotDelta}%)`,
       { spotApi, spotGql, spotDeltaPct: spotDelta, rawSkewedApiPrice: pool.price },
     );
+
+    const mdRes = await timedFetchJson(`${TARGET_URL}/api/edge/intel/multi-dex-yield?venue=all`);
+    const vOk = Array.isArray(mdRes.json?.venuesOk) ? mdRes.json.venuesOk : [];
+    const mdCount = Array.isArray(mdRes.json?.pools) ? mdRes.json.pools.length : 0;
+    record(
+      'yield.multi_dex_phase2',
+      'clmm_yield',
+      mdRes.ok && vOk.length >= 3 && mdCount >= 20 ? 'PASS' : vOk.length >= 1 ? 'WARN' : 'FAIL',
+      mdRes.latencyMs,
+      `${vOk.length}/4 venues live (${vOk.join(',')}), ${mdCount} pools`,
+      { venuesOk: vOk, venuesFailed: mdRes.json?.venuesFailed ?? [], poolCount: mdCount },
+    );
   })(),
 
   // 7. Tide coin-holders (`items[]`) + GQL top-5 balance spot-check (spaced to respect 2 req/s)
