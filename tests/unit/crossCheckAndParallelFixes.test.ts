@@ -260,6 +260,26 @@ describe('Network-Mocked Fixes: Tide items[], GQL chunk=5 retry, Inflow copycat,
     expect(sJson.fallback?.tvlUsd).toBe(5_470_000);
   });
 
+  it('derives /api/edge/health buildVersion from /build-manifest.json when BUILD_VERSION env var is absent', async () => {
+    const res = await worker.fetch(
+      new Request('https://example.workers.dev/api/edge/health'),
+      {
+        ASSETS: {
+          fetch: async (req: Request) =>
+            req.url.endsWith('/build-manifest.json')
+              ? new Response(JSON.stringify({ commitSha: 'abc1234' }), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                })
+              : new Response('', { status: 404 }),
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { buildVersion: string };
+    expect(json.buildVersion).toBe('abc1234');
+  });
+
   it('verifies Cetus pool current_sqrt_price & reserves directly against Sui GraphQL', async () => {
     // 1.7913 SUI per USDC with decA=6, decB=9 -> sqrtPrice = sqrt(1.7913 / 10^-3) * 2^64
     const sqrtPrice = Math.round(Math.sqrt(1.7913 * 1000) * 2 ** 64);

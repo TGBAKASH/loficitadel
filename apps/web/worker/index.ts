@@ -87,6 +87,7 @@ const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
 const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string }>>();
 const lastGoodUpstream = new Map<string, { body: string; contentType: string; asOfIso: string }>();
 const inflightTokPool = new Map<string, Promise<{ poolAddress: string | null; status: number }>>();
+let cachedManifestCommit: string | null = null;
 
 function createWorkerSemaphore(maxConcurrency: number) {
   let active = 0;
@@ -1858,12 +1859,31 @@ export default {
     }
 
     if (url.pathname === '/api/edge/health') {
+      let buildVersion = env.BUILD_VERSION?.trim() || '';
+      if (!buildVersion) {
+        if (cachedManifestCommit) {
+          buildVersion = cachedManifestCommit;
+        } else {
+          try {
+            const mfRes = await env.ASSETS.fetch(new Request(new URL('/build-manifest.json', url.origin)));
+            if (mfRes.ok && (mfRes.headers.get('content-type') ?? '').includes('application/json')) {
+              const mfJson = (await mfRes.json()) as { commitSha?: string };
+              if (typeof mfJson.commitSha === 'string' && mfJson.commitSha.trim() && mfJson.commitSha !== 'unknown') {
+                cachedManifestCommit = mfJson.commitSha.trim().slice(0, 16);
+                buildVersion = cachedManifestCommit;
+              }
+            }
+          } catch {
+            // fall through to local-dev if manifest unavailable
+          }
+        }
+      }
       return edgeJsonResponse(
         {
           ok: true,
           service: 'glacier-edge',
           runtime: 'cloudflare-workers',
-          buildVersion: env.BUILD_VERSION?.trim() || 'local-dev',
+          buildVersion: buildVersion || 'local-dev',
           timestampIso: new Date().toISOString(),
         },
         200,
