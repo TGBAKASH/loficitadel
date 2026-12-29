@@ -11,6 +11,7 @@ import {
   type CetusYieldSnapshot,
 } from '@lofi-citadel/sui-engine';
 import { fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
+import { verifyCetusPoolIndependently, type CetusPoolDirectCheckResult } from '../../lib/independentVerifier';
 
 /**
  * Compact Cetus Yield Truth Breakdown & Exact Active-L Range vs. HOLD Simulator (`YieldAndLpPanel.tsx`).
@@ -32,6 +33,7 @@ export const YieldAndLpPanel: React.FC = () => {
   const [snapshot, setSnapshot] = React.useState<CetusYieldSnapshot | null>(null);
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
   const [selectedAddr, setSelectedAddr] = React.useState<string | null>(null);
+  const [poolDirectCheck, setPoolDirectCheck] = React.useState<{ poolAddress: string; res: CetusPoolDirectCheckResult } | null>(null);
 
   // Range vs HOLD Simulator controls
   const [preset, setPreset] = React.useState<RangePreset>('medium');
@@ -99,6 +101,31 @@ export const YieldAndLpPanel: React.FC = () => {
       null,
     [visiblePools, snapshot, selectedAddr],
   );
+
+  // Direct browser-to-Sui-GraphQL cross-check for the selected Cetus pool (`current_sqrt_price` + reserves)
+  React.useEffect(() => {
+    if (!selectedPool) {
+      setPoolDirectCheck(null);
+      return;
+    }
+    const ac = new AbortController();
+    void verifyCetusPoolIndependently(
+      {
+        poolAddress: selectedPool.poolAddress,
+        decimalsA: selectedPool.coinA.decimals,
+        decimalsB: selectedPool.coinB.decimals,
+        reportedSpotPrice: selectedPool.price,
+        reportedBalanceA: selectedPool.coinA.balanceHuman,
+        reportedBalanceB: selectedPool.coinB.balanceHuman,
+      },
+      ac.signal,
+    ).then((res) => {
+      if (!ac.signal.aborted) {
+        setPoolDirectCheck({ poolAddress: selectedPool.poolAddress, res });
+      }
+    });
+    return () => ac.abort();
+  }, [selectedPool?.poolAddress, selectedPool?.price]);
 
   const halfPct =
     preset === 'narrow' ? 10 : preset === 'medium' ? 25 : preset === 'wide' ? 50 : Math.max(1, Math.min(90, customHalfPct));
@@ -362,6 +389,20 @@ export const YieldAndLpPanel: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {poolDirectCheck && poolDirectCheck.poolAddress === selectedPool.poolAddress && poolDirectCheck.res.code !== 'DIRECT_CHECK_UNAVAILABLE' && (
+                <span
+                  className="tabular-mono rounded px-2 py-0.5 text-[10px] font-medium"
+                  style={{
+                    background: poolDirectCheck.res.code === 'VERIFIED_MATCH' ? 'var(--ok-bg)' : 'var(--warn-bg)',
+                    color: poolDirectCheck.res.code === 'VERIFIED_MATCH' ? 'var(--ok)' : 'var(--warn)',
+                  }}
+                  title={`Direct Sui GraphQL check (${poolDirectCheck.res.checkedAtIso})`}
+                >
+                  {poolDirectCheck.res.code === 'VERIFIED_MATCH'
+                    ? `GQL Verified · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}%`
+                    : `GQL Drift · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}% · Res Δ ${Math.max(poolDirectCheck.res.reserveADeltaPct ?? 0, poolDirectCheck.res.reserveBDeltaPct ?? 0)}%`}
+                </span>
+              )}
               <span
                 className="tabular-mono rounded px-2 py-0.5 text-[10px] font-semibold"
                 style={{

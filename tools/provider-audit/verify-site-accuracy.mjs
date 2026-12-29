@@ -17,7 +17,7 @@ import {
   parseNaviPoolsRisk,
 } from '../../packages/sui-engine/dist/index.js';
 
-const LOCAL_WORKER = process.env.LOCAL_WORKER_URL || 'http://127.0.0.1:8787';
+const LOCAL_WORKER = process.env.GLACIER_TARGET_URL || process.env.LOCAL_WORKER_URL || 'https://loficitadel.tgbakash64.workers.dev';
 const LOFI_TYPE = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
 const DEEP_TYPE = '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP';
 const BLUE_TYPE = '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE';
@@ -97,7 +97,17 @@ async function main() {
     );
 
     const holdersRes = await fetch(`${LOCAL_WORKER}/api/edge/intel/coin-holders?type=${encodeURIComponent(DEEP_TYPE)}&limit=10`);
-    check(holdersRes.status === 200 || holdersRes.status === 502, 'Worker /api/edge/intel/coin-holders endpoint responds', `HTTP ${holdersRes.status}`);
+    const holdersJson = holdersRes.ok ? await holdersRes.json() : null;
+    const holderRows = Array.isArray(holdersJson?.items)
+      ? holdersJson.items.length
+      : Array.isArray(holdersJson?.holders)
+        ? holdersJson.holders.length
+        : 0;
+    check(
+      holdersRes.status === 200 && holderRows >= 3,
+      'Worker /api/edge/intel/coin-holders returns parsed holder rows',
+      `HTTP ${holdersRes.status}, rows=${holderRows}`,
+    );
   } catch (err) {
     check(false, 'Local Worker checks reachable', String(err?.message ?? err));
   }

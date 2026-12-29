@@ -1,0 +1,229 @@
+{
+  "schema": "glacier-cross-check-report/v1",
+  "targetUrl": "http://127.0.0.1:8787",
+  "checkedAtIso": "2026-12-29T03:39:51.980Z",
+  "totalWallMs": 2443,
+  "latencySummaryMs": {
+    "p50": 195,
+    "p95": 1570,
+    "max": 1570
+  },
+  "counts": {
+    "PASS": 15,
+    "WARN": 1
+  },
+  "checks": [
+    {
+      "id": "cetus.usdc_sui_vs_gql",
+      "domain": "clmm_yield",
+      "status": "PASS",
+      "latencyMs": 789,
+      "summary": "sqrt_price spotApi=1.7818 vs gql=1.7818 (Δ 0%)",
+      "evidence": {
+        "spotApi": 1.7817653500915946,
+        "spotGql": 1.7817653500915946,
+        "spotDeltaPct": 0,
+        "rawSkewedApiPrice": "1.3684576682241583"
+      }
+    },
+    {
+      "id": "deepbook.summary_parity",
+      "domain": "deepbook",
+      "status": "PASS",
+      "latencyMs": 1497,
+      "summary": "SUI_USDC Worker=0.562 vs Direct=0.562 (Δ 0%)",
+      "evidence": {
+        "wSui": 0.562,
+        "dSui": 0.562,
+        "deltaPct": 0
+      }
+    },
+    {
+      "id": "gql.coin_metadata_batching",
+      "domain": "onchain_metadata",
+      "status": "PASS",
+      "latencyMs": 1570,
+      "summary": "withSupply(n=5) nulls=0, lite(n=10) nulls=0",
+      "evidence": {
+        "errs5": 0,
+        "errs10": 0
+      }
+    },
+    {
+      "id": "holders.tide_lofi_vs_gql",
+      "domain": "holders",
+      "status": "PASS",
+      "latencyMs": 527,
+      "summary": "items=10, maxTop3Drift=0%",
+      "evidence": {
+        "holderCount": null,
+        "drifts": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "infra.treasury_testnet_walrus",
+      "domain": "infra",
+      "status": "PASS",
+      "latencyMs": 1259,
+      "summary": "Treasury=2830.52 SUI, Testnet=3/3 live, Walrus relay=200, aggs=4/5",
+      "evidence": {
+        "treasurySui": 2830.519848663,
+        "testnetLive": 3,
+        "walrusRelayStatus": 200,
+        "walrusAggregatorsAlive": 4
+      }
+    },
+    {
+      "id": "lending.navi_vs_llama",
+      "domain": "lending",
+      "status": "PASS",
+      "latencyMs": 102,
+      "summary": "NAVI accrued net=$54.20M (borrow $34.27M) vs Llama=$61.03M (Δ 11.201%)",
+      "evidence": {
+        "naviSupplyUsd": 88466412.46394397,
+        "naviBorrowUsd": 34268413.20560944,
+        "naviNetUsd": 54197999.25833453,
+        "llamaNaviNet": 61034434.32077,
+        "deltaPct": 11.201
+      }
+    },
+    {
+      "id": "lending.scallop_status",
+      "domain": "lending",
+      "status": "WARN",
+      "latencyMs": 195,
+      "summary": "Scallop API 429 (rate-limited); Llama fallback=$5.47M",
+      "evidence": {
+        "workerStatus": 200,
+        "rateLimited": true,
+        "hasFallback": true
+      }
+    },
+    {
+      "id": "lending.suilend_vs_llama",
+      "domain": "lending",
+      "status": "PASS",
+      "latencyMs": 92,
+      "summary": "Suilend Worker=$89.43M vs Llama=$89.43M, pkgLive=true",
+      "evidence": {
+        "slTvl": 89432747.61533,
+        "slRef": 89432747.61532648,
+        "deltaPct": 0
+      }
+    },
+    {
+      "id": "perps.aftermath_vs_coinbase",
+      "domain": "perps",
+      "status": "PASS",
+      "latencyMs": 958,
+      "summary": "88 markets, SUI index Δ 0.189%, fundingFreqs={\"3600000n\":88}",
+      "evidence": {
+        "marketCount": 88,
+        "perpDeltaPct": 0.189,
+        "fundingFrequencies": {
+          "3600000n": 88
+        }
+      }
+    },
+    {
+      "id": "registry.mainnet_package_ids",
+      "domain": "onchain_registry",
+      "status": "PASS",
+      "latencyMs": 1310,
+      "summary": "35/35 protocolRegistry IDs live on Mainnet",
+      "evidence": {
+        "totalChecked": 35,
+        "missing": []
+      }
+    },
+    {
+      "id": "security.blocklist_and_urls",
+      "domain": "security",
+      "status": "PASS",
+      "latencyMs": 94,
+      "summary": "blocklist HTTP 200, official=OFFICIAL, suspect=PHISHING_RISK",
+      "evidence": {
+        "counts": {
+          "domains": 50618,
+          "allowlist": 2,
+          "objects": 0,
+          "packages": 18159,
+          "coins": 2443
+        }
+      }
+    },
+    {
+      "id": "security.inflow_copycat_rejected",
+      "domain": "inflow_integrity",
+      "status": "PASS",
+      "latencyMs": 97,
+      "summary": "OK (status=UNINDEXED, venue=none)",
+      "evidence": {
+        "entry": {
+          "poolAddress": "0x000000000000000000000000000000000000000000000000000000000000beef",
+          "buyVolumeUsd": 0,
+          "sellVolumeUsd": 0,
+          "netInflowUsd": 0,
+          "totalTradesSampled": 0,
+          "fetchedAtMs": 1798515554355,
+          "status": "UNINDEXED",
+          "upstreamStatus": 404
+        }
+      }
+    },
+    {
+      "id": "spot.sui_multi_vendor",
+      "domain": "spot_prices",
+      "status": "PASS",
+      "latencyMs": 363,
+      "summary": "6/6 sources live, median=$0.5614, maxDelta=0.143%",
+      "evidence": {
+        "medianUsd": 0.5613945,
+        "prices": [
+          0.561176402,
+          0.561389,
+          0.5622,
+          0.5611,
+          0.5614866481236546,
+          0.5614
+        ],
+        "maxDeltaPct": 0.143
+      }
+    },
+    {
+      "id": "worker.build_manifest",
+      "domain": "worker_meta",
+      "status": "PASS",
+      "latencyMs": 108,
+      "summary": "commit=67898e5, files=42",
+      "evidence": {
+        "url": "http://127.0.0.1:8787/build-manifest.json"
+      }
+    },
+    {
+      "id": "worker.health",
+      "domain": "worker_meta",
+      "status": "PASS",
+      "latencyMs": 80,
+      "summary": "HTTP 200, buildVersion=phase5-local",
+      "evidence": {
+        "url": "http://127.0.0.1:8787/api/edge/health",
+        "buildVersion": "phase5-local"
+      }
+    },
+    {
+      "id": "worker.metrics_since",
+      "domain": "worker_meta",
+      "status": "PASS",
+      "latencyMs": 114,
+      "summary": "HTTP 200, sinceIso=2026-12-29T03:39:12.221Z",
+      "evidence": {
+        "url": "http://127.0.0.1:8787/api/edge/metrics/summary"
+      }
+    }
+  ]
+}

@@ -1,0 +1,520 @@
+/**
+ * GLACIER — Unified Parallel Live Cross-Source Data Verifier (`verify-all-live-data.mjs`).
+ *
+ * Strictly read-only, zero dependencies, `$0` keyless public endpoints only.
+ * Compares GLACIER's live Worker/app feeds against independent real-time sources and
+ * writes `docs/evidence/cross_check_report.json` with exact URLs, deltas, and p50/p95 timings.
+ *
+ * Usage:
+ *   node tools/provider-audit/verify-all-live-data.mjs
+ *   GLACIER_TARGET_URL=http://127.0.0.1:8787 node tools/provider-audit/verify-all-live-data.mjs
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+
+const TARGET_URL = (process.env.GLACIER_TARGET_URL || 'https://loficitadel.tgbakash64.workers.dev').replace(/\/+$/, '');
+const SUI_GQL_MAINNET = 'https://graphql.mainnet.sui.io/graphql';
+const SUI_GQL_TESTNET = 'https://graphql.testnet.sui.io/graphql';
+const TIMEOUT_MS = 10_000;
+
+const COINS = {
+  SUI: '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI',
+  USDC: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC',
+  DEEP: '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP',
+  WAL: '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL',
+  CETUS: '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS',
+  LOFI: '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI',
+  SCA: '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::SCA',
+  BLUE: '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE',
+  NS: '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::NS',
+  BUCK: '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BUCK',
+  HASUI: '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::HASUI',
+};
+
+const CETUS_USDC_SUI_POOL = '0xb8d7d9e66a60c239e7a60110efcf8de6c705580ed924d0dde141f4a0e2c90105';
+const TREASURY_ADDR = '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c';
+const TESTNET_PKGS = [
+  '0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6',
+  '0x3d275c08ebc2536688222d801c9cae73a54a0cef1644e34d037a63e035f6d770',
+  '0x7fff882917f0125c24c76a080180c74309ac71a1836628d15b227ede7c8b0f35',
+];
+const WALRUS_AGGREGATORS = [
+  'https://aggregator.walrus.space',
+  'https://aggregator.walrus-mainnet.walrus.space',
+  'https://wal-aggregator-mainnet.staketab.org',
+  'https://aggregator.walrus-testnet.walrus.space',
+  'https://wal-aggregator-testnet.staketab.org',
+];
+
+async function mapWithConcurrency(items, concurrency, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  const run = async () => {
+    while (i < items.length) {
+      const idx = i++;
+      out[idx] = await fn(items[idx], idx);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
+  return out;
+}
+
+async function timedFetchJson(url, init = {}) {
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Accept: 'application/json', ...(init.headers ?? {}) },
+    });
+    const text = await res.text();
+    const latencyMs = Math.round(performance.now() - t0);
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return {
+      ok: res.ok,
+      status: res.status,
+      contentType: res.headers.get('content-type') ?? '',
+      latencyMs,
+      text,
+      json,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      contentType: '',
+      latencyMs: Math.round(performance.now() - t0),
+      text: '',
+      json: null,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function suiGql(endpoint, query, variables = {}) {
+  return timedFetchJson(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables }),
+  });
+}
+
+function pctDelta(a, b) {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= 0) return null;
+  return Number((Math.abs((a - b) / b) * 100).toFixed(3));
+}
+
+function median(nums) {
+  const s = nums.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  if (s.length === 0) return 0;
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+function pctl(nums, p) {
+  if (nums.length === 0) return 0;
+  const s = [...nums].sort((a, b) => a - b);
+  const idx = Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1));
+  return s[idx];
+}
+
+function extractProtocolHexIds() {
+  const regPath = path.resolve(process.cwd(), 'packages/sui-engine/src/live/protocolRegistry.ts');
+  const src = fs.readFileSync(regPath, 'utf8');
+  const ids = new Set();
+  const re = /padSuiHex64\('(0x[0-9a-fA-F]{1,64})'\)/g;
+  let m;
+  while ((m = re.exec(src))) {
+    const clean = m[1].replace(/^0x/i, '').toLowerCase().padStart(64, '0');
+    ids.add(`0x${clean}`);
+  }
+  return Array.from(ids);
+}
+
+const checks = [];
+const record = (id, domain, status, latencyMs, summary, evidence = {}) => {
+  checks.push({ id, domain, status, latencyMs, summary, evidence });
+};
+
+const suiteStart = performance.now();
+
+// Run independent domains concurrently (bounded per provider!)
+await Promise.all([
+  // 1. Worker metadata (health, manifest, metrics)
+  (async () => {
+    const [h, mf, mt] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/health`),
+      timedFetchJson(`${TARGET_URL}/build-manifest.json`),
+      timedFetchJson(`${TARGET_URL}/api/edge/metrics/summary`),
+    ]);
+    const bv = h.json?.buildVersion ?? 'missing';
+    record(
+      'worker.health',
+      'worker_meta',
+      h.ok && h.json?.ok ? (bv === 'local-dev' ? 'WARN' : 'PASS') : 'FAIL',
+      h.latencyMs,
+      `HTTP ${h.status}, buildVersion=${bv}`,
+      { url: `${TARGET_URL}/api/edge/health`, buildVersion: bv },
+    );
+    const mfIsJson = mf.ok && mf.contentType.includes('application/json') && typeof mf.json?.commitSha === 'string';
+    record(
+      'worker.build_manifest',
+      'worker_meta',
+      mfIsJson ? 'PASS' : 'FAIL',
+      mf.latencyMs,
+      mfIsJson ? `commit=${mf.json.commitSha}, files=${mf.json.fileCount}` : `HTTP ${mf.status}, contentType=${mf.contentType}`,
+      { url: `${TARGET_URL}/build-manifest.json` },
+    );
+    const sinceIso = mt.json?.counters?.sinceIso ?? '';
+    const sinceOk = mt.ok && typeof sinceIso === 'string' && !sinceIso.startsWith('1970-');
+    record(
+      'worker.metrics_since',
+      'worker_meta',
+      sinceOk ? 'PASS' : 'FAIL',
+      mt.latencyMs,
+      `HTTP ${mt.status}, sinceIso=${sinceIso}`,
+      { url: `${TARGET_URL}/api/edge/metrics/summary` },
+    );
+  })(),
+
+  // 2. Spot price parity across 6 independent keyless providers
+  (async () => {
+    const llamaKeys = Object.entries(COINS)
+      .map(([, ct]) => `sui:${ct}`)
+      .join(',');
+    const [llama, cg, bin, cb, paprika, kraken] = await Promise.all([
+      timedFetchJson(`https://coins.llama.fi/prices/current/${llamaKeys}`),
+      timedFetchJson('https://api.coingecko.com/api/v3/simple/price?ids=sui,deepbook,walrus-2,cetus-protocol&vs_currencies=usd'),
+      timedFetchJson('https://api.binance.com/api/v3/ticker/price?symbol=SUIUSDT'),
+      timedFetchJson('https://api.coinbase.com/v2/prices/SUI-USD/spot'),
+      timedFetchJson('https://api.coinpaprika.com/v1/tickers/sui-sui'),
+      timedFetchJson('https://api.kraken.com/0/public/Ticker?pair=SUIUSD'),
+    ]);
+    const suiPrices = [
+      Number(llama.json?.coins?.[`sui:${COINS.SUI}`]?.price ?? 0),
+      Number(cg.json?.sui?.usd ?? 0),
+      Number(bin.json?.price ?? 0),
+      Number(cb.json?.data?.amount ?? 0),
+      Number(paprika.json?.quotes?.USD?.price ?? 0),
+      Number(kraken.json?.result?.SUIUSD?.c?.[0] ?? 0),
+    ].filter((x) => x > 0);
+    const med = median(suiPrices);
+    const maxDelta = suiPrices.reduce((m, p) => Math.max(m, pctDelta(p, med) ?? 0), 0);
+    record(
+      'spot.sui_multi_vendor',
+      'spot_prices',
+      suiPrices.length >= 4 && maxDelta <= 2 ? 'PASS' : suiPrices.length >= 3 && maxDelta <= 5 ? 'WARN' : 'FAIL',
+      Math.max(llama.latencyMs, bin.latencyMs, cb.latencyMs),
+      `${suiPrices.length}/6 sources live, median=$${med.toFixed(4)}, maxDelta=${maxDelta.toFixed(3)}%`,
+      { medianUsd: med, prices: suiPrices, maxDeltaPct: maxDelta },
+    );
+  })(),
+
+  // 3. ALL literal package IDs in protocolRegistry.ts verified live on Sui Mainnet GQL
+  (async () => {
+    const ids = extractProtocolHexIds();
+    const chunks = [];
+    for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10));
+    const missing = [];
+    let maxLat = 0;
+    await mapWithConcurrency(chunks, 3, async (chunk) => {
+      const q = `{ ${chunk.map((id, idx) => `p${idx}: package(address: "${id}") { version }`).join(' ')} }`;
+      const res = await suiGql(SUI_GQL_MAINNET, q);
+      maxLat = Math.max(maxLat, res.latencyMs);
+      if (!res.ok) {
+        missing.push(...chunk.map((id) => `${id} (HTTP ${res.status})`));
+        return;
+      }
+      chunk.forEach((id, idx) => {
+        if (!res.json?.data?.[`p${idx}`]) missing.push(id);
+      });
+    });
+    record(
+      'registry.mainnet_package_ids',
+      'onchain_registry',
+      missing.length === 0 ? 'PASS' : 'FAIL',
+      maxLat,
+      `${ids.length - missing.length}/${ids.length} protocolRegistry IDs live on Mainnet`,
+      { totalChecked: ids.length, missing },
+    );
+  })(),
+
+  // 4. Batched coinMetadata stress check (chunk 5 with supply vs chunk 10 lite)
+  (async () => {
+    const sample = Object.values(COINS).slice(0, 10);
+    const q5 = `{ ${sample.slice(0, 5).map((ct, i) => `m${i}: coinMetadata(coinType: "${ct}") { symbol decimals supply }`).join(' ')} }`;
+    const q10 = `{ ${sample.map((ct, i) => `m${i}: coinMetadata(coinType: "${ct}") { symbol decimals }`).join(' ')} }`;
+    const [r5, r10] = await Promise.all([suiGql(SUI_GQL_MAINNET, q5), suiGql(SUI_GQL_MAINNET, q10)]);
+    const null5 = sample.slice(0, 5).filter((_, i) => !r5.json?.data?.[`m${i}`]).length;
+    const null10 = sample.filter((_, i) => !r10.json?.data?.[`m${i}`]).length;
+    record(
+      'gql.coin_metadata_batching',
+      'onchain_metadata',
+      r5.ok && null5 === 0 && r10.ok && null10 === 0 ? 'PASS' : 'WARN',
+      Math.max(r5.latencyMs, r10.latencyMs),
+      `withSupply(n=5) nulls=${null5}, lite(n=10) nulls=${null10}`,
+      { errs5: r5.json?.errors?.length ?? 0, errs10: r10.json?.errors?.length ?? 0 },
+    );
+  })(),
+
+  // 5. Copycat inflow poisoning rejection check
+  (async () => {
+    const r = await timedFetchJson(`${TARGET_URL}/api/edge/market/inflow-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pools: [
+          {
+            poolAddress: '0x000000000000000000000000000000000000000000000000000000000000beef',
+            coinType: '0x000000000000000000000000000000000000000000000000000000000000dead::fake::DEEP',
+            symbol: 'DEEP',
+          },
+        ],
+      }),
+    });
+    const entry = r.json?.results?.['0x000000000000000000000000000000000000000000000000000000000000beef'];
+    const poisoned = entry?.venueSource === 'deepbook_v3' && Number(entry?.totalTradesSampled ?? 0) > 0;
+    record(
+      'security.inflow_copycat_rejected',
+      'inflow_integrity',
+      r.ok && !poisoned ? 'PASS' : 'FAIL',
+      r.latencyMs,
+      poisoned ? 'POISONED: fake DEEP received real DeepBook DEEP_USDC trades!' : `OK (status=${entry?.status ?? 'null'}, venue=${entry?.venueSource ?? 'none'})`,
+      { entry },
+    );
+  })(),
+
+  // 6. Cetus USDC-SUI pool stats_pools vs direct Sui Mainnet GQL object
+  (async () => {
+    const [apiRes, gqlRes] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/cetus-pools?mode=top_tvl&limit=20`),
+      suiGql(
+        SUI_GQL_MAINNET,
+        `{ object(address: "${CETUS_USDC_SUI_POOL}") { asMoveObject { contents { json } } } }`,
+      ),
+    ]);
+    const list = apiRes.json?.data?.lp_list ?? [];
+    const pool = list.find((p) => String(p.address ?? '').toLowerCase() === CETUS_USDC_SUI_POOL);
+    const pj = gqlRes.json?.data?.object?.asMoveObject?.contents?.json;
+    if (!pool || !pj) {
+      record('cetus.usdc_sui_vs_gql', 'clmm_yield', 'WARN', Math.max(apiRes.latencyMs, gqlRes.latencyMs), 'Pool not in top_tvl=20 or GQL unavailable');
+      return;
+    }
+    const sqApi = Number(pool.object?.current_sqrt_price ?? 0) / 2 ** 64;
+    const sqGql = Number(pj.current_sqrt_price ?? 0) / 2 ** 64;
+    const spotApi = sqApi * sqApi * 10 ** (6 - 9);
+    const spotGql = sqGql * sqGql * 10 ** (6 - 9);
+    const spotDelta = pctDelta(spotApi, spotGql);
+    record(
+      'cetus.usdc_sui_vs_gql',
+      'clmm_yield',
+      spotDelta !== null && spotDelta <= 0.5 ? 'PASS' : 'WARN',
+      Math.max(apiRes.latencyMs, gqlRes.latencyMs),
+      `sqrt_price spotApi=${spotApi.toFixed(4)} vs gql=${spotGql.toFixed(4)} (Δ ${spotDelta}%)`,
+      { spotApi, spotGql, spotDeltaPct: spotDelta, rawSkewedApiPrice: pool.price },
+    );
+  })(),
+
+  // 7. Tide coin-holders (`items[]`) + GQL top-5 balance spot-check (spaced to respect 2 req/s)
+  (async () => {
+    const r = await timedFetchJson(`${TARGET_URL}/api/edge/intel/coin-holders?type=${encodeURIComponent(COINS.LOFI)}&limit=10`);
+    const items = Array.isArray(r.json?.items)
+      ? r.json.items
+      : Array.isArray(r.json?.holders)
+        ? r.json.holders
+        : Array.isArray(r.json?.data?.holders)
+          ? r.json.data.holders
+          : Array.isArray(r.json?.data?.items)
+            ? r.json.data.items
+            : [];
+    if (!r.ok || items.length === 0) {
+      record('holders.tide_lofi_vs_gql', 'holders', r.status === 429 ? 'BLOCKED' : 'WARN', r.latencyMs, `HTTP ${r.status}, items=${items.length}`);
+      return;
+    }
+    const top3 = items.slice(0, 3).map((x) => ({
+      addr: x.owner?.address ?? x.address ?? '',
+      raw: String(x.balance?.amountRaw ?? x.balance ?? '0'),
+    })).filter((x) => /^0x[0-9a-f]{1,64}$/i.test(x.addr));
+    const q = `{ ${top3.map((t, i) => `a${i}: address(address: "${t.addr}") { balance(coinType: "${COINS.LOFI}") { totalBalance } }`).join(' ')} }`;
+    const g = await suiGql(SUI_GQL_MAINNET, q);
+    const drifts = top3.map((t, i) => {
+      const apiBal = Number(t.raw);
+      const gqlBal = Number(g.json?.data?.[`a${i}`]?.balance?.totalBalance ?? 0);
+      return pctDelta(apiBal, gqlBal);
+    }).filter((x) => x !== null);
+    const maxDrift = drifts.length ? Math.max(...drifts) : null;
+    record(
+      'holders.tide_lofi_vs_gql',
+      'holders',
+      maxDrift !== null && maxDrift <= 1.5 ? 'PASS' : 'WARN',
+      r.latencyMs + g.latencyMs,
+      `items=${items.length}, maxTop3Drift=${maxDrift ?? 'n/a'}%`,
+      { holderCount: r.json?.holderCount ?? null, drifts },
+    );
+  })(),
+
+  // 8. Lending TVL & Risk: NAVI, Suilend, Scallop vs DefiLlama
+  (async () => {
+    const [naviW, suilendW, scallopW, llamaNavi, llamaSuilendTvl, llamaScallop] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/navi-pools`),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/suilend`),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/scallop-market`),
+      timedFetchJson('https://api.llama.fi/protocol/navi-lending'),
+      timedFetchJson('https://api.llama.fi/tvl/suilend'),
+      timedFetchJson('https://api.llama.fi/protocol/scallop'),
+    ]);
+    const naviRows = Array.isArray(naviW.json?.data) ? naviW.json.data : Array.isArray(naviW.json) ? naviW.json : [];
+    const naviSupplyUsd = naviRows.reduce((s, r) => s + (Number(r.totalSupplyAmount ?? r.totalSupply ?? 0) / 1e9) * (Number(r.token?.price ?? 0) || 0), 0);
+    const naviBorrowUsd = naviRows.reduce((s, r) => s + (Number(r.borrowedAmount ?? r.totalBorrow ?? 0) / 1e9) * (Number(r.token?.price ?? 0) || 0), 0);
+    const naviNetUsd = naviSupplyUsd - naviBorrowUsd;
+    const llamaNaviNet = Number(llamaNavi.json?.currentChainTvls?.Sui ?? 0);
+    const naviDelta = pctDelta(naviNetUsd, llamaNaviNet);
+    record(
+      'lending.navi_vs_llama',
+      'lending',
+      naviDelta !== null && naviDelta <= 15 ? 'PASS' : 'WARN',
+      naviW.latencyMs,
+      `NAVI accrued net=$${(naviNetUsd / 1e6).toFixed(2)}M (borrow $${(naviBorrowUsd / 1e6).toFixed(2)}M) vs Llama=$${(llamaNaviNet / 1e6).toFixed(2)}M (Δ ${naviDelta}%)`,
+      { naviSupplyUsd, naviBorrowUsd, naviNetUsd, llamaNaviNet, deltaPct: naviDelta },
+    );
+    const slTvl = Number(suilendW.json?.tvlUsd ?? 0);
+    const slRef = Number(llamaSuilendTvl.text ?? 0);
+    const slDelta = pctDelta(slTvl, slRef);
+    record(
+      'lending.suilend_vs_llama',
+      'lending',
+      suilendW.ok && slTvl > 0 && (slDelta === null || slDelta <= 5) ? 'PASS' : 'WARN',
+      suilendW.latencyMs,
+      `Suilend Worker=$${(slTvl / 1e6).toFixed(2)}M vs Llama=$${(slRef / 1e6).toFixed(2)}M, pkgLive=${Boolean(suilendW.json?.onChainPackageLive)}`,
+      { slTvl, slRef, deltaPct: slDelta },
+    );
+    const scRateLimited = Boolean(scallopW.json?.rateLimited) || scallopW.status === 429;
+    const scLlamaTvl = Number(llamaScallop.json?.currentChainTvls?.Sui ?? 0);
+    record(
+      'lending.scallop_status',
+      'lending',
+      scallopW.ok && !scRateLimited ? 'PASS' : scallopW.json?.fallback?.tvlUsd > 0 ? 'WARN' : 'BLOCKED',
+      scallopW.latencyMs,
+      scRateLimited
+        ? `Scallop API 429 (rate-limited); Llama fallback=$${(Number(scallopW.json?.fallback?.tvlUsd ?? scLlamaTvl) / 1e6).toFixed(2)}M`
+        : `Scallop API live HTTP ${scallopW.status}`,
+      { workerStatus: scallopW.status, rateLimited: scRateLimited, hasFallback: Boolean(scallopW.json?.fallback?.tvlUsd) },
+    );
+  })(),
+
+  // 9. DeepBook v3 summary/margin + Aftermath Perps vs Coinbase spot
+  (async () => {
+    const [dbW, dbD, perpsW, cbSui] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/deepbook/summary`),
+      timedFetchJson('https://deepbook-indexer.mainnet.mystenlabs.com/summary'),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/perps`),
+      timedFetchJson('https://api.coinbase.com/v2/prices/SUI-USD/spot'),
+    ]);
+    const wSui = (Array.isArray(dbW.json) ? dbW.json : []).find((r) => r.trading_pairs === 'SUI_USDC')?.last_price ?? 0;
+    const dSui = (Array.isArray(dbD.json) ? dbD.json : []).find((r) => r.trading_pairs === 'SUI_USDC')?.last_price ?? 0;
+    const dbDelta = pctDelta(Number(wSui), Number(dSui));
+    record(
+      'deepbook.summary_parity',
+      'deepbook',
+      dbW.ok && dbD.ok && dbDelta !== null && dbDelta <= 2 ? 'PASS' : 'WARN',
+      Math.max(dbW.latencyMs, dbD.latencyMs),
+      `SUI_USDC Worker=${wSui} vs Direct=${dSui} (Δ ${dbDelta}%)`,
+      { wSui, dSui, deltaPct: dbDelta },
+    );
+    const markets = Array.isArray(perpsW.json?.markets) ? perpsW.json.markets : [];
+    const suiPerp = markets.find((m) => m.marketParams?.baseAssetSymbol === 'SUIUSD' || m.marketParams?.baseAssetSymbol === 'SUI');
+    const cbPx = Number(cbSui.json?.data?.amount ?? 0);
+    const perpDelta = suiPerp ? pctDelta(Number(suiPerp.indexPrice ?? 0), cbPx) : null;
+    const freqs = {};
+    for (const m of markets) {
+      const f = String(m.marketParams?.fundingFrequencyMs ?? 'missing');
+      freqs[f] = (freqs[f] ?? 0) + 1;
+    }
+    record(
+      'perps.aftermath_vs_coinbase',
+      'perps',
+      perpsW.ok && markets.length > 0 && (perpDelta === null || perpDelta <= 1.5) ? 'PASS' : 'WARN',
+      perpsW.latencyMs,
+      `${markets.length} markets, SUI index Δ ${perpDelta ?? 'n/a'}%, fundingFreqs=${JSON.stringify(freqs)}`,
+      { marketCount: markets.length, perpDeltaPct: perpDelta, fundingFrequencies: freqs },
+    );
+  })(),
+
+  // 10. Blocklist, URL audit, Treasury, Testnet contracts, Walrus relay/aggregators
+  (async () => {
+    const [bl, urlOk, urlBad, tr, tn, relay] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/v1/blocklist-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domains: ['app.cetus.zone'] }),
+      }),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/url-audit?url=${encodeURIComponent('https://app.cetus.zone')}`),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/url-audit?url=${encodeURIComponent('https://claim-free-sui-airdrop-now.xyz')}`),
+      suiGql(SUI_GQL_MAINNET, `{ address(address: "${TREASURY_ADDR}") { balance(coinType: "${COINS.SUI}") { totalBalance } } }`),
+      suiGql(SUI_GQL_TESTNET, `{ ${TESTNET_PKGS.map((p, i) => `p${i}: package(address: "${p}") { version }`).join(' ')} }`),
+      timedFetchJson('https://upload-relay.mainnet.walrus.space/v1/tip-config'),
+    ]);
+    const aggRes = await mapWithConcurrency(WALRUS_AGGREGATORS, 3, (u) => timedFetchJson(`${u}/v1/blobs/nonexistent_probe_id`));
+    const aggAlive = aggRes.filter((r) => r.status === 400 || r.status === 404).length;
+    const tnAlive = TESTNET_PKGS.filter((_, i) => Boolean(tn.json?.data?.[`p${i}`])).length;
+    const suiBal = Number(tr.json?.data?.address?.balance?.totalBalance ?? 0) / 1e9;
+    record(
+      'security.blocklist_and_urls',
+      'security',
+      bl.ok && urlOk.ok ? 'PASS' : 'WARN',
+      Math.max(bl.latencyMs, urlOk.latencyMs, urlBad.latencyMs),
+      `blocklist HTTP ${bl.status}, official=${urlOk.json?.verdict ?? urlOk.status}, suspect=${urlBad.json?.verdict ?? urlBad.status}`,
+      { counts: bl.json?.counts ?? null },
+    );
+    record(
+      'infra.treasury_testnet_walrus',
+      'infra',
+      tr.ok && tnAlive === TESTNET_PKGS.length && relay.ok && aggAlive >= 4 ? 'PASS' : 'WARN',
+      Math.max(tr.latencyMs, tn.latencyMs, relay.latencyMs),
+      `Treasury=${suiBal.toFixed(2)} SUI, Testnet=${tnAlive}/3 live, Walrus relay=${relay.status}, aggs=${aggAlive}/${WALRUS_AGGREGATORS.length}`,
+      { treasurySui: suiBal, testnetLive: tnAlive, walrusRelayStatus: relay.status, walrusAggregatorsAlive: aggAlive },
+    );
+  })(),
+]);
+
+const totalWallMs = Math.round(performance.now() - suiteStart);
+const latencies = checks.map((c) => c.latencyMs).filter((n) => n > 0);
+const counts = checks.reduce((acc, c) => {
+  acc[c.status] = (acc[c.status] ?? 0) + 1;
+  return acc;
+}, {});
+
+const report = {
+  schema: 'glacier-cross-check-report/v1',
+  targetUrl: TARGET_URL,
+  checkedAtIso: new Date().toISOString(),
+  totalWallMs,
+  latencySummaryMs: {
+    p50: pctl(latencies, 50),
+    p95: pctl(latencies, 95),
+    max: Math.max(0, ...latencies),
+  },
+  counts,
+  checks: checks.sort((a, b) => a.id.localeCompare(b.id)),
+};
+
+const outDir = path.resolve(process.cwd(), 'docs/evidence');
+fs.mkdirSync(outDir, { recursive: true });
+const outFile = path.join(outDir, 'cross_check_report.json');
+fs.writeFileSync(outFile, JSON.stringify(report, null, 2), 'utf8');
+
+console.log(`GLACIER Live Cross-Check Report (${TARGET_URL}) — ${totalWallMs}ms total (p50=${report.latencySummaryMs.p50}ms, p95=${report.latencySummaryMs.p95}ms)`);
+for (const c of report.checks) {
+  console.log(`  [${c.status.padEnd(7)}] ${c.id.padEnd(32)} (${String(c.latencyMs).padStart(4)}ms)  ${c.summary}`);
+}
+console.log(`Summary: ${JSON.stringify(counts)} -> ${outFile}`);
+if ((counts.FAIL ?? 0) > 0 && process.env.ALLOW_FAILS !== '1') {
+  process.exitCode = 1;
+}
