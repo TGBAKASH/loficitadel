@@ -51,12 +51,14 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [marginStates, setMarginStates] = React.useState<DeepBookMarginPositionState[]>([]);
   const [scallopPools, setScallopPools] = React.useState<NormalizedScallopPoolRisk[]>([]);
   const [scallopTvlUsd, setScallopTvlUsd] = React.useState<number>(0);
+  const [scallopFallback, setScallopFallback] = React.useState<{ tvlUsd: number; borrowedUsd: number } | null>(null);
   const [naviPools, setNaviPools] = React.useState<NormalizedNaviPoolRisk[]>([]);
   const [aftermathPerps, setAftermathPerps] = React.useState<Array<{
     symbol: string;
     indexPrice: number;
     openInterestUsd: number;
     fundingPctHr: number;
+    fundingHours: number;
     maxLeverage: number;
     maintMarginPct: number;
   }>>([]);
@@ -85,9 +87,12 @@ export const LiquidationIntelPanel: React.FC = () => {
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
           'https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100',
         ).catch(() => fetchDeepBookMarginStatesLive({ network: 'mainnet', maxRiskRatio: 100 })),
-        fetch('https://sdk.api.scallop.io/api/market').then(async (r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return (await r.json()) as unknown;
+        fetch('/api/edge/intel/scallop-market').then(async (r) => {
+          const json = (await r.json()) as Record<string, unknown>;
+          if (!r.ok || json.rateLimited) {
+            return { rateLimited: true, fallback: json.fallback ?? null };
+          }
+          return json;
         }),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/navi-pools',
@@ -177,9 +182,23 @@ export const LiquidationIntelPanel: React.FC = () => {
       }
 
       if (scallopRes.status === 'fulfilled') {
-        const parsed = parseScallopMarketRisk(scallopRes.value);
-        setScallopPools(parsed.pools);
-        setScallopTvlUsd(parsed.totalTvlUsd);
+        const sVal = scallopRes.value as { rateLimited?: boolean; fallback?: { tvlUsd?: number; borrowedUsd?: number } | null };
+        if (sVal?.rateLimited) {
+          setScallopPools([]);
+          const fbTvl = Number(sVal.fallback?.tvlUsd ?? 0) || 0;
+          const fbBorrow = Number(sVal.fallback?.borrowedUsd ?? 0) || 0;
+          if (fbTvl > 0) {
+            setScallopTvlUsd(fbTvl);
+            setScallopFallback({ tvlUsd: fbTvl, borrowedUsd: fbBorrow });
+          } else {
+            setScallopFallback(null);
+          }
+        } else {
+          const parsed = parseScallopMarketRisk(scallopRes.value);
+          setScallopPools(parsed.pools);
+          setScallopTvlUsd(parsed.totalTvlUsd);
+          setScallopFallback(null);
+        }
       }
 
       if (naviRes.status === 'fulfilled') {
@@ -242,16 +261,25 @@ export const LiquidationIntelPanel: React.FC = () => {
         setAftermathTotalMarkets(all.length);
         const parsed = all
           .map((m) => {
-            const sym = String(m.marketParams?.baseAssetSymbol ?? '').trim();
-            const px = Number(m.indexPrice ?? 0) || 0;
-            const oiBase = Number(m.marketState?.openInterest ?? 0) || 0;
-            const initMargin = Number(m.marketParams?.marginRatioInitial ?? 0) || 0;
-            const maintMargin = Number(m.marketParams?.marginRatioMaintenance ?? 0) || 0;
+            const rawM = m as {
+              marketParams?: { baseAssetSymbol?: string; marginRatioInitial?: number; marginRatioMaintenance?: number; fundingFrequencyMs?: string | number };
+              marketState?: { openInterest?: number };
+              indexPrice?: number;
+              estimatedFundingRate?: number;
+            };
+            const sym = String(rawM.marketParams?.baseAssetSymbol ?? '').trim();
+            const px = Number(rawM.indexPrice ?? 0) || 0;
+            const oiBase = Number(rawM.marketState?.openInterest ?? 0) || 0;
+            const initMargin = Number(rawM.marketParams?.marginRatioInitial ?? 0) || 0;
+            const maintMargin = Number(rawM.marketParams?.marginRatioMaintenance ?? 0) || 0;
+            const freqMs = Number(String(rawM.marketParams?.fundingFrequencyMs ?? '3600000').replace(/n$/i, '')) || 3_600_000;
+            const fundingHours = Math.max(0.25, freqMs / 3_600_000);
             return {
               symbol: sym,
               indexPrice: px,
               openInterestUsd: oiBase * px,
-              fundingPctHr: (Number(m.estimatedFundingRate ?? 0) || 0) * 100,
+              fundingPctHr: ((Number(rawM.estimatedFundingRate ?? 0) || 0) * 100) / fundingHours,
+              fundingHours,
               maxLeverage: initMargin > 0 ? Math.round(1 / initMargin) : 0,
               maintMarginPct: maintMargin * 100,
             };
@@ -657,9 +685,23 @@ export const LiquidationIntelPanel: React.FC = () => {
             </span>
           </div>
           {scallopPools.length === 0 ? (
-            <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {busy ? 'Loading Scallop market risk…' : 'Scallop feed unavailable right now.'}
-            </p>
+            scallopFallback ? (
+              <div className="space-y-1.5 py-2 text-[11px]">
+                <p style={{ color: 'var(--warn)' }}>
+                  Scallop reserve API rate-limited (HTTP 429) — showing live DefiLlama aggregate fallback.
+                </p>
+                <div className="tabular-mono flex flex-wrap gap-4" style={{ color: 'var(--text-primary)' }}>
+                  <span>TVL: <strong>{formatUsdCompact(scallopFallback.tvlUsd)}</strong></span>
+                  {scallopFallback.borrowedUsd > 0 && (
+                    <span>Borrowed: <strong>{formatUsdCompact(scallopFallback.borrowedUsd)}</strong></span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {busy ? 'Loading Scallop market risk…' : 'Scallop feed unavailable right now.'}
+              </p>
+            )
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {scallopPools.slice(0, 8).map((m) => (

@@ -116,24 +116,52 @@ export async function inspectCoinHoldersAndLpLive(params: {
           { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5_500) },
         );
         if (edgeRes.ok) {
-          const json = (await edgeRes.json()) as {
-            data?: { holders?: Array<{ address?: string; balance?: string | number }> } | Array<{ address?: string; balance?: string | number }>;
-            holders?: Array<{ address?: string; balance?: string | number }>;
-            totalSupply?: string;
+          type RawHolderRow = {
+            address?: string;
+            balance?: string | number | { amountRaw?: string | number };
+            owner?: { address?: string; label?: string; name?: string };
+            pctSupply?: number;
           };
-          const list = Array.isArray(json.holders)
+          const json = (await edgeRes.json()) as {
+            data?: { holders?: RawHolderRow[]; items?: RawHolderRow[] } | RawHolderRow[];
+            holders?: RawHolderRow[];
+            items?: RawHolderRow[];
+            totalSupply?: string | { raw?: string };
+          };
+          // Support Inodra (`holders[]` / `data[]`) AND Tide (`items[]` with `owner.address` + `balance.amountRaw`)
+          const list: RawHolderRow[] = Array.isArray(json.holders)
             ? json.holders
-            : Array.isArray(json.data)
-              ? json.data
-              : json.data && Array.isArray(json.data.holders)
-                ? json.data.holders
-                : [];
-          if (exactTotalSupplyRaw === 0n && json.totalSupply && /^\d+$/.test(json.totalSupply)) {
-            exactTotalSupplyRaw = BigInt(json.totalSupply);
+            : Array.isArray(json.items)
+              ? json.items
+              : Array.isArray(json.data)
+                ? json.data
+                : json.data && Array.isArray(json.data.holders)
+                  ? json.data.holders
+                  : json.data && Array.isArray(json.data.items)
+                    ? json.data.items
+                    : [];
+          const supCandidate =
+            typeof json.totalSupply === 'string'
+              ? json.totalSupply
+              : json.totalSupply && typeof json.totalSupply.raw === 'string'
+                ? json.totalSupply.raw
+                : '';
+          if (exactTotalSupplyRaw === 0n && supCandidate && /^\d+$/.test(supCandidate)) {
+            exactTotalSupplyRaw = BigInt(supCandidate);
           }
           for (const h of list) {
-            const addr = typeof h?.address === 'string' ? h.address.trim().toLowerCase() : '';
-            const balStr = String(h?.balance ?? '').trim();
+            const rawAddr =
+              typeof h?.address === 'string'
+                ? h.address
+                : typeof h?.owner?.address === 'string'
+                  ? h.owner.address
+                  : '';
+            const addr = rawAddr.trim().toLowerCase();
+            const rawBal =
+              h?.balance && typeof h.balance === 'object'
+                ? h.balance.amountRaw
+                : h?.balance;
+            const balStr = String(rawBal ?? '').trim();
             if (!/^0x[0-9a-f]{1,64}$/.test(addr) || !/^\d+$/.test(balStr)) continue;
             const bal = BigInt(balStr);
             if (bal <= 0n) continue;

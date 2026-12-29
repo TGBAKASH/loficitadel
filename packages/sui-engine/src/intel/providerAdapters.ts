@@ -149,6 +149,7 @@ export interface NormalizedPerpMarket {
   readonly openInterest: number;
   readonly openInterestUsd: number;
   readonly estimatedFundingRate: number;
+  readonly fundingFrequencyMs?: number;
   readonly marginRatioInitial: number;
   readonly marginRatioMaintenance: number;
   readonly provenance: 'reconstructed_open_position';
@@ -180,6 +181,8 @@ export function parseAftermathPerpMarkets(raw: unknown): NormalizedPerpMarket[] 
     if (!marketId || !Number.isFinite(idx)) continue;
     const openInterest = Number(state.openInterest ?? m.openInterest ?? 0) || 0;
     const openInterestUsd = idx > 0 ? openInterest * idx : 0;
+    const rawFreq = String(params.fundingFrequencyMs ?? m.fundingFrequencyMs ?? '').replace(/n$/i, '');
+    const parsedFreq = Number(rawFreq);
     out.push({
       venue: 'aftermath_perps',
       marketId,
@@ -188,6 +191,7 @@ export function parseAftermathPerpMarkets(raw: unknown): NormalizedPerpMarket[] 
       openInterest,
       openInterestUsd,
       estimatedFundingRate: Number(m.estimatedFundingRate ?? 0) || 0,
+      ...(Number.isFinite(parsedFreq) && parsedFreq > 0 ? { fundingFrequencyMs: parsedFreq } : {}),
       marginRatioInitial: Number(params.marginRatioInitial ?? m.marginRatioInitial ?? 0) || 0,
       marginRatioMaintenance: Number(params.marginRatioMaintenance ?? m.marginRatioMaintenance ?? 0) || 0,
       provenance: 'reconstructed_open_position',
@@ -237,10 +241,12 @@ export function parseNaviPoolsRisk(raw: unknown): NormalizedNaviPoolRisk[] {
         rawLtv = rawLtv / 1e27;
       }
       const priceUsd = Number(tokenObj.price ?? r.price ?? 0) || 0;
-      const rawSupply = Number(r.total_supply ?? r.totalSupply ?? 0) || 0;
-      const rawBorrow = Number(r.total_borrow ?? r.totalBorrow ?? 0) || 0;
-      // NAVI Open API normalizes ALL reserve `totalSupply`/`totalBorrow` integers to 1e9 scale
-      // unconditionally (even fractional BTC pools like stBTC: 50,000,000 -> 0.05 stBTC, NOT 50M BTC!).
+      // Prefer index-accrued fields (`totalSupplyAmount` / `borrowedAmount`) over scaled principal
+      // (`totalSupply` / `totalBorrow`) — NAVI Open API scales all four to 1e9 unconditionally.
+      const rawSupply = Number(r.totalSupplyAmount ?? r.total_supply_amount ?? r.total_supply ?? r.totalSupply ?? 0) || 0;
+      const rawBorrow = Number(r.borrowedAmount ?? r.borrowed_amount ?? r.total_borrow ?? r.totalBorrow ?? 0) || 0;
+      // NAVI Open API normalizes ALL reserve integers to 1e9 scale unconditionally
+      // (even fractional BTC pools like stBTC: 50,000,000 -> 0.05 stBTC, NOT 50M BTC!).
       const totalSupply = rawSupply / 1e9;
       const totalBorrow = rawBorrow / 1e9;
       const totalSupplyUsd = priceUsd > 0 ? totalSupply * priceUsd : 0;

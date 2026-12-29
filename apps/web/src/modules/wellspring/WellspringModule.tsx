@@ -222,8 +222,8 @@ export const WellspringPanel: React.FC = () => {
         {liveTreasurySui && <p className="tabular-mono mb-2 text-[10px]" style={{ color: 'var(--ok)' }}>{liveTreasurySui}</p>}
 
         <div className="grid grid-cols-3 gap-2">
-          <TelemetryMetric label="Raised" value={`$${(FOUNDATION_BENCHMARKS.totalRaisedUsd / 1000).toFixed(0)}K+`} accent="aqua" />
-          <TelemetryMetric label="Lives" value={`${(FOUNDATION_BENCHMARKS.livesImpacted / 1000).toFixed(0)}K+`} accent="ice" />
+          <TelemetryMetric label="Raised (Reported)" value={`$${(FOUNDATION_BENCHMARKS.totalRaisedUsd / 1000).toFixed(0)}K+`} accent="aqua" caption="Historical milestone" />
+          <TelemetryMetric label="Lives (Reported)" value={`${(FOUNDATION_BENCHMARKS.livesImpacted / 1000).toFixed(0)}K+`} accent="ice" caption="Historical milestone" />
           <TelemetryMetric
             label="Treasury (Live SUI)"
             value={liveLedger ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI` : '—'}

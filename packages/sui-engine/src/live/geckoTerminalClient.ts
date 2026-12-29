@@ -33,6 +33,7 @@ export function isSpoofedLiquidityPool(liquidityUsd: number, volume24hUsd: numbe
 
 export interface PoolTradesInflowSnapshot {
   readonly poolAddress: string;
+  readonly matchedPoolAddress?: string;
   readonly buyVolumeUsd: number;
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
@@ -98,7 +99,7 @@ export async function fetchPoolTradesTapeOnly(
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
-            `/api/edge/market/gecko-inflow?poolAddress=${encodeURIComponent(clean)}`,
+            `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(clean)}`,
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok) res = edgeRes;
@@ -887,10 +888,9 @@ export async function fetchPoolTapeAndWashAnalysisLive(
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 9000);
   try {
-    // Prefer resolving GeckoTerminal's exact indexed pool address for coinType so
-    // DexScreener-vs-GeckoTerminal pair ID differences never emit HTTP 404 console errors.
+    // Skip redundant `/tokens/{ct}/pools` when caller already gave a valid indexed pool address.
     let targetPool = cleanPool;
-    if (options?.coinType && options.coinType.includes('::')) {
+    if (!/^0x[0-9a-f]{16,64}$/.test(targetPool) && options?.coinType && options.coinType.includes('::')) {
       const poolsRes = await fetch(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/tokens/${encodeURIComponent(options.coinType.trim())}/pools`,
         { headers: { Accept: GECKO_ACCEPT }, signal },
@@ -901,11 +901,11 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       }
       if (poolsRes.ok) {
         const poolsJson = (await poolsRes.json()) as {
-          data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number } }>;
+          data?: Array<{ attributes?: { address?: string; volume_usd?: { h24?: string | number }; reserve_in_usd?: string | number } }>;
         };
         const ranked = (poolsJson.data ?? [])
           .filter((p) => p.attributes?.address)
-          .sort((a, b) => (Number(b.attributes?.reserve_in_usd ?? 0) || 0) - (Number(a.attributes?.reserve_in_usd ?? 0) || 0));
+          .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
         if (ranked[0]?.attributes?.address) {
           targetPool = ranked[0].attributes.address.toLowerCase();
         } else {
@@ -913,7 +913,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
           tapeCache.set(cacheKey, { at: Date.now(), data: miss });
           return miss;
         }
-      } else if (!/^0x[0-9a-f]{16,64}$/.test(targetPool)) {
+      } else {
         const miss = empty('GeckoTerminal pool lookup unavailable right now.');
         tapeCache.set(cacheKey, { at: Date.now(), data: miss });
         return miss;
@@ -924,7 +924,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
-            `/api/edge/market/gecko-inflow?poolAddress=${encodeURIComponent(targetPool)}`,
+            `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(targetPool)}`,
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok || edgeRes.status === 429) return edgeRes;
@@ -938,19 +938,34 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       }).catch(() => null);
     };
 
-    const [tradesRes, ohlcvRes] = await Promise.all([
-      fetchTradesViaEdgeOrDirect(),
-      fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`, {
+    const fetchOhlcvViaEdgeOrDirect = async (): Promise<Response | null> => {
+      if (typeof window !== 'undefined') {
+        try {
+          const edgeRes = await fetch(
+            `/api/edge/market/pool-ohlcv?poolAddress=${encodeURIComponent(targetPool)}&tf=1h`,
+            { headers: { Accept: 'application/json' }, signal },
+          );
+          if (edgeRes.ok || edgeRes.status === 429) return edgeRes;
+        } catch {
+          // Vite-only local preview without Worker falls back directly below.
+        }
+      }
+      return fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`, {
         headers: { Accept: GECKO_ACCEPT },
         signal,
-      }).catch(() => null),
+      }).catch(() => null);
+    };
+
+    const [tradesRes, ohlcvRes] = await Promise.all([
+      fetchTradesViaEdgeOrDirect(),
+      fetchOhlcvViaEdgeOrDirect(),
     ]);
 
     const tradesJson = tradesRes?.ok
-      ? ((await tradesRes.json()) as { data?: RawGeckoTradeItem[] })
-      : { data: [] };
+      ? ((await tradesRes.json()) as { data?: RawGeckoTradeItem[]; rateLimited?: boolean })
+      : { data: [], rateLimited: tradesRes?.status === 429 };
     const ohlcvJson = ohlcvRes?.ok
-      ? ((await ohlcvRes.json()) as { data?: { attributes?: { ohlcv_list?: number[][] } } })
+      ? ((await ohlcvRes.json()) as { data?: { attributes?: { ohlcv_list?: number[][] } }; rateLimited?: boolean })
       : null;
 
     const rawList = Array.isArray(tradesJson.data) ? tradesJson.data : [];
@@ -967,12 +982,14 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       }))
       .sort((a, b) => a.timeSec - b.timeSec);
 
-    if (tradesRes?.status === 429 || ohlcvRes?.status === 429 || (!tradesRes && !ohlcvRes)) {
+    const tradesWasRateLimited = tradesRes?.status === 429 || Boolean(tradesJson.rateLimited);
+    const ohlcvWasRateLimited = ohlcvRes?.status === 429 || Boolean(ohlcvJson?.rateLimited);
+    if (tradesWasRateLimited || ohlcvWasRateLimited || (!tradesRes && !ohlcvRes)) {
       geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
     }
 
     if (rawList.length === 0 && candles.length === 0) {
-      const rateLimited = tradesRes?.status === 429 || ohlcvRes?.status === 429;
+      const rateLimited = tradesWasRateLimited || ohlcvWasRateLimited;
       const miss = empty(
         rateLimited
           ? 'Rate-limited by GeckoTerminal — try again in a few seconds.'
@@ -983,7 +1000,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       return miss;
     }
 
-    const tradesRateLimited = tradesRes?.status === 429 || (!tradesRes?.ok && rawList.length === 0);
+    const tradesRateLimited = tradesWasRateLimited || (!tradesRes?.ok && rawList.length === 0);
     if (rawList.length === 0) {
       const report: PoolTapeForensicsReport = {
         ...empty(

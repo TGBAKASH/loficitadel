@@ -19,7 +19,7 @@
     "build": "npm run build:packages && npm run build:services && npm run build:web",
     "build:packages": "npm --workspace @lofi-citadel/shared-types run build && npm --workspace @lofi-citadel/math-physics run build && npm --workspace @lofi-citadel/pqc-core run build && npm --workspace @lofi-citadel/walrus-sdk run build && npm --workspace @lofi-citadel/edge-intel run build && npm --workspace @lofi-citadel/sui-engine run build && npm --workspace @lofi-citadel/embed-walrus-3d run build && npm --workspace @lofi-citadel/embed-sui-shield run build",
     "build:services": "npm --workspace @lofi-citadel/api-gateway run build && npm --workspace @lofi-citadel/sui-indexer run build && npm --workspace @lofi-citadel/telemetry-worker run build && npm --workspace @lofi-citadel/alert-webhooks run build",
-    "build:web": "npm --workspace @lofi-citadel/web run build",
+    "build:web": "npm --workspace @lofi-citadel/web run build && node scripts/generate-build-manifest.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,md}\"",
@@ -30,6 +30,7 @@
     "verify:shaders": "node scripts/verify-shaders.mjs",
     "verify:secrets": "node scripts/secret-scan.mjs",
     "verify:zero-rule-leak": "node scripts/verify-zero-rule-leak.mjs",
+    "verify:live-parity": "node tools/provider-audit/verify-all-live-data.mjs",
     "loc:audit": "node scripts/loc-audit.mjs",
     "assets:optimize": "node tools/blender-pipeline/optimize_assets.mjs"
   },

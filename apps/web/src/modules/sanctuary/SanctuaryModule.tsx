@@ -212,9 +212,7 @@ export const SanctuaryOverview: React.FC<{
   React.useEffect(() => {
     const ac = new AbortController();
     let alive = true;
-    void fetchLiveSuiUsdPrice().then((r) => {
-      if (alive && r.live) setSuiUsd(r.price);
-    });
+    let suiUsdFromSummary = false;
     void fetchDexScreenerBatchDirect(
       WATCH_TOKENS.map((t) => t.coinType),
       { signal: ac.signal },
@@ -291,6 +289,10 @@ export const SanctuaryOverview: React.FC<{
           .sort((a, b) => b.quoteVolume - a.quoteVolume)
           .slice(0, 6);
         const suiPx = rows.find((r) => r.tradingPairs === 'SUI_USDC')?.lastPrice ?? 0;
+        if (suiPx > 0) {
+          suiUsdFromSummary = true;
+          setSuiUsd(suiPx);
+        }
 
         void Promise.allSettled(
           activeDbPairs.map(async (p) => {
@@ -361,7 +363,13 @@ export const SanctuaryOverview: React.FC<{
           setInflowLoading(false);
         });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!alive || suiUsdFromSummary) return;
+        void fetchLiveSuiUsdPrice().then((r) => {
+          if (alive && r.live) setSuiUsd(r.price);
+        });
+      });
     return () => {
       alive = false;
       ac.abort();
@@ -1326,10 +1334,10 @@ export const SanctuaryOverview: React.FC<{
                       row.liquidityUsd > 0
                         ? Math.max(6, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
                         : 0;
+                    // Strict match by poolAddress or verified normalized coinType — zero copycat symbol collision!
                     const matchedInflow =
                       (row.poolAddress ? inflowByPool.get(row.poolAddress.toLowerCase()) : undefined) ??
-                      realInflowByCoin.get(normType(row.coinType)) ??
-                      realInflowByCoin.get(`sym:${row.symbol.trim().toUpperCase()}`);
+                      realInflowByCoin.get(normType(row.coinType));
                     const netInflowUsd = matchedInflow ? matchedInflow.netInflowUsd : null;
                     const usdFlowTotal = matchedInflow ? matchedInflow.buyVolumeUsd + matchedInflow.sellVolumeUsd : 0;
                     const usdBuyPct = usdFlowTotal > 0 ? Math.round((matchedInflow!.buyVolumeUsd / usdFlowTotal) * 100) : 50;

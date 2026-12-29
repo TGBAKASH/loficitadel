@@ -244,9 +244,9 @@ export const ArcticVerdictCardModal: React.FC<{
               accent: input.hasActiveDenyCap ? '#f28397' : input.hasMutableTreasuryCap ? '#f2b461' : '#5ec29f',
             },
             {
-              label: input.exitRetentionPct != null ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',
+              label: input.exitRetentionPct !== null && input.exitRetentionPct !== undefined ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',
               value:
-                input.exitRetentionPct != null
+                input.exitRetentionPct !== null && input.exitRetentionPct !== undefined
                   ? `${input.exitRetentionPct.toFixed(1)}% · ${input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : '—'}`
                   : input.liquidityUsd
                     ? formatUsdCompact(input.liquidityUsd)

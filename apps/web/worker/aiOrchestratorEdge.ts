@@ -83,6 +83,7 @@ export function containsBannedInsult(text: string): boolean {
 export function sanitizeUntrustedOnchainText(raw: string, maxLen = 400): string {
   const cleaned = String(raw ?? '')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/<\/?untrusted_onchain_data[^>]*>/gi, '[stripped-tag]')
     .replace(/<\/?system[^>]*>/gi, '[stripped-tag]')

@@ -86,7 +86,6 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     packageIds: [
       padSuiHex64('0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59'),
       padSuiHex64('0xfdc88f7d7cf30afab2f82e8380d11ee8f70efb90e863d1de8616fae1bb09ea77'),
-      padSuiHex64('0xd84704c17fc870b8764832c535aa6b11f21a95cd6f5bb38a9b07d2cf42220c66'),
     ],
     keywords: ['walrus', 'walrus_names', 'wal'],
   },
@@ -137,7 +136,7 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     category: 'dex',
     officialUrl: 'https://app.turbos.finance',
     packageIds: [
-      padSuiHex64('0x5d1f47ea69bb0de31c313d7acf89b890db8991ea8f17c6c4553e4a696827c8e5'),
+      padSuiHex64('0x5d1f47ea69bb0de31c313d7acf89b890dbb8991ea8e03c6c355171f84bb1ba4a'),
       padSuiHex64('0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1'),
     ],
     keywords: ['turbos'],
@@ -184,7 +183,7 @@ export const OFFICIAL_SUI_PROTOCOLS: readonly OfficialProtocolEntry[] = [
     keywords: ['momentum', 'mmt'],
   },
   { id: 'suilend', name: 'Suilend', category: 'defi', officialUrl: 'https://suilend.fi', packageIds: [padSuiHex64('0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf')], keywords: ['suilend', 'send'] },
-  { id: 'springsui', name: 'SpringSui (sSUI)', category: 'defi', officialUrl: 'https://springsui.com', packageIds: [padSuiHex64('0x83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4fe')], keywords: ['springsui', 'ssui'] },
+  { id: 'springsui', name: 'SpringSui (sSUI)', category: 'defi', officialUrl: 'https://springsui.com', packageIds: [padSuiHex64('0x83556891f4a0f233ce7b05cfe7f957d4020492a34f5405b2cb9377d060bef4bf')], keywords: ['springsui', 'ssui'] },
   { id: 'steamm', name: 'Steamm', category: 'dex', officialUrl: 'https://steamm.fi', packageIds: [], keywords: ['steamm'] },
   { id: 'fluid', name: 'Fluid Lending', category: 'defi', officialUrl: 'https://fluid.io', packageIds: [], keywords: ['fluid'] },
   { id: 'navi', name: 'NAVI Protocol', category: 'defi', officialUrl: 'https://naviprotocol.io', packageIds: [padSuiHex64('0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca')], keywords: ['navi'] },

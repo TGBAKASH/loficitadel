@@ -500,7 +500,6 @@ export const App: React.FC = () => {
         action: () => selectDistrict(item.id),
       })),
       { id: 'nav-tribunal', label: 'Policy Firewall & Exploit Check', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
-      { id: 'nav-runway', label: 'Avatar Gallery', category: 'Agents', hint: '[4]', district: 'vault', action: () => selectDistrict('vault') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
       { id: 'cmd-theme', label: effectiveTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
