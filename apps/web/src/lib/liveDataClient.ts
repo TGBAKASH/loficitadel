@@ -244,6 +244,7 @@ export async function fetchMultiDexDirect(params: {
   to: DexTokenSpec;
   amountIn: number;
   signal?: AbortSignal;
+  aggregatorsOnly?: boolean;
   onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   return fetchMultiDexRoutesLive({
@@ -252,6 +253,7 @@ export async function fetchMultiDexDirect(params: {
     amountIn: params.amountIn,
     timeoutMs: 9000,
     signal: params.signal,
+    aggregatorsOnly: params.aggregatorsOnly,
     onQuote: params.onQuote,
   });
 }

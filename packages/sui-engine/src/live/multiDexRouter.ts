@@ -607,6 +607,7 @@ export async function fetchMultiDexRoutesLive(params: {
   amountIn: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  aggregatorsOnly?: boolean;
   onQuote?: (quote: LiveDexQuote, partial: MultiDexComparisonResult) => void;
 }): Promise<MultiDexComparisonResult> {
   const [resolvedFrom, resolvedTo] = await Promise.all([
@@ -626,7 +627,7 @@ export async function fetchMultiDexRoutesLive(params: {
     });
   }
 
-  const cacheKey = `${resolvedFrom.coinType}|${resolvedTo.coinType}|${amountInRaw.toString()}`;
+  const cacheKey = `${resolvedFrom.coinType}|${resolvedTo.coinType}|${amountInRaw.toString()}|${params.aggregatorsOnly ? 'agg' : 'all'}`;
   const cached = quoteCache.get(cacheKey);
   if (cached && Date.now() - cached.at < QUOTE_CACHE_TTL_MS) {
     return cached.result;
@@ -649,8 +650,12 @@ export async function fetchMultiDexRoutesLive(params: {
     }
   };
 
+  const venueQueries = params.aggregatorsOnly
+    ? CETUS_VENUE_QUERIES.filter((v) => v.venueId === 'cetus_meta' || v.venueId === 'deepbook')
+    : CETUS_VENUE_QUERIES;
+
   const tasks: Array<Promise<LiveDexQuote>> = [
-    ...CETUS_VENUE_QUERIES.map(async (v) => {
+    ...venueQueries.map(async (v) => {
       const started = Date.now();
       const qs = new URLSearchParams({
         from: resolvedFrom.coinType,

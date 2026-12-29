@@ -6,6 +6,7 @@ import {
 } from '@lofi-citadel/shared-types';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { padSuiHex64 } from '../live/protocolRegistry.js';
+import { mapWithConcurrency } from './concurrency.js';
 import { sharedSuiTransport } from './suiTransportPool.js';
 
 /**
@@ -260,8 +261,15 @@ export async function getManyCoinMetadataLive(
     }
   }
 
-  for (let offset = 0; offset < missing.length; offset += 24) {
-    const chunk = missing.slice(offset, offset + 24);
+  // Sui Mainnet GraphQL hits RESOURCE_EXHAUSTED around n>=7 when `supply` is requested per alias.
+  // Use chunks of 5 across 3 concurrent requests and retry any dropped/error slots individually.
+  const CHUNK_SIZE = 5;
+  const chunks: string[][] = [];
+  for (let offset = 0; offset < missing.length; offset += CHUNK_SIZE) {
+    chunks.push(missing.slice(offset, offset + CHUNK_SIZE));
+  }
+
+  await mapWithConcurrency(chunks, 3, async (chunk) => {
     const varsDecl = chunk.map((_, i) => `$t${i}: String!`).join(', ');
     const body = chunk
       .map((_, i) => `m${i}: coinMetadata(coinType: $t${i}) { name symbol decimals description iconUrl supply }`)
@@ -271,6 +279,7 @@ export async function getManyCoinMetadataLive(
       vars[`t${i}`] = ct;
     });
 
+    const retryIndividually: string[] = [];
     try {
       const res = await sharedSuiTransport.graphql<
         Record<
@@ -285,38 +294,46 @@ export async function getManyCoinMetadataLive(
           } | null
         >
       >(network, `query BatchCoinMeta(${varsDecl}) { ${body} }`, vars, { timeoutMs: 7500, maxRetries: 1 });
+      const hadPartialErrors = Boolean(res.errors?.length);
 
       chunk.forEach((ct, i) => {
         const raw = res.data?.[`m${i}`];
         const norm = normalizeCoinTypeLookupKey(ct);
-        const rec: ResolvedCoinMetadata =
-          raw && typeof raw.decimals === 'number'
-            ? {
-                coinType: ct,
-                normalizedType: norm,
-                symbol: raw.symbol || (ct.split('::').pop() ?? 'COIN'),
-                name: raw.name || raw.symbol || 'Coin',
-                decimals: raw.decimals,
-                description: raw.description ?? '',
-                iconUrl: raw.iconUrl ?? '',
-                supplyRaw: raw.supply ?? '0',
-                resolvedFrom: 'graphql_live',
-                cachedAtMs: Date.now(),
-              }
-            : buildFallbackMeta(ct);
-        metaCache.set(`${network}:${norm}`, rec);
-        out.set(norm, rec);
-        if (rec.resolvedFrom === 'graphql_live') {
+        if (raw && typeof raw.decimals === 'number') {
+          const rec: ResolvedCoinMetadata = {
+            coinType: ct,
+            normalizedType: norm,
+            symbol: raw.symbol || (ct.split('::').pop() ?? 'COIN'),
+            name: raw.name || raw.symbol || 'Coin',
+            decimals: raw.decimals,
+            description: raw.description ?? '',
+            iconUrl: raw.iconUrl ?? '',
+            supplyRaw: raw.supply ?? '0',
+            resolvedFrom: 'graphql_live',
+            cachedAtMs: Date.now(),
+          };
+          metaCache.set(`${network}:${norm}`, rec);
+          out.set(norm, rec);
           void persistenceAdapter?.set(`${network}:${norm}`, rec).catch(() => {});
+        } else if (hadPartialErrors) {
+          retryIndividually.push(ct);
+        } else {
+          const fb = buildFallbackMeta(ct);
+          metaCache.set(`${network}:${norm}`, fb);
+          out.set(norm, fb);
         }
       });
     } catch {
-      for (const ct of chunk) {
-        const fb = buildFallbackMeta(ct);
-        out.set(fb.normalizedType, fb);
-      }
+      retryIndividually.push(...chunk);
     }
-  }
+
+    if (retryIndividually.length > 0) {
+      await mapWithConcurrency(retryIndividually, 2, async (ct) => {
+        const single = await getCoinMetadataLive(ct, network);
+        out.set(single.normalizedType, single);
+      });
+    }
+  });
 
   return out;
 }

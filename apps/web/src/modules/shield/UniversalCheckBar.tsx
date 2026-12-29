@@ -23,6 +23,7 @@ import {
   formatTokenPriceUsd,
   formatUsdCompact,
   getCoinMetadataLive,
+  getManyCoinMetadataLive,
   inspectMoveBytecodeLive,
   inspectUpgradeCapAndVersionsLive,
   normalizeCoinTypeLookupKey,
@@ -186,49 +187,42 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         const quotePriceUsd = isSui ? 1 : suiPriceRes.price > 0 ? suiPriceRes.price : 0;
         if (quotePriceUsd <= 0) return;
 
-        // Baseline 1-unit spot quote + ALL 4 exit-cliff sizes in parallel (4x faster!)
-        const [spotQuote, allSizes] = await Promise.all([
-          fetchMultiDexDirect({
-            from: { symbol, coinType, decimals },
-            to: quoteTok,
-            amountIn: 1,
-          }).catch(() => null),
-          Promise.all(
-            EXIT_CLIFF_USD_SIZES.map(async (usdSize): Promise<ExitCliffRow> => {
-              const tokenAmount = usdSize / priceUsd;
-              const route = await fetchMultiDexDirect({
-                from: { symbol, coinType, decimals },
-                to: quoteTok,
-                amountIn: tokenAmount,
-              }).catch(() => null);
-              if (!route || !route.live || route.bestAmountOut <= 0) {
-                return { usdSize, tokenAmount, ok: false, outputUsd: 0, retentionPct: 0, venue: 'Unquoted' };
-              }
-              const outputUsd = route.bestAmountOut * quotePriceUsd;
-              const rawRetention = (outputUsd / usdSize) * 100;
-              if (!Number.isFinite(rawRetention) || rawRetention > 105) {
-                return {
-                  usdSize,
-                  tokenAmount,
-                  ok: false,
-                  outputUsd,
-                  retentionPct: Number(rawRetention.toFixed(1)),
-                  venue: 'Quote anomaly (decimal/price mismatch)',
-                  anomaly: true,
-                };
-              }
+        // Run all 4 exit-cliff sizes in parallel using aggregator routes only (45 -> 12 calls max!)
+        const allSizes = await Promise.all(
+          EXIT_CLIFF_USD_SIZES.map(async (usdSize): Promise<ExitCliffRow> => {
+            const tokenAmount = usdSize / priceUsd;
+            const route = await fetchMultiDexDirect({
+              from: { symbol, coinType, decimals },
+              to: quoteTok,
+              amountIn: tokenAmount,
+              aggregatorsOnly: true,
+            }).catch(() => null);
+            if (!route || !route.live || route.bestAmountOut <= 0) {
+              return { usdSize, tokenAmount, ok: false, outputUsd: 0, retentionPct: 0, venue: 'Unquoted' };
+            }
+            const outputUsd = route.bestAmountOut * quotePriceUsd;
+            const rawRetention = (outputUsd / usdSize) * 100;
+            if (!Number.isFinite(rawRetention) || rawRetention > 105) {
               return {
                 usdSize,
                 tokenAmount,
-                ok: true,
+                ok: false,
                 outputUsd,
                 retentionPct: Number(rawRetention.toFixed(1)),
-                venue: route.bestVenue.replace(/\s*\([^)]*\)/g, ''),
+                venue: 'Quote anomaly (decimal/price mismatch)',
+                anomaly: true,
               };
-            }),
-          ),
-        ]);
-        void spotQuote;
+            }
+            return {
+              usdSize,
+              tokenAmount,
+              ok: true,
+              outputUsd,
+              retentionPct: Number(rawRetention.toFixed(1)),
+              venue: route.bestVenue.replace(/\s*\([^)]*\)/g, ''),
+            };
+          }),
+        );
         if (checkSeqRef.current !== seq) return;
         setExitCliff(allSizes);
       } finally {
@@ -252,30 +246,33 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       if (entries.length === 0) return;
 
       const coinTypes = entries.map(([ct]) => ct);
-      const dexMap = network === 'mainnet' ? await fetchDexScreenerBatchDirect(coinTypes) : new Map();
-      const rawRows = await Promise.all(
-        entries.map(async ([coinType, rawBal]) => {
-          const curated = SUPPORTED_SWAP_TOKENS.find(
-            (t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(coinType),
-          );
-          const market = dexMap.get(normalizeCoinTypeLookupKey(coinType));
-          const meta = curated
-            ? null
-            : await getCoinMetadataLive(coinType, network).catch(() => null);
-          const decimals = curated?.decimals ?? meta?.decimals ?? 9;
-          const baseSymbol = curated?.symbol ?? market?.symbol ?? meta?.symbol ?? (coinType.split('::')[2] ?? 'COIN').slice(0, 12);
-          const bal = Number(rawBal) / 10 ** decimals;
-          const priceUsd = market?.priceUsd ?? 0;
-          return {
-            coinType,
-            symbol: baseSymbol,
-            balanceFormatted: Number.isFinite(bal) ? bal : 0,
-            priceUsd,
-            valueUsd: Number.isFinite(bal * priceUsd) ? bal * priceUsd : 0,
-            iconUrl: market?.iconUrl ?? meta?.iconUrl ?? undefined,
-          };
-        }),
+      const uncuratedTypes = coinTypes.filter(
+        (ct) => !SUPPORTED_SWAP_TOKENS.some((t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(ct)),
       );
+      const [dexMap, batchMeta] = await Promise.all([
+        network === 'mainnet' ? fetchDexScreenerBatchDirect(coinTypes) : Promise.resolve(new Map()),
+        uncuratedTypes.length > 0 ? getManyCoinMetadataLive(uncuratedTypes, network).catch(() => new Map()) : Promise.resolve(new Map()),
+      ]);
+      const rawRows = entries.map(([coinType, rawBal]) => {
+        const lookup = normalizeCoinTypeLookupKey(coinType);
+        const curated = SUPPORTED_SWAP_TOKENS.find(
+          (t) => normalizeCoinTypeLookupKey(t.coinType) === lookup,
+        );
+        const market = dexMap.get(lookup);
+        const meta = curated ? null : batchMeta.get(lookup) ?? null;
+        const decimals = curated?.decimals ?? meta?.decimals ?? 9;
+        const baseSymbol = curated?.symbol ?? market?.symbol ?? meta?.symbol ?? (coinType.split('::')[2] ?? 'COIN').slice(0, 12);
+        const bal = Number(rawBal) / 10 ** decimals;
+        const priceUsd = market?.priceUsd ?? 0;
+        return {
+          coinType,
+          symbol: baseSymbol,
+          balanceFormatted: Number.isFinite(bal) ? bal : 0,
+          priceUsd,
+          valueUsd: Number.isFinite(bal * priceUsd) ? bal * priceUsd : 0,
+          iconUrl: market?.iconUrl ?? meta?.iconUrl ?? undefined,
+        };
+      });
       if (checkSeqRef.current !== seq) return;
       // Disambiguate duplicate symbols (e.g. multiple `SUIPUMP` launches) using short package ID suffix.
       const symCounts = new Map<string, number>();
@@ -328,6 +325,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setHoldingsBusy(false);
       acousticDirector.playScanPulse();
       try {
+        // Kick off shared Sui USD price once alongside full-CA investigation to cut waterfall delay
+        const sharedSuiPricePromise = fetchLiveSuiUsdPrice();
         const res = await runSwarmInvestigation(clean, useNet);
         if (checkSeqRef.current !== seq) return;
         if (res) {
@@ -398,7 +397,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             }
             if (coinType) {
               setDirectPoolsBusy(true);
-              void fetchLiveSuiUsdPrice()
+              void sharedSuiPricePromise
                 .then((suiPx) =>
                   inspectDirectPoolsDirect({
                     coinType,

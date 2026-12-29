@@ -136,15 +136,25 @@ export async function executeAgentDagLive(
   ]);
   const scanLat = Math.max(1, Math.round(performance.now() - tScan));
   const rep = scanRes.report;
-  const holderRes = resolved.includes('::')
-    ? await inspectHoldersAndLpDirect({
-        coinType: resolved,
-        decimals: rep.metadata?.decimals ?? 9,
-        deployerAddress: rep.packageInfo.deployerAddress ?? undefined,
-        network,
-        dexMarket: dexRes,
-      }).catch(() => null)
-    : null;
+  const [holderRes, quotes] = await Promise.all([
+    resolved.includes('::')
+      ? inspectHoldersAndLpDirect({
+          coinType: resolved,
+          decimals: rep.metadata?.decimals ?? 9,
+          deployerAddress: rep.packageInfo.deployerAddress ?? undefined,
+          network,
+          dexMarket: dexRes,
+        }).catch(() => null)
+      : Promise.resolve(null),
+    resolved.includes('::')
+      ? fetchMultiDexDirect({
+          from: { symbol: 'SUI', coinType: '0x2::sui::SUI', decimals: 9 },
+          to: { symbol: rep.metadata?.symbol ?? 'TOKEN', coinType: resolved, decimals: rep.metadata?.decimals ?? 9 },
+          amountIn: 1,
+          aggregatorsOnly: true,
+        }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const auth = verifyContractAuthenticity(resolved);
   const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
@@ -175,17 +185,10 @@ export async function executeAgentDagLive(
 
   let routerHeadline = 'Liquidity & round-trip exit priced';
   let routerDetail = `DexScreener liquidity: $${Math.round(dexRes?.totalLiquidityUsd ?? 0).toLocaleString()} across ${dexRes?.pools.length ?? 0} pool(s)`;
-  if (resolved.includes('::')) {
-    const quotes = await fetchMultiDexDirect({
-      from: { symbol: 'SUI', coinType: '0x2::sui::SUI', decimals: 9 },
-      to: { symbol: rep.metadata?.symbol ?? 'TOKEN', coinType: resolved, decimals: rep.metadata?.decimals ?? 9 },
-      amountIn: 1,
-    }).catch(() => null);
-    if (quotes && quotes.quotes.some((q) => q.ok && q.amountOut > 0)) {
-      const topQ = quotes.quotes.find((q) => q.ok && q.amountOut > 0);
-      routerHeadline = `Best 1 SUI quote via ${quotes.bestVenue ?? topQ?.venueLabel ?? 'Aftermath'}`;
-      routerDetail += ` · Est out ${quotes.bestAmountOut.toFixed(2)} ${rep.metadata?.symbol ?? ''}`;
-    }
+  if (quotes && quotes.quotes.some((q) => q.ok && q.amountOut > 0)) {
+    const topQ = quotes.quotes.find((q) => q.ok && q.amountOut > 0);
+    routerHeadline = `Best 1 SUI quote via ${quotes.bestVenue ?? topQ?.venueLabel ?? 'Aftermath'}`;
+    routerDetail += ` · Est out ${quotes.bestAmountOut.toFixed(2)} ${rep.metadata?.symbol ?? ''}`;
   }
 
   steps.push({

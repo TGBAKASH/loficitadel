@@ -63,13 +63,22 @@ const MAX_RATE_BUCKETS = 2_048;
 const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((64 * 1024 * 4) / 3) + 16;
 
 // Privacy-first aggregate counters (zero wallet addresses, zero IPs, zero URLs stored!)
+// Note: Cloudflare Workers freeze `Date.now()` / `new Date()` to epoch 0 at global module eval time,
+// so `sinceIso` is initialized lazily on the first handled request instead of here.
 const aggregateMetrics = {
   coinsScanned: 0,
   urlsAudited: 0,
   ptbsDryRun: 0,
   threatsFlagged: 0,
-  sinceIso: new Date().toISOString(),
+  sinceIso: '',
 };
+
+function ensureMetricsSinceIso(): string {
+  if (!aggregateMetrics.sinceIso || aggregateMetrics.sinceIso.startsWith('1970-')) {
+    aggregateMetrics.sinceIso = new Date().toISOString();
+  }
+  return aggregateMetrics.sinceIso;
+}
 
 const METRICS_KV_KEY = 'glacier:metrics:v1';
 const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
@@ -77,11 +86,32 @@ const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
 // Isolate-level in-flight coalescing + last-good stale fallback for rate-limited public APIs
 const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string }>>();
 const lastGoodUpstream = new Map<string, { body: string; contentType: string; asOfIso: string }>();
+const inflightTokPool = new Map<string, Promise<{ poolAddress: string | null; status: number }>>();
+
+function createWorkerSemaphore(maxConcurrency: number) {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  const limit = Math.max(1, Math.floor(maxConcurrency));
+  return async function run<T>(fn: () => Promise<T>): Promise<T> {
+    if (active >= limit) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    active += 1;
+    try {
+      return await fn();
+    } finally {
+      active = Math.max(0, active - 1);
+      const next = waiters.shift();
+      if (next) next();
+    }
+  };
+}
 
 async function bumpAggregateMetric(
   env: Env,
   field: 'coinsScanned' | 'urlsAudited' | 'ptbsDryRun' | 'threatsFlagged',
 ): Promise<void> {
+  const sinceIso = ensureMetricsSinceIso();
   aggregateMetrics[field] += 1;
   if (!env.GLACIER_KV) return;
   try {
@@ -94,7 +124,10 @@ async function bumpAggregateMetric(
       urlsAudited: Math.max(aggregateMetrics.urlsAudited, Number(base.urlsAudited ?? 0) + (field === 'urlsAudited' ? 1 : 0)),
       ptbsDryRun: Math.max(aggregateMetrics.ptbsDryRun, Number(base.ptbsDryRun ?? 0) + (field === 'ptbsDryRun' ? 1 : 0)),
       threatsFlagged: Math.max(aggregateMetrics.threatsFlagged, Number(base.threatsFlagged ?? 0) + (field === 'threatsFlagged' ? 1 : 0)),
-      sinceIso: typeof base.sinceIso === 'string' ? base.sinceIso : aggregateMetrics.sinceIso,
+      sinceIso:
+        typeof base.sinceIso === 'string' && !base.sinceIso.startsWith('1970-')
+          ? base.sinceIso
+          : sinceIso,
     };
     aggregateMetrics.coinsScanned = next.coinsScanned;
     aggregateMetrics.urlsAudited = next.urlsAudited;
@@ -113,6 +146,7 @@ async function cachedCoalescedUpstreamJson(
   ttlSec: number,
   init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {},
   env?: Env,
+  options?: { maxBytes?: number; transform?: (rawBody: string, asOfIso: string) => string },
 ): Promise<Response> {
   const cacheStore = getCacheStore();
   const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
@@ -139,12 +173,17 @@ async function cachedCoalescedUpstreamJson(
           asOfIso: new Date().toISOString(),
         };
       }
-      const body = await readBoundedResponseText(upstreamRes);
+      const rawBody = await readBoundedResponseText(upstreamRes, options?.maxBytes ?? MAX_UPSTREAM_BYTES);
+      const asOfIso = new Date().toISOString();
+      const body =
+        upstreamRes.status >= 200 && upstreamRes.status < 300 && options?.transform
+          ? options.transform(rawBody, asOfIso)
+          : rawBody;
       return {
         status: upstreamRes.status,
         body,
         contentType: upstreamRes.headers.get('content-type') ?? 'application/json; charset=utf-8',
-        asOfIso: new Date().toISOString(),
+        asOfIso,
       };
     })().finally(() => {
       inflightUpstream.delete(cacheKeyUrl);
@@ -586,7 +625,8 @@ export default {
     }
 
     if (url.pathname === '/api/edge/metrics/summary') {
-      let counters = { ...aggregateMetrics };
+      const sinceIso = ensureMetricsSinceIso();
+      let counters = { ...aggregateMetrics, sinceIso };
       let storage: 'kv_backed' | 'isolate_memory' = 'isolate_memory';
       if (env.GLACIER_KV) {
         try {
@@ -598,7 +638,10 @@ export default {
               urlsAudited: Math.max(counters.urlsAudited, Number(parsed.urlsAudited ?? 0)),
               ptbsDryRun: Math.max(counters.ptbsDryRun, Number(parsed.ptbsDryRun ?? 0)),
               threatsFlagged: Math.max(counters.threatsFlagged, Number(parsed.threatsFlagged ?? 0)),
-              sinceIso: typeof parsed.sinceIso === 'string' ? parsed.sinceIso : counters.sinceIso,
+              sinceIso:
+                typeof parsed.sinceIso === 'string' && !parsed.sinceIso.startsWith('1970-')
+                  ? parsed.sinceIso
+                  : counters.sinceIso,
             };
             storage = 'kv_backed';
           }
@@ -826,8 +869,14 @@ export default {
 
     if (url.pathname === '/api/edge/intel/scallop-market') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      const rlKeyUrl = buildCanonicalCacheKey(url.origin, `${url.pathname}:rl`, []);
+      const cs = getCacheStore();
+      if (cs) {
+        const rlHit = await cs.match(new Request(rlKeyUrl, { method: 'GET' }));
+        if (rlHit) return withCorsHeaders(rlHit, originHeader);
+      }
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://sdk.api.scallop.io/api/market',
           originHeader,
@@ -835,6 +884,48 @@ export default {
           {},
           env,
         );
+        if (res.status === 429) {
+          let fallback: { tvlUsd: number; borrowedUsd: number; source: string } | null = null;
+          try {
+            const llamaRes = await cachedCoalescedUpstreamJson(
+              buildCanonicalCacheKey(url.origin, '/api/edge/intel/scallop-llama-fallback', []),
+              'https://api.llama.fi/protocol/scallop',
+              originHeader,
+              180,
+              {},
+              env,
+              {
+                maxBytes: 4 * 1024 * 1024,
+                transform: (rawBody) => {
+                  const d = JSON.parse(rawBody) as { currentChainTvls?: Record<string, number> };
+                  return JSON.stringify({
+                    tvlUsd: Number(d.currentChainTvls?.Sui ?? 0) || 0,
+                    borrowedUsd: Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0,
+                    source: 'defillama',
+                  });
+                },
+              },
+            );
+            if (llamaRes.ok) {
+              fallback = (await llamaRes.json()) as { tvlUsd: number; borrowedUsd: number; source: string };
+            }
+          } catch {
+            // keep null fallback if DefiLlama is unreachable too
+          }
+          const stub = edgeJsonResponse(
+            { pools: [], rateLimited: true, source: 'scallop_rate_limited', fallback },
+            200,
+            originHeader,
+            'public, max-age=20, s-maxage=20',
+            { 'X-Glacier-Rate-Limited': '1' },
+          );
+          const csRl = getCacheStore();
+          if (csRl) {
+            await csRl.put(new Request(rlKeyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          }
+          return stub;
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -879,6 +970,7 @@ export default {
 
       type InflowSnap = {
         poolAddress: string;
+        matchedPoolAddress?: string;
         buyVolumeUsd: number;
         sellVolumeUsd: number;
         netInflowUsd: number;
@@ -893,33 +985,45 @@ export default {
       const results: Record<string, InflowSnap | null> = {};
       const uncached: InflowCandidate[] = [];
 
-      // Pass 1: Read Edge Cache + KV first (instant <15ms!)
-      for (const cand of poolList) {
-        const addr = cand.poolAddress;
-        const kvKey = `glacier:pool-inflow:v2:${addr}`;
-        const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v2', [['pool', addr]]);
-        const reqKey = new Request(cacheUrl, { method: 'GET' });
-        let hit: InflowSnap | undefined;
-        if (cacheStore) {
-          const cached = await cacheStore.match(reqKey);
-          if (cached && cached.ok) {
-            try {
-              hit = (await cached.json()) as InflowSnap;
-            } catch {
-              // ignore bad cache entry
+      const inflowCacheKeyFor = (cand: InflowCandidate): string => {
+        const ctNorm = cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin';
+        return `glacier:pool-inflow:v3:${cand.poolAddress}:${ctNorm}`;
+      };
+
+      // Pass 1: Read Edge Cache + KV in parallel (instant <15ms!)
+      const pass1Hits = await Promise.all(
+        poolList.map(async (cand) => {
+          const kvKey = inflowCacheKeyFor(cand);
+          const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
+            ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
+            ['pool', cand.poolAddress],
+          ]);
+          const reqKey = new Request(cacheUrl, { method: 'GET' });
+          let hit: InflowSnap | undefined;
+          if (cacheStore) {
+            const cached = await cacheStore.match(reqKey);
+            if (cached && cached.ok) {
+              try {
+                hit = (await cached.json()) as InflowSnap;
+              } catch {
+                // ignore bad cache entry
+              }
             }
           }
-        }
-        if (!hit && env.GLACIER_KV) {
-          try {
-            const rawKv = await env.GLACIER_KV.get(kvKey);
-            if (rawKv) hit = JSON.parse(rawKv) as InflowSnap;
-          } catch {
-            // ignore KV error
+          if (!hit && env.GLACIER_KV) {
+            try {
+              const rawKv = await env.GLACIER_KV.get(kvKey);
+              if (rawKv) hit = JSON.parse(rawKv) as InflowSnap;
+            } catch {
+              // ignore KV error
+            }
           }
-        }
+          return { cand, hit };
+        }),
+      );
+      for (const { cand, hit } of pass1Hits) {
         if (hit && hit.status !== 'RATE_LIMITED' && hit.status !== 'UPSTREAM_ERROR') {
-          results[addr] = hit;
+          results[cand.poolAddress] = hit;
         } else {
           uncached.push(cand);
         }
@@ -964,28 +1068,48 @@ export default {
         }
       };
 
-      // Lazy-load DeepBook summary only once if any fallback candidate has a symbol
-      let deepBookActiveMap: Map<string, { lastPrice: number; quoteVolume: number; quoteSym: string }> | null = null;
+      // Lazy-load DeepBook summary + pool registry (`base_asset_id`) once so Tier 2 strictly
+      // matches `cand.coinType` against the canonical DeepBook base coin — zero copycat poisoning!
+      type DbFallbackMeta = { lastPrice: number; quoteVolume: number; quoteSym: string; baseCoinTypeNorm: string };
+      let deepBookActiveMap: Map<string, DbFallbackMeta> | null = null;
       let suiUsdSpot = 0;
       const loadDeepBookFallbackMeta = async () => {
         if (deepBookActiveMap) return deepBookActiveMap;
         deepBookActiveMap = new Map();
         try {
-          const res = await fetch('https://deepbook-indexer.mainnet.mystenlabs.com/summary', {
-            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-            redirect: 'manual',
-          });
-          if (!res.ok) return deepBookActiveMap;
-          const rows = (await res.json()) as Array<{ trading_pairs?: string; last_price?: number; quote_volume?: number }>;
-          if (!Array.isArray(rows)) return deepBookActiveMap;
+          const [sumRes, poolsRes] = await Promise.all([
+            fetch('https://deepbook-indexer.mainnet.mystenlabs.com/summary', {
+              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+              redirect: 'manual',
+            }),
+            fetch('https://deepbook-indexer.mainnet.mystenlabs.com/get_pools', {
+              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+              redirect: 'manual',
+            }),
+          ]);
+          if (!sumRes.ok || !poolsRes.ok) return deepBookActiveMap;
+          const [rows, poolsMeta] = (await Promise.all([sumRes.json(), poolsRes.json()])) as [
+            Array<{ trading_pairs?: string; last_price?: number; quote_volume?: number }>,
+            Array<{ pool_name?: string; base_asset_id?: string }>,
+          ];
+          if (!Array.isArray(rows) || !Array.isArray(poolsMeta)) return deepBookActiveMap;
+          const baseByPair = new Map<string, string>();
+          for (const pm of poolsMeta) {
+            const pName = String(pm.pool_name ?? '').toUpperCase();
+            const bId = String(pm.base_asset_id ?? '').trim();
+            if (pName && COIN_TYPE_RE.test(bId)) {
+              baseByPair.set(pName, normalizeCanonicalCoinType(bId));
+            }
+          }
           for (const r of rows) {
             const pair = String(r.trading_pairs ?? '').toUpperCase();
             const qVol = Number(r.quote_volume ?? 0) || 0;
             const px = Number(r.last_price ?? 0) || 0;
             if (pair === 'SUI_USDC' && px > 0) suiUsdSpot = px;
-            if (pair && qVol > 0 && px > 0) {
+            const baseCoinTypeNorm = baseByPair.get(pair);
+            if (pair && qVol > 0 && px > 0 && baseCoinTypeNorm) {
               const quoteSym = pair.split('_')[1] ?? '';
-              deepBookActiveMap.set(pair, { lastPrice: px, quoteVolume: qVol, quoteSym });
+              deepBookActiveMap.set(pair, { lastPrice: px, quoteVolume: qVol, quoteSym, baseCoinTypeNorm });
             }
           }
         } catch {
@@ -994,31 +1118,85 @@ export default {
         return deepBookActiveMap;
       };
 
-      const fetchGeckoWithRetry = async (targetUrl: string): Promise<Response | { failedStatus: number }> => {
-        let lastStatus = 0;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fetch(targetUrl, {
-              headers: { Accept: 'application/json;version=20230203' },
-              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-              redirect: 'manual',
-            });
-            lastStatus = res.status;
-            if (res.ok || res.status === 404) return res;
-            if ((res.status === 429 || res.status >= 500) && attempt === 0) {
-              await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 150)));
-              continue;
+      const geckoSem = createWorkerSemaphore(2);
+      const deepBookSem = createWorkerSemaphore(6);
+
+      const fetchGeckoWithRetry = async (targetUrl: string): Promise<Response | { failedStatus: number }> =>
+        geckoSem(async () => {
+          let lastStatus = 0;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const res = await fetch(targetUrl, {
+                headers: { Accept: 'application/json;version=20230203' },
+                signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                redirect: 'manual',
+              });
+              lastStatus = res.status;
+              if (res.ok || res.status === 404) return res;
+              if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+                await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 150)));
+                continue;
+              }
+              return { failedStatus: res.status };
+            } catch {
+              lastStatus = 0;
+              if (attempt === 0) {
+                await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 120)));
+                continue;
+              }
             }
-            return { failedStatus: res.status };
-          } catch {
-            lastStatus = 0;
-            if (attempt === 0) {
-              await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 120)));
-              continue;
+          }
+          return { failedStatus: lastStatus };
+        });
+
+      const resolveTopGeckoPoolForCoin = async (coinType: string, excludeAddr?: string): Promise<{ poolAddress: string | null; status: number }> => {
+        const ctNorm = normalizeCanonicalCoinType(coinType);
+        const tokPoolsCacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/gecko-tok-top-pool', [['ct', ctNorm]]);
+        const tokReq = new Request(tokPoolsCacheUrl, { method: 'GET' });
+        if (cacheStore) {
+          const hitTok = await cacheStore.match(tokReq);
+          if (hitTok && hitTok.ok) {
+            const j = (await hitTok.json()) as { poolAddress?: string | null };
+            if (j.poolAddress && j.poolAddress.toLowerCase() !== excludeAddr) {
+              return { poolAddress: j.poolAddress.toLowerCase(), status: 200 };
             }
           }
         }
-        return { failedStatus: lastStatus };
+        let task = inflightTokPool.get(ctNorm);
+        if (!task) {
+          task = (async () => {
+            const pResp = await fetchGeckoWithRetry(
+              `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
+            );
+            if (!(pResp instanceof Response)) {
+              return { poolAddress: null, status: pResp.failedStatus };
+            }
+            if (!pResp.ok) return { poolAddress: null, status: pResp.status };
+            const pTxt = await readBoundedResponseText(pResp, MAX_UPSTREAM_BYTES);
+            const pJson = JSON.parse(pTxt) as {
+              data?: Array<{ attributes?: { address?: string; volume_usd?: { h24?: string | number } } }>;
+            };
+            const sorted = (pJson.data ?? [])
+              .filter((p) => p.attributes?.address)
+              .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
+            const top = sorted[0]?.attributes?.address?.toLowerCase() ?? null;
+            if (cacheStore && top) {
+              const h = baseSecurityHeaders(false);
+              h.set('Content-Type', 'application/json; charset=utf-8');
+              h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+              await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: top }), { status: 200, headers: h }));
+            }
+            return { poolAddress: top, status: pResp.status };
+          })().finally(() => {
+            inflightTokPool.delete(ctNorm);
+          });
+          inflightTokPool.set(ctNorm, task);
+        }
+        const resolved = await task;
+        if (resolved.poolAddress && excludeAddr && resolved.poolAddress === excludeAddr) {
+          return { poolAddress: null, status: resolved.status };
+        }
+        return resolved;
       };
 
       const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap | null> => {
@@ -1047,22 +1225,26 @@ export default {
           else if (t1.failedStatus === 0 || t1.failedStatus >= 500 || t1.failedStatus === 403) sawUpstreamError = true;
         }
 
-        // Tier 2: Active DeepBook v3 pool trades ({SYMBOL}_USDC or {SYMBOL}_SUI)
-        if (cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
+        // Tier 2: Active DeepBook v3 pool trades — STRICT canonical `coinType === base_asset_id` check!
+        // Prevents copycat tickers (e.g. fake `0x...dead::fake::DEEP`) from inheriting real DEEP_USDC volume.
+        if (cand.coinType && cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
+          const candCoinNorm = normalizeCanonicalCoinType(cand.coinType);
           const dbMap = await loadDeepBookFallbackMeta();
-          const pairName = dbMap.has(`${cand.symbol}_USDC`)
-            ? `${cand.symbol}_USDC`
-            : dbMap.has(`${cand.symbol}_SUI`)
-              ? `${cand.symbol}_SUI`
-              : null;
+          const candidatePairs = [`${cand.symbol}_USDC`, `${cand.symbol}_SUI`];
+          const pairName =
+            candidatePairs.find((p) => dbMap.get(p)?.baseCoinTypeNorm === candCoinNorm) ??
+            Array.from(dbMap.entries()).find(([, m]) => m.baseCoinTypeNorm === candCoinNorm)?.[0] ??
+            null;
           if (pairName) {
             const meta = dbMap.get(pairName)!;
             const quoteUsd = meta.quoteSym === 'USDC' ? 1 : meta.quoteSym === 'SUI' ? suiUsdSpot : 0;
             if (quoteUsd > 0) {
               try {
-                const trRes = await fetch(
-                  `https://deepbook-indexer.mainnet.mystenlabs.com/trades/${encodeURIComponent(pairName)}?limit=200`,
-                  { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
+                const trRes = await deepBookSem(() =>
+                  fetch(
+                    `https://deepbook-indexer.mainnet.mystenlabs.com/trades/${encodeURIComponent(pairName)}?limit=200`,
+                    { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
+                  ),
                 );
                 if (trRes.ok) {
                   const fills = (await trRes.json()) as Array<{ type?: string; quote_volume?: number }>;
@@ -1076,6 +1258,7 @@ export default {
                     }
                     return {
                       poolAddress: addr,
+                      matchedPoolAddress: `deepbook:${pairName}`,
                       buyVolumeUsd: Number(buyUsd.toFixed(2)),
                       sellVolumeUsd: Number(sellUsd.toFixed(2)),
                       netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
@@ -1094,47 +1277,14 @@ export default {
           }
         }
 
-        // Tier 3: GeckoTerminal #1 indexed pool for coinType (handles Aftermath/Bluefin pair-ID mismatch!)
+        // Tier 3: GeckoTerminal #1 indexed pool for coinType (coalesced + sorted by 24h volume)
         if (cand.coinType) {
           try {
-            const tokPoolsCacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/gecko-tok-top-pool', [['ct', normalizeCanonicalCoinType(cand.coinType)]]);
-            const tokReq = new Request(tokPoolsCacheUrl, { method: 'GET' });
-            let altPoolAddr: string | null = null;
-            if (cacheStore) {
-              const hitTok = await cacheStore.match(tokReq);
-              if (hitTok && hitTok.ok) {
-                const j = (await hitTok.json()) as { poolAddress?: string | null };
-                altPoolAddr = j.poolAddress ?? null;
-              }
-            }
-            if (!altPoolAddr) {
-              const pResp = await fetchGeckoWithRetry(
-                `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(cand.coinType)}/pools`,
-              );
-              if (pResp instanceof Response) {
-                lastHttpStatus = pResp.status;
-                if (pResp.ok) {
-                  const pTxt = await readBoundedResponseText(pResp, MAX_UPSTREAM_BYTES);
-                  const pJson = JSON.parse(pTxt) as {
-                    data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number; volume_usd?: { h24?: string | number } } }>;
-                  };
-                  const sorted = (pJson.data ?? [])
-                    .filter((p) => p.attributes?.address && p.attributes.address.toLowerCase() !== addr)
-                    .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
-                  altPoolAddr = sorted[0]?.attributes?.address?.toLowerCase() ?? null;
-                  if (cacheStore && altPoolAddr) {
-                    const h = baseSecurityHeaders(false);
-                    h.set('Content-Type', 'application/json; charset=utf-8');
-                    h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
-                    await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: altPoolAddr }), { status: 200, headers: h }));
-                  }
-                }
-              } else {
-                lastHttpStatus = pResp.failedStatus;
-                if (pResp.failedStatus === 429) sawRateLimit = true;
-                else if (pResp.failedStatus === 0 || pResp.failedStatus >= 500 || pResp.failedStatus === 403) sawUpstreamError = true;
-              }
-            }
+            const topResolved = await resolveTopGeckoPoolForCoin(cand.coinType, addr);
+            lastHttpStatus = topResolved.status;
+            if (topResolved.status === 429) sawRateLimit = true;
+            else if (topResolved.status === 0 || topResolved.status >= 500 || topResolved.status === 403) sawUpstreamError = true;
+            const altPoolAddr = topResolved.poolAddress;
             if (altPoolAddr && SUI_ADDR_RE.test(altPoolAddr)) {
               const altResp = await fetchGeckoWithRetry(
                 `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(altPoolAddr)}/trades`,
@@ -1144,7 +1294,7 @@ export default {
                 if (altResp.ok) {
                   const altTxt = await readBoundedResponseText(altResp, MAX_UPSTREAM_BYTES);
                   const altSnap = parseGeckoTrades(altTxt, addr, 'gecko_fallback_pool');
-                  if (altSnap) return { ...altSnap, upstreamStatus: altResp.status };
+                  if (altSnap) return { ...altSnap, matchedPoolAddress: altPoolAddr, upstreamStatus: altResp.status };
                 }
               } else {
                 lastHttpStatus = altResp.failedStatus;
@@ -1187,8 +1337,11 @@ export default {
             // CRITICAL: Never poison Cache API or KV with transient RATE_LIMITED / UPSTREAM_ERROR results!
             if (snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
             const ttl = snap.status === 'OK' ? 120 : 60;
-            const kvKey = `glacier:pool-inflow:v2:${cand.poolAddress}`;
-            const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v2', [['pool', cand.poolAddress]]);
+            const kvKey = inflowCacheKeyFor(cand);
+            const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
+              ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
+              ['pool', cand.poolAddress],
+            ]);
             if (cacheStore) {
               const h = baseSecurityHeaders(false);
               h.set('Content-Type', 'application/json; charset=utf-8');
@@ -1222,20 +1375,52 @@ export default {
       const tf = tfMap[tfRaw] ?? tfMap['1h']!;
       let targetPool = SUI_ADDR_RE.test(poolAddress) ? poolAddress : '';
       if (!targetPool && COIN_TYPE_RE.test(coinType)) {
-        try {
-          const pRes = await fetch(
-            `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
-            { headers: { Accept: 'application/json;version=20230203' }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
-          );
-          if (pRes.ok) {
-            const pJson = (await pRes.json()) as { data?: Array<{ attributes?: { address?: string; reserve_in_usd?: string | number } }> };
-            const top = (pJson.data ?? [])
-              .filter((p) => p.attributes?.address)
-              .sort((a, b) => (Number(b.attributes?.reserve_in_usd ?? 0) || 0) - (Number(a.attributes?.reserve_in_usd ?? 0) || 0))[0];
-            if (top?.attributes?.address) targetPool = top.attributes.address.toLowerCase();
+        const ctNorm = normalizeCanonicalCoinType(coinType);
+        const cacheStore = getCacheStore();
+        const tokKey = buildCanonicalCacheKey(url.origin, '/api/edge/market/gecko-tok-top-pool', [['ct', ctNorm]]);
+        const tokReq = new Request(tokKey, { method: 'GET' });
+        if (cacheStore) {
+          const hitTok = await cacheStore.match(tokReq);
+          if (hitTok && hitTok.ok) {
+            const j = (await hitTok.json()) as { poolAddress?: string | null };
+            if (j.poolAddress) targetPool = j.poolAddress.toLowerCase();
           }
-        } catch {
-          // handled below
+        }
+        if (!targetPool) {
+          let task = inflightTokPool.get(ctNorm);
+          if (!task) {
+            task = (async () => {
+              const pRes = await fetch(
+                `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
+                { headers: { Accept: 'application/json;version=20230203' }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
+              );
+              if (!pRes.ok) return { poolAddress: null, status: pRes.status };
+              const pTxt = await readBoundedResponseText(pRes, MAX_UPSTREAM_BYTES);
+              const pJson = JSON.parse(pTxt) as {
+                data?: Array<{ attributes?: { address?: string; volume_usd?: { h24?: string | number } } }>;
+              };
+              const top = (pJson.data ?? [])
+                .filter((p) => p.attributes?.address)
+                .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0))[0];
+              const addr = top?.attributes?.address?.toLowerCase() ?? null;
+              if (cacheStore && addr) {
+                const h = baseSecurityHeaders(false);
+                h.set('Content-Type', 'application/json; charset=utf-8');
+                h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+                await cacheStore.put(tokReq, new Response(JSON.stringify({ poolAddress: addr }), { status: 200, headers: h }));
+              }
+              return { poolAddress: addr, status: pRes.status };
+            })().finally(() => {
+              inflightTokPool.delete(ctNorm);
+            });
+            inflightTokPool.set(ctNorm, task);
+          }
+          try {
+            const resolved = await task;
+            if (resolved.poolAddress) targetPool = resolved.poolAddress;
+          } catch {
+            // handled below
+          }
         }
       }
       if (!targetPool || !SUI_ADDR_RE.test(targetPool)) {
@@ -1246,7 +1431,7 @@ export default {
         ['tf', tfRaw],
       ]);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(targetPool)}/ohlcv/${tf.path}?aggregate=${tf.aggregate}&limit=72`,
           originHeader,
@@ -1254,6 +1439,19 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
+        if (res.status === 429) {
+          const stub = edgeJsonResponse(
+            { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, source: 'gecko_rate_limited' },
+            200,
+            originHeader,
+            'public, max-age=20, s-maxage=20',
+            { 'X-Glacier-Rate-Limited': '1' },
+          );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -1267,7 +1465,7 @@ export default {
       }
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['pool', poolAddress]]);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddress)}/trades`,
           originHeader,
@@ -1275,6 +1473,19 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
+        if (res.status === 429) {
+          const stub = edgeJsonResponse(
+            { data: [], rateLimited: true, source: 'gecko_rate_limited' },
+            200,
+            originHeader,
+            'public, max-age=20, s-maxage=20',
+            { 'X-Glacier-Rate-Limited': '1' },
+          );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -1307,13 +1518,16 @@ export default {
         // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
         // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
         if (res.status === 429) {
-          return edgeJsonResponse(
+          const stub = edgeJsonResponse(
             { data: [], included: [], rateLimited: true, source: 'gecko_rate_limited' },
             200,
             originHeader,
-            'public, max-age=20',
+            'public, max-age=20, s-maxage=20',
             { 'X-Glacier-Rate-Limited': '1' },
           );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
         }
         return res;
       } catch (err) {
@@ -1340,7 +1554,10 @@ export default {
             env,
           );
           if (res.status === 429) {
-            return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20');
+            const stub = edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20, s-maxage=20', { 'X-Glacier-Rate-Limited': '1' });
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+            return stub;
           }
           return res;
         } catch (err) {
@@ -1361,7 +1578,10 @@ export default {
           env,
         );
         if (res.status === 429) {
-          return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20');
+          const stub = edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20, s-maxage=20', { 'X-Glacier-Rate-Limited': '1' });
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
         }
         return res;
       } catch (err) {
@@ -1858,18 +2078,33 @@ export default {
         if (hit) return withCorsHeaders(hit, originHeader);
       }
       try {
+        const llamaKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/intel/suilend-llama', []);
         const [llamaRes, pkgRes] = await Promise.allSettled([
-          fetch('https://api.llama.fi/protocol/suilend', {
-            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-            redirect: 'manual',
-          }).then(async (r) => {
-            if (!r.ok) throw new Error(`llama_${r.status}`);
-            return (await r.json()) as {
-              currentChainTvls?: Record<string, number>;
-              tvl?: Array<{ totalLiquidityUSD?: number }>;
-              chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
-            };
-          }),
+          cachedCoalescedUpstreamJson(
+            llamaKeyUrl,
+            'https://api.llama.fi/protocol/suilend',
+            originHeader,
+            120,
+            {},
+            env,
+            {
+              maxBytes: 6 * 1024 * 1024,
+              transform: (rawBody) => {
+                const d = JSON.parse(rawBody) as {
+                  currentChainTvls?: Record<string, number>;
+                  tvl?: Array<{ totalLiquidityUSD?: number }>;
+                  chainTvls?: { Sui?: { tvl?: Array<{ totalLiquidityUSD?: number }> } };
+                };
+                const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
+                const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
+                const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
+                const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
+                const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
+                const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
+                return JSON.stringify({ tvlUsd, borrowedUsd, change24hPct });
+              },
+            },
+          ),
           fetch('https://graphql.mainnet.sui.io/graphql', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1880,19 +2115,40 @@ export default {
             redirect: 'manual',
           }).then(async (r) => (r.ok ? ((await r.json()) as { data?: { object?: { address?: string } | null } }) : null)),
         ]);
-        const d = llamaRes.status === 'fulfilled' ? llamaRes.value : null;
-        if (!d) return edgeJsonResponse({ error: 'suilend_upstream_error' }, 502, originHeader);
-        const tvlUsd = Number(d.currentChainTvls?.Sui ?? 0) || 0;
-        const borrowedUsd = Number(d.currentChainTvls?.['Sui-borrowed'] ?? 0) || 0;
-        const suiSeries = d.chainTvls?.Sui?.tvl ?? d.tvl ?? [];
-        const last = suiSeries.length > 0 ? Number(suiSeries[suiSeries.length - 1]?.totalLiquidityUSD ?? 0) : 0;
-        const prev = suiSeries.length > 1 ? Number(suiSeries[suiSeries.length - 2]?.totalLiquidityUSD ?? 0) : 0;
-        const change24hPct = prev > 0 && last > 0 ? ((last - prev) / prev) * 100 : null;
+        const llamaHttp = llamaRes.status === 'fulfilled' && llamaRes.value.ok ? llamaRes.value : null;
+        if (!llamaHttp) {
+          // Ultra-compact 17 B fallback so Suilend TVL stays visible even if the full payload trips limits
+          const tvlFallback = await fetch('https://api.llama.fi/tvl/suilend', {
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'manual',
+          }).catch(() => null);
+          if (!tvlFallback || !tvlFallback.ok) {
+            return edgeJsonResponse({ error: 'suilend_upstream_error' }, 502, originHeader);
+          }
+          const tvlUsd = Number(await readBoundedResponseText(tvlFallback, 1024)) || 0;
+          const out = edgeJsonResponse(
+            {
+              ok: true,
+              tvlUsd,
+              borrowedUsd: 0,
+              change24hPct: null,
+              onChainPackageLive: pkgRes.status === 'fulfilled' && Boolean(pkgRes.value?.data?.object?.address),
+              source: 'defillama_tvl_compact_plus_sui_graphql',
+              asOfIso: new Date().toISOString(),
+            },
+            200,
+            originHeader,
+            'public, max-age=120, s-maxage=120',
+          );
+          if (cacheStore) await cacheStore.put(reqKey, out.clone());
+          return out;
+        }
+        const parsed = (await llamaHttp.json()) as { tvlUsd?: number; borrowedUsd?: number; change24hPct?: number | null };
         const payload = {
           ok: true,
-          tvlUsd,
-          borrowedUsd,
-          change24hPct,
+          tvlUsd: Number(parsed.tvlUsd ?? 0) || 0,
+          borrowedUsd: Number(parsed.borrowedUsd ?? 0) || 0,
+          change24hPct: typeof parsed.change24hPct === 'number' ? parsed.change24hPct : null,
           onChainPackageLive: pkgRes.status === 'fulfilled' && Boolean(pkgRes.value?.data?.object?.address),
           source: 'defillama_plus_sui_graphql',
           asOfIso: new Date().toISOString(),
@@ -1907,40 +2163,40 @@ export default {
     }
 
     if (url.pathname === '/api/edge/intel/tvl-cliffs') {
-      const cacheStore = getCacheStore();
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
-      const reqKey = new Request(keyUrl, { method: 'GET' });
-      if (cacheStore) {
-        const hit = await cacheStore.match(reqKey);
-        if (hit) return withCorsHeaders(hit, originHeader);
-      }
       try {
-        const res = await fetch('https://api.llama.fi/protocols', {
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'manual',
-        });
-        if (!res.ok) return edgeJsonResponse({ error: 'llama_upstream_error' }, res.status, originHeader);
-        const list = (await res.json()) as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
-        const cliffs = (Array.isArray(list) ? list : [])
-          .filter(
-            (p) =>
-              Array.isArray(p.chains) &&
-              p.chains.includes('Sui') &&
-              (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
-              Number(p.tvl ?? 0) >= 250_000 &&
-              typeof p.change_1d === 'number' &&
-              p.change_1d <= -25,
-          )
-          .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
-          .slice(0, 6)
-          .map((p) => ({
-            name: String(p.name ?? 'Sui Protocol'),
-            tvlUsd: Number(p.tvl ?? 0),
-            change24hPct: Number(p.change_1d ?? 0),
-          }));
-        const out = edgeJsonResponse({ ok: true, cliffs, asOfIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=180, s-maxage=180');
-        if (cacheStore) await cacheStore.put(reqKey, out.clone());
-        return out;
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          'https://api.llama.fi/protocols',
+          originHeader,
+          180,
+          {},
+          env,
+          {
+            maxBytes: 12 * 1024 * 1024,
+            transform: (rawBody, asOfIso) => {
+              const list = JSON.parse(rawBody) as Array<{ name?: string; chains?: string[]; category?: string; tvl?: number; change_1d?: number | null }>;
+              const cliffs = (Array.isArray(list) ? list : [])
+                .filter(
+                  (p) =>
+                    Array.isArray(p.chains) &&
+                    p.chains.includes('Sui') &&
+                    (p.category === 'Lending' || p.category === 'CDP' || p.category === 'Dexs') &&
+                    Number(p.tvl ?? 0) >= 250_000 &&
+                    typeof p.change_1d === 'number' &&
+                    p.change_1d <= -25,
+                )
+                .sort((a, b) => Number(a.change_1d ?? 0) - Number(b.change_1d ?? 0))
+                .slice(0, 6)
+                .map((p) => ({
+                  name: String(p.name ?? 'Sui Protocol'),
+                  tvlUsd: Number(p.tvl ?? 0),
+                  change24hPct: Number(p.change_1d ?? 0),
+                }));
+              return JSON.stringify({ ok: true, cliffs, asOfIso });
+            },
+          },
+        );
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -1991,7 +2247,7 @@ export default {
     if (url.pathname === '/api/edge/intel/perps') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://aftermath.finance/api/perpetuals/all-markets',
           originHeader,
@@ -2001,6 +2257,7 @@ export default {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ collateralCoinType: AFTERMATH_USDC_TYPE }),
           },
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2043,11 +2300,13 @@ export default {
     if (url.pathname === '/api/edge/intel/navi-pools') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://open-api.naviprotocol.io/api/navi/pools?env=prod',
           originHeader,
           60,
+          {},
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2062,11 +2321,13 @@ export default {
         ['maxRiskRatio', String(maxRisk)],
       ]);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=${maxRisk}`,
           originHeader,
           30,
+          {},
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2089,11 +2350,13 @@ export default {
         ['limit', String(limit)],
       ]);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           `https://deepbook-indexer.mainnet.mystenlabs.com/ohclv/${encodeURIComponent(pool)}?interval=${encodeURIComponent(interval)}&limit=${limit}`,
           originHeader,
           60,
+          {},
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2104,11 +2367,13 @@ export default {
     if (url.pathname === '/api/edge/deepbook/summary') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
           originHeader,
           10,
+          {},
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2119,11 +2384,13 @@ export default {
     if (url.pathname === '/api/edge/deepbook/pools') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://deepbook-indexer.mainnet.mystenlabs.com/get_pools',
           originHeader,
           60,
+          {},
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -2142,7 +2409,7 @@ export default {
       const inodraKey = env.INODRA_API_KEY?.trim();
       if (inodraKey) {
         try {
-          const r = await cachedUpstreamJson(
+          const r = await cachedCoalescedUpstreamJson(
             buildCanonicalCacheKey(url.origin, url.pathname, [
               ['limit', String(limit)],
               ['src', 'inodra'],
@@ -2152,6 +2419,7 @@ export default {
             originHeader,
             300,
             { headers: { Authorization: `Bearer ${inodraKey}` } },
+            env,
           );
           if (r.ok) return r;
           // On 404 from Inodra, fall through to Tide so valid coin-holder data isn't hidden!
@@ -2160,7 +2428,7 @@ export default {
         }
       }
       try {
-        return await cachedUpstreamJson(
+        return await cachedCoalescedUpstreamJson(
           buildCanonicalCacheKey(url.origin, url.pathname, [
             ['limit', String(limit)],
             ['src', 'tide'],
@@ -2170,6 +2438,7 @@ export default {
           originHeader,
           300,
           { headers: tideHeaders(env) },
+          env,
         );
       } catch (err) {
         const mapped = edgeErrorCode(err, 'holders_upstream_error');
@@ -2223,6 +2492,7 @@ export default {
         const rawTarget = url.pathname.startsWith('/card/')
           ? decodeURIComponent(url.pathname.slice('/card/'.length)).trim()
           : (url.searchParams.get('q') ?? '').trim();
+        // eslint-disable-next-line no-control-regex
         const safeTarget = rawTarget.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 80);
         if (safeTarget) {
           const escAttr = (s: string) =>
@@ -2307,21 +2577,26 @@ export default {
         agg.set(pair, cur);
       }
       const tsIso = new Date().toISOString();
-      for (const [pair, val] of agg.entries()) {
-        const kvKey = `${OI_HISTORY_KV_PREFIX}${pair.toUpperCase()}`;
-        const existingRaw = await env.GLACIER_KV.get(kvKey);
-        const existing = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
-        const next = [
-          ...(Array.isArray(existing) ? existing : []),
-          {
-            tsIso,
-            longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
-            shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
-            positionCount: val.positionCount,
-          },
-        ].slice(-96);
-        await env.GLACIER_KV.put(kvKey, JSON.stringify(next), { expirationTtl: 7 * 86_400 });
-      }
+      const kvSem = createWorkerSemaphore(6);
+      await Promise.allSettled(
+        Array.from(agg.entries()).map(([pair, val]) =>
+          kvSem(async () => {
+            const kvKey = `${OI_HISTORY_KV_PREFIX}${pair.toUpperCase()}`;
+            const existingRaw = await env.GLACIER_KV!.get(kvKey);
+            const existing = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
+            const next = [
+              ...(Array.isArray(existing) ? existing : []),
+              {
+                tsIso,
+                longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
+                shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
+                positionCount: val.positionCount,
+              },
+            ].slice(-96);
+            await env.GLACIER_KV!.put(kvKey, JSON.stringify(next), { expirationTtl: 7 * 86_400 });
+          }),
+        ),
+      );
     } catch {
       // Non-fatal scheduled snapshot failure — next Cron tick retries cleanly.
     }

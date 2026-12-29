@@ -591,6 +591,19 @@ export async function runDeepCoinSecurityAuditLive(
   }`;
 
   try {
+    // Overlap the buy quote leg (`10 SUI -> TOKEN`) with module/cap inspection when coinType is known
+    const suiSpecForBuy = { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 };
+    const earlyBuyPromise =
+      network === 'mainnet' && coinType && coinType !== SUI_COIN_TYPE
+        ? fetchMultiDexRoutesLive({
+            from: suiSpecForBuy,
+            to: { symbol: coinType.split('::')[2] ?? 'TOKEN', coinType, decimals: 9 },
+            amountIn: 10,
+            timeoutMs: 6500,
+            aggregatorsOnly: true,
+          }).catch(() => null)
+        : Promise.resolve(null);
+
     const [pkgData, metaRecord, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
       gql<{
         package?: {
@@ -658,70 +671,73 @@ export async function runDeepCoinSecurityAuditLive(
     }
 
     const capOwnership: CapOwnershipRecord[] = [];
-    for (const n of capData?.t?.nodes ?? []) {
-      const o = parseCapOwner(n.owner);
-      let wrappedImmutableBurnOnly = false;
-      let wrapperType: string | undefined;
-      let wrapperRootAddress: string | undefined;
-      if (o.ownerKind === 'ObjectOwner' && o.ownerAddress) {
-        // Walk up to 3 ObjectOwner hops (dynamic_object_field::Wrapper -> real container object,
-        // e.g. DEEP TreasuryCap -> dynamic_field -> Shared ProtectedTreasury 0x032a…1ffe).
-        let cursorId: string | undefined = o.ownerAddress;
-        for (let hop = 0; hop < 3 && cursorId; hop += 1) {
-          try {
-            const parentRes: {
-              object?: {
-                address?: string;
-                owner?: { __typename?: string; address?: { address?: string } };
-                asMoveObject?: { contents?: { type?: { repr?: string } } };
-              } | null;
-            } = await gql(
-              network,
-              `query CapWrapper($id: SuiAddress!) {
-                object(address: $id) {
-                  address
-                  owner {
-                    __typename
-                    ... on ObjectOwner { address { address } }
+    const treasuryCapsResolved = await Promise.all(
+      (capData?.t?.nodes ?? []).map(async (n): Promise<CapOwnershipRecord> => {
+        const o = parseCapOwner(n.owner);
+        let wrappedImmutableBurnOnly = false;
+        let wrapperType: string | undefined;
+        let wrapperRootAddress: string | undefined;
+        if (o.ownerKind === 'ObjectOwner' && o.ownerAddress) {
+          // Walk up to 3 ObjectOwner hops (dynamic_object_field::Wrapper -> real container object,
+          // e.g. DEEP TreasuryCap -> dynamic_field -> Shared ProtectedTreasury 0x032a…1ffe).
+          let cursorId: string | undefined = o.ownerAddress;
+          for (let hop = 0; hop < 3 && cursorId; hop += 1) {
+            try {
+              const parentRes: {
+                object?: {
+                  address?: string;
+                  owner?: { __typename?: string; address?: { address?: string } };
+                  asMoveObject?: { contents?: { type?: { repr?: string } } };
+                } | null;
+              } = await gql(
+                network,
+                `query CapWrapper($id: SuiAddress!) {
+                  object(address: $id) {
+                    address
+                    owner {
+                      __typename
+                      ... on ObjectOwner { address { address } }
+                    }
+                    asMoveObject { contents { type { repr } } }
                   }
-                  asMoveObject { contents { type { repr } } }
-                }
-              }`,
-              { id: cursorId },
-              5000,
-            );
-            const parentOwnerKind = parentRes?.object?.owner?.__typename;
-            const parentType = parentRes?.object?.asMoveObject?.contents?.type?.repr ?? '';
-            wrapperType = parentType || wrapperType;
-            wrapperRootAddress = parentRes?.object?.address ?? cursorId;
-            if (parentOwnerKind === 'Immutable') {
-              wrappedImmutableBurnOnly = true;
+                }`,
+                { id: cursorId },
+                5000,
+              );
+              const parentOwnerKind = parentRes?.object?.owner?.__typename;
+              const parentType = parentRes?.object?.asMoveObject?.contents?.type?.repr ?? '';
+              wrapperType = parentType || wrapperType;
+              wrapperRootAddress = parentRes?.object?.address ?? cursorId;
+              if (parentOwnerKind === 'Immutable') {
+                wrappedImmutableBurnOnly = true;
+                break;
+              }
+              if (parentOwnerKind === 'Shared' && isVerifiedBurnOnlyWrapperType(parentType)) {
+                wrappedImmutableBurnOnly = true;
+                break;
+              }
+              if (parentOwnerKind === 'ObjectOwner' && parentRes?.object?.owner?.address?.address) {
+                cursorId = parentRes.object.owner.address.address;
+                continue;
+              }
+              break;
+            } catch {
+              // stop walking cleanly on error; keep default ObjectOwner warning
               break;
             }
-            if (parentOwnerKind === 'Shared' && isVerifiedBurnOnlyWrapperType(parentType)) {
-              wrappedImmutableBurnOnly = true;
-              break;
-            }
-            if (parentOwnerKind === 'ObjectOwner' && parentRes?.object?.owner?.address?.address) {
-              cursorId = parentRes.object.owner.address.address;
-              continue;
-            }
-            break;
-          } catch {
-            // stop walking cleanly on error; keep default ObjectOwner warning
-            break;
           }
         }
-      }
-      capOwnership.push({
-        capType: 'TreasuryCap',
-        objectId: n.address,
-        ...o,
-        ...(wrappedImmutableBurnOnly && wrapperRootAddress ? { ownerAddress: wrapperRootAddress } : {}),
-        ...(wrappedImmutableBurnOnly ? { wrappedImmutableBurnOnly: true } : {}),
-        ...(wrapperType ? { wrapperType } : {}),
-      });
-    }
+        return {
+          capType: 'TreasuryCap',
+          objectId: n.address,
+          ...o,
+          ...(wrappedImmutableBurnOnly && wrapperRootAddress ? { ownerAddress: wrapperRootAddress } : {}),
+          ...(wrappedImmutableBurnOnly ? { wrappedImmutableBurnOnly: true } : {}),
+          ...(wrapperType ? { wrapperType } : {}),
+        };
+      }),
+    );
+    capOwnership.push(...treasuryCapsResolved);
     for (const n of capData?.d?.nodes ?? []) {
       const o = parseCapOwner(n.owner);
       capOwnership.push({ capType: 'DenyCap', objectId: n.address, ...o });
@@ -769,13 +785,22 @@ export async function runDeepCoinSecurityAuditLive(
         coinType,
         decimals: metaRecord?.decimals ?? metadata?.decimals ?? 9,
       };
-      const buyRes = await fetchMultiDexRoutesLive({ from: suiSpec, to: tokSpec, amountIn: 10, timeoutMs: 6500 });
+      const buyRes =
+        (await earlyBuyPromise) ??
+        (await fetchMultiDexRoutesLive({
+          from: suiSpec,
+          to: tokSpec,
+          amountIn: 10,
+          timeoutMs: 6500,
+          aggregatorsOnly: true,
+        }));
       if (buyRes.live && buyRes.bestAmountOut > 0) {
         const sellRes = await fetchMultiDexRoutesLive({
           from: tokSpec,
           to: suiSpec,
           amountIn: buyRes.bestAmountOut,
           timeoutMs: 6500,
+          aggregatorsOnly: true,
         });
         const retention = sellRes.live ? Number(((sellRes.bestAmountOut / 10) * 100).toFixed(2)) : 0;
         const verdict: HoneypotRoundTripResult['verdict'] = !sellRes.live || retention < 55

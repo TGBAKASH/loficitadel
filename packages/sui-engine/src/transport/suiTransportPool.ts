@@ -249,7 +249,7 @@ export class SuiTransportPool {
     query: string,
     variables: Record<string, unknown> = {},
     options: TransportQueryOptions = {},
-  ): Promise<{ data: T; latencyMs: number; endpointUrl: string }> {
+  ): Promise<{ data: T; latencyMs: number; endpointUrl: string; errors?: Array<{ message?: string }> }> {
     const timeoutMs = options.timeoutMs ?? 9000;
     const maxRetries = Math.max(0, Math.min(3, options.maxRetries ?? 2));
     const candidates = this.getRankedNodes('graphql', network);
@@ -300,7 +300,12 @@ export class SuiTransportPool {
         }
         const latencyMs = Math.max(1, Date.now() - started);
         this.recordSuccess(node, latencyMs);
-        return { data: json.data as T, latencyMs, endpointUrl: node.url };
+        return {
+          data: json.data as T,
+          latencyMs,
+          endpointUrl: node.url,
+          ...(json.errors?.length ? { errors: json.errors } : {}),
+        };
       } catch (err) {
         const e = err instanceof Error ? err : new Error(String(err));
         lastError = e;

@@ -1,4 +1,5 @@
 export * from './clients/dualNetwork.js';
+export * from './transport/concurrency.js';
 export * from './transport/suiTransportPool.js';
 export * from './transport/graphqlBatcher.js';
 export * from './transport/suinsResolver.js';

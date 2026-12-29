@@ -18,6 +18,7 @@ import {
   formatTokenPriceUsd,
   formatUsdCompact,
   getCoinMetadataLive,
+  mapWithConcurrency,
   normalizeCoinTypeLookupKey,
   simulateOrderbookFill,
   type DeduplicatedDexTokenMatch,
@@ -523,9 +524,13 @@ export const DeepBookPanel: React.FC = () => {
     void runLiveMultiDex(nextFrom, nextTo, amountDraft);
   };
 
+  const ladderAbortRef = React.useRef<AbortController | null>(null);
   const runImpactLadder = async () => {
     const baseAmt = Number(amountDraft);
     if (!Number.isFinite(baseAmt) || baseAmt <= 0 || fromToken.coinType === toToken.coinType) return;
+    ladderAbortRef.current?.abort();
+    const ac = new AbortController();
+    ladderAbortRef.current = ac;
     setLadderBusy(true);
     try {
       const steps = [
@@ -534,9 +539,21 @@ export const DeepBookPanel: React.FC = () => {
         { label: '5×', amt: Number((baseAmt * 5).toPrecision(6)) },
         { label: '10×', amt: Number((baseAmt * 10).toPrecision(6)) },
       ].filter((s) => Number.isFinite(s.amt) && s.amt > 0);
-      const quotes = await Promise.all(
-        steps.map((s) => fetchMultiDexDirect({ from: fromToken, to: toToken, amountIn: s.amt })),
+      // Use aggregator routes only + max concurrency 2 (`36 -> 12` calls) with abort support
+      const quotes = await mapWithConcurrency(
+        steps,
+        2,
+        (s) =>
+          fetchMultiDexDirect({
+            from: fromToken,
+            to: toToken,
+            amountIn: s.amt,
+            aggregatorsOnly: true,
+            signal: ac.signal,
+          }),
+        { signal: ac.signal },
       );
+      if (ac.signal.aborted) return;
       const valid = quotes
         .map((q, i) => ({ q, s: steps[i]! }))
         .filter((x) => x.q.live && x.q.bestAmountOut > 0);
