@@ -11,9 +11,15 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/edge/*", "/assets/*", "/.well-known/*", "/llms.txt", "/card/*", "/check"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "GLACIER_KV",
+      "id": "c18bd34802d142beb8859ff06ea16588"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *"]
   }
-  // Optional free-tier bindings once provisioned by the repo owner:
-  // "vars": { "BUILD_VERSION": "<git-sha>" },
-  // "kv_namespaces": [{ "binding": "GLACIER_KV", "id": "<your-kv-id>" }],
-  // "triggers": { "crons": ["*/15 * * * *"] }
+  // Optional: set `BUILD_VERSION` in Cloudflare dashboard (otherwise `/api/edge/health` reads `/build-manifest.json`).
 }
