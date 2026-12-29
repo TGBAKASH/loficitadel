@@ -239,6 +239,98 @@ describe('Network-Mocked Fixes: Tide items[], GQL chunk=5 retry, Inflow copycat,
     expect(snap.totalTradesSampled).toBe(0);
   });
 
+  it('bypasses Scallop REST 429 using live on-chain Sui GraphQL Market tables and matches Q32.32 APR/CF math', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.includes('sdk.api.scallop.io')) return new Response('rate limited', { status: 429 });
+      if (u.includes('graphql.mainnet.sui.io')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              bs: {
+                dynamicFields: {
+                  nodes: [
+                    {
+                      name: { json: '0000000000000000000000000000000000000000000000000000000000000002::sui::SUI' },
+                      value: { json: { cash: '900000000000', debt: '100000000000', revenue: '0' } },
+                    },
+                  ],
+                },
+              },
+              bd: {
+                dynamicFields: {
+                  nodes: [
+                    {
+                      name: { json: '0000000000000000000000000000000000000000000000000000000000000002::sui::SUI' },
+                      value: { json: { interest_rate: { value: '68096259' }, interest_rate_scale: '10000000' } },
+                    },
+                  ],
+                },
+              },
+              im: {
+                dynamicFields: {
+                  nodes: [
+                    {
+                      name: { json: '0000000000000000000000000000000000000000000000000000000000000002::sui::SUI' },
+                      value: { json: { revenue_factor: { value: '858993459' } } },
+                    },
+                  ],
+                },
+              },
+              rm: {
+                dynamicFields: {
+                  nodes: [
+                    {
+                      name: { json: '0000000000000000000000000000000000000000000000000000000000000002::sui::SUI' },
+                      value: { json: { collateral_factor: { value: '3650722201' }, liquidation_factor: { value: '3865470566' }, liquidation_penalty: { value: '214748364' } } },
+                    },
+                  ],
+                },
+              },
+              cs: { dynamicFields: { nodes: [] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (u.includes('coins.llama.fi/prices/current/')) {
+        return new Response(
+          JSON.stringify({
+            coins: {
+              'sui:0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI': {
+                price: 0.56,
+                decimals: 9,
+                symbol: 'SUI',
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }));
+    const env = { ASSETS: { fetch: async () => new Response('', { status: 404 }) } };
+    const sRes = await worker.fetch(new Request('https://example.workers.dev/api/edge/intel/scallop-market'), env);
+    expect(sRes.status).toBe(200);
+    const sJson = (await sRes.json()) as {
+      source?: string;
+      tvl: number;
+      totalBorrowedUsd: number;
+      pools: Array<{ symbol: string; borrowApy: number; supplyApy: number; utilizationRate: number; collateralFactor: number; liquidationFactor: number; liquidationPenalty: number; alreadyPercent?: boolean }>;
+    };
+    expect(sJson.source).toBe('sui_graphql_onchain');
+    expect(sJson.pools[0]!.alreadyPercent).toBe(true);
+    expect(sJson.pools[0]!.symbol).toBe('SUI');
+    expect(sJson.pools[0]!.borrowApy).toBeCloseTo(5.0, 1);
+    expect(sJson.pools[0]!.utilizationRate).toBeCloseTo(10.0, 1);
+    expect(sJson.pools[0]!.supplyApy).toBeCloseTo(0.4, 1);
+    expect(sJson.pools[0]!.collateralFactor).toBeCloseTo(85.0, 1);
+    expect(sJson.pools[0]!.liquidationFactor).toBeCloseTo(90.0, 1);
+    expect(sJson.pools[0]!.liquidationPenalty).toBeCloseTo(5.0, 1);
+    expect(sJson.tvl).toBeCloseTo(504, 0);
+    expect(sJson.totalBorrowedUsd).toBeCloseTo(56, 0);
+  });
+
   it('returns lazy non-1970 sinceIso on /api/edge/metrics/summary and Scallop 429 DefiLlama fallback', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const u = String(input);

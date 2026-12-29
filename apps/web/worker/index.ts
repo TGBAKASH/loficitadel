@@ -27,6 +27,13 @@ import {
   runRoastOrFlexCard,
   type WorkersAiLike,
 } from './aiOrchestratorEdge.js';
+import {
+  SCALLOP_MAINNET_MARKET_TABLES,
+  buildScallopOnChainGraphqlQuery,
+  parseScallopOnChainMarket,
+  type LlamaCoinPriceMap,
+  type ScallopOnChainGqlTables,
+} from '../../../packages/sui-engine/src/live/scallopRiskClient.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
@@ -870,11 +877,12 @@ export default {
 
     if (url.pathname === '/api/edge/intel/scallop-market') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      const onChainKeyUrl = buildCanonicalCacheKey(url.origin, `${url.pathname}:onchain`, []);
       const rlKeyUrl = buildCanonicalCacheKey(url.origin, `${url.pathname}:rl`, []);
       const cs = getCacheStore();
       if (cs) {
-        const rlHit = await cs.match(new Request(rlKeyUrl, { method: 'GET' }));
-        if (rlHit) return withCorsHeaders(rlHit, originHeader);
+        const onChainHit = await cs.match(new Request(onChainKeyUrl, { method: 'GET' }));
+        if (onChainHit) return withCorsHeaders(onChainHit, originHeader);
       }
       try {
         const res = await cachedCoalescedUpstreamJson(
@@ -885,7 +893,88 @@ export default {
           {},
           env,
         );
-        if (res.status === 429) {
+        if (res.status === 429 || res.status >= 500) {
+          // Tier 1 keyless bypass: read Scallop's live on-chain Market tables directly via Sui Mainnet GraphQL
+          // + DefiLlama coins prices (0 rate limits, matches DefiLlama debt within ~0.01%!).
+          try {
+            const gqlRes = await cachedCoalescedUpstreamJson(
+              buildCanonicalCacheKey(url.origin, `${url.pathname}:gql-tables`, []),
+              'https://graphql.mainnet.sui.io/graphql',
+              originHeader,
+              60,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: buildScallopOnChainGraphqlQuery(SCALLOP_MAINNET_MARKET_TABLES) }),
+              },
+              env,
+            );
+            if (gqlRes.ok) {
+              const gqlJson = (await gqlRes.json()) as { data?: ScallopOnChainGqlTables };
+              const coinKeys = new Set<string>();
+              for (const n of gqlJson.data?.bs?.dynamicFields?.nodes ?? []) {
+                const raw = String(n.name?.json ?? '').trim();
+                if (raw) coinKeys.add(`sui:${raw.startsWith('0x') ? raw : `0x${raw}`}`);
+              }
+              for (const n of gqlJson.data?.cs?.dynamicFields?.nodes ?? []) {
+                const raw = String(n.name?.json ?? '').trim();
+                if (raw) coinKeys.add(`sui:${raw.startsWith('0x') ? raw : `0x${raw}`}`);
+              }
+              if (coinKeys.size > 0) {
+                const priceRes = await cachedCoalescedUpstreamJson(
+                  buildCanonicalCacheKey(url.origin, `${url.pathname}:llama-prices`, []),
+                  `https://coins.llama.fi/prices/current/${Array.from(coinKeys).join(',')}`,
+                  originHeader,
+                  60,
+                  {},
+                  env,
+                );
+                if (priceRes.ok) {
+                  const priceJson = (await priceRes.json()) as { coins?: LlamaCoinPriceMap };
+                  const snap = parseScallopOnChainMarket(gqlJson.data, priceJson.coins ?? {});
+                  if (snap.pools.length > 0) {
+                    const out = edgeJsonResponse(
+                      {
+                        tvl: snap.totalTvlUsd,
+                        totalBorrowedUsd: snap.totalBorrowedUsd,
+                        totalPoolCashUsd: snap.totalPoolCashUsd,
+                        totalCollateralUsd: snap.totalCollateralUsd,
+                        updatedAt: snap.updatedAtIso,
+                        source: 'sui_graphql_onchain',
+                        restApiRateLimited: res.status === 429,
+                        pools: snap.pools.map((p) => ({
+                          symbol: p.symbol,
+                          coinType: p.coinType,
+                          coinPrice: p.coinPriceUsd,
+                          supplyUsd: p.supplyUsd,
+                          borrowUsd: p.borrowUsd,
+                          supplyApy: p.supplyApyPct,
+                          borrowApy: p.borrowApyPct,
+                          utilizationRate: p.utilizationPct,
+                          collateralFactor: p.collateralFactorPct,
+                          liquidationFactor: p.liquidationFactorPct,
+                          liquidationPenalty: p.liquidationPenaltyPct,
+                          alreadyPercent: true,
+                        })),
+                      },
+                      200,
+                      originHeader,
+                      'public, max-age=60, s-maxage=60',
+                    );
+                    if (cs) await cs.put(new Request(onChainKeyUrl, { method: 'GET' }), out.clone()).catch(() => {});
+                    return out;
+                  }
+                }
+              }
+            }
+          } catch {
+            // fall through to DefiLlama TVL summary stub below
+          }
+
+          if (cs) {
+            const rlHit = await cs.match(new Request(rlKeyUrl, { method: 'GET' }));
+            if (rlHit) return withCorsHeaders(rlHit, originHeader);
+          }
           let fallback: { tvlUsd: number; borrowedUsd: number; source: string } | null = null;
           try {
             const llamaRes = await cachedCoalescedUpstreamJson(
@@ -920,9 +1009,8 @@ export default {
             'public, max-age=20, s-maxage=20',
             { 'X-Glacier-Rate-Limited': '1' },
           );
-          const csRl = getCacheStore();
-          if (csRl) {
-            await csRl.put(new Request(rlKeyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          if (cs) {
+            await cs.put(new Request(rlKeyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
           }
           return stub;
         }

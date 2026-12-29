@@ -395,17 +395,29 @@ await Promise.all([
       `Suilend Worker=$${(slTvl / 1e6).toFixed(2)}M vs Llama=$${(slRef / 1e6).toFixed(2)}M, pkgLive=${Boolean(suilendW.json?.onChainPackageLive)}`,
       { slTvl, slRef, deltaPct: slDelta },
     );
+    const scPools = Array.isArray(scallopW.json?.pools) ? scallopW.json.pools : [];
     const scRateLimited = Boolean(scallopW.json?.rateLimited) || scallopW.status === 429;
     const scLlamaTvl = Number(llamaScallop.json?.currentChainTvls?.Sui ?? 0);
+    const scLlamaBorrow = Number(llamaScallop.json?.currentChainTvls?.['Sui-borrowed'] ?? 0);
+    const scWorkerTvl = Number(scallopW.json?.tvl ?? 0);
+    const scWorkerBorrow = Number(scallopW.json?.totalBorrowedUsd ?? 0);
+    const scTvlDelta = scWorkerTvl > 0 && scLlamaTvl > 0 ? pctDelta(scWorkerTvl, scLlamaTvl) : null;
+    const scBorDelta = scWorkerBorrow > 0 && scLlamaBorrow > 0 ? pctDelta(scWorkerBorrow, scLlamaBorrow) : null;
     record(
       'lending.scallop_status',
       'lending',
-      scallopW.ok && !scRateLimited ? 'PASS' : scallopW.json?.fallback?.tvlUsd > 0 ? 'WARN' : 'BLOCKED',
+      scallopW.ok && !scRateLimited && scPools.length >= 10 && (scTvlDelta === null || scTvlDelta <= 5) && (scBorDelta === null || scBorDelta <= 5)
+        ? 'PASS'
+        : scallopW.json?.fallback?.tvlUsd > 0 || scPools.length > 0
+          ? 'WARN'
+          : 'BLOCKED',
       scallopW.latencyMs,
-      scRateLimited
-        ? `Scallop API 429 (rate-limited); Llama fallback=$${(Number(scallopW.json?.fallback?.tvlUsd ?? scLlamaTvl) / 1e6).toFixed(2)}M`
-        : `Scallop API live HTTP ${scallopW.status}`,
-      { workerStatus: scallopW.status, rateLimited: scRateLimited, hasFallback: Boolean(scallopW.json?.fallback?.tvlUsd) },
+      scPools.length > 0
+        ? `${scPools.length} pools via ${scallopW.json?.source ?? 'rest'}; TVL=$${(scWorkerTvl / 1e6).toFixed(2)}M vs Llama=$${(scLlamaTvl / 1e6).toFixed(2)}M (Δ ${scTvlDelta ?? 'n/a'}%), borrow Δ ${scBorDelta ?? 'n/a'}%`
+        : scRateLimited
+          ? `Scallop API 429 (rate-limited); Llama fallback=$${(Number(scallopW.json?.fallback?.tvlUsd ?? scLlamaTvl) / 1e6).toFixed(2)}M`
+          : `Scallop API HTTP ${scallopW.status}`,
+      { workerStatus: scallopW.status, source: scallopW.json?.source ?? null, poolCount: scPools.length, tvlDeltaPct: scTvlDelta, borrowDeltaPct: scBorDelta },
     );
   })(),
 

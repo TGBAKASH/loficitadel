@@ -51,6 +51,7 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [marginStates, setMarginStates] = React.useState<DeepBookMarginPositionState[]>([]);
   const [scallopPools, setScallopPools] = React.useState<NormalizedScallopPoolRisk[]>([]);
   const [scallopTvlUsd, setScallopTvlUsd] = React.useState<number>(0);
+  const [scallopSource, setScallopSource] = React.useState<string>('scallop_rest');
   const [scallopFallback, setScallopFallback] = React.useState<{ tvlUsd: number; borrowedUsd: number } | null>(null);
   const [naviPools, setNaviPools] = React.useState<NormalizedNaviPoolRisk[]>([]);
   const [aftermathPerps, setAftermathPerps] = React.useState<Array<{
@@ -182,9 +183,10 @@ export const LiquidationIntelPanel: React.FC = () => {
       }
 
       if (scallopRes.status === 'fulfilled') {
-        const sVal = scallopRes.value as { rateLimited?: boolean; fallback?: { tvlUsd?: number; borrowedUsd?: number } | null };
+        const sVal = scallopRes.value as { rateLimited?: boolean; source?: string; fallback?: { tvlUsd?: number; borrowedUsd?: number } | null };
         if (sVal?.rateLimited) {
           setScallopPools([]);
+          setScallopSource('defillama_fallback');
           const fbTvl = Number(sVal.fallback?.tvlUsd ?? 0) || 0;
           const fbBorrow = Number(sVal.fallback?.borrowedUsd ?? 0) || 0;
           if (fbTvl > 0) {
@@ -197,6 +199,7 @@ export const LiquidationIntelPanel: React.FC = () => {
           const parsed = parseScallopMarketRisk(scallopRes.value);
           setScallopPools(parsed.pools);
           setScallopTvlUsd(parsed.totalTvlUsd);
+          setScallopSource(typeof sVal?.source === 'string' ? sVal.source : 'scallop_rest');
           setScallopFallback(null);
         }
       }
@@ -678,7 +681,10 @@ export const LiquidationIntelPanel: React.FC = () => {
           <div className="mb-2 flex items-center justify-between gap-2">
             <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
               <Activity className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              Scallop Lending &amp; Borrow Risk (Live)
+              Scallop Lending &amp; Borrow Risk
+              <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                {scallopSource === 'sui_graphql_onchain' ? 'On-Chain GraphQL' : scallopSource === 'defillama_fallback' ? 'DefiLlama' : 'Live'}
+              </span>
             </h4>
             <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
               {scallopTvlUsd > 0 ? `TVL ${formatUsdCompact(scallopTvlUsd)} · Util · APY` : 'Util · Borrow APY'}
