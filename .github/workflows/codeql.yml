@@ -19,7 +19,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      security-events: write
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +30,15 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
-      - name: Perform CodeQL Analysis
+      - name: Perform CodeQL Analysis (artifact-only on private repo without GHAS)
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: '/language:${{ matrix.language }}'
+          upload: false
+          output: sarif-results
+      - name: Upload CodeQL SARIF artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: sarif-results/
+          retention-days: 14
