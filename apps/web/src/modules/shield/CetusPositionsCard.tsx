@@ -40,6 +40,11 @@ export const CetusPositionsCard: React.FC<{
       .then((res) => {
         if (!ac.signal.aborted) setReport(res);
       })
+      .catch(() => {
+        if (!ac.signal.aborted) {
+          setReport({ status: 'error', positions: [], partialSample: false, error: 'Could not read Cetus positions right now.' });
+        }
+      })
       .finally(() => {
         if (!ac.signal.aborted) setBusy(false);
       });

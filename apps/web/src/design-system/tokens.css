@@ -260,7 +260,7 @@ select:focus-visible {
     radial-gradient(960px 420px at 78% 14%, rgba(124, 196, 223, 0.11), transparent 68%),
     radial-gradient(640px 360px at 84% 72%, rgba(229, 154, 60, 0.08), transparent 72%),
     linear-gradient(180deg, #0b192c 0%, #07101d 60%, #040912 100%);
-  transition: opacity 180ms linear;
+  will-change: opacity;
 }
 html[data-theme='dark'] .dusk-sky-layer {
   opacity: 1;
@@ -331,8 +331,9 @@ html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf {
 /* Screener (#elevation-table at -130m) lives permanently in the Deep Fjord zone
  * so even stopping mid-scroll at --dusk-t = 0.44 keeps >= 11:1 contrast over the 3D Yeti! */
 #elevation-table .glacier-screener-card {
-  background-color: rgba(8, 17, 30, 0.94);
+  background-color: rgba(8, 17, 30, 0.96);
   border: 1px solid rgba(188, 214, 236, 0.18);
+  contain: layout style;
   color: #f2f6fc;
   --text-primary: #f2f6fc;
   --text-secondary: #c0d2e6;
@@ -373,8 +374,20 @@ html[data-theme='light'][data-scrolled-dusk='1'] #elevation-shelf {
   --btn-fg: #f6f8fb;
   --btn-hover: #172b45;
   --accent: #0f5f8c;
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(10px) saturate(120%);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
+}
+/* Drop heavy backdrop blur while actively scrolling so 240-frame canvas scrolls smoothly */
+#elevation-pulse {
+  contain: layout style;
+}
+nav[aria-label="Page sections"] {
+  contain: layout style;
+}
+html[data-scrolling='1'] nav[aria-label="Page sections"],
+html[data-scrolling='1'] .glacier-header {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 /* Lock header child color/bg transitions to 0ms so crossing --dusk-t = 0.46
  * never produces a single mid-transition white-on-white or dark-on-dark frame. */
@@ -446,6 +459,7 @@ html[data-theme='dark'] .glacier-header {
     radial-gradient(880px 380px at 80% 18%, rgba(229, 154, 60, 0.11), transparent 64%),
     radial-gradient(960px 440px at 18% 0%, rgba(124, 196, 223, 0.13), transparent 68%),
     linear-gradient(180deg, #0b1829 0%, #07101d 48%, #050b16 100%);
+  background-color: #07101d;
   color: var(--fjord-text);
   --bg: #0b1829;
   --text-primary: var(--fjord-text);
@@ -693,13 +707,14 @@ html[data-theme='dark'] .glacier-header {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   filter: blur(0);
+  will-change: auto;
 }
 
-/* Smooth daylight -> dusk token transitions for Home bands */
+/* Crisp static Home bands — avoid unnecessary transition work during scroll jumps */
 #elevation-ridge,
 #elevation-shelf,
 #elevation-table {
-  transition: color 360ms ease, background-color 360ms ease, border-color 360ms ease;
+  transition: color 240ms ease, border-color 240ms ease;
 }
 
 /* Frost-spreading / warming cursor surface (selective editorial accent) */
@@ -755,7 +770,7 @@ html[data-theme='dark'] .glacier-header {
   opacity: 1;
   transform: translateX(0);
 }
-@media (hover: none), (max-width: 767px) {
+@media (hover: none), (max-width: 1023px) {
   .row-hover-actions {
     opacity: 1 !important;
     transform: none !important;

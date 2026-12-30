@@ -317,11 +317,22 @@ export const WorldAnchorCallout: React.FC<WorldAnchorCalloutProps> = ({
       el.style.pointerEvents = 'none';
       return;
     }
+    const compact = size.width < 700;
+    const nextClass = compact
+      ? 'absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-full border bg-[#05090F]/88 px-1.5 py-0.5 text-[9px] font-medium text-[#EDF4FC] shadow-lg backdrop-blur-md hover:brightness-125'
+      : 'absolute left-0 top-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-[#05090F]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#EDF4FC] shadow-lg backdrop-blur-md hover:brightness-125';
+    if (el.className !== nextClass) el.className = nextClass;
+    const valEl = valRef.current;
+    if (valEl) valEl.style.display = compact ? 'none' : (value ? 'inline' : 'none');
     anchor.getWorldPosition(projVec);
     projVec.project(camera);
     const inFront = projVec.z >= -1 && projVec.z <= 1;
-    const x = THREE.MathUtils.clamp((projVec.x * 0.5 + 0.5) * size.width, 46, Math.max(46, size.width - 46));
-    const y = THREE.MathUtils.clamp((-projVec.y * 0.5 + 0.5) * size.height, 26, Math.max(26, size.height - 26));
+    const halfW = Math.max(36, Math.ceil((el.offsetWidth || (compact ? 64 : 92)) / 2) + 6);
+    const rightReserve = compact ? 52 : 48; // keep clear of vertical "Agents · 5" drawer tab (w-10 = 40px)
+    const minX = halfW;
+    const maxX = Math.max(minX, size.width - halfW - rightReserve);
+    const x = THREE.MathUtils.clamp((projVec.x * 0.5 + 0.5) * size.width, minX, maxX);
+    const y = THREE.MathUtils.clamp((-projVec.y * 0.5 + 0.5) * size.height, 26, Math.max(26, size.height - 64));
     const rawX = (projVec.x * 0.5 + 0.5) * size.width;
     const rawY = (-projVec.y * 0.5 + 0.5) * size.height;
     const inBounds = rawX >= -60 && rawX <= size.width + 60 && rawY >= -30 && rawY <= size.height + 30;

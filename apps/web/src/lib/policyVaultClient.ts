@@ -1,5 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { SuiGraphQLClient } from '@mysten/sui/graphql';
+import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import { CITADEL_DEPLOYMENTS, CITADEL_TESTNET_DEPLOYMENTS, LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 import { getSuiGraphqlUrl } from './suiTxBuilder';
 
@@ -76,49 +77,25 @@ export async function fetchDemoPolicyVaultLive(): Promise<PolicyVaultLiveState> 
     }
   }`;
   try {
-    const res = await fetch(getSuiGraphqlUrl('testnet'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: qDirect, variables: { id: VAULT.demoPolicyVaultId } }),
-      signal: AbortSignal.timeout(8000),
-    });
-    const json = (await res.json()) as {
-      errors?: Array<{ message?: string }>;
-      data?: {
-        object?: {
-          asMoveObject?: {
-            contents?: {
-              json?: {
-                owner?: string;
-                guardian?: string;
-                posture?: number | string;
-                daily_spend_cap_mist?: string | number;
-                spent_today_mist?: string | number;
-                max_slippage_bps?: number | string;
-                paused?: boolean;
-                rotation_count?: number | string;
-              };
+    const gqlRes = await sharedSuiTransport.graphql<{
+      object?: {
+        asMoveObject?: {
+          contents?: {
+            json?: {
+              owner?: string;
+              guardian?: string;
+              posture?: number | string;
+              daily_spend_cap_mist?: string | number;
+              spent_today_mist?: string | number;
+              max_slippage_bps?: number | string;
+              paused?: boolean;
+              rotation_count?: number | string;
             };
           };
         };
       };
-    };
-    if (!res.ok || (json.errors?.length && !json.data?.object)) {
-      return {
-        live: false,
-        objectId: VAULT.demoPolicyVaultId,
-        owner: '',
-        guardian: '',
-        posture: 0,
-        dailySpendCapMist: '0',
-        spentTodayMist: '0',
-        maxSlippageBps: 0,
-        paused: false,
-        rotationCount: 0,
-        error: json.errors?.[0]?.message ?? `Testnet GraphQL HTTP ${res.status}`,
-      };
-    }
-    const j = json.data?.object?.asMoveObject?.contents?.json;
+    }>('testnet', qDirect, { id: VAULT.demoPolicyVaultId }, { timeoutMs: 8000, maxRetries: 1 });
+    const j = gqlRes.data?.object?.asMoveObject?.contents?.json;
     if (!j) {
       return {
         live: false,
@@ -332,38 +309,23 @@ export async function discoverUserPolicyVaultsLive(
   }`;
 
   try {
-    const res = await fetch(getSuiGraphqlUrl(network), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query,
-        variables: {
-          owner: ownerAddress,
-          policyType: `${pkg}::policy_vault::PolicyVault`,
-          treasuryType: `${pkg}::policy_vault::TreasuryVault`,
-        },
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    const json = (await res.json()) as {
-      errors?: Array<{ message?: string }>;
-      data?: {
-        address?: {
-          policies?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
-          treasuries?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
-        };
+    const gqlRes = await sharedSuiTransport.graphql<{
+      address?: {
+        policies?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
+        treasuries?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
       };
-    };
-    if (!res.ok || (json.errors?.length && !json.data?.address)) {
-      return {
-        vaults: [],
-        treasuryVaults: [],
-        live: false,
-        error: json.errors?.[0]?.message ?? `GraphQL HTTP ${res.status}`,
-      };
-    }
+    }>(
+      network,
+      query,
+      {
+        owner: ownerAddress,
+        policyType: `${pkg}::policy_vault::PolicyVault`,
+        treasuryType: `${pkg}::policy_vault::TreasuryVault`,
+      },
+      { timeoutMs: 8000, maxRetries: 1 },
+    );
 
-    const rawPolicies = json.data?.address?.policies?.nodes ?? [];
+    const rawPolicies = gqlRes.data?.address?.policies?.nodes ?? [];
     const vaults: PolicyVaultLiveState[] = [];
     for (const n of rawPolicies) {
       const j = n.contents?.json;
@@ -382,7 +344,7 @@ export async function discoverUserPolicyVaultsLive(
       });
     }
 
-    const rawTreasuries = json.data?.address?.treasuries?.nodes ?? [];
+    const rawTreasuries = gqlRes.data?.address?.treasuries?.nodes ?? [];
     const treasuryVaults: OwnedTreasuryVaultSummary[] = [];
     for (const n of rawTreasuries) {
       const j = n.contents?.json;

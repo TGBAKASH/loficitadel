@@ -46,10 +46,23 @@ interface AmmTradeRow {
 
 const NOTIONAL_TIERS = [50, 250, 1000, 5000] as const;
 
+function formatAgeShort(iso?: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ago`;
+}
+
 export const AmmCoinDepthPanel: React.FC<{
   coin: DexTokenSpec;
   poolAddressHint?: string;
-}> = ({ coin, poolAddressHint }) => {
+  iconUrl?: string;
+}> = ({ coin, poolAddressHint, iconUrl }) => {
   const [busy, setBusy] = React.useState(false);
   const [interval, setInterval] = React.useState<CandleInterval>('1h');
   const [spotUsd, setSpotUsd] = React.useState(0);
@@ -58,8 +71,14 @@ export const AmmCoinDepthPanel: React.FC<{
   const [activePool, setActivePool] = React.useState(poolAddressHint ?? '');
   const [tiers, setTiers] = React.useState<DepthTierRow[]>([]);
   const [candles, setCandles] = React.useState<OhlcvCandle[]>([]);
-  const [candleSource, setCandleSource] = React.useState('Worker-cached GeckoTerminal OHLCV');
+  const [candleSource, setCandleSource] = React.useState('AMM Candles (GeckoTerminal)');
+  const [candleStatus, setCandleStatus] = React.useState<'idle' | 'ok' | 'stale' | 'rate_limited' | 'unindexed' | 'backup' | 'empty'>('idle');
+  const [candleAsOfIso, setCandleAsOfIso] = React.useState<string | null>(null);
   const [trades, setTrades] = React.useState<AmmTradeRow[]>([]);
+  const [tradesStatus, setTradesStatus] = React.useState<'idle' | 'ok' | 'stale' | 'unindexed' | 'rate_limited' | 'backup' | 'empty'>('idle');
+  const [tradesAsOfIso, setTradesAsOfIso] = React.useState<string | null>(null);
+  const [dexUnavailable, setDexUnavailable] = React.useState(false);
+  const [tiersUnavailableMsg, setTiersUnavailableMsg] = React.useState<string | null>(null);
   const [directVaultSummary, setDirectVaultSummary] = React.useState<{
     poolCount: number;
     quoteCashUsd: number;
@@ -77,28 +96,54 @@ export const AmmCoinDepthPanel: React.FC<{
       '1d': { path: 'day', agg: '1' },
     };
     const spec = tfMap[tf];
-    let rawJson: { data?: { attributes?: { ohlcv_list?: number[][] } } } | null = null;
+    type OhlcvPayload = {
+      data?: { attributes?: { ohlcv_list?: number[][] } };
+      unindexed?: boolean;
+      status?: string;
+      rateLimited?: boolean;
+      stale?: boolean;
+      asOfIso?: string | null;
+      source?: string;
+    };
+    let rawJson: OhlcvPayload | null = null;
+    let usedBackupDirect = false;
+    let edgeBlockedRateLimit = false;
     try {
       const qs = poolAddr
         ? `poolAddress=${encodeURIComponent(poolAddr)}&tf=${tf}`
         : `coinType=${encodeURIComponent(coinType)}&tf=${tf}`;
       const edgeRes = await fetch(`/api/edge/market/pool-ohlcv?${qs}`);
-      if (edgeRes.ok) {
-        rawJson = (await edgeRes.json()) as { data?: { attributes?: { ohlcv_list?: number[][] } } };
-        setCandleSource(`Live AMM Candles (${tf} · Edge cached)`);
+      const hdrStale = edgeRes.headers.get('X-Glacier-Stale') === '1';
+      const hdrAsOf = edgeRes.headers.get('X-Glacier-As-Of');
+      if (edgeRes.status === 429) {
+        edgeBlockedRateLimit = true;
+        rawJson = { rateLimited: true };
+      } else if (edgeRes.status === 404) {
+        rawJson = { unindexed: true, status: 'UNINDEXED' };
+      } else if (edgeRes.ok) {
+        const body = (await edgeRes.json()) as OhlcvPayload;
+        rawJson = {
+          ...body,
+          stale: hdrStale || Boolean(body.stale),
+          asOfIso: hdrAsOf || body.asOfIso || null,
+        };
       }
     } catch {
-      // Vite-only dev preview falls through below
+      // Static Vite dev without Worker falls through below
     }
-    if (!rawJson && poolAddr) {
+    if (!rawJson && !edgeBlockedRateLimit && poolAddr) {
       try {
         const directRes = await fetch(
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddr)}/ohlcv/${spec.path}?aggregate=${spec.agg}&limit=72`,
           { headers: { Accept: 'application/json;version=20230203' } },
         );
+        usedBackupDirect = true;
         if (directRes.ok) {
-          rawJson = (await directRes.json()) as { data?: { attributes?: { ohlcv_list?: number[][] } } };
-          setCandleSource(`Live AMM Candles (${tf} · GeckoTerminal)`);
+          rawJson = (await directRes.json()) as OhlcvPayload;
+        } else if (directRes.status === 404) {
+          rawJson = { unindexed: true, status: 'UNINDEXED' };
+        } else if (directRes.status === 429) {
+          rawJson = { rateLimited: true };
         }
       } catch {
         // leave empty cleanly
@@ -121,7 +166,29 @@ export const AmmCoinDepthPanel: React.FC<{
       }))
       .sort((a, b) => a.bucketStartMs - b.bucketStartMs);
     setCandles(parsed);
-    if (parsed.length === 0) setCandleSource('No live candles returned for this pool right now');
+    setCandleAsOfIso(rawJson?.asOfIso ?? null);
+    if (parsed.length === 0) {
+      if (rawJson?.rateLimited) {
+        setCandleStatus('rate_limited');
+        setCandleSource('Rate-limited — retrying shortly');
+      } else if (rawJson?.unindexed || rawJson?.status === 'UNINDEXED') {
+        setCandleStatus('unindexed');
+        setCandleSource('UNINDEXED — pool not tracked on GeckoTerminal');
+      } else {
+        setCandleStatus('empty');
+        setCandleSource('No live AMM candles returned right now');
+      }
+    } else if (rawJson?.stale) {
+      const age = formatAgeShort(rawJson.asOfIso);
+      setCandleStatus('stale');
+      setCandleSource(`Stale${age ? ` (cached ${age})` : ''} · AMM Candles (${tf})`);
+    } else if (usedBackupDirect || rawJson?.source === 'backup') {
+      setCandleStatus('backup');
+      setCandleSource(`Backup source active · AMM Candles (${tf})`);
+    } else {
+      setCandleStatus('ok');
+      setCandleSource(`Live AMM Candles (${tf} · Edge cached)`);
+    }
   }, []);
 
   const loadAll = React.useCallback(async (targetInterval?: CandleInterval) => {
@@ -129,7 +196,13 @@ export const AmmCoinDepthPanel: React.FC<{
     const tf = targetInterval ?? interval;
     setBusy(true);
     setTiers([]);
+    setTiersUnavailableMsg(null);
+    setDexUnavailable(false);
     setTrades([]);
+    setTradesStatus('idle');
+    setTradesAsOfIso(null);
+    setCandleStatus('idle');
+    setCandleAsOfIso(null);
     setDirectVaultSummary(null);
     setDirectVaultStatus('checking');
     try {
@@ -159,12 +232,13 @@ export const AmmCoinDepthPanel: React.FC<{
         decimals: resolvedDecimals,
         ...(decimalsVerified ? {} : { decimalsUnverified: true }),
       };
-      const px = dexInfo?.priceUsd ?? 0;
-      const quoteUsd = isSui ? 1 : suiPxRes.price > 0 ? suiPxRes.price : 0;
+      const px = dexInfo?.found && dexInfo.priceUsd > 0 ? dexInfo.priceUsd : 0;
+      const quoteUsd = isSui ? 1 : suiPxRes.live && suiPxRes.price > 0 ? suiPxRes.price : 0;
       const resolvedPool = poolAddressHint || dexInfo?.pools?.[0]?.pairAddress || '';
+      setDexUnavailable(!dexInfo?.found);
       setSpotUsd(px);
-      setTotalLiqUsd(dexInfo?.totalLiquidityUsd ?? 0);
-      if (dexInfo?.pools?.[0]?.dexId) setDexId(dexInfo.pools[0].dexId);
+      setTotalLiqUsd(dexInfo?.found && dexInfo.totalLiquidityUsd > 0 ? dexInfo.totalLiquidityUsd : 0);
+      setDexId(dexInfo?.pools?.[0]?.dexId ?? 'unknown');
       setActivePool(resolvedPool);
 
       void loadOhlcv(resolvedPool, coin.coinType, tf, seq);
@@ -198,19 +272,47 @@ export const AmmCoinDepthPanel: React.FC<{
         setDirectVaultStatus('unavailable');
       }
 
-      // Worker-cached executed trade tape (with direct fallback)
+      // Worker-cached executed trade tape (do NOT bypass Edge on HTTP 429!)
       if (resolvedPool && /^0x[0-9a-fA-F]{16,64}$/.test(resolvedPool)) {
         const cleanPool = resolvedPool.toLowerCase();
         const fetchTape = async () => {
-          let trRes = await fetch(`/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(cleanPool)}`).catch(() => null);
+          let trRes: Response | null = null;
+          let usedBackupDirect = false;
+          try {
+            trRes = await fetch(`/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(cleanPool)}`);
+          } catch {
+            trRes = null;
+          }
+          if (trRes && trRes.status === 429) {
+            if (seqRef.current === seq) setTradesStatus('rate_limited');
+            return;
+          }
+          if (trRes && trRes.status === 404) {
+            if (seqRef.current === seq) setTradesStatus('unindexed');
+            return;
+          }
           if (!trRes || !trRes.ok) {
+            usedBackupDirect = true;
             trRes = await fetch(
               `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(cleanPool)}/trades`,
               { headers: { Accept: 'application/json;version=20230203' } },
             ).catch(() => null);
           }
-          if (!trRes || !trRes.ok) return;
+          if (!trRes) return;
+          const hdrStale = trRes.headers.get('X-Glacier-Stale') === '1';
+          const hdrAsOf = trRes.headers.get('X-Glacier-As-Of');
+          if (!trRes.ok) {
+            if (seqRef.current !== seq) return;
+            if (trRes.status === 404) setTradesStatus('unindexed');
+            else if (trRes.status === 429) setTradesStatus('rate_limited');
+            return;
+          }
           const j = (await trRes.json()) as {
+            unindexed?: boolean;
+            status?: string;
+            rateLimited?: boolean;
+            stale?: boolean;
+            asOfIso?: string | null;
             data?: Array<{
               attributes?: {
                 tx_hash?: string;
@@ -223,25 +325,98 @@ export const AmmCoinDepthPanel: React.FC<{
             }>;
           };
           if (seqRef.current !== seq) return;
+          if (j.rateLimited) {
+            setTradesStatus('rate_limited');
+            return;
+          }
+          if (j.unindexed || j.status === 'UNINDEXED') {
+            setTradesStatus('unindexed');
+            return;
+          }
           const list = (j.data ?? []).slice(0, 18).map((item) => {
             const side: 'buy' | 'sell' = String(item.attributes?.kind ?? '').toLowerCase() === 'sell' ? 'sell' : 'buy';
+            const rawPrice =
+              side === 'buy'
+                ? Number(item.attributes?.price_to_in_usd ?? 0)
+                : Number(item.attributes?.price_from_in_usd ?? 0);
+            const rawVol = Number(item.attributes?.volume_in_usd ?? 0);
             return {
               txHash: String(item.attributes?.tx_hash ?? ''),
               side,
-              volumeUsd: Number(item.attributes?.volume_in_usd ?? 0) || 0,
-              priceUsd:
-                side === 'buy'
-                  ? Number(item.attributes?.price_to_in_usd ?? 0) || px
-                  : Number(item.attributes?.price_from_in_usd ?? 0) || px,
+              volumeUsd: Number.isFinite(rawVol) && rawVol > 0 ? rawVol : 0,
+              priceUsd: Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : px,
               timestampIso: String(item.attributes?.block_timestamp ?? ''),
             };
           });
           setTrades(list);
+          setTradesAsOfIso(hdrAsOf || j.asOfIso || null);
+          if (list.length === 0) {
+            setTradesStatus('empty');
+          } else {
+            // Honest fallback: synthesize session candles from live executed pool trades when OHLCV is unavailable/404/429
+            const bucketMs = tf === '1m' ? 60_000 : tf === '5m' ? 300_000 : tf === '15m' ? 900_000 : tf === '4h' ? 14_400_000 : tf === '1d' ? 86_400_000 : 3_600_000;
+            const buckets = new Map<
+              number,
+              {
+                bucketStartMs: number;
+                open: number;
+                high: number;
+                low: number;
+                close: number;
+                volumeBase: number;
+                buyVolumeBase: number;
+                sellVolumeBase: number;
+                tradeCount: number;
+              }
+            >();
+            for (const tr of list) {
+              if (!(tr.priceUsd > 0)) continue;
+              const ts = Date.parse(tr.timestampIso);
+              if (!Number.isFinite(ts) || ts <= 0) continue;
+              const bStart = Math.floor(ts / bucketMs) * bucketMs;
+              const existing = buckets.get(bStart);
+              if (!existing) {
+                buckets.set(bStart, {
+                  bucketStartMs: bStart,
+                  open: tr.priceUsd,
+                  high: tr.priceUsd,
+                  low: tr.priceUsd,
+                  close: tr.priceUsd,
+                  volumeBase: tr.volumeUsd,
+                  buyVolumeBase: tr.side === 'buy' ? tr.volumeUsd : 0,
+                  sellVolumeBase: tr.side === 'sell' ? tr.volumeUsd : 0,
+                  tradeCount: 1,
+                });
+              } else {
+                existing.high = Math.max(existing.high, tr.priceUsd);
+                existing.low = Math.min(existing.low, tr.priceUsd);
+                existing.close = tr.priceUsd;
+                existing.volumeBase += tr.volumeUsd;
+                if (tr.side === 'buy') existing.buyVolumeBase += tr.volumeUsd;
+                else existing.sellVolumeBase += tr.volumeUsd;
+                existing.tradeCount += 1;
+              }
+            }
+            const derived = Array.from(buckets.values()).sort((a, b) => a.bucketStartMs - b.bucketStartMs);
+            if (derived.length > 0) {
+              setCandles((prev) => {
+                if (prev.length > 0) return prev;
+                setCandleSource(`Built from last ${list.length} live trades (${tf})`);
+                setCandleStatus(hdrStale || j.stale ? 'stale' : 'backup');
+                return derived;
+              });
+            }
+            if (hdrStale || j.stale) setTradesStatus('stale');
+            else if (usedBackupDirect) setTradesStatus('backup');
+            else setTradesStatus('ok');
+          }
         };
         void fetchTape();
+      } else {
+        setTradesStatus('unindexed');
       }
 
-      // Live 4-size Buy & Sell AMM Depth Ladder — ALL 4 tiers fired in parallel (4x faster!)
+      // Live 4-size Buy & Sell AMM Depth Ladder — ALL 4 tiers fired in parallel
       if (px > 0 && quoteUsd > 0) {
         const rows = await Promise.all(
           NOTIONAL_TIERS.map(async (usdSize): Promise<DepthTierRow> => {
@@ -275,7 +450,14 @@ export const AmmCoinDepthPanel: React.FC<{
             };
           }),
         );
-        if (seqRef.current === seq) setTiers(rows);
+        if (seqRef.current === seq) {
+          setTiers(rows);
+          if (rows.every((r) => !r.buyOk && !r.sellOk)) {
+            setTiersUnavailableMsg('Live DEX routers did not return quotes right now (rate-limited or thin liquidity).');
+          }
+        }
+      } else {
+        setTiersUnavailableMsg('Spot price unavailable from DexScreener right now — skipping synthetic curve.');
       }
     } finally {
       if (seqRef.current === seq) setBusy(false);
@@ -284,10 +466,13 @@ export const AmmCoinDepthPanel: React.FC<{
 
   React.useEffect(() => {
     void loadAll();
-  }, [coin.coinType]);
+    return () => {
+      seqRef.current += 1;
+    };
+  }, [coin.coinType, poolAddressHint]);
 
   const dexLink = buildOfficialDexSwapUrl(
-    dexId,
+    dexId === 'unknown' ? 'cetus' : dexId,
     SUPPORTED_SWAP_TOKENS[0]!.coinType,
     coin.coinType,
     { fromSymbol: 'SUI', toSymbol: coin.symbol },
@@ -300,7 +485,7 @@ export const AmmCoinDepthPanel: React.FC<{
         style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
       >
         <div className="flex items-center gap-3">
-          <TokenAvatar symbol={coin.symbol} coinType={coin.coinType} size={30} />
+          <TokenAvatar symbol={coin.symbol} coinType={coin.coinType} iconUrl={iconUrl} size={30} />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <strong className="text-sm" style={{ color: 'var(--text-primary)' }}>{coin.symbol} / SUI</strong>
@@ -308,11 +493,31 @@ export const AmmCoinDepthPanel: React.FC<{
                 className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
                 style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-line)' }}
               >
-                LIVE AMM DEPTH CURVE
+                Live AMM Depth Curve
               </span>
+              {candleStatus === 'stale' && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                  Stale{formatAgeShort(candleAsOfIso) ? ` (cached ${formatAgeShort(candleAsOfIso)})` : ''}
+                </span>
+              )}
+              {(candleStatus === 'rate_limited' || tradesStatus === 'rate_limited') && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                  Rate-limited — retrying shortly
+                </span>
+              )}
+              {candleStatus === 'unindexed' && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--surface)', color: 'var(--text-muted)', border: '1px solid var(--line)' }}>
+                  UNINDEXED
+                </span>
+              )}
+              {(candleStatus === 'backup' || tradesStatus === 'backup') && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                  Backup source active
+                </span>
+              )}
             </div>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              No active DeepBook CLOB orderbook — showing real 8-DEX execution curve, pool cash, candles &amp; trades.
+              Not listed on DeepBook CLOB — showing real live DEX execution depth, pool cash, candles &amp; trades.
             </p>
           </div>
         </div>
@@ -365,8 +570,8 @@ export const AmmCoinDepthPanel: React.FC<{
         </div>
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Primary Venue</span>
-          <strong className="text-sm capitalize" style={{ color: 'var(--text-primary)' }}>
-            {dexId.replace(/-sui$/i, '')}
+          <strong className="text-sm capitalize" style={{ color: dexId === 'unknown' ? 'var(--text-muted)' : 'var(--text-primary)' }}>
+            {dexId === 'unknown' ? (dexUnavailable ? 'Unavailable' : '—') : dexId.replace(/-sui$/i, '')}
           </strong>
         </div>
       </div>
@@ -400,23 +605,23 @@ export const AmmCoinDepthPanel: React.FC<{
                 ) : tiers.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-6 text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      No multi-size quote curve available right now.
+                      {tiersUnavailableMsg ?? 'No multi-size quote curve available right now.'}
                     </td>
                   </tr>
                 ) : (
                   tiers.map((t) => (
                     <tr key={t.usdSize} className="tabular-mono">
                       <td className="py-2 font-medium" style={{ color: 'var(--text-primary)' }}>${t.usdSize.toLocaleString()}</td>
-                      <td className="py-2 text-right" style={{ color: 'var(--ok)' }}>
+                      <td className="py-2 text-right" style={{ color: t.buyOk ? 'var(--ok)' : 'var(--text-muted)' }} title={t.buyOk ? `Best route: ${t.buyVenue}` : 'Unavailable'}>
                         {t.buyOk ? formatTokenPriceUsd(t.buyEffUsd) : '—'}
                       </td>
-                      <td className="py-2 text-right" style={{ color: t.buyImpactPct > 2 ? 'var(--danger)' : t.buyImpactPct > 0.7 ? 'var(--warn)' : 'var(--text-secondary)' }}>
+                      <td className="py-2 text-right" style={{ color: !t.buyOk ? 'var(--text-muted)' : t.buyImpactPct > 2 ? 'var(--danger)' : t.buyImpactPct > 0.7 ? 'var(--warn)' : 'var(--text-secondary)' }}>
                         {t.buyOk ? `${t.buyImpactPct >= 0 ? '+' : ''}${t.buyImpactPct}%` : '—'}
                       </td>
-                      <td className="py-2 text-right" style={{ color: 'var(--danger)' }}>
+                      <td className="py-2 text-right" style={{ color: t.sellOk ? 'var(--danger)' : 'var(--text-muted)' }} title={t.sellOk ? `Best route: ${t.sellVenue}` : 'Unavailable'}>
                         {t.sellOk ? formatUsdCompact(t.sellOutUsd) : '—'}
                       </td>
-                      <td className="py-2 text-right" style={{ color: t.sellImpactPct > 2 ? 'var(--danger)' : t.sellImpactPct > 0.7 ? 'var(--warn)' : 'var(--text-secondary)' }}>
+                      <td className="py-2 text-right" style={{ color: !t.sellOk ? 'var(--text-muted)' : t.sellImpactPct > 2 ? 'var(--danger)' : t.sellImpactPct > 0.7 ? 'var(--warn)' : 'var(--text-secondary)' }}>
                         {t.sellOk ? `-${Math.max(0, t.sellImpactPct)}%` : '—'}
                       </td>
                     </tr>
@@ -435,6 +640,15 @@ export const AmmCoinDepthPanel: React.FC<{
           pairLabel={`${coin.symbol}/USD`}
           sourceLabel={candleSource}
           interval={interval}
+          emptyLabel={
+            candleStatus === 'rate_limited'
+              ? 'Rate-limited — retrying shortly'
+              : candleStatus === 'unindexed'
+                ? 'Pool not indexed on GeckoTerminal (UNINDEXED)'
+                : candleStatus === 'empty'
+                  ? 'No live AMM candles returned right now'
+                  : 'Loading live AMM candles…'
+          }
           onIntervalChange={(next) => {
             setInterval(next);
             const seq = ++seqRef.current;
@@ -443,12 +657,34 @@ export const AmmCoinDepthPanel: React.FC<{
         />
       </div>
 
+      {trades.length === 0 && (tradesStatus === 'unindexed' || tradesStatus === 'rate_limited' || tradesStatus === 'empty') && (
+        <div className="rounded-lg px-3 py-2 text-[10.5px]" style={{ background: tradesStatus === 'rate_limited' ? 'var(--warn-bg)' : 'var(--bg)', border: '1px solid var(--line)', color: tradesStatus === 'rate_limited' ? 'var(--warn)' : 'var(--text-muted)' }}>
+          {tradesStatus === 'unindexed'
+            ? 'Recent executed trade tape is not indexed on GeckoTerminal for this pool (UNINDEXED).'
+            : tradesStatus === 'rate_limited'
+              ? 'Rate-limited — retrying shortly for recent executed trades.'
+              : 'No recent executed AMM trades returned for this pool right now.'}
+        </div>
+      )}
+
       {trades.length > 0 && (
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
-          <div className="mb-2 flex items-center justify-between text-[11px]">
-            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Recent Executed Pool Trades ({trades.length})
-            </span>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Recent Executed Pool Trades ({trades.length})
+              </span>
+              {tradesStatus === 'stale' && (
+                <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                  Stale{formatAgeShort(tradesAsOfIso) ? ` (cached ${formatAgeShort(tradesAsOfIso)})` : ''}
+                </span>
+              )}
+              {tradesStatus === 'backup' && (
+                <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                  Backup source active
+                </span>
+              )}
+            </div>
             <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
               {activePool ? `${activePool.slice(0, 8)}…${activePool.slice(-6)}` : 'GeckoTerminal'}
             </span>
@@ -459,8 +695,12 @@ export const AmmCoinDepthPanel: React.FC<{
                 <span style={{ color: tr.side === 'buy' ? 'var(--ok)' : 'var(--danger)' }}>
                   {tr.side.toUpperCase()}
                 </span>
-                <span className="text-right" style={{ color: 'var(--text-primary)' }}>{formatTokenPriceUsd(tr.priceUsd)}</span>
-                <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{formatUsdCompact(tr.volumeUsd)}</span>
+                <span className="text-right" style={{ color: tr.priceUsd > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                  {tr.priceUsd > 0 ? formatTokenPriceUsd(tr.priceUsd) : '—'}
+                </span>
+                <span className="text-right" style={{ color: tr.volumeUsd > 0 ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
+                  {tr.volumeUsd > 0 ? formatUsdCompact(tr.volumeUsd) : '—'}
+                </span>
                 <span className="text-right">
                   {tr.txHash ? (
                     <a

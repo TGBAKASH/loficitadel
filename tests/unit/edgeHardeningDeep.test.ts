@@ -58,29 +58,12 @@ describe('Deepened Cloudflare Edge Worker endpoints', () => {
     expect(json.hasMutableTreasuryCap).toBe(false);
   });
 
-  it('parses human-readable gas, balance deltas and capability warnings from /api/edge/v1/ptb-dryrun', async () => {
+  it('rejects non-canonical BCS bytes and parses GraphQL simulateTransaction gas/deltas/caps from /api/edge/v1/ptb-dryrun', async () => {
     _resetEdgeRateLimiterForTests();
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          result: {
-            effects: {
-              status: { status: 'success' },
-              gasUsed: { computationCost: '1000000', storageCost: '500000', storageRebate: '300000' },
-            },
-            balanceChanges: [
-              { owner: { AddressOwner: '0xabc' }, coinType: '0x2::sui::SUI', amount: '-1200000' },
-            ],
-            objectChanges: [
-              { type: 'mutated', objectType: '0x2::package::UpgradeCap' },
-            ],
-          },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
     const kv = makeKv();
-    const res = await worker.fetch(
+
+    // Non-canonical bytes must be rejected before hitting upstream validators
+    const badRes = await worker.fetch(
       new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/v1/ptb-dryrun', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -88,18 +71,121 @@ describe('Deepened Cloudflare Edge Worker endpoints', () => {
       }),
       makeEnv(kv),
     );
+    expect(badRes.status).toBe(400);
+    const badJson = (await badRes.json()) as { ok: boolean; bcsCanonicalChecked: boolean };
+    expect(badJson.ok).toBe(false);
+    expect(badJson.bcsCanonicalChecked).toBe(true);
+
+    const { Transaction } = await import('@mysten/sui/transactions');
+    const { toBase64 } = await import('@mysten/sui/utils');
+    const sender = '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
+    const tx = new Transaction();
+    tx.setSender(sender);
+    tx.setGasOwner(sender);
+    tx.setGasPrice(1000n);
+    tx.setGasBudget(10_000_000n);
+    tx.setGasPayment([]);
+    tx.setExpiration({ None: true });
+    const z = tx.moveCall({ target: '0x2::coin::zero', typeArguments: ['0x2::sui::SUI'] });
+    tx.transferObjects([z], sender);
+    const validB64 = toBase64(await tx.build());
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            simulateTransaction: {
+              effects: {
+                status: 'SUCCESS',
+                executionError: null,
+                gasEffects: {
+                  gasSummary: { computationCost: 1000000, storageCost: 500000, storageRebate: 300000 },
+                },
+                balanceChanges: {
+                  nodes: [
+                    { owner: { address: sender }, coinType: { repr: '0x2::sui::SUI' }, amount: '-1200000' },
+                  ],
+                },
+                objectChanges: {
+                  nodes: [
+                    {
+                      address: '0xcap1',
+                      idCreated: false,
+                      idDeleted: false,
+                      outputState: { asMoveObject: { contents: { type: { repr: '0x2::package::UpgradeCap' } } } },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const res = await worker.fetch(
+      new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/v1/ptb-dryrun', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ txBytesBase64: validB64, network: 'mainnet' }),
+      }),
+      makeEnv(kv),
+    );
     fetchMock.mockRestore();
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
       ok: boolean;
+      simulationTransport: string;
+      bcsCanonicalChecked: boolean;
       gasSummary: { netGasMist: string };
       riskFlags: string[];
       balanceChanges: Array<{ amountRaw: string }>;
     };
     expect(json.ok).toBe(true);
+    expect(json.simulationTransport).toBe('sui_graphql_simulateTransaction');
+    expect(json.bcsCanonicalChecked).toBe(true);
     expect(json.gasSummary.netGasMist).toBe('1200000');
     expect(json.balanceChanges).toHaveLength(1);
     expect(json.riskFlags[0]).toMatch(/UpgradeCap/);
+  });
+
+  it('returns multi-source prices and omits coins with >15% disagreement on /api/edge/market/prices', async () => {
+    _resetEdgeRateLimiterForTests();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const u = String(input);
+      if (u.includes('coins.llama.fi')) {
+        return new Response(
+          JSON.stringify({
+            coins: {
+              'sui:0x2::sui::SUI': { price: 0.56, timestamp: nowSec },
+              'sui:0xbad::spoof::SP': { price: 1.0, timestamp: nowSec },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u.includes('dexscreener.com')) {
+        return new Response(
+          JSON.stringify([
+            { chainId: 'sui', baseToken: { address: '0x2::sui::SUI' }, priceUsd: '0.558', liquidity: { usd: 500000 } },
+            { chainId: 'sui', baseToken: { address: '0xbad::spoof::SP' }, priceUsd: '0.40', liquidity: { usd: 12000 } },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ data: { amount: '0.559' } }), { status: 200 });
+    });
+    const res = await worker.fetch(
+      new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/market/prices?coins=0x2::sui::SUI,0xbad::spoof::SP'),
+      makeEnv(makeKv()),
+    );
+    fetchMock.mockRestore();
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as { prices: Record<string, { priceUsd: number }>; disagreements: string[] };
+    expect(j.disagreements).toContain('0xbad::spoof::SP');
+    expect(Object.keys(j.prices)).toHaveLength(1);
+    expect(Object.values(j.prices)[0]!.priceUsd).toBeCloseTo(0.56, 2);
   });
 
   it('records rolling OI snapshots via scheduled() and serves them from /api/edge/intel/oi-history', async () => {

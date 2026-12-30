@@ -42,8 +42,10 @@ export const WellspringPanel: React.FC = () => {
   const [donateCoin, setDonateCoin] = React.useState<'SUI' | 'LOFI' | 'USDC'>('SUI');
   const [liveSuiUsd, setLiveSuiUsd] = React.useState<number>(0);
   const [liveLofiUsd, setLiveLofiUsd] = React.useState<number>(0);
+  const [priceLoading, setPriceLoading] = React.useState(true);
   const [liveTreasurySui, setLiveTreasurySui] = React.useState<string | null>(null);
   const [liveLedger, setLiveLedger] = React.useState<FoundationLiveSnapshot | null>(null);
+  const [ledgerLoading, setLedgerLoading] = React.useState(true);
   const [dryRunNote, setDryRunNote] = React.useState<string | null>(null);
   const [dryRunning, setDryRunning] = React.useState(false);
   const networkMode = useCitadelStore((s) => s.networkMode);
@@ -59,19 +61,30 @@ export const WellspringPanel: React.FC = () => {
   React.useEffect(() => {
     let alive = true;
     const net = networkMode === 'testnet' ? 'testnet' : 'mainnet';
+    setPriceLoading(true);
+    setLedgerLoading(true);
     void Promise.all([
       fetchLiveSuiUsdPrice(),
       fetchDexScreenerTokenDirect(LOFI_COIN_TYPE),
-    ]).then(([suiPx, lofiInfo]) => {
-      if (!alive) return;
-      const suiUsd = suiPx.live && suiPx.price > 0 ? suiPx.price : 0;
-      const lofiUsd = lofiInfo?.found && lofiInfo.priceUsd > 0 ? lofiInfo.priceUsd : 0;
-      if (suiUsd > 0) setLiveSuiUsd(suiUsd);
-      if (lofiUsd > 0) setLiveLofiUsd(lofiUsd);
-      void fetchLiveFoundationLedger(net, 10, { suiUsd, lofiUsd }).then((snap) => {
-        if (alive) setLiveLedger(snap);
+    ])
+      .then(([suiPx, lofiInfo]) => {
+        if (!alive) return;
+        const suiUsd = suiPx.live && suiPx.price > 0 ? suiPx.price : 0;
+        const lofiUsd = lofiInfo?.found && lofiInfo.priceUsd > 0 ? lofiInfo.priceUsd : 0;
+        if (suiUsd > 0) setLiveSuiUsd(suiUsd);
+        if (lofiUsd > 0) setLiveLofiUsd(lofiUsd);
+        setPriceLoading(false);
+        return fetchLiveFoundationLedger(net, 10, { suiUsd, lofiUsd }).then((snap) => {
+          if (alive) setLiveLedger(snap);
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) {
+          setPriceLoading(false);
+          setLedgerLoading(false);
+        }
       });
-    });
     return () => {
       alive = false;
     };
@@ -84,8 +97,11 @@ export const WellspringPanel: React.FC = () => {
       fetchLiveSuiUsdPrice(),
     ]);
     if (direct.live && direct.summary) {
-      const usdEst = (direct.summary.suiBalance * suiPrice.price).toFixed(2);
-      setLiveTreasurySui(`${direct.summary.suiBalance.toFixed(2)} SUI (~$${usdEst} USD · ${direct.summary.totalSampledTxs} recent txs · ${direct.dataOrigin})`);
+      const usdPart =
+        suiPrice.live && suiPrice.price > 0
+          ? `~$${(direct.summary.suiBalance * suiPrice.price).toFixed(2)} USD · `
+          : '';
+      setLiveTreasurySui(`${direct.summary.suiBalance.toFixed(2)} SUI (${usdPart}${direct.summary.totalSampledTxs} recent txs · ${direct.dataOrigin})`);
       pushToast({ tone: 'success', title: `LIVE Treasury (${net})`, message: `${direct.summary.suiBalance.toFixed(2)} SUI read via Sui GraphQL.` });
       return;
     }
@@ -94,14 +110,15 @@ export const WellspringPanel: React.FC = () => {
       setLiveTreasurySui(`${res.summary.suiBalance.toFixed(2)} SUI (${res.summary.totalSampledTxs} recent txs · ${res.dataOrigin})`);
       pushToast({ tone: 'success', title: `Live Treasury (${net})`, message: `${res.summary.suiBalance.toFixed(2)} SUI verified read-only.` });
     } else {
-      setLiveTreasurySui('Sui GraphQL unreachable — displaying verified benchmark metrics.');
+      setLiveTreasurySui('Sui GraphQL unreachable — live balance unavailable right now.');
     }
   };
 
   const handleTestnetDryRun = async () => {
     setDryRunning(true);
     const probeSui = 0.1;
-    setDryRunNote(`Building Testnet probe (${probeSui} SUI, capped for faucet safety) & simulating via Sui Testnet GraphQL…`);
+    const senderNote = walletAddress ? 'connected wallet' : 'public Testnet probe sender (no wallet connected)';
+    setDryRunNote(`Simulating Testnet probe (${probeSui} SUI) using ${senderNote}…`);
     try {
       const sender = walletAddress ?? '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
       const mist = BigInt(Math.round(probeSui * 1e9));
@@ -147,6 +164,14 @@ export const WellspringPanel: React.FC = () => {
   };
 
   const handleFireDonationAndCert = () => {
+    if (liters <= 0) {
+      pushToast({
+        tone: 'warning',
+        title: 'Live Price Needed',
+        message: 'Wait for a live token price before generating an estimate certificate.',
+      });
+      return;
+    }
     const suiEquivalent =
       donateCoin === 'SUI'
         ? donateSui
@@ -180,7 +205,7 @@ export const WellspringPanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="LOFI FOUNDATION · VERIFIED TREASURY"
+        eyebrow="LOFI FOUNDATION · PUBLIC TREASURY"
         title={translate(locale, 'wellspring.title')}
         subtitle={translate(locale, 'wellspring.subtitle')}
         variant="aqua"
@@ -189,9 +214,10 @@ export const WellspringPanel: React.FC = () => {
           <ArcticImagePlate
             src="/arctic/glacier_ridge_dusk.webp"
             alt="Arctic glacier freshwater basin in twilight"
-            caption="From glacier watersheds to solar boreholes — transparent on-chain impact accounting."
+            caption="Solar water wells funded across 5 regions — public treasury receipts on Sui."
             meta="5 ACTIVE REGIONS"
-            aspectClass="aspect-[21/7]"
+            aspectClass="aspect-[16/9]"
+            className="max-w-xl"
           />
         </div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -200,36 +226,50 @@ export const WellspringPanel: React.FC = () => {
             label="0xb1a9…69c"
             explorerUrl={`https://suiscan.xyz/mainnet/account/${LOFI_FOUNDATION_TREASURY}`}
           />
-          <button
-            type="button"
-            onClick={() => void handleCheckLiveTreasury()}
-            className="btn-secondary rounded-[4px] px-2.5 py-1 text-[10px] font-medium"
-          >
-            Live Balance
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowCutaway(!showCutaway);
-              acousticDirector.playWaterDrop();
-            }}
-            className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
-          >
-            <Sun className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} />
-            {showCutaway ? 'Earth Globe' : 'Solar Cutaway'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCheckLiveTreasury()}
+              className="btn-secondary rounded-[4px] px-2.5 py-1 text-[10px] font-medium"
+            >
+              Live Balance
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowCutaway(!showCutaway);
+                acousticDirector.playWaterDrop();
+              }}
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium"
+            >
+              <Sun className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} />
+              {showCutaway ? 'Earth Globe' : 'Solar Cutaway'}
+            </button>
+          </div>
         </div>
         {liveTreasurySui && <p className="tabular-mono mb-2 text-[10px]" style={{ color: 'var(--ok)' }}>{liveTreasurySui}</p>}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <TelemetryMetric label="Raised (Reported)" value={`$${(FOUNDATION_BENCHMARKS.totalRaisedUsd / 1000).toFixed(0)}K+`} accent="aqua" caption="Historical milestone" />
           <TelemetryMetric label="Lives (Reported)" value={`${(FOUNDATION_BENCHMARKS.livesImpacted / 1000).toFixed(0)}K+`} accent="ice" caption="Historical milestone" />
-          <TelemetryMetric
-            label="Treasury (Live SUI)"
-            value={liveLedger ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI` : '—'}
-            accent="gold"
-            caption={liveLedger ? `+$${Number(liveLedger.usdcBalance).toFixed(2)} USDC · ex. wWAL` : undefined}
-          />
+          <div className="col-span-2 sm:col-span-1">
+            <TelemetryMetric
+              label="Treasury (Live SUI)"
+              value={
+                liveLedger && Number.isFinite(Number(liveLedger.suiBalance))
+                  ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI`
+                  : ledgerLoading
+                    ? 'Loading…'
+                    : 'Unavailable'
+              }
+              accent="gold"
+              caption={
+                liveLedger && Number.isFinite(Number(liveLedger.usdcBalance))
+                  ? `+$${Number(liveLedger.usdcBalance).toFixed(2)} USDC · ex. wWAL`
+                  : undefined
+              }
+            />
+          </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px]" style={{ color: 'var(--text-muted)' }}>
           <a href="https://www.lofifoundation.com/project" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: 'var(--accent)' }}>
@@ -311,8 +351,10 @@ export const WellspringPanel: React.FC = () => {
         <div className="mb-1 flex justify-between text-xs">
           <span style={{ color: 'var(--text-secondary)' }}>Contribution ({donateCoin})</span>
           <span className="tabular-mono font-medium" style={{ color: 'var(--ok)' }}>
-            {donateSui} {donateCoin} ≈ {liters > 0 ? `${liters.toLocaleString()} L` : 'awaiting live price'}
+            {donateSui} {donateCoin} ≈ {liters > 0 ? `${liters.toLocaleString()} L` : priceLoading ? 'loading live price…' : 'price unavailable'}
             {donateCoin === 'SUI' && liveSuiUsd > 0 ? ` ($${(donateSui * liveSuiUsd).toFixed(2)})` : ''}
+            {donateCoin === 'LOFI' && liveLofiUsd > 0 ? ` ($${(donateSui * liveLofiUsd).toFixed(2)})` : ''}
+            {donateCoin === 'USDC' ? ` ($${donateSui.toFixed(2)})` : ''}
           </span>
         </div>
         <input
@@ -320,7 +362,7 @@ export const WellspringPanel: React.FC = () => {
           min={1}
           max={250}
           value={donateSui}
-          aria-label="Clean-water donation contribution in SUI"
+          aria-label={`Clean-water contribution amount in ${donateCoin}`}
           onChange={(e) => setDonateSui(Number(e.target.value))}
           className="w-full"
           style={{ accentColor: 'var(--ok)' }}
@@ -352,7 +394,7 @@ export const WellspringPanel: React.FC = () => {
                 metadataSummary: {
                   Amount: `${donateSui} ${donateCoin}`,
                   Site: `${site.region}, ${site.country}`,
-                  EstLiters: `${liters.toLocaleString()} L`,
+                  EstLiters: liters > 0 ? `${liters.toLocaleString()} L` : 'Unavailable (no live price)',
                 },
                 buildTx: async (senderAddress) => {
                   const built = await buildDirectWaterDonationPtb(
@@ -400,7 +442,7 @@ export const WellspringPanel: React.FC = () => {
           <div className="mt-3 space-y-1 border-t pt-2.5" style={{ borderColor: 'var(--line)' }}>
             <div className="flex items-center justify-between text-[10px]">
               <span className="uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
-                Verified {liveLedger.network} Treasury Receipts (SUI {liveLedger.suiBalance})
+                Verified {liveLedger.network} Treasury Receipts ({Number.isFinite(Number(liveLedger.suiBalance)) ? `${Number(liveLedger.suiBalance).toLocaleString(undefined, { maximumFractionDigits: 2 })} SUI` : liveLedger.suiBalance})
               </span>
               <span className="tabular-mono" style={{ color: 'var(--ok)' }}>{liveLedger.dataOrigin}</span>
             </div>

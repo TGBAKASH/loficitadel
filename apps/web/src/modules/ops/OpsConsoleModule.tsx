@@ -106,7 +106,7 @@ export const OpsConsolePanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="LOOPBACK-GATED ISOLATION MONITOR"
+        eyebrow="SYSTEM HEALTH & STATUS"
         title={translate(locale, 'ops.title')}
         subtitle={translate(locale, 'ops.subtitle')}
         variant="elevated"
@@ -199,7 +199,7 @@ export const OpsConsolePanel: React.FC = () => {
             CSP · Strict Allowlist
           </div>
           <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
-            Direct Sui · GraphQL
+            Sui Network · Live
           </div>
           <div className="tabular-mono rounded-[4px] border px-2 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}>
             API · {IS_GATEWAY_CONFIGURED ? 'Configured' : 'Browser-only'}
@@ -216,7 +216,7 @@ export const OpsConsolePanel: React.FC = () => {
           </p>
           <div className="grid grid-cols-1 gap-1 text-[10.5px] sm:grid-cols-2">
             {[
-              { name: 'Sui GraphQL / gRPC Caps & OTW', status: 'LIVE MAINNET', color: 'var(--ok)' },
+              { name: 'Coin Caps & OTW Checks', status: 'LIVE MAINNET', color: 'var(--ok)' },
               { name: 'Pre-Sign PTB Firewall', status: 'LIVE VALIDATOR DRY-RUN', color: 'var(--ok)' },
               { name: 'Storage Fund Rent Refund (0% fee)', status: 'LIVE MAINNET BUILDER', color: 'var(--ok)' },
               { name: '5-Step Checker & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },

@@ -441,7 +441,7 @@ export const IncineratorPanel: React.FC = () => {
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Paste any 0x... Sui wallet address"
+            placeholder="Paste 0x... wallet address"
             className="tabular-mono min-w-0 flex-1 rounded-[4px] px-3 py-2 text-xs outline-none"
             style={{ background: 'var(--glass-inset)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
             aria-label="Sui wallet address to scan for storage rebates"
@@ -990,7 +990,7 @@ export const IncineratorPanel: React.FC = () => {
                             variant: 'ghost',
                             icon: <Copy className="h-3 w-3" />,
                             onClick: () => {
-                              void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64);
+                              void navigator.clipboard?.writeText(dryRunReceipt.txBytesB64).catch(() => {});
                               pushToast({ tone: 'info', title: 'Copied unsigned transaction bytes' });
                             },
                           },

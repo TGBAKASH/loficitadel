@@ -15,10 +15,137 @@ import { padSuiHex64 } from './protocolRegistry.js';
 export const GECKOTERMINAL_API_BASE = 'https://api.geckoterminal.com/api/v2';
 const GECKO_ACCEPT = 'application/json;version=20230203';
 const GECKO_CACHE_TTL_MS = 180_000;
-const GECKO_COOLDOWN_MS = 15_000;
+const GECKO_STALE_MAX_AGE_MS = 24 * 3_600_000;
+const GECKO_DEFAULT_COOLDOWN_MS = 30_000;
+const GECKO_MIN_DIRECT_SPACING_MS = 2_200; // <= 27 req/min, safely under GeckoTerminal's ~30/min free cap
+const GECKO_5XX_THRESHOLD = 3;
+const GECKO_5XX_WINDOW_MS = 60_000;
 const GECKO_STORAGE_PREFIX = 'glacier-gt-v1:';
+const GECKO_STALE_STORAGE_PREFIX = 'glacier-gt-stale-v1:';
 const GECKO_POOL_TAPE_PREFIX = 'glacier-gt-tape-v1:';
+const GECKO_POOL_TAPE_STALE_PREFIX = 'glacier-gt-tape-stale-v1:';
+const GECKO_MAX_DIRECT_INFLOW_FALLBACKS = 12;
+
+type GeckoEndpointGroup = 'trades' | 'ohlcv' | 'other';
+
+function geckoEndpointGroup(url: string): GeckoEndpointGroup {
+  if (url.includes('/trades')) return 'trades';
+  if (url.includes('/ohlcv')) return 'ohlcv';
+  return 'other';
+}
+
+const geckoCooldownByGroup = new Map<GeckoEndpointGroup, number>();
 let geckoCooldownUntil = 0;
+let geckoConsecutiveErrors = 0;
+let geckoLastErrorAtMs = 0;
+let geckoLastDirectFetchAtMs = 0;
+let geckoDirectChain: Promise<void> = Promise.resolve();
+
+function getGroupCooldownUntil(group: GeckoEndpointGroup): number {
+  return geckoCooldownByGroup.get(group) ?? 0;
+}
+
+function setGroupCooldown(group: GeckoEndpointGroup, untilMs: number): void {
+  geckoCooldownByGroup.set(group, untilMs);
+  geckoCooldownUntil = Math.max(geckoCooldownUntil, untilMs);
+}
+
+function parseGeckoRetryAfterSec(res: Response | null, fallbackSec = 30): number {
+  const raw = res?.headers.get('Retry-After')?.trim();
+  if (!raw) return fallbackSec;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return Math.min(120, Math.max(15, Math.ceil(n)));
+  const dt = Date.parse(raw);
+  if (Number.isFinite(dt)) {
+    const delta = Math.ceil((dt - Date.now()) / 1000);
+    if (delta > 0) return Math.min(120, Math.max(15, delta));
+  }
+  return fallbackSec;
+}
+
+function recordGeckoFailure(status: number, res: Response | null, group: GeckoEndpointGroup = 'other'): number {
+  const now = Date.now();
+  if (status === 429) {
+    const sec = parseGeckoRetryAfterSec(res, Math.ceil(GECKO_DEFAULT_COOLDOWN_MS / 1000));
+    setGroupCooldown(group, now + sec * 1000);
+    return sec;
+  }
+  geckoConsecutiveErrors = now - geckoLastErrorAtMs <= GECKO_5XX_WINDOW_MS ? geckoConsecutiveErrors + 1 : 1;
+  geckoLastErrorAtMs = now;
+  if (geckoConsecutiveErrors >= GECKO_5XX_THRESHOLD) {
+    setGroupCooldown(group, now + 20_000);
+    return 20;
+  }
+  return 0;
+}
+
+function recordGeckoSuccess(): void {
+  geckoConsecutiveErrors = 0;
+}
+
+export function getGeckoRateLimitStatus(): {
+  isRateLimited: boolean;
+  cooldownUntilMs: number;
+  retryAfterSec: number;
+} {
+  const remMs = Math.max(0, geckoCooldownUntil - Date.now());
+  return {
+    isRateLimited: remMs > 0,
+    cooldownUntilMs: geckoCooldownUntil,
+    retryAfterSec: Math.ceil(remMs / 1000),
+  };
+}
+
+/**
+ * Serialized global pacer for ALL direct browser calls to `api.geckoterminal.com`.
+ * Enforces `>= 2,200 ms` between requests (<= 27/min) so parallel UI widgets never burst 429s.
+ * Cooldowns are scoped per endpoint group (`trades`, `ohlcv`, `other`) so a `429` on `/trades`
+ * never cancels its paired `/ohlcv/` candle lookup.
+ */
+async function scheduleGeckoDirectFetch(
+  url: string,
+  signal: AbortSignal,
+): Promise<Response | null> {
+  const group = geckoEndpointGroup(url);
+  let release!: () => void;
+  const prev = geckoDirectChain;
+  geckoDirectChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prev;
+  try {
+    if (signal.aborted || Date.now() < getGroupCooldownUntil(group)) return null;
+    const waitMs = Math.max(0, geckoLastDirectFetchAtMs + GECKO_MIN_DIRECT_SPACING_MS - Date.now());
+    if (waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, waitMs);
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+    }
+    if (signal.aborted || Date.now() < getGroupCooldownUntil(group)) return null;
+    geckoLastDirectFetchAtMs = Date.now();
+    const res = await fetch(url, { headers: { Accept: GECKO_ACCEPT }, signal }).catch(() => null);
+    if (!res) {
+      recordGeckoFailure(0, null, group);
+      return null;
+    }
+    if (res.status === 429 || res.status >= 500) {
+      recordGeckoFailure(res.status, res, group);
+    } else if (res.ok || res.status === 404) {
+      recordGeckoSuccess();
+    }
+    return res;
+  } finally {
+    release();
+  }
+}
 
 /**
  * Anti-spoof sanity filter for Sui launch/discovery lists:
@@ -39,12 +166,17 @@ export interface PoolTradesInflowSnapshot {
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
   readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
-  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
+  readonly retryAfterSec?: number;
+  readonly upstreamStatus?: number;
   readonly rateLimited?: boolean;
   readonly fetchedAtMs: number;
 }
 
 const poolTapeSnapCache = new Map<string, { at: number; data: PoolTradesInflowSnapshot }>();
+const poolTapeStaleCache = new Map<string, { at: number; data: PoolTradesInflowSnapshot }>();
 
 function readPoolTapeSnap(poolAddress: string): PoolTradesInflowSnapshot | null {
   const key = poolAddress.trim().toLowerCase();
@@ -65,124 +197,271 @@ function readPoolTapeSnap(poolAddress: string): PoolTradesInflowSnapshot | null 
   return null;
 }
 
-function writePoolTapeSnap(snap: PoolTradesInflowSnapshot): void {
-  const key = snap.poolAddress.trim().toLowerCase();
-  const entry = { at: Date.now(), data: snap };
-  poolTapeSnapCache.set(key, entry);
+function readPoolTapeStale(poolAddress: string): PoolTradesInflowSnapshot | null {
+  const key = poolAddress.trim().toLowerCase();
+  const mem = poolTapeStaleCache.get(key);
+  if (mem && Date.now() - mem.at < GECKO_STALE_MAX_AGE_MS && mem.data.totalTradesSampled > 0) return mem.data;
   try {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(`${GECKO_POOL_TAPE_PREFIX}${key}`, JSON.stringify(entry));
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${GECKO_POOL_TAPE_STALE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: number; data?: PoolTradesInflowSnapshot };
+    if (
+      typeof parsed.at === 'number' &&
+      parsed.data &&
+      parsed.data.totalTradesSampled > 0 &&
+      Date.now() - parsed.at < GECKO_STALE_MAX_AGE_MS
+    ) {
+      poolTapeStaleCache.set(key, { at: parsed.at, data: parsed.data });
+      return parsed.data;
     }
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writePoolTapeSnap(snap: PoolTradesInflowSnapshot): void {
+  if (snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR' || snap.rateLimited) return;
+  const key = snap.poolAddress.trim().toLowerCase();
+  const now = Date.now();
+  const enriched: PoolTradesInflowSnapshot = {
+    ...snap,
+    asOfIso: snap.asOfIso ?? new Date(snap.fetchedAtMs || now).toISOString(),
+  };
+  if (!snap.stale) {
+    const entry = { at: now, data: enriched };
+    poolTapeSnapCache.set(key, entry);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(`${GECKO_POOL_TAPE_PREFIX}${key}`, JSON.stringify(entry));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  if (enriched.totalTradesSampled > 0) {
+    const staleEntry = { at: enriched.fetchedAtMs || now, data: enriched };
+    poolTapeStaleCache.set(key, staleEntry);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(`${GECKO_POOL_TAPE_STALE_PREFIX}${key}`, JSON.stringify(staleEntry));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
   }
 }
 
 /**
- * Fetches ONLY `/pools/{poolAddress}/trades` (1 upstream call instead of 2 — cuts GeckoTerminal
- * burst usage in half!) with per-pool sessionStorage caching and single 429 retry honoring Retry-After.
+ * Fetches `/pools/{poolAddress}/trades` via Edge cache first, then strictly-paced direct
+ * browser fallback (`>= 2.2s` spacing, <= 27/min, zero instant retries on 429).
+ * Falls back honestly to last-good stale snapshot (`stale: true`, `asOfIso`) or explicit
+ * `RATE_LIMITED` / `UPSTREAM_ERROR` / `QUIET_ZERO_TRADES` / `UNINDEXED` status.
  */
 export async function fetchPoolTradesTapeOnly(
   poolAddress: string,
-  options?: { signal?: AbortSignal; timeoutMs?: number },
+  options?: { signal?: AbortSignal; timeoutMs?: number; skipEdge?: boolean },
 ): Promise<PoolTradesInflowSnapshot | null> {
   const clean = poolAddress.trim().toLowerCase();
   if (!/^0x[0-9a-f]{16,64}$/.test(clean)) return null;
   const cached = readPoolTapeSnap(clean);
   if (cached) return cached;
+  const staleHit = readPoolTapeStale(clean);
 
-  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
+  const staleOrStatus = (
+    status: 'RATE_LIMITED' | 'UPSTREAM_ERROR',
+    retryAfterSec?: number,
+    upstreamStatus?: number,
+  ): PoolTradesInflowSnapshot => {
+    if (staleHit) {
+      return {
+        ...staleHit,
+        stale: true,
+        asOfIso: staleHit.asOfIso ?? new Date(staleHit.fetchedAtMs).toISOString(),
+        ...(status === 'RATE_LIMITED' ? { rateLimited: true } : {}),
+        ...(retryAfterSec ? { retryAfterSec } : {}),
+        ...(upstreamStatus ? { upstreamStatus } : {}),
+      };
+    }
+    const now = Date.now();
+    return {
+      poolAddress: clean,
+      buyVolumeUsd: 0,
+      sellVolumeUsd: 0,
+      netInflowUsd: 0,
+      totalTradesSampled: 0,
+      status,
+      stale: false,
+      asOfIso: new Date(now).toISOString(),
+      ...(status === 'RATE_LIMITED' ? { rateLimited: true } : {}),
+      ...(retryAfterSec ? { retryAfterSec } : {}),
+      ...(upstreamStatus ? { upstreamStatus } : {}),
+      fetchedAtMs: now,
+    };
+  };
+
+  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 12_000);
   try {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      let res: Response | null = null;
-      let edgeRateLimited = false;
-      if (typeof window !== 'undefined') {
-        try {
-          const edgeRes = await fetch(
-            `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(clean)}`,
-            { headers: { Accept: 'application/json' }, signal },
-          );
-          if (edgeRes.ok) res = edgeRes;
-          else if (edgeRes.status === 429) edgeRateLimited = true;
-        } catch {
-          // Dev server without Worker falls through to direct fetch
+    let res: Response | null = null;
+    if (!options?.skipEdge && typeof window !== 'undefined') {
+      try {
+        const edgeRes = await fetch(
+          `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(clean)}`,
+          { headers: { Accept: 'application/json' }, signal },
+        );
+        if (edgeRes.ok) {
+          const edgeJson = (await edgeRes.json()) as {
+            data?: RawGeckoTradeItem[];
+            rateLimited?: boolean;
+            unindexed?: boolean;
+            status?: string;
+            retryAfterSec?: number;
+          };
+          const edgeStale = edgeRes.headers.get('X-Glacier-Stale') === '1';
+          const edgeAsOf = edgeRes.headers.get('X-Glacier-As-Of') ?? new Date().toISOString();
+          if (edgeJson.unindexed || edgeJson.status === 'UNINDEXED') {
+            const snap: PoolTradesInflowSnapshot = {
+              poolAddress: clean,
+              buyVolumeUsd: 0,
+              sellVolumeUsd: 0,
+              netInflowUsd: 0,
+              totalTradesSampled: 0,
+              status: 'UNINDEXED',
+              stale: false,
+              asOfIso: edgeAsOf,
+              fetchedAtMs: Date.now(),
+            };
+            writePoolTapeSnap(snap);
+            return snap;
+          }
+          if (!edgeJson.rateLimited && Array.isArray(edgeJson.data)) {
+            if (edgeJson.data.length === 0) {
+              const snap: PoolTradesInflowSnapshot = {
+                poolAddress: clean,
+                buyVolumeUsd: 0,
+                sellVolumeUsd: 0,
+                netInflowUsd: 0,
+                totalTradesSampled: 0,
+                venueSource: 'gecko_primary',
+                status: 'QUIET_ZERO_TRADES',
+                stale: edgeStale,
+                asOfIso: edgeAsOf,
+                fetchedAtMs: Date.now(),
+              };
+              writePoolTapeSnap(snap);
+              return snap;
+            }
+            const analysis = analyzeExecutedPoolTrades(edgeJson.data);
+            const snap: PoolTradesInflowSnapshot = {
+              poolAddress: clean,
+              buyVolumeUsd: Number(analysis.buyVolumeUsd.toFixed(2)),
+              sellVolumeUsd: Number(analysis.sellVolumeUsd.toFixed(2)),
+              netInflowUsd: Number((analysis.buyVolumeUsd - analysis.sellVolumeUsd).toFixed(2)),
+              totalTradesSampled: analysis.totalTrades,
+              venueSource: 'gecko_primary',
+              status: 'OK',
+              stale: edgeStale,
+              asOfIso: edgeAsOf,
+              fetchedAtMs: Date.now(),
+            };
+            writePoolTapeSnap(snap);
+            return snap;
+          }
+          // Edge explicitly responded RATE_LIMITED — return stale snapshot or honest RATE_LIMITED
+          // without hitting GeckoTerminal directly from the browser (its 429 omits CORS headers).
+          return staleOrStatus('RATE_LIMITED', edgeJson.retryAfterSec ?? 45, 429);
         }
+      } catch {
+        // Dev server without Worker falls through to paced direct fetch
       }
-      if (edgeRateLimited) {
-        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-        return {
-          poolAddress: clean,
-          buyVolumeUsd: 0,
-          sellVolumeUsd: 0,
-          netInflowUsd: 0,
-          totalTradesSampled: 0,
-          rateLimited: true,
-          fetchedAtMs: Date.now(),
-        };
+    }
+
+    if (Date.now() < getGroupCooldownUntil('trades')) {
+      return staleOrStatus('RATE_LIMITED', Math.ceil((getGroupCooldownUntil('trades') - Date.now()) / 1000), 429);
+    }
+
+    res = await scheduleGeckoDirectFetch(
+      `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${clean}/trades`,
+      signal,
+    );
+    if (!res) {
+      if (Date.now() < getGroupCooldownUntil('trades')) {
+        return staleOrStatus('RATE_LIMITED', Math.ceil((getGroupCooldownUntil('trades') - Date.now()) / 1000), 429);
       }
-      if (!res) {
-        res = await fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${clean}/trades`, {
-          headers: { Accept: GECKO_ACCEPT },
-          signal,
-        }).catch(() => null);
-      }
-      if (res && res.status === 429 && attempt === 0) {
-        const ra = Number(res.headers.get('Retry-After') ?? '2');
-        const waitMs = Math.min(4500, Math.max(1200, (Number.isFinite(ra) ? ra : 2) * 1000));
-        await new Promise((r) => setTimeout(r, waitMs));
-        if (signal.aborted) return null;
-        continue;
-      }
-      if (!res || res.status === 429) {
-        return {
-          poolAddress: clean,
-          buyVolumeUsd: 0,
-          sellVolumeUsd: 0,
-          netInflowUsd: 0,
-          totalTradesSampled: 0,
-          rateLimited: true,
-          fetchedAtMs: Date.now(),
-        };
-      }
-      if (!res.ok) return null;
-      const json = (await res.json()) as { data?: RawGeckoTradeItem[]; rateLimited?: boolean };
-      if (json.rateLimited) {
-        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-        return {
-          poolAddress: clean,
-          buyVolumeUsd: 0,
-          sellVolumeUsd: 0,
-          netInflowUsd: 0,
-          totalTradesSampled: 0,
-          rateLimited: true,
-          fetchedAtMs: Date.now(),
-        };
-      }
-      const rawList = Array.isArray(json.data) ? json.data : [];
-      if (rawList.length === 0) return null;
-      const analysis = analyzeExecutedPoolTrades(rawList);
+      return staleOrStatus('UPSTREAM_ERROR');
+    }
+    if (res.status === 429) {
+      return staleOrStatus('RATE_LIMITED', parseGeckoRetryAfterSec(res), 429);
+    }
+    if (res.status === 404) {
       const snap: PoolTradesInflowSnapshot = {
         poolAddress: clean,
-        buyVolumeUsd: Number(analysis.buyVolumeUsd.toFixed(2)),
-        sellVolumeUsd: Number(analysis.sellVolumeUsd.toFixed(2)),
-        netInflowUsd: Number((analysis.buyVolumeUsd - analysis.sellVolumeUsd).toFixed(2)),
-        totalTradesSampled: analysis.totalTrades,
+        buyVolumeUsd: 0,
+        sellVolumeUsd: 0,
+        netInflowUsd: 0,
+        totalTradesSampled: 0,
+        status: 'UNINDEXED',
+        stale: false,
+        asOfIso: new Date().toISOString(),
+        upstreamStatus: 404,
         fetchedAtMs: Date.now(),
       };
       writePoolTapeSnap(snap);
       return snap;
     }
-    return null;
+    if (!res.ok) {
+      return staleOrStatus('UPSTREAM_ERROR', undefined, res.status);
+    }
+
+    const json = (await res.json()) as { data?: RawGeckoTradeItem[] };
+    const rawList = Array.isArray(json.data) ? json.data : [];
+    const now = Date.now();
+    if (rawList.length === 0) {
+      const snap: PoolTradesInflowSnapshot = {
+        poolAddress: clean,
+        buyVolumeUsd: 0,
+        sellVolumeUsd: 0,
+        netInflowUsd: 0,
+        totalTradesSampled: 0,
+        venueSource: 'gecko_primary',
+        status: 'QUIET_ZERO_TRADES',
+        stale: false,
+        asOfIso: new Date(now).toISOString(),
+        upstreamStatus: res.status,
+        fetchedAtMs: now,
+      };
+      writePoolTapeSnap(snap);
+      return snap;
+    }
+    const analysis = analyzeExecutedPoolTrades(rawList);
+    const snap: PoolTradesInflowSnapshot = {
+      poolAddress: clean,
+      buyVolumeUsd: Number(analysis.buyVolumeUsd.toFixed(2)),
+      sellVolumeUsd: Number(analysis.sellVolumeUsd.toFixed(2)),
+      netInflowUsd: Number((analysis.buyVolumeUsd - analysis.sellVolumeUsd).toFixed(2)),
+      totalTradesSampled: analysis.totalTrades,
+      venueSource: 'gecko_primary',
+      status: 'OK',
+      stale: false,
+      asOfIso: new Date(now).toISOString(),
+      upstreamStatus: res.status,
+      fetchedAtMs: now,
+    };
+    writePoolTapeSnap(snap);
+    return snap;
   } finally {
     cleanup();
   }
 }
 
 /**
- * Resolves real executed Net Inflow (`buyVolumeUsd - sellVolumeUsd`) for a list of visible
- * Screener pool addresses. Accepts plain pool strings OR enriched `{ poolAddress, coinType, symbol }`
- * descriptors so the Cloudflare Worker can run 3-tier resolution (Gecko primary -> DeepBook v3
- * -> Gecko #1 indexed pool for coinType) and return honest `QUIET_ZERO_TRADES` / `UNINDEXED` states.
+ * Resolves real executed Net Inflow (`buyVolumeUsd - sellVolumeUsd`) for ALL visible
+ * Screener pool addresses (up to 60, chunked cleanly in waves of 8 to `/api/edge/market/inflow-batch`).
+ * - Accepts `OK` (including honest `stale: true` KV fallbacks), `QUIET_ZERO_TRADES`, and `UNINDEXED` immediately.
+ * - On Edge `RATE_LIMITED` / `UPSTREAM_ERROR` (e.g., Cloudflare shared IP throttled), runs strictly-paced
+ *   direct browser fallback (`>= 2.2s` spacing, <= 27/min, capped at 12 fetches per batch, stops on first 429).
+ * - Never drops failed coins silently: emits honest `RATE_LIMITED` / `UPSTREAM_ERROR` status or stale cache.
  */
 export async function fetchPoolInflowBatchLive(
   poolAddresses: readonly (string | { poolAddress: string; coinType?: string; symbol?: string })[],
@@ -199,7 +478,7 @@ export async function fetchPoolInflowBatchLive(
     if (!/^0x[0-9a-f]{16,64}$/.test(addr) || normalized.has(addr)) continue;
     normalized.set(addr, typeof item === 'string' ? { poolAddress: addr } : { ...item, poolAddress: addr });
   }
-  const uniqueList = Array.from(normalized.values()).slice(0, 24);
+  const uniqueList = Array.from(normalized.values()).slice(0, 60);
   if (uniqueList.length === 0) return out;
 
   const missing: Array<{ poolAddress: string; coinType?: string; symbol?: string }> = [];
@@ -214,65 +493,145 @@ export async function fetchPoolInflowBatchLive(
   }
   if (missing.length === 0) return out;
 
-  // Try Worker edge POST batch endpoint first (3-tier Gecko + DeepBook + alt pool resolution!)
+  const edgeOutcomes = new Map<string, PoolTradesInflowSnapshot>();
+  let needsDirect: Array<{ poolAddress: string; coinType?: string; symbol?: string }> = [];
+
+  // Chunk into clean waves of 8 to respect Cloudflare Free Tier's 50 subrequests/req limit
   if (typeof window !== 'undefined') {
-    try {
-      const edgeRes = await fetch('/api/edge/market/inflow-batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ pools: missing }),
-        signal: options?.signal,
-      });
-      if (edgeRes.ok) {
-        const json = (await edgeRes.json()) as {
-          results?: Record<string, PoolTradesInflowSnapshot | null>;
-        };
-        const results = json.results ?? {};
-        for (const entry of [...missing]) {
-          const hit = results[entry.poolAddress];
-          if (hit && (hit.totalTradesSampled > 0 || hit.status === 'QUIET_ZERO_TRADES' || hit.status === 'UNINDEXED')) {
-            writePoolTapeSnap(hit);
-            out.set(entry.poolAddress, hit);
-            options?.onResolved?.(hit);
-            const idx = missing.findIndex((m) => m.poolAddress === entry.poolAddress);
-            if (idx >= 0) missing.splice(idx, 1);
+    for (let i = 0; i < missing.length; i += 8) {
+      if (options?.signal?.aborted) break;
+      const wave = missing.slice(i, i + 8);
+      let waveOk = false;
+      try {
+        const edgeRes = await fetch('/api/edge/market/inflow-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ pools: wave }),
+          signal: options?.signal,
+        });
+        if (edgeRes.ok) {
+          waveOk = true;
+          const json = (await edgeRes.json()) as {
+            results?: Record<string, PoolTradesInflowSnapshot | null>;
+          };
+          const results = json.results ?? {};
+          for (const entry of wave) {
+            const hit = results[entry.poolAddress];
+            if (
+              hit &&
+              (hit.totalTradesSampled > 0 || hit.status === 'QUIET_ZERO_TRADES' || hit.status === 'UNINDEXED')
+            ) {
+              writePoolTapeSnap(hit);
+              out.set(entry.poolAddress, hit);
+              options?.onResolved?.(hit);
+            } else {
+              // Edge is reachable and explicitly returned RATE_LIMITED / UPSTREAM_ERROR / null:
+              // do NOT hammer GeckoTerminal directly from Chrome (its 429 lacks CORS headers).
+              const staleHit = readPoolTapeStale(entry.poolAddress);
+              const status: 'RATE_LIMITED' | 'UPSTREAM_ERROR' =
+                hit?.status === 'UPSTREAM_ERROR' ? 'UPSTREAM_ERROR' : 'RATE_LIMITED';
+              const resolved: PoolTradesInflowSnapshot = staleHit
+                ? {
+                    ...staleHit,
+                    stale: true,
+                    asOfIso: staleHit.asOfIso ?? new Date(staleHit.fetchedAtMs).toISOString(),
+                    ...(status === 'RATE_LIMITED' ? { rateLimited: true } : {}),
+                    ...(hit?.retryAfterSec ? { retryAfterSec: hit.retryAfterSec } : {}),
+                    ...(hit?.upstreamStatus ? { upstreamStatus: hit.upstreamStatus } : {}),
+                  }
+                : hit ?? {
+                    poolAddress: entry.poolAddress,
+                    buyVolumeUsd: 0,
+                    sellVolumeUsd: 0,
+                    netInflowUsd: 0,
+                    totalTradesSampled: 0,
+                    status,
+                    rateLimited: status === 'RATE_LIMITED',
+                    stale: false,
+                    asOfIso: new Date().toISOString(),
+                    fetchedAtMs: Date.now(),
+                  };
+              edgeOutcomes.set(entry.poolAddress, resolved);
+              out.set(entry.poolAddress, resolved);
+              options?.onResolved?.(resolved);
+            }
           }
         }
+      } catch {
+        // Vite-only preview or unreachable Edge -> try paced direct fallback below
       }
-    } catch {
-      // Vite-only local preview without Worker falls through to paced direct requests
+      if (!waveOk) needsDirect.push(...wave);
     }
+  } else {
+    needsDirect = [...missing];
   }
 
-  const spacingMs = options?.spacingMs ?? 950;
-  let consecutiveRateLimits = 0;
-  for (let i = 0; i < missing.length; i += 1) {
+  let directCount = 0;
+  for (let i = 0; i < needsDirect.length; i += 1) {
     if (options?.signal?.aborted) break;
-    if (i > 0) await new Promise((r) => setTimeout(r, spacingMs));
-    if (options?.signal?.aborted) break;
-    const addr = missing[i]!.poolAddress;
-    const snap = await fetchPoolTradesTapeOnly(addr, { signal: options?.signal });
-    if (!snap) continue;
-    if (snap.rateLimited) {
-      consecutiveRateLimits += 1;
-      if (consecutiveRateLimits >= 3) break;
+    const entry = needsDirect[i]!;
+    const addr = entry.poolAddress;
+    const edgeErr = edgeOutcomes.get(addr);
+    const staleHit = readPoolTapeStale(addr);
+
+    if (Date.now() < getGroupCooldownUntil('trades') || directCount >= GECKO_MAX_DIRECT_INFLOW_FALLBACKS) {
+      const fallback: PoolTradesInflowSnapshot = staleHit
+        ? {
+            ...staleHit,
+            stale: true,
+            asOfIso: staleHit.asOfIso ?? new Date(staleHit.fetchedAtMs).toISOString(),
+            rateLimited: true,
+            retryAfterSec: edgeErr?.retryAfterSec ?? Math.max(15, Math.ceil((getGroupCooldownUntil('trades') - Date.now()) / 1000)),
+          }
+        : edgeErr ?? {
+            poolAddress: addr,
+            buyVolumeUsd: 0,
+            sellVolumeUsd: 0,
+            netInflowUsd: 0,
+            totalTradesSampled: 0,
+            status: 'RATE_LIMITED',
+            rateLimited: true,
+            stale: false,
+            asOfIso: new Date().toISOString(),
+            retryAfterSec: Math.max(15, Math.ceil((getGroupCooldownUntil('trades') - Date.now()) / 1000)),
+            fetchedAtMs: Date.now(),
+          };
+      out.set(addr, fallback);
+      options?.onResolved?.(fallback);
       continue;
     }
-    consecutiveRateLimits = 0;
-    out.set(addr, snap);
-    options?.onResolved?.(snap);
+
+    directCount += 1;
+    const snap = await fetchPoolTradesTapeOnly(addr, { signal: options?.signal, skipEdge: true });
+    if (snap) {
+      out.set(addr, snap);
+      options?.onResolved?.(snap);
+    } else if (edgeErr) {
+      out.set(addr, edgeErr);
+      options?.onResolved?.(edgeErr);
+    }
   }
   return out;
 }
 
-function readSessionScreenerCache(feed: string): { at: number; data: GeckoScreenerTokenRow[] } | null {
+function readSessionScreenerCache(feed: string, allowStale = false): { at: number; data: GeckoScreenerTokenRow[]; stale: boolean } | null {
   try {
     if (typeof sessionStorage === 'undefined') return null;
-    const raw = sessionStorage.getItem(`${GECKO_STORAGE_PREFIX}${feed}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { at?: number; data?: GeckoScreenerTokenRow[] };
-    if (typeof parsed.at === 'number' && Array.isArray(parsed.data) && Date.now() - parsed.at < GECKO_CACHE_TTL_MS) {
-      return { at: parsed.at, data: parsed.data };
+    const primary = sessionStorage.getItem(`${GECKO_STORAGE_PREFIX}${feed}`);
+    if (primary) {
+      const parsed = JSON.parse(primary) as { at?: number; data?: GeckoScreenerTokenRow[] };
+      if (typeof parsed.at === 'number' && Array.isArray(parsed.data) && Date.now() - parsed.at < GECKO_CACHE_TTL_MS) {
+        return { at: parsed.at, data: parsed.data, stale: false };
+      }
+    }
+    if (allowStale) {
+      const staleRaw = sessionStorage.getItem(`${GECKO_STALE_STORAGE_PREFIX}${feed}`);
+      if (staleRaw) {
+        const parsed = JSON.parse(staleRaw) as { at?: number; data?: GeckoScreenerTokenRow[] };
+        if (typeof parsed.at === 'number' && Array.isArray(parsed.data) && parsed.data.length > 0 && Date.now() - parsed.at < GECKO_STALE_MAX_AGE_MS) {
+          return { at: parsed.at, data: parsed.data, stale: true };
+        }
+      }
     }
   } catch {
     // ignore storage errors
@@ -284,6 +643,9 @@ function writeSessionScreenerCache(feed: string, entry: { at: number; data: Geck
   try {
     if (typeof sessionStorage === 'undefined') return;
     sessionStorage.setItem(`${GECKO_STORAGE_PREFIX}${feed}`, JSON.stringify(entry));
+    if (entry.data.length > 0) {
+      sessionStorage.setItem(`${GECKO_STALE_STORAGE_PREFIX}${feed}`, JSON.stringify(entry));
+    }
   } catch {
     // ignore storage quota errors
   }
@@ -358,6 +720,8 @@ export interface PoolTapeForensicsReport {
   readonly recentTrades: GeckoExecutedTrade[];
   readonly candles: GeckoOhlcvCandle[];
   readonly fetchedAtMs: number;
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
   readonly error?: string;
 }
 
@@ -601,13 +965,17 @@ export interface RealPoolInflowRow {
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
   readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
-  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
   readonly poolUrl: string;
 }
 
 export interface RealInflowLeaderboardResult {
   readonly rows: RealPoolInflowRow[];
   readonly rateLimited: boolean;
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
   readonly fetchedAtMs: number;
 }
 
@@ -617,58 +985,49 @@ export async function fetchGeckoTerminalPoolsLive(
 ): Promise<GeckoScreenerTokenRow[]> {
   const cached = screenerCache.get(feed);
   if (cached && Date.now() - cached.at < GECKO_CACHE_TTL_MS) return cached.data;
-  const persisted = readSessionScreenerCache(feed);
+  const persisted = readSessionScreenerCache(feed, false);
   if (persisted) {
     screenerCache.set(feed, persisted);
     return persisted.data;
   }
-  if (Date.now() < geckoCooldownUntil) return cached?.data ?? [];
+  const staleFallback = () => cached?.data ?? readSessionScreenerCache(feed, true)?.data ?? [];
 
   const endpoint =
     feed === 'top_volume'
       ? `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools?sort=h24_volume_usd_desc&include=base_token,quote_token,dex`
       : `${GECKOTERMINAL_API_BASE}/networks/sui-network/${feed}?include=base_token,quote_token,dex`;
 
-  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 8000);
+  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 12_000);
   try {
     let res: Response | null = null;
-    let edgeReturnedRateLimit = false;
     if (typeof window !== 'undefined') {
-      // Prefer Cloudflare Worker 60s edge cache + coalescing first to prevent browser 429 bursts.
+      // Prefer Cloudflare Worker 60s edge cache + coalescing + stale KV fallback first.
       try {
         const edgeRes = await fetch(`/api/edge/market/gecko-screener?feed=${encodeURIComponent(feed)}`, {
           headers: { Accept: 'application/json' },
           signal,
         });
         if (edgeRes.ok) {
-          res = edgeRes;
-        } else if (edgeRes.status === 429) {
-          edgeReturnedRateLimit = true;
+          const edgeJson = (await edgeRes.json()) as RawGeckoPoolResponse & { rateLimited?: boolean };
+          if (edgeJson.rateLimited) {
+            return staleFallback();
+          }
+          if (Array.isArray(edgeJson.data) && edgeJson.data.length > 0) {
+            res = new Response(JSON.stringify(edgeJson), { status: 200, headers: edgeRes.headers });
+          }
         }
       } catch {
-        // Local Vite-only dev without Worker proxy falls back directly below.
+        // Local Vite-only dev without Worker proxy falls back to paced direct call below.
       }
     }
-    if (edgeReturnedRateLimit) {
-      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-      return cached?.data ?? [];
-    }
     if (!res) {
-      res = await fetch(endpoint, {
-        headers: { Accept: GECKO_ACCEPT },
-        signal,
-      });
+      if (Date.now() < getGroupCooldownUntil('other')) return staleFallback();
+      res = await scheduleGeckoDirectFetch(endpoint, signal);
     }
-    if (res.status === 429) {
-      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-      return cached?.data ?? [];
-    }
+    if (!res || res.status === 429) return staleFallback();
     if (!res.ok) throw new Error(`GeckoTerminal ${feed} HTTP ${res.status}`);
     const json = (await res.json()) as RawGeckoPoolResponse & { rateLimited?: boolean };
-    if (json.rateLimited) {
-      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-      return cached?.data ?? [];
-    }
+    if (json.rateLimited) return staleFallback();
     const includedTokens = new Map<string, { address: string; name: string; symbol: string; imageUrl?: string }>();
     for (const inc of json.included ?? []) {
       if (inc.type !== 'token' || !inc.id) continue;
@@ -727,8 +1086,7 @@ export async function fetchGeckoTerminalPoolsLive(
     writeSessionScreenerCache(feed, entry);
     return rows;
   } catch {
-    geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
-    return cached?.data ?? [];
+    return staleFallback();
   } finally {
     cleanup();
   }
@@ -792,16 +1150,27 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
 
   const rows: RealPoolInflowRow[] = [];
   let rateLimited = false;
+  let anyStale = false;
+  let oldestAsOfMs = Infinity;
   const byPool = await fetchPoolInflowBatchLive(
-    eligible.map((p) => p.poolAddress),
-    { signal: options?.signal, spacingMs: 900 },
+    eligible.map((p) => ({
+      poolAddress: p.poolAddress,
+      coinType: p.coinType,
+      symbol: p.symbol,
+    })),
+    { signal: options?.signal },
   );
 
   for (const pool of eligible) {
     const snap = byPool.get(pool.poolAddress.toLowerCase());
     if (!snap || snap.totalTradesSampled === 0) {
-      if (snap?.rateLimited) rateLimited = true;
+      if (snap?.rateLimited || snap?.status === 'RATE_LIMITED') rateLimited = true;
       continue;
+    }
+    if (snap.stale) {
+      anyStale = true;
+      const ms = Date.parse(snap.asOfIso ?? '');
+      if (Number.isFinite(ms) && ms < oldestAsOfMs) oldestAsOfMs = ms;
     }
     rows.push({
       poolAddress: pool.poolAddress,
@@ -817,6 +1186,10 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
       sellVolumeUsd: snap.sellVolumeUsd,
       netInflowUsd: snap.netInflowUsd,
       totalTradesSampled: snap.totalTradesSampled,
+      venueSource: snap.venueSource,
+      status: snap.status,
+      stale: snap.stale,
+      asOfIso: snap.asOfIso,
       poolUrl: pool.poolUrl,
     });
   }
@@ -825,6 +1198,8 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
   const result: RealInflowLeaderboardResult = {
     rows,
     rateLimited,
+    stale: anyStale,
+    asOfIso: Number.isFinite(oldestAsOfMs) ? new Date(oldestAsOfMs).toISOString() : new Date().toISOString(),
     fetchedAtMs: Date.now(),
   };
   if (rows.length > 0) {
@@ -882,21 +1257,26 @@ export async function fetchPoolTapeAndWashAnalysisLive(
   });
 
   if (!options?.coinType && !/^0x[0-9a-f]{16,64}$/.test(cleanPool)) return empty('No valid pool address.');
-  if (Date.now() < geckoCooldownUntil) {
+  if (Date.now() < getGroupCooldownUntil('trades') && Date.now() < getGroupCooldownUntil('ohlcv')) {
+    if (cached && cached.data.live) {
+      return { ...cached.data, stale: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() };
+    }
     return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
   }
 
-  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 9000);
+  const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 12_000);
   try {
     // Skip redundant `/tokens/{ct}/pools` when caller already gave a valid indexed pool address.
     let targetPool = cleanPool;
     if (!/^0x[0-9a-f]{16,64}$/.test(targetPool) && options?.coinType && options.coinType.includes('::')) {
-      const poolsRes = await fetch(
+      const poolsRes = await scheduleGeckoDirectFetch(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/tokens/${encodeURIComponent(options.coinType.trim())}/pools`,
-        { headers: { Accept: GECKO_ACCEPT }, signal },
-      ).catch(() => null);
+        signal,
+      );
       if (!poolsRes || poolsRes.status === 429) {
-        geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+        if (cached && cached.data.live) {
+          return { ...cached.data, stale: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() };
+        }
         return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
       }
       if (poolsRes.ok) {
@@ -927,15 +1307,15 @@ export async function fetchPoolTapeAndWashAnalysisLive(
             `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(targetPool)}`,
             { headers: { Accept: 'application/json' }, signal },
           );
-          if (edgeRes.ok || edgeRes.status === 429) return edgeRes;
+          if (edgeRes.ok) return edgeRes;
         } catch {
-          // Vite-only local preview without Worker falls back directly below.
+          // Vite-only local preview without Worker falls back to paced direct call below.
         }
       }
-      return fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`, {
-        headers: { Accept: GECKO_ACCEPT },
+      return scheduleGeckoDirectFetch(
+        `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`,
         signal,
-      }).catch(() => null);
+      );
     };
 
     const fetchOhlcvViaEdgeOrDirect = async (): Promise<Response | null> => {
@@ -945,28 +1325,45 @@ export async function fetchPoolTapeAndWashAnalysisLive(
             `/api/edge/market/pool-ohlcv?poolAddress=${encodeURIComponent(targetPool)}&tf=1h`,
             { headers: { Accept: 'application/json' }, signal },
           );
-          if (edgeRes.ok || edgeRes.status === 429) return edgeRes;
+          if (edgeRes.ok) return edgeRes;
         } catch {
-          // Vite-only local preview without Worker falls back directly below.
+          // Vite-only local preview without Worker falls back to paced direct call below.
         }
       }
-      return fetch(`${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`, {
-        headers: { Accept: GECKO_ACCEPT },
+      return scheduleGeckoDirectFetch(
+        `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`,
         signal,
-      }).catch(() => null);
+      );
     };
 
     const [tradesRes, ohlcvRes] = await Promise.all([
       fetchTradesViaEdgeOrDirect(),
       fetchOhlcvViaEdgeOrDirect(),
     ]);
+    const anyStaleHeader =
+      tradesRes?.headers.get('X-Glacier-Stale') === '1' ||
+      ohlcvRes?.headers.get('X-Glacier-Stale') === '1';
+    const headerAsOf =
+      tradesRes?.headers.get('X-Glacier-As-Of') ??
+      ohlcvRes?.headers.get('X-Glacier-As-Of') ??
+      new Date().toISOString();
 
     const tradesJson = tradesRes?.ok
-      ? ((await tradesRes.json()) as { data?: RawGeckoTradeItem[]; rateLimited?: boolean })
-      : { data: [], rateLimited: tradesRes?.status === 429 };
+      ? ((await tradesRes.json()) as {
+          data?: RawGeckoTradeItem[];
+          rateLimited?: boolean;
+          unindexed?: boolean;
+          status?: string;
+        })
+      : { data: [], rateLimited: tradesRes?.status === 429, unindexed: tradesRes?.status === 404, status: tradesRes?.status === 404 ? 'UNINDEXED' : undefined };
     const ohlcvJson = ohlcvRes?.ok
-      ? ((await ohlcvRes.json()) as { data?: { attributes?: { ohlcv_list?: number[][] } }; rateLimited?: boolean })
-      : null;
+      ? ((await ohlcvRes.json()) as {
+          data?: { attributes?: { ohlcv_list?: number[][] } };
+          rateLimited?: boolean;
+          unindexed?: boolean;
+          status?: string;
+        })
+      : { data: { attributes: { ohlcv_list: [] } }, rateLimited: ohlcvRes?.status === 429, unindexed: ohlcvRes?.status === 404, status: ohlcvRes?.status === 404 ? 'UNINDEXED' : undefined };
 
     const rawList = Array.isArray(tradesJson.data) ? tradesJson.data : [];
     const rawCandles = ohlcvJson?.data?.attributes?.ohlcv_list ?? [];
@@ -984,37 +1381,50 @@ export async function fetchPoolTapeAndWashAnalysisLive(
 
     const tradesWasRateLimited = tradesRes?.status === 429 || Boolean(tradesJson.rateLimited);
     const ohlcvWasRateLimited = ohlcvRes?.status === 429 || Boolean(ohlcvJson?.rateLimited);
-    if (tradesWasRateLimited || ohlcvWasRateLimited || (!tradesRes && !ohlcvRes)) {
-      geckoCooldownUntil = Date.now() + GECKO_COOLDOWN_MS;
+    const tradesWasUnindexed =
+      tradesRes?.status === 404 || Boolean(tradesJson.unindexed) || tradesJson.status === 'UNINDEXED';
+    const ohlcvWasUnindexed =
+      ohlcvRes?.status === 404 || Boolean(ohlcvJson?.unindexed) || ohlcvJson?.status === 'UNINDEXED';
+    if (tradesWasRateLimited || ohlcvWasRateLimited) {
+      if (cached && cached.data.live) {
+        return { ...cached.data, stale: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() };
+      }
     }
 
     if (rawList.length === 0 && candles.length === 0) {
       const rateLimited = tradesWasRateLimited || ohlcvWasRateLimited;
+      const unindexed = !rateLimited && (tradesWasUnindexed || ohlcvWasUnindexed);
       const miss = empty(
         rateLimited
           ? 'Rate-limited by GeckoTerminal — try again in a few seconds.'
-          : 'No recent executed trades indexed for this pool.',
+          : unindexed
+            ? 'Pool not indexed on GeckoTerminal (UNINDEXED).'
+            : 'No recent executed trades indexed for this pool.',
         rateLimited ? 'RATE_LIMITED' : 'NO_TRADES',
       );
-      tapeCache.set(cacheKey, { at: Date.now(), data: miss });
+      if (!rateLimited) tapeCache.set(cacheKey, { at: Date.now(), data: miss });
       return miss;
     }
 
-    const tradesRateLimited = tradesWasRateLimited || (!tradesRes?.ok && rawList.length === 0);
+    const tradesRateLimited = tradesWasRateLimited || (!tradesRes?.ok && !tradesWasUnindexed && rawList.length === 0);
     if (rawList.length === 0) {
       const report: PoolTapeForensicsReport = {
         ...empty(
           tradesRateLimited
             ? 'Trade tape rate-limited by GeckoTerminal (HTTP 429) — showing 24h candles only; wash-trade stats unavailable.'
-            : 'No recent executed trades returned for this pool — wash-trade stats unavailable.',
+            : tradesWasUnindexed
+              ? 'Trade tape not indexed on GeckoTerminal (UNINDEXED) — showing 24h candles only; wash-trade stats unavailable.'
+              : 'No recent executed trades returned for this pool — wash-trade stats unavailable.',
           tradesRateLimited ? 'RATE_LIMITED' : 'NO_TRADES',
         ),
         live: candles.length > 0,
         tradesLive: false,
         poolAddress: targetPool,
         candles,
+        stale: anyStaleHeader,
+        asOfIso: headerAsOf,
       };
-      tapeCache.set(cacheKey, { at: Date.now(), data: report });
+      if (!tradesRateLimited && !anyStaleHeader) tapeCache.set(cacheKey, { at: Date.now(), data: report });
       return report;
     }
 
@@ -1025,9 +1435,11 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       poolAddress: targetPool,
       ...analysis,
       candles,
+      stale: anyStaleHeader,
+      asOfIso: headerAsOf,
       fetchedAtMs: Date.now(),
     };
-    tapeCache.set(cacheKey, { at: Date.now(), data: report });
+    if (!anyStaleHeader) tapeCache.set(cacheKey, { at: Date.now(), data: report });
     return report;
   } catch (err) {
     return empty(err instanceof Error ? err.message : 'Unable to fetch trade tape.');

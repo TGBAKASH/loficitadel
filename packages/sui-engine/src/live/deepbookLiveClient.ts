@@ -11,6 +11,71 @@ const INDEXER_BASE: Record<SuiNetwork, string> = {
   testnet: 'https://deepbook-indexer.testnet.mystenlabs.com',
 };
 
+const DB_BOOK_FRESH_MS = 4_000;
+const DB_BOOK_STALE_MAX_MS = 15 * 60_000;
+const DB_POOLS_FRESH_MS = 5 * 60_000;
+const DB_POOLS_STALE_MAX_MS = 24 * 3_600_000;
+const DB_5XX_THRESHOLD = 3;
+const DB_5XX_WINDOW_MS = 60_000;
+const DB_DEFAULT_COOLDOWN_MS = 25_000;
+
+export type DeepBookPoolInfo = {
+  pool_name: string;
+  pool_id: string;
+  base_asset_decimals?: number;
+  quote_asset_decimals?: number;
+  base_asset_id?: string;
+  quote_asset_id?: string;
+};
+
+export interface DeepBookOrderbookWithMeta extends L2BookSnapshot {
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
+  readonly rateLimited?: boolean;
+}
+
+const dbBookCache = new Map<string, { at: number; asOfIso: string; data: L2BookSnapshot }>();
+const dbPoolsCache = new Map<SuiNetwork, { at: number; asOfIso: string; data: DeepBookPoolInfo[] }>();
+let dbCooldownUntilMs = 0;
+let dbConsecutiveErrors = 0;
+let dbLastErrorAtMs = 0;
+
+function parseDbRetryAfterMs(res: Response | null): number {
+  const raw = res?.headers.get('Retry-After')?.trim();
+  const n = raw ? Number(raw) : Number.NaN;
+  if (Number.isFinite(n) && n > 0) return Math.min(120_000, Math.max(10_000, Math.ceil(n) * 1000));
+  return DB_DEFAULT_COOLDOWN_MS;
+}
+
+function recordDbFailure(status: number, res: Response | null): void {
+  const now = Date.now();
+  if (status === 429) {
+    dbCooldownUntilMs = now + parseDbRetryAfterMs(res);
+    return;
+  }
+  dbConsecutiveErrors = now - dbLastErrorAtMs <= DB_5XX_WINDOW_MS ? dbConsecutiveErrors + 1 : 1;
+  dbLastErrorAtMs = now;
+  if (dbConsecutiveErrors >= DB_5XX_THRESHOLD) {
+    dbCooldownUntilMs = now + DB_DEFAULT_COOLDOWN_MS;
+  }
+}
+
+function recordDbSuccess(): void {
+  dbConsecutiveErrors = 0;
+}
+
+export function getDeepBookRateLimitStatus(): {
+  isRateLimited: boolean;
+  cooldownUntilMs: number;
+  cachedOrderbooks: number;
+} {
+  return {
+    isRateLimited: Date.now() < dbCooldownUntilMs,
+    cooldownUntilMs: dbCooldownUntilMs,
+    cachedOrderbooks: dbBookCache.size,
+  };
+}
+
 function parseLevels(rows: unknown, descending: boolean): OrderbookLevel[] {
   if (!Array.isArray(rows)) return [];
   const parsed = rows
@@ -46,8 +111,21 @@ export async function fetchDeepBookOrderbookLive(
   poolKey: string,
   network: SuiNetwork = 'mainnet',
   timeoutMs = 5500,
-): Promise<L2BookSnapshot> {
+): Promise<DeepBookOrderbookWithMeta> {
   const safePool = poolKey.replace(/[^A-Za-z0-9_]/g, '');
+  const cacheKey = `${network}:${safePool.toUpperCase()}`;
+  const cached = dbBookCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < DB_BOOK_FRESH_MS) {
+    return { ...cached.data, stale: false, asOfIso: cached.asOfIso };
+  }
+  const hasUsableStale = Boolean(cached && Date.now() - cached.at < DB_BOOK_STALE_MAX_MS);
+  if (Date.now() < dbCooldownUntilMs) {
+    if (hasUsableStale) {
+      return { ...cached!.data, stale: true, asOfIso: cached!.asOfIso, rateLimited: true };
+    }
+    throw new Error(`DeepBook indexer cooling down after rate limit for ${safePool}`);
+  }
+
   const base = INDEXER_BASE[network];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`DeepBook timed out after ${timeoutMs}ms`)), timeoutMs);
@@ -55,7 +133,15 @@ export async function fetchDeepBookOrderbookLive(
     const res = await fetch(`${base}/orderbook/${encodeURIComponent(safePool)}?level=2&depth=50`, {
       signal: controller.signal,
     });
+    if (res.status === 429 || res.status >= 500) {
+      recordDbFailure(res.status, res);
+      if (hasUsableStale) {
+        return { ...cached!.data, stale: true, asOfIso: cached!.asOfIso, rateLimited: res.status === 429 };
+      }
+      throw new Error(`DeepBook indexer HTTP ${res.status}`);
+    }
     if (!res.ok) throw new Error(`DeepBook indexer HTTP ${res.status}`);
+    recordDbSuccess();
     const data = (await res.json()) as {
       bids?: unknown[];
       asks?: unknown[];
@@ -71,7 +157,8 @@ export async function fetchDeepBookOrderbookLive(
     const midPrice = (bestBid + bestAsk) / 2;
     const spreadBps = ((bestAsk - bestBid) / Math.max(midPrice, 1e-12)) * 10_000;
     const [baseSymbol = 'LOFI', quoteSymbol = 'SUI'] = safePool.split('_');
-    return {
+    const asOfIso = new Date().toISOString();
+    const snap: L2BookSnapshot = {
       poolKey: safePool,
       baseSymbol,
       quoteSymbol,
@@ -86,18 +173,53 @@ export async function fetchDeepBookOrderbookLive(
       asks,
       source: 'deepbook_v3_live',
     };
+    dbBookCache.set(cacheKey, { at: Date.now(), asOfIso, data: snap });
+    return { ...snap, stale: false, asOfIso };
+  } catch (err) {
+    recordDbFailure(0, null);
+    if (hasUsableStale) {
+      return { ...cached!.data, stale: true, asOfIso: cached!.asOfIso };
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function fetchDeepBookPoolsLive(network: SuiNetwork = 'mainnet', timeoutMs = 5500) {
+export async function fetchDeepBookPoolsLive(network: SuiNetwork = 'mainnet', timeoutMs = 5500): Promise<DeepBookPoolInfo[]> {
+  const cached = dbPoolsCache.get(network);
+  if (cached && Date.now() - cached.at < DB_POOLS_FRESH_MS) return cached.data;
+  const hasUsableStale = Boolean(cached && Date.now() - cached.at < DB_POOLS_STALE_MAX_MS);
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`DeepBook pools timed out after ${timeoutMs}ms`)), timeoutMs);
   try {
-    const res = await fetch(`${INDEXER_BASE[network]}/get_pools`, { signal: controller.signal });
-    if (!res.ok) throw new Error(`DeepBook pools HTTP ${res.status}`);
-    return (await res.json()) as Array<{ pool_name: string; pool_id: string; base_asset_decimals?: number; quote_asset_decimals?: number }>;
+    let res: Response | null = null;
+    if (Date.now() >= dbCooldownUntilMs) {
+      res = await fetch(`${INDEXER_BASE[network]}/get_pools`, { signal: controller.signal }).catch(() => null);
+      if (res && (res.status === 429 || res.status >= 500)) {
+        recordDbFailure(res.status, res);
+        res = null;
+      } else if (res && res.ok) {
+        recordDbSuccess();
+      }
+    }
+    // Backup: Cloudflare Worker edge cache (`/api/edge/deepbook/pools`) on Mainnet
+    if ((!res || !res.ok) && network === 'mainnet' && typeof window !== 'undefined') {
+      res = await fetch('/api/edge/deepbook/pools', { signal: controller.signal }).catch(() => null);
+    }
+    if (!res || !res.ok) {
+      if (hasUsableStale) return cached!.data;
+      throw new Error(`DeepBook pools HTTP ${res?.status ?? 0}`);
+    }
+    const list = (await res.json()) as DeepBookPoolInfo[];
+    if (Array.isArray(list) && list.length > 0) {
+      dbPoolsCache.set(network, { at: Date.now(), asOfIso: res.headers.get('X-Glacier-As-Of') ?? new Date().toISOString(), data: list });
+    }
+    return list;
+  } catch (err) {
+    if (hasUsableStale) return cached!.data;
+    throw err;
   } finally {
     clearTimeout(timer);
   }

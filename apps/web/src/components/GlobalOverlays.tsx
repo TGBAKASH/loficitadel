@@ -51,11 +51,11 @@ export const NetworkSwitchPill: React.FC = () => {
   ];
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2.5 text-[11px] font-medium"
+        className="btn-secondary inline-flex h-8 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-[11px] font-medium sm:gap-1.5 sm:px-2.5"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Network: ${networkMode}`}
@@ -161,7 +161,7 @@ export const WalletConnectModal: React.FC<{ open: boolean; onClose: () => void }
           <input
             value={watchAddr}
             onChange={(e) => setWatchAddr(e.target.value)}
-            placeholder="Paste any 0x Sui address (read-only scan)"
+            placeholder="Paste any 0x Sui address (read-only)"
             className="tabular-mono w-full rounded-[4px] border px-3 py-2 text-xs outline-none"
             style={{ borderColor: 'var(--line-strong)', background: 'var(--surface)', color: 'var(--text-primary)' }}
           />

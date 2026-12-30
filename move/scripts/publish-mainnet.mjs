@@ -37,8 +37,18 @@ const PACKAGE_ORDER = [
 const SUI_BIN = process.env.SUI_BIN?.trim() || 'sui';
 
 const isPublish = process.argv.includes('--publish');
+const allowQuarantined = process.argv.includes('--allow-quarantined-experimental');
 const skipTests = process.argv.includes('--skip-tests');
 const skipGasCheck = process.argv.includes('--skip-gas-check');
+
+if (isPublish && !allowQuarantined) {
+  console.error(
+    'Refusing --publish: all 9 packages under move/experimental/* are QUARANTINED_PROTOTYPE and out of Mainnet audit scope.\n' +
+    'For the single consolidated contract (move/glacier_guard), use move/scripts/mainnet_multisig_publish.sh after external audit + 2-of-3 multisig.\n' +
+    'Pass --allow-quarantined-experimental only if you intentionally want to burn >=1.50 SUI on legacy prototypes.',
+  );
+  process.exit(1);
+}
 
 function runCmd(args, cwd = REPO_ROOT) {
   const res = spawnSync(SUI_BIN, args, {

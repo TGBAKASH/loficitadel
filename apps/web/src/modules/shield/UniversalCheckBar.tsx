@@ -399,6 +399,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 .then((tape) => {
                   if (checkSeqRef.current === seq) setPoolTape(tape);
                 })
+                .catch(() => {
+                  if (checkSeqRef.current === seq) setPoolTape(null);
+                })
                 .finally(() => {
                   if (checkSeqRef.current === seq) setTapeBusy(false);
                 });
@@ -421,6 +424,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 .then((dp) => {
                   if (checkSeqRef.current === seq) setDirectPools(dp);
                 })
+                .catch(() => {})
                 .finally(() => {
                   if (checkSeqRef.current === seq) setDirectPoolsBusy(false);
                 });
@@ -456,7 +460,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       sellBackRetentionPct: result.report.honeypot.tested ? result.report.honeypot.retentionPct : null,
     }).then((v) => {
       if (active && v) setEdgeVerdict(v);
-    });
+    }).catch(() => {});
     return () => {
       active = false;
     };
@@ -520,13 +524,13 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     const clean = input.trim();
     if (!clean) return;
     acousticDirector.playCopyChime();
-    void navigator.clipboard?.writeText(buildShareableScanUrl(clean));
+    void navigator.clipboard?.writeText(buildShareableScanUrl(clean)).catch(() => {});
     pushToast({ tone: 'success', title: 'Scan link copied', message: 'Shareable direct link with zero login required.' });
   };
 
   const handleCopyCa = (coinType: string) => {
     acousticDirector.playCopyChime();
-    void navigator.clipboard?.writeText(coinType);
+    void navigator.clipboard?.writeText(coinType).catch(() => {});
     setCopiedCa(true);
     window.setTimeout(() => setCopiedCa(false), 1600);
   };
@@ -596,7 +600,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="0x...::mod::COIN, wallet address, BLUB, https://..., or tx digest"
+              placeholder="0x... CA, wallet, BLUB, URL, or tx"
               aria-label="Paste Sui coin CA, memecoin, wallet, URL, or transaction digest"
               className="tabular-mono min-w-0 flex-1 bg-transparent text-xs outline-none"
               style={{ color: 'var(--text-primary)' }}
@@ -1220,9 +1224,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
 
                 {/* Scrollable Last 12 Executed Trades Tape */}
                 {poolTape.recentTrades.length > 0 && (
-                  <div className="overflow-hidden rounded-lg" style={{ border: '1px solid var(--line)' }}>
+                  <div className="overflow-x-auto rounded-lg" style={{ border: '1px solid var(--line)' }}>
+                    <div className="min-w-[320px]">
                     <div
-                      className="tabular-mono grid grid-cols-[54px_1fr_76px_1fr_24px] gap-2 px-2.5 py-1.5 text-[10px] uppercase"
+                      className="tabular-mono grid grid-cols-[44px_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)_22px] gap-2 px-2 py-1.5 text-[10px] uppercase sm:grid-cols-[54px_1fr_76px_1fr_24px] sm:px-2.5"
                       style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}
                     >
                       <span>Side</span>
@@ -1235,15 +1240,15 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       {poolTape.recentTrades.slice(0, 12).map((tr, i) => (
                         <div
                           key={`${tr.txHash}-${i}`}
-                          className="tabular-mono grid grid-cols-[54px_1fr_76px_1fr_24px] items-center gap-2 px-2.5 py-1.5 text-[10.5px]"
+                          className="tabular-mono grid grid-cols-[44px_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)_22px] items-center gap-2 px-2 py-1.5 text-[10.5px] sm:grid-cols-[54px_1fr_76px_1fr_24px] sm:px-2.5"
                         >
                           <span className="font-semibold uppercase" style={{ color: tr.kind === 'buy' ? 'var(--ok)' : 'var(--danger)' }}>
                             {tr.kind}
                           </span>
-                          <span className="text-right" style={{ color: 'var(--text-primary)' }}>
+                          <span className="truncate text-right" style={{ color: 'var(--text-primary)' }}>
                             {formatUsdCompact(tr.volumeUsd)}
                           </span>
-                          <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
+                          <span className="truncate text-right" style={{ color: 'var(--text-secondary)' }}>
                             {formatTokenPriceUsd(tr.priceUsd)}
                           </span>
                           <button
@@ -1267,6 +1272,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                           </a>
                         </div>
                       ))}
+                    </div>
                     </div>
                   </div>
                 )}

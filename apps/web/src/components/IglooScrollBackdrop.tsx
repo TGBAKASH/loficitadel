@@ -121,7 +121,7 @@ export const IglooHearthPortalCard: React.FC<{
 
   if (!entered) {
     return (
-      <div className="flex min-h-[220px] flex-col items-start justify-end lg:min-h-[420px] lg:items-end lg:translate-y-8">
+      <div className="flex min-h-[72px] flex-col items-start justify-end lg:min-h-[420px] lg:items-end lg:translate-y-8">
         <button
           type="button"
           onClick={() => toggle(true)}

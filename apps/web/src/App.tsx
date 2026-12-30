@@ -48,8 +48,13 @@ import {
   ShortcutsModal,
   WalletConnectModal,
 } from './components/GlobalOverlays';
-import { TxExecutionModal } from './components/TxExecutionModal';
-import { ArcticVerdictCardModal, type VerdictCardInput } from './components/ArcticVerdictCardModal';
+import type { VerdictCardInput } from './components/ArcticVerdictCardModal';
+const TxExecutionModal = React.lazy(() =>
+  import('./components/TxExecutionModal').then((m) => ({ default: m.TxExecutionModal })),
+);
+const ArcticVerdictCardModal = React.lazy(() =>
+  import('./components/ArcticVerdictCardModal').then((m) => ({ default: m.ArcticVerdictCardModal })),
+);
 import {
   ChainHeartbeatStrip,
   SplitWorkspaceContainer,
@@ -196,6 +201,7 @@ export const App: React.FC = () => {
   const dryRunReceipt = useCitadelStore((s) => s.dryRunReceipt);
   const setDryRunReceipt = useCitadelStore((s) => s.setDryRunReceipt);
   const circuitBreakerPaused = useCitadelStore((s) => s.circuitBreakerPaused);
+  const pendingTxProposal = useCitadelStore((s) => s.pendingTxProposal);
   const toasts = useCitadelStore((s) => s.toasts);
   const dismissToast = useCitadelStore((s) => s.dismissToast);
   const pushToast = useCitadelStore((s) => s.pushToast);
@@ -441,6 +447,25 @@ export const App: React.FC = () => {
     };
   }, [setBackendStatus]);
 
+  // Warm-prefetch primary route chunks during browser idle so tab switches stay instant
+  React.useEffect(() => {
+    const prefetch = () => {
+      void import('./modules/deepbook/DeepBookModule');
+      void import('./modules/shield/YetiShieldModule');
+      void import('./modules/squad/YetiSquadModule');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetch, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -538,7 +563,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="citadel-atmosphere relative flex h-screen w-screen flex-col overflow-hidden" style={{ color: 'var(--text-primary)' }}>
+    <div className="citadel-atmosphere relative flex h-dvh w-screen flex-col overflow-hidden" style={{ color: 'var(--text-primary)' }}>
       <AmbientBackdrop />
       {(district === 'sanctuary' || district === 'shield' || district === 'deepbook') && !view3D ? (
         <IglooScrollBackdrop
@@ -552,10 +577,10 @@ export const App: React.FC = () => {
 
       {/* Architectural Arctic Header — hairlines, serif brand wordmark, Sunlit/Dusk switch */}
       {!cinemaMode && (
-        <header className="glacier-header relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        <header className="glacier-header relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 px-2.5 sm:gap-4 sm:px-6 lg:px-10">
           {/* Left: Brand + Desktop Sliding Underline Navigation */}
-          <div className="flex h-full min-w-0 items-center gap-7">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-full min-w-0 shrink-0 items-center gap-4 lg:gap-7">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
@@ -567,7 +592,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => selectDistrict('sanctuary')}
-                className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-80"
+                className="flex shrink-0 items-center gap-2 text-left transition hover:opacity-80"
                 aria-label="Glacier"
               >
                 <img
@@ -575,7 +600,7 @@ export const App: React.FC = () => {
                   alt="Glacier"
                   className="h-6 w-6 shrink-0 object-contain"
                 />
-                <span className="font-editorial hidden shrink-0 whitespace-nowrap text-[22px] leading-none tracking-[0.01em] sm:inline" style={{ color: 'var(--text-primary)' }}>
+                <span className="font-editorial hidden shrink-0 whitespace-nowrap text-[22px] leading-none tracking-[0.01em] min-[460px]:inline" style={{ color: 'var(--text-primary)' }}>
                   Glacier
                 </span>
               </button>
@@ -622,7 +647,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Right: Quiet Flat Utilities */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Show 3D/Split toggle ONLY inside dedicated 3D rooms (keeps Home/Check/Markets clean!) */}
             <ViewModeToggle
               mode={surfaceMode}
@@ -633,7 +658,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search commands"
-              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px] xl:w-auto xl:gap-2 xl:px-2.5"
+              className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] xl:w-auto xl:gap-2 xl:px-2.5"
             >
               <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} />
               <span className="hidden text-[12px] xl:inline" style={{ color: 'var(--text-secondary)' }}>Search</span>
@@ -648,10 +673,10 @@ export const App: React.FC = () => {
               aria-label="Ask Glacier AI"
               aria-pressed={copilotOpen}
               title="Glacier AI · Live (Ctrl+/)"
-              className="btn-secondary relative inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium"
+              className="btn-secondary relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg px-0 text-[12px] font-medium xl:w-auto xl:gap-1.5 xl:px-2.5"
               style={copilotOpen ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
             >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--ok)' }} />
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 shrink-0 rounded-full xl:static" style={{ background: 'var(--ok)' }} />
               <Bot className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">Ask AI</span>
             </button>
@@ -666,7 +691,7 @@ export const App: React.FC = () => {
               }}
               aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
               title={muted ? 'Sound Off — click to enable' : 'Sound On — click to mute (M)'}
-              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg"
+              className="btn-secondary hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg min-[380px]:inline-flex"
               style={!muted ? { color: 'var(--accent)' } : undefined}
             >
               {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -677,25 +702,28 @@ export const App: React.FC = () => {
               onClick={toggleTheme}
               aria-label={effectiveTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               title={effectiveTheme === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-lg"
+              className="btn-secondary hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:inline-flex"
             >
               {effectiveTheme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
 
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setPrefsOpen((v) => !v)}
                 aria-label="Workspace preferences"
                 aria-expanded={prefsOpen}
-                className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-[4px]"
+                className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
               >
                 <Settings2 className="h-3.5 w-3.5" />
               </button>
               {prefsOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setPrefsOpen(false)} aria-hidden="true" />
-                  <div className="frost-panel-elevated animate-citadel-in absolute right-0 top-10 z-50 w-64 space-y-3 p-3.5">
+                  <div
+                    className="frost-panel-elevated animate-citadel-in absolute right-0 top-10 z-50 w-64 max-w-[calc(100vw-20px)] space-y-3 rounded-[6px] p-3.5 shadow-xl"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--line-strong)' }}
+                  >
                     <div className="flex items-center justify-between">
                       <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Mode</span>
                       <ModeSwitch
@@ -761,7 +789,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => setWalletModalOpen(true)}
               aria-label={walletConnected ? (connectedWalletName ?? 'Connected wallet') : 'Connect wallet'}
-              className="btn-primary inline-flex h-8 w-8 items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium sm:w-auto sm:px-3.5"
+              className="btn-primary inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium sm:w-auto sm:px-3.5"
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden max-w-[110px] truncate sm:inline">
@@ -776,7 +804,10 @@ export const App: React.FC = () => {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
-          <aside className="frost-panel-elevated animate-citadel-in relative z-10 flex h-full w-[280px] flex-col rounded-none rounded-r-3xl p-4">
+          <aside
+            className="frost-panel-elevated animate-citadel-in relative z-10 flex h-full w-[280px] flex-col rounded-none rounded-r-3xl p-4 shadow-2xl"
+            style={{ background: 'var(--bg)', borderRight: '1px solid var(--line-strong)' }}
+          >
             <div className="mb-4 flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
                 <img src="/glacier-mark.svg" alt="Glacier" className="h-6 w-6 rounded-md" />
@@ -809,13 +840,28 @@ export const App: React.FC = () => {
                 );
               })}
             </nav>
-            <div className="mt-3 flex items-center justify-between border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3" style={{ borderColor: 'var(--glass-border)' }}>
               <button type="button" onClick={() => { setMobileMenuOpen(false); setCopilotOpen(true); }} className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--ok)' }}>
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--ok)' }} /> Ask Glacier AI
               </button>
-              <button type="button" onClick={toggleTheme} className="btn-secondary rounded-full px-3 py-1 text-xs font-medium">
-                {effectiveTheme === 'dark' ? 'Light' : 'Dark'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !muted;
+                    setMuted(next);
+                    acousticDirector.setMuted(next);
+                    if (!next) acousticDirector.playCopyChime();
+                  }}
+                  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                  className="btn-secondary inline-flex h-7 w-7 items-center justify-center rounded-full"
+                >
+                  {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                </button>
+                <button type="button" onClick={toggleTheme} className="btn-secondary rounded-full px-3 py-1 text-xs font-medium">
+                  {effectiveTheme === 'dark' ? 'Light' : 'Dark'}
+                </button>
+              </div>
             </div>
           </aside>
         </div>
@@ -823,7 +869,7 @@ export const App: React.FC = () => {
 
       {/* Contextual Sub-Nav when inside Squad / Policy Firewall */}
       {!cinemaMode && district === 'squad' && (
-        <div className="glacier-header flex h-10 shrink-0 items-center justify-start gap-7 px-4 sm:px-6 lg:px-10">
+        <div className="glacier-header relative z-30 flex h-10 shrink-0 items-center justify-start gap-7 px-4 sm:px-6 lg:px-10">
           <button
             type="button"
             onClick={() => selectDistrict('squad', undefined, 'chamber')}
@@ -991,7 +1037,7 @@ export const App: React.FC = () => {
                         onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
                       />
                     ) : (
-                      <div className="glass-scope px-4 py-7 sm:px-8 sm:py-9 lg:px-12">
+                      <div className="glass-scope px-3 py-5 sm:px-8 sm:py-9 lg:px-12">
                         {district === 'squad' && (
                           <YetiSquadPanel
                             initialTribunal={squadSubTab === 'tribunal'}
@@ -1001,12 +1047,12 @@ export const App: React.FC = () => {
                         )}
                         {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
                         {district === 'deepbook' && (
-                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-5 sm:p-7">
+                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-3.5 sm:p-7">
                             <DeepBookPanel />
                           </div>
                         )}
                         {district === 'shield' && (
-                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-5 sm:p-7">
+                          <div className="igloo-glass-panel mx-auto max-w-[1180px] p-3.5 sm:p-7">
                             <YetiShieldPanel
                               onOpenSwarm3D={() => { setSquadSubTab('chamber'); setDistrict('squad'); switchSurfaceMode('stage'); }}
                             />
@@ -1031,12 +1077,16 @@ export const App: React.FC = () => {
         {!cinemaMode && <AudioMixerPopover />}
         <ShortcutsModal />
         <WalletConnectModal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} />
-        <TxExecutionModal />
+        {pendingTxProposal && (
+          <React.Suspense fallback={null}>
+            <TxExecutionModal />
+          </React.Suspense>
+        )}
         <CinemaRestorePill />
         <CommandPalette
           open={commandOpen}
           items={commands}
-          placeholder="Jump to a page, or paste any 0x CA / wallet / URL / ticker…"
+          placeholder="Jump or paste 0x / URL…"
           emptyLabel={translate(locale, 'command.empty')}
           onInspectQuery={(raw) => {
             useCitadelStore.getState().requestCheckTarget(raw);
@@ -1055,11 +1105,15 @@ export const App: React.FC = () => {
           }}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
-        <ArcticVerdictCardModal
-          open={deepLinkCard !== null}
-          input={deepLinkCard}
-          onClose={() => setDeepLinkCard(null)}
-        />
+        {deepLinkCard !== null && (
+          <React.Suspense fallback={null}>
+            <ArcticVerdictCardModal
+              open
+              input={deepLinkCard}
+              onClose={() => setDeepLinkCard(null)}
+            />
+          </React.Suspense>
+        )}
       </div>
     </div>
   );

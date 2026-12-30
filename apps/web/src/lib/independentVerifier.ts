@@ -40,12 +40,12 @@ export function compareCapsWithDirect(
   const mismatches: string[] = [];
   if (worker.hasActiveDenyCap !== direct.hasActiveDenyCap) {
     mismatches.push(
-      `DenyCap mismatch: Worker=${worker.hasActiveDenyCap}, Direct Sui GraphQL=${direct.hasActiveDenyCap}`,
+      `DenyCap mismatch: API=${worker.hasActiveDenyCap}, On-chain check=${direct.hasActiveDenyCap}`,
     );
   }
   if (worker.hasMutableTreasuryCap !== direct.hasMutableTreasuryCap) {
     mismatches.push(
-      `TreasuryCap mismatch: Worker=${worker.hasMutableTreasuryCap}, Direct Sui GraphQL=${direct.hasMutableTreasuryCap}`,
+      `TreasuryCap mismatch: API=${worker.hasMutableTreasuryCap}, On-chain check=${direct.hasMutableTreasuryCap}`,
     );
   }
   if (
@@ -54,7 +54,7 @@ export function compareCapsWithDirect(
     worker.packageVersion !== direct.packageVersion
   ) {
     mismatches.push(
-      `Package version mismatch: Worker=v${worker.packageVersion}, Direct Sui GraphQL=v${direct.packageVersion}`,
+      `Package version mismatch: API=v${worker.packageVersion}, On-chain check=v${direct.packageVersion}`,
     );
   }
   return {

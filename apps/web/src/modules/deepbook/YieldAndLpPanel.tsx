@@ -30,12 +30,32 @@ type YieldVenueTab = 'cetus_clmm' | 'all' | MultiDexYieldVenue;
 
 const VENUE_TABS: readonly { id: YieldVenueTab; label: string }[] = [
   { id: 'cetus_clmm', label: 'Cetus CLMM' },
-  { id: 'all', label: 'All Other DEXs' },
+  { id: 'all', label: 'Other DEXs' },
   { id: 'cetus_dlmm', label: 'Cetus DLMM' },
   { id: 'bluefin', label: 'Bluefin' },
   { id: 'turbos', label: 'Turbos' },
   { id: 'momentum', label: 'Momentum' },
 ];
+
+function descNullsLast(a: number | null | undefined, b: number | null | undefined): number {
+  const av = typeof a === 'number' && Number.isFinite(a);
+  const bv = typeof b === 'number' && Number.isFinite(b);
+  if (av && bv) return b - a;
+  if (av) return -1;
+  if (bv) return 1;
+  return 0;
+}
+
+function formatStaleAge(iso?: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  return `${Math.floor(mins / 60)}h ago`;
+}
 
 export const YieldAndLpPanel: React.FC = () => {
   const [venueTab, setVenueTab] = React.useState<YieldVenueTab>('cetus_clmm');
@@ -76,7 +96,8 @@ export const YieldAndLpPanel: React.FC = () => {
       );
     } catch (err) {
       if (!signal?.aborted) {
-        setError(err instanceof Error ? err.message : 'Unable to load Cetus pools right now.');
+        const msg = err instanceof Error ? err.message : 'Unable to load Cetus pools right now.';
+        setError(/429|rate.?limit/i.test(msg) ? 'Rate-limited — retrying shortly.' : msg);
       }
     } finally {
       if (!signal?.aborted) setBusy(false);
@@ -91,7 +112,8 @@ export const YieldAndLpPanel: React.FC = () => {
       if (!signal?.aborted) setMultiSnap(snap);
     } catch (err) {
       if (!signal?.aborted) {
-        setError(err instanceof Error ? err.message : 'Unable to load multi-DEX LP pools right now.');
+        const msg = err instanceof Error ? err.message : 'Unable to load multi-DEX LP pools right now.';
+        setError(/429|rate.?limit/i.test(msg) ? 'Rate-limited — retrying shortly.' : msg);
       }
     } finally {
       if (!signal?.aborted) setBusy(false);
@@ -125,13 +147,15 @@ export const YieldAndLpPanel: React.FC = () => {
         p.poolAddress.toLowerCase().includes(q)
       );
     });
-    return [...filtered].sort((a, b) =>
-      multiSort === 'apr'
-        ? (b.totalAprPct ?? 0) - (a.totalAprPct ?? 0)
-        : multiSort === 'vol'
-          ? (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)
-          : (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0),
-    );
+    return [...filtered].sort((a, b) => {
+      const primary =
+        multiSort === 'apr'
+          ? descNullsLast(a.totalAprPct, b.totalAprPct)
+          : multiSort === 'vol'
+            ? descNullsLast(a.volume24hUsd, b.volume24hUsd)
+            : descNullsLast(a.tvlUsd, b.tvlUsd);
+      return primary !== 0 ? primary : a.symbol.localeCompare(b.symbol);
+    });
   }, [multiSnap, vaultOnly, search, multiSort]);
 
   const visiblePools = React.useMemo(() => {
@@ -192,12 +216,13 @@ export const YieldAndLpPanel: React.FC = () => {
     const lowerPrice = p0 * (1 - halfPct / 100);
     const upperPrice = p0 * (1 + halfPct / 100);
     const targetPrice = p0 * (1 + targetMovePct / 100);
-    const quoteUsdPrice = resolveQuoteUsdPriceHint(selectedPool, suiUsd);
+    const quoteResolution = resolveQuoteUsdPriceHint(selectedPool, suiUsd);
     return {
       lowerPrice,
       upperPrice,
       targetPrice,
-      quoteUsdPrice,
+      quoteUsdPrice: quoteResolution.priceUsd,
+      quotePriceSource: quoteResolution.priceSource,
       result: simulateClmmRangeVsHold({
         depositUsd,
         spotPrice: p0,
@@ -210,7 +235,10 @@ export const YieldAndLpPanel: React.FC = () => {
         currentSqrtPriceRaw: selectedPool.currentSqrtPriceRaw,
         decimalsA: selectedPool.coinA.decimals,
         decimalsB: selectedPool.coinB.decimals,
-        quoteUsdPrice,
+        tickSpacing: selectedPool.tickSpacing,
+        isPaused: selectedPool.isPaused,
+        quoteUsdPrice: quoteResolution.priceUsd,
+        priceSource: quoteResolution.priceSource,
       }),
     };
   }, [selectedPool, halfPct, depositUsd, targetMovePct, days, suiUsd]);
@@ -337,16 +365,26 @@ export const YieldAndLpPanel: React.FC = () => {
           <span className="tabular-mono rounded px-1.5 py-0.5 font-medium" style={{ background: 'var(--surface-inset)', color: 'var(--text-secondary)' }}>
             {venueTab === 'cetus_clmm'
               ? 'Cetus CLMM · 24h gross snapshot'
-              : `${venueTab === 'all' ? '4 Sui DEXs' : VENUE_TABS.find((v) => v.id === venueTab)?.label} · 24h yield truth`}
+              : `${venueTab === 'all' ? '4 Sui DEXs' : VENUE_TABS.find((v) => v.id === venueTab)?.label} · 24h fees vs. rewards`}
           </span>
           {venueTab === 'cetus_clmm' && snapshot?.stale && (
             <span className="tabular-mono rounded px-1.5 py-0.5 font-semibold" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
-              Stale cached
+              Stale{formatStaleAge(snapshot.asOfIso) ? ` (cached ${formatStaleAge(snapshot.asOfIso)})` : ' (cached)'}
+            </span>
+          )}
+          {venueTab === 'cetus_clmm' && snapshot?.source === 'cetus_direct' && !snapshot.stale && (
+            <span className="tabular-mono rounded px-1.5 py-0.5 font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+              Backup source active
             </span>
           )}
           {venueTab !== 'cetus_clmm' && multiSnap && multiSnap.venuesFailed.length > 0 && (
             <span className="tabular-mono rounded px-1.5 py-0.5 font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
               Unavailable: {multiSnap.venuesFailed.join(', ')}
+            </span>
+          )}
+          {venueTab !== 'cetus_clmm' && multiSnap?.asOfIso && (
+            <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              Updated {formatStaleAge(multiSnap.asOfIso) ?? 'just now'}
             </span>
           )}
           <span>Fees (teal) vs. token subsidies (amber)</span>
@@ -365,6 +403,8 @@ export const YieldAndLpPanel: React.FC = () => {
       )}
 
       {venueTab !== 'cetus_clmm' ? (
+        <div className="space-y-1">
+        <p className="text-right text-[10px] sm:hidden" style={{ color: 'var(--text-muted)' }}>Swipe table →</p>
         <div className="overflow-x-auto rounded-lg" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <div className="min-w-[660px]">
             <div
@@ -455,10 +495,12 @@ export const YieldAndLpPanel: React.FC = () => {
             </div>
           </div>
         </div>
+        </div>
       ) : (
         <>
 
       {/* Pool List — Clean Hairline Rows (zero card soup) */}
+      <p className="text-right text-[10px] sm:hidden" style={{ color: 'var(--text-muted)' }}>Swipe table →</p>
       <div className="overflow-x-auto rounded-lg" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
         <div className="min-w-[640px]">
           <div
@@ -594,21 +636,35 @@ export const YieldAndLpPanel: React.FC = () => {
                     background: poolDirectCheck.res.code === 'VERIFIED_MATCH' ? 'var(--ok-bg)' : 'var(--warn-bg)',
                     color: poolDirectCheck.res.code === 'VERIFIED_MATCH' ? 'var(--ok)' : 'var(--warn)',
                   }}
-                  title={`Direct Sui GraphQL check (${poolDirectCheck.res.checkedAtIso})`}
+                  title={`On-chain pool verification (${poolDirectCheck.res.checkedAtIso})`}
                 >
                   {poolDirectCheck.res.code === 'VERIFIED_MATCH'
-                    ? `GQL Verified · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}%`
-                    : `GQL Drift · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}% · Res Δ ${Math.max(poolDirectCheck.res.reserveADeltaPct ?? 0, poolDirectCheck.res.reserveBDeltaPct ?? 0)}%`}
+                    ? `On-chain Verified · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}%`
+                    : `On-chain Drift · Spot Δ ${poolDirectCheck.res.spotDeltaPct ?? 0}% · Res Δ ${Math.max(poolDirectCheck.res.reserveADeltaPct ?? 0, poolDirectCheck.res.reserveBDeltaPct ?? 0)}%`}
                 </span>
               )}
               <span
                 className="tabular-mono rounded px-2 py-0.5 text-[10px] font-semibold"
                 style={{
-                  background: sim.result.targetStatus === 'IN_RANGE' ? 'var(--ok-bg)' : 'var(--danger-bg)',
-                  color: sim.result.targetStatus === 'IN_RANGE' ? 'var(--ok)' : 'var(--danger)',
+                  background:
+                    selectedPool.isPaused || sim.result.feeMethod === 'POOL_PAUSED'
+                      ? 'var(--danger-bg)'
+                      : sim.result.targetStatus === 'IN_RANGE'
+                        ? 'var(--ok-bg)'
+                        : 'var(--danger-bg)',
+                  color:
+                    selectedPool.isPaused || sim.result.feeMethod === 'POOL_PAUSED'
+                      ? 'var(--danger)'
+                      : sim.result.targetStatus === 'IN_RANGE'
+                        ? 'var(--ok)'
+                        : 'var(--danger)',
                 }}
               >
-                {sim.result.targetStatus === 'IN_RANGE' ? 'IN RANGE' : sim.result.targetStatus.replace('_', ' ')}
+                {selectedPool.isPaused || sim.result.feeMethod === 'POOL_PAUSED'
+                  ? 'POOL PAUSED · $0 FEES'
+                  : sim.result.targetStatus === 'IN_RANGE'
+                    ? 'IN RANGE'
+                    : sim.result.targetStatus.replace('_', ' ')}
               </span>
               <a
                 href={`https://suiscan.xyz/mainnet/object/${selectedPool.poolAddress}`}
@@ -664,7 +720,7 @@ export const YieldAndLpPanel: React.FC = () => {
 
             <label className="space-y-1 text-[10.5px]">
               <span className="block text-[10px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                Deposit (USD)
+                {sim.result.usdAnchored ? 'Deposit (USD)' : `Deposit (${selectedPool.coinB.symbol})`}
               </span>
               <input
                 type="number"
@@ -717,20 +773,36 @@ export const YieldAndLpPanel: React.FC = () => {
             <div>
               <p className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>LP Value (Ex-Fees)</p>
               <p className="tabular-mono mt-0.5 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {formatUsdCompact(sim.result.lpValueUsd)}
+                {sim.result.usdAnchored && sim.result.lpValueUsd !== null
+                  ? formatUsdCompact(sim.result.lpValueUsd)
+                  : `${sim.result.lpValueQuote.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${selectedPool.coinB.symbol}`}
               </p>
               <p className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                HOLD: {formatUsdCompact(sim.result.holdValueUsd)}
+                {sim.result.usdAnchored && sim.result.holdValueUsd !== null
+                  ? `HOLD: ${formatUsdCompact(sim.result.holdValueUsd)}`
+                  : `HOLD: ${sim.result.holdValueQuote.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${selectedPool.coinB.symbol}`}
               </p>
             </div>
 
             <div>
               <p className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Impermanent Loss</p>
-              <p className="tabular-mono mt-0.5 text-[13px] font-semibold" style={{ color: sim.result.ilUsd < -0.01 ? 'var(--danger)' : 'var(--ok)' }}>
-                {sim.result.ilUsd >= 0 ? '+' : '-'}{formatUsdCompact(Math.abs(sim.result.ilUsd))} ({sim.result.ilPct.toFixed(2)}%)
+              <p
+                className="tabular-mono mt-0.5 text-[13px] font-semibold"
+                style={{
+                  color:
+                    (sim.result.usdAnchored ? (sim.result.ilUsd ?? 0) : sim.result.ilQuote) < -0.0001
+                      ? 'var(--danger)'
+                      : 'var(--ok)',
+                }}
+              >
+                {sim.result.usdAnchored && sim.result.ilUsd !== null
+                  ? `${sim.result.ilUsd >= 0 ? '+' : '-'}${formatUsdCompact(Math.abs(sim.result.ilUsd))} (${sim.result.ilPct.toFixed(2)}%)`
+                  : `${sim.result.ilPct.toFixed(2)}%`}
               </p>
               <p className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                vs. holding initial split
+                {sim.result.usdAnchored
+                  ? 'vs. holding initial split'
+                  : `${sim.result.ilQuote >= 0 ? '+' : ''}${sim.result.ilQuote.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${selectedPool.coinB.symbol} vs. HOLD`}
               </p>
             </div>
 
@@ -739,10 +811,14 @@ export const YieldAndLpPanel: React.FC = () => {
               <p className="tabular-mono mt-0.5 text-[13px] font-semibold" style={{ color: sim.result.estFeeUsd !== null && sim.result.estFeeUsd > 0 ? 'var(--ok)' : 'var(--text-secondary)' }}>
                 {sim.result.estFeeUsd !== null ? formatUsdCompact(sim.result.estFeeUsd) : 'Unavailable'}
               </p>
-              <p className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                {sim.result.activeLiquiditySharePct !== null
-                  ? `Active-L share ${sim.result.activeLiquiditySharePct.toFixed(3)}%`
-                  : 'Needs USD anchor price'}
+              <p className="tabular-mono text-[9.5px]" style={{ color: sim.result.feeMethod === 'POOL_PAUSED' || sim.quotePriceSource === 'unanchored' ? 'var(--warn)' : 'var(--text-muted)' }}>
+                {sim.result.feeMethod === 'POOL_PAUSED'
+                  ? 'Pool paused — $0 projected fees'
+                  : sim.result.activeLiquiditySharePct !== null
+                    ? `Active-L ${sim.result.activeLiquiditySharePct.toFixed(3)}% · In-range ~${sim.result.inRangePct.toFixed(0)}% of move`
+                    : sim.quotePriceSource === 'unanchored'
+                      ? 'Unanchored — no verified USD mark'
+                      : 'Needs pool liquidity & USD mark'}
               </p>
             </div>
 
@@ -758,9 +834,15 @@ export const YieldAndLpPanel: React.FC = () => {
           </div>
 
           <p className="tabular-mono text-[9.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            {sim.result.feeMethod === 'INSTANTANEOUS_ACTIVE_L_ESTIMATE'
-              ? 'INSTANTANEOUS_ACTIVE_L_ESTIMATE — snapshot at current tick only (myL / (poolL + myL) × 24h fee × days). Excludes tick-crossing dilution, impermanent drift, and gas. Fees drop to $0 when price moves out of range.'
-              : 'Fee estimate unavailable without a stablecoin/SUI USD anchor price in this pair. IL and range comparisons remain exact.'}
+            {sim.result.feeMethod === 'POOL_PAUSED'
+              ? 'Pool paused — $0 projected fees. Active time-in-range is forced to 0%; IL and range bounds remain exact.'
+              : sim.result.feeMethod === 'INSTANTANEOUS_ACTIVE_L_ESTIMATE'
+                ? `INSTANTANEOUS_ACTIVE_L_ESTIMATE — snapshot at current tick scaled by linear spot-to-target in-range overlap (${sim.result.inRangePct.toFixed(1)}%). Excludes tick-crossing dilution, swap/rebalance costs, and gas.`
+                : 'Fee estimate unavailable without a verified canonical USD anchor price or active pool liquidity. Relative IL% and range bounds remain exact.'}
+            {sim.quotePriceSource === 'trusted_stable_par_fallback' &&
+              ' Warning: Using $1.00 par assumption for a verified trusted stablecoin — not a live oracle mark.'}
+            {sim.quotePriceSource === 'unanchored' &&
+              ` Warning: Quote token ${selectedPool.coinB.symbol} is unanchored — values shown in quote units, not USD.`}
           </p>
         </section>
       )}

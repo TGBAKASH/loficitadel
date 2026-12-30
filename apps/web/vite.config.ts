@@ -40,13 +40,14 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: 'es2022',
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 900,
     rollupOptions: {
       output: {
         manualChunks: {
           three: ['three'],
           r3f: ['@react-three/fiber', '@react-three/drei'],
           react: ['react', 'react-dom', 'zustand'],
+          suiSdk: ['@mysten/sui/transactions', '@mysten/sui/graphql', '@mysten/sui/grpc', '@mysten/sui/utils', '@mysten/deepbook-v3'],
           pqc: ['@noble/post-quantum/ml-dsa.js', '@noble/post-quantum/ml-kem.js', '@noble/post-quantum/slh-dsa.js', '@noble/curves/ed25519.js'],
           icons: ['lucide-react'],
         },

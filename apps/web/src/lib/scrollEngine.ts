@@ -80,10 +80,83 @@ export function attachScrollEngine(
   let lastZoneIdx = -1;
   let latestDuskT = isDark ? 1 : 0;
   let rafId: number | null = null;
-  let smoothScrollRaf: number | null = null;
+  let scrollIdleTimer: number | null = null;
+  let isScrollingFlag = false;
+  let jumpLockUntil = 0;
+
+  // Cache formatted CSS variable strings to avoid redundant DOM style mutations
+  // (and redundant MutationObserver wakeups inside GlacierScrollSequence).
+  const lastVars = {
+    sy: '',
+    heroExit: '',
+    duskT: '',
+    iglooFade: '',
+    iglooNight: '',
+    iglooHearth: '',
+    iglooScale: '',
+    sv: '',
+  };
+
+  // Cached DOM section thresholds (recomputed only on reset/resize, never during scroll frames)
+  const ZONE_IDS = ['elevation-ridge', 'elevation-shelf', 'elevation-table', 'elevation-fjord'] as const;
+  let zoneTopsPx: number[] = [];
+
+  const measureZones = () => {
+    const cRect = container.getBoundingClientRect();
+    const sTop = container.scrollTop;
+    const tops: number[] = [];
+    for (const id of ZONE_IDS) {
+      const el = document.getElementById(id);
+      if (!el) {
+        tops.length = 0;
+        break;
+      }
+      tops.push(Math.max(0, sTop + (el.getBoundingClientRect().top - cRect.top)));
+    }
+    zoneTopsPx = tops;
+  };
+
+  const zoneFromScroll = (scrollTop: number, p: number): number => {
+    if (zoneTopsPx.length === ZONE_IDS.length) {
+      const probe = scrollTop + Math.min(180, container.clientHeight * 0.25);
+      // Small deadband hysteresis prevents jitter when resting right on a section boundary
+      const band = 28;
+      let idx = 0;
+      for (let i = 1; i < zoneTopsPx.length; i += 1) {
+        const threshold = zoneTopsPx[i]! + (lastZoneIdx >= i ? -band : band);
+        if (probe >= threshold) idx = i;
+      }
+      // Always select last section when scrolled within 36px of bottom
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      if (maxScroll > 0 && maxScroll - scrollTop <= 36) idx = zoneTopsPx.length - 1;
+      return idx;
+    }
+    return zoneFromProgress(p);
+  };
+
+  const setVarIfChanged = (key: keyof typeof lastVars, cssName: string, value: string) => {
+    if (lastVars[key] !== value) {
+      lastVars[key] = value;
+      root.style.setProperty(cssName, value);
+    }
+  };
+
+  const setScrollingFlag = (active: boolean) => {
+    if (isScrollingFlag === active) return;
+    isScrollingFlag = active;
+    if (active) root.setAttribute('data-scrolling', '1');
+    else root.removeAttribute('data-scrolling');
+  };
+
+  const emitZone = (zIdx: number, duskT: number) => {
+    if (zIdx !== lastZoneIdx) {
+      lastZoneIdx = zIdx;
+      options.onZoneChange?.({ zoneIndex: zIdx, duskT, isDusk: duskT >= 0.5 });
+    }
+  };
 
   // Cache lightweight DOM nodes for 120fps direct readout updates (zero React re-renders)
-  const applyVars = (p: number, v: number) => {
+  const applyVars = (p: number, v: number, allowZoneUpdate = true) => {
     const heroExit = isHome ? smoothstep(0.0, 0.34, p) : 0;
     const duskT = isDark ? 1 : isHome ? smoothstep(0.16, 0.76, p) : 0;
     const iglooFade = isDark ? 1 : isHome ? smoothstep(0.06, 0.62, p) : 0;
@@ -105,14 +178,14 @@ export function attachScrollEngine(
 
     latestDuskT = duskT;
 
-    root.style.setProperty('--sy', p.toFixed(4));
-    root.style.setProperty('--hero-exit', heroExit.toFixed(4));
-    root.style.setProperty('--dusk-t', duskT.toFixed(4));
-    root.style.setProperty('--igloo-fade', iglooFade.toFixed(4));
-    root.style.setProperty('--igloo-night', iglooNight.toFixed(4));
-    root.style.setProperty('--igloo-hearth', iglooHearth.toFixed(4));
-    root.style.setProperty('--igloo-scale', iglooScale.toFixed(4));
-    root.style.setProperty('--sv', v.toFixed(4));
+    setVarIfChanged('sy', '--sy', p.toFixed(3));
+    setVarIfChanged('heroExit', '--hero-exit', heroExit.toFixed(3));
+    setVarIfChanged('duskT', '--dusk-t', duskT.toFixed(3));
+    setVarIfChanged('iglooFade', '--igloo-fade', iglooFade.toFixed(3));
+    setVarIfChanged('iglooNight', '--igloo-night', iglooNight.toFixed(3));
+    setVarIfChanged('iglooHearth', '--igloo-hearth', iglooHearth.toFixed(3));
+    setVarIfChanged('iglooScale', '--igloo-scale', iglooScale.toFixed(3));
+    setVarIfChanged('sv', '--sv', v.toFixed(3));
 
     const duskFlag = duskT >= 0.46 ? '1' : '0';
     if (duskFlag !== lastDuskAttr) {
@@ -120,10 +193,8 @@ export function attachScrollEngine(
       root.setAttribute('data-scrolled-dusk', duskFlag);
     }
 
-    const zIdx = zoneFromProgress(p);
-    if (zIdx !== lastZoneIdx) {
-      lastZoneIdx = zIdx;
-      options.onZoneChange?.({ zoneIndex: zIdx, duskT, isDusk: duskT >= 0.5 });
+    if (allowZoneUpdate && performance.now() >= jumpLockUntil) {
+      emitZone(zoneFromScroll(container.scrollTop, p), duskT);
     }
   };
 
@@ -146,17 +217,16 @@ export function attachScrollEngine(
       return;
     }
 
-    // Exponentially damped spring-like smoothing (lambda=11: velvety, zero sluggishness)
-    const alphaP = 1 - Math.exp(-11.5 * dt);
-    const alphaV = 1 - Math.exp(-9.0 * dt);
+    // Exponentially damped spring-like smoothing (lambda=12: crisp & velvety)
+    const alphaP = 1 - Math.exp(-12.0 * dt);
+    const alphaV = 1 - Math.exp(-10.0 * dt);
     currentP += (targetP - currentP) * alphaP;
     currentV += (targetV - currentV) * alphaV;
-    // Decay velocity naturally toward zero between wheel ticks
-    targetV *= Math.exp(-12.0 * dt);
+    targetV *= Math.exp(-14.0 * dt);
 
     applyVars(currentP, currentV);
 
-    if (Math.abs(targetP - currentP) > 0.00025 || Math.abs(currentV) > 0.002) {
+    if (Math.abs(targetP - currentP) > 0.0008 || Math.abs(currentV) > 0.004) {
       rafId = window.requestAnimationFrame(tick);
     } else {
       currentP = targetP;
@@ -180,30 +250,36 @@ export function attachScrollEngine(
     lastRawP = p;
     targetP = p;
     // Normalize instantaneous velocity to -1..1 range for subtle physical sway
-    targetV = Math.max(-1, Math.min(1, delta * 28));
+    targetV = Math.max(-1, Math.min(1, delta * 24));
+    setScrollingFlag(true);
+    if (scrollIdleTimer !== null) window.clearTimeout(scrollIdleTimer);
+    scrollIdleTimer = window.setTimeout(() => {
+      scrollIdleTimer = null;
+      setScrollingFlag(false);
+    }, 150);
+    // Immediate zone update on scroll (throttled inside tick RAF, zero redundant work)
     scheduleTick();
   };
 
   const onResize = () => {
+    measureZones();
     targetP = readProgress();
     lastRawP = targetP;
     scheduleTick();
   };
 
-  const cancelSmoothScroll = () => {
-    if (smoothScrollRaf !== null) {
-      window.cancelAnimationFrame(smoothScrollRaf);
-      smoothScrollRaf = null;
-    }
+  const onManualInteract = () => {
+    jumpLockUntil = 0;
   };
 
-  // Cancel programmatic jump if user manually touches wheel/pointer
-  container.addEventListener('wheel', cancelSmoothScroll, { passive: true });
-  container.addEventListener('touchstart', cancelSmoothScroll, { passive: true });
+  // Manual wheel/touch immediately hands zone control back to scroll-spy
+  container.addEventListener('wheel', onManualInteract, { passive: true });
+  container.addEventListener('touchstart', onManualInteract, { passive: true });
   container.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onResize, { passive: true });
 
   // Apply initial state immediately with zero transition flash
+  measureZones();
   targetP = readProgress();
   currentP = targetP;
   lastRawP = targetP;
@@ -213,7 +289,9 @@ export function attachScrollEngine(
     reset: (next) => {
       if (typeof next?.isDark === 'boolean') isDark = next.isDark;
       if (typeof next?.isHome === 'boolean') isHome = next.isHome;
-      cancelSmoothScroll();
+      jumpLockUntil = 0;
+      setScrollingFlag(false);
+      measureZones();
       targetP = readProgress();
       currentP = targetP;
       lastRawP = targetP;
@@ -222,36 +300,44 @@ export function attachScrollEngine(
       lastZoneIdx = -1;
       applyVars(currentP, 0);
     },
-    scrollToElement: (el, offsetPx = 0, durationMs = 760) => {
-      cancelSmoothScroll();
+    scrollToElement: (el, offsetPx = 0) => {
+      measureZones();
       const containerRect = container.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
       const startTop = container.scrollTop;
-      const destTop = Math.max(0, startTop + (elRect.top - containerRect.top) - offsetPx);
-      if (reducedMotion || Math.abs(destTop - startTop) < 2) {
-        container.scrollTop = destTop;
-        return;
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      const destTop = Math.min(maxScroll, Math.max(0, startTop + (elRect.top - containerRect.top) - offsetPx));
+      const destP = maxScroll > 0 ? clamp01(destTop / maxScroll) : 0;
+
+      // Resolve clicked zone explicitly & update active pill optimistically on frame 0
+      const idIdx = ZONE_IDS.indexOf(el.id as (typeof ZONE_IDS)[number]);
+      const destZone = idIdx >= 0 ? idIdx : zoneFromScroll(destTop, destP);
+      const destDuskT = isDark ? 1 : isHome ? smoothstep(0.16, 0.76, destP) : 0;
+      jumpLockUntil = performance.now() + 260;
+      emitZone(destZone, destDuskT);
+
+      // Snap container & CSS vars cleanly in one shot so we never fight the
+      // 240-frame canvas scrub ease or repaint 50 blurred frames mid-jump.
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+        lastTs = 0;
       }
-      const started = performance.now();
-      const step = (now: number) => {
-        const t = clamp01((now - started) / durationMs);
-        // Ease-out quint: crisp immediate lift, silky feather-soft landing
-        const eased = 1 - Math.pow(1 - t, 5);
-        container.scrollTop = startTop + (destTop - startTop) * eased;
-        if (t < 1) {
-          smoothScrollRaf = window.requestAnimationFrame(step);
-        } else {
-          smoothScrollRaf = null;
-        }
-      };
-      smoothScrollRaf = window.requestAnimationFrame(step);
+      targetP = destP;
+      currentP = destP;
+      lastRawP = destP;
+      targetV = 0;
+      currentV = 0;
+      container.scrollTop = destTop;
+      applyVars(destP, 0, false);
     },
     getDuskT: () => latestDuskT,
     destroy: () => {
-      cancelSmoothScroll();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      container.removeEventListener('wheel', cancelSmoothScroll);
-      container.removeEventListener('touchstart', cancelSmoothScroll);
+      if (scrollIdleTimer !== null) window.clearTimeout(scrollIdleTimer);
+      setScrollingFlag(false);
+      container.removeEventListener('wheel', onManualInteract);
+      container.removeEventListener('touchstart', onManualInteract);
       container.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
     },

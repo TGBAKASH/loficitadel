@@ -87,7 +87,7 @@ export const PresignFirewallPanel: React.FC = () => {
           <input
             value={sender}
             onChange={(e) => setSender(e.target.value)}
-            placeholder="Optional sender 0x wallet address (highlights your exact balance loss)"
+            placeholder="Optional sender 0x wallet address"
             className="tabular-mono h-9 rounded-lg px-3 text-xs outline-none"
             style={{ background: 'var(--surface)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
           />

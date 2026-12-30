@@ -61,7 +61,7 @@ export const ViewModeToggle: React.FC<{
       ref={groupRef}
       role="group"
       aria-label="Workspace view mode"
-      className="relative hidden items-center gap-0.5 rounded-lg p-0.5 sm:inline-flex"
+      className="relative hidden items-center gap-0.5 rounded-lg p-0.5 md:inline-flex"
       style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
     >
       {/* Spring-sliding GPU capsule indicator */}
@@ -95,13 +95,15 @@ export const ViewModeToggle: React.FC<{
               onChange(it.id);
             }}
             aria-pressed={active}
-            className="relative z-10 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[11px] font-medium transition-colors duration-200"
+            aria-label={it.label}
+            title={it.label}
+            className="relative z-10 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[11px] font-medium transition-colors duration-200 xl:px-2.5"
             style={{
               color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
           >
-            <Icon className={`h-3 w-3 transition-transform duration-300 ${active ? 'scale-110' : 'scale-100 opacity-75'}`} />
-            <span>{it.label}</span>
+            <Icon className={`h-3.5 w-3.5 transition-transform duration-300 xl:h-3 xl:w-3 ${active ? 'scale-110' : 'scale-100 opacity-75'}`} />
+            <span className="hidden xl:inline">{it.label}</span>
           </button>
         );
       })}
@@ -136,7 +138,7 @@ export const ChainHeartbeatStrip: React.FC = () => {
     let alive = true;
     void resolveSuinsReverse(walletAddress, activeNet).then((name) => {
       if (alive) setWalletSuins(name);
-    });
+    }).catch(() => {});
     return () => {
       alive = false;
     };
@@ -144,15 +146,15 @@ export const ChainHeartbeatStrip: React.FC = () => {
 
   return (
     <div
-      className="flex h-7 shrink-0 items-center justify-between gap-4 px-4 text-[10px] sm:px-6 lg:px-8"
+      className="relative z-20 flex h-7 shrink-0 items-center justify-between gap-2 px-3 text-[10px] sm:gap-4 sm:px-6 lg:px-8"
       style={{
         background: 'var(--bg)',
         borderTop: '1px solid var(--line)',
         color: 'var(--text-muted)',
       }}
     >
-      <div className="tabular-mono flex items-center gap-3 truncate">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="tabular-mono flex min-w-0 items-center gap-2 truncate sm:gap-3">
+        <span className="inline-flex shrink-0 items-center gap-1.5">
           <span
             className="h-1.5 w-1.5 rounded-full"
             style={{ background: pulse ? 'var(--ok)' : 'var(--text-muted)' }}
@@ -161,16 +163,16 @@ export const ChainHeartbeatStrip: React.FC = () => {
         </span>
         {pulse && (
           <>
-            <span>Epoch #{pulse.epochId}</span>
-            <span>Checkpoint #{pulse.checkpoint.toLocaleString()}</span>
+            <span className="hidden min-[360px]:inline">Epoch #{pulse.epochId}</span>
+            <span className="hidden min-[440px]:inline">Checkpoint #{pulse.checkpoint.toLocaleString()}</span>
             <span className="hidden sm:inline">Gas {pulse.referenceGasPriceMist} MIST</span>
             <span className="hidden md:inline">{pulse.latencyMs}ms</span>
           </>
         )}
       </div>
 
-      <div className="tabular-mono flex items-center gap-3 truncate">
-        {walletSuins && <span style={{ color: 'var(--accent)' }}>{walletSuins}</span>}
+      <div className="tabular-mono flex shrink-0 items-center gap-2 sm:gap-3">
+        {walletSuins && <span className="max-w-[100px] truncate" style={{ color: 'var(--accent)' }}>{walletSuins}</span>}
         <span>0% Glacier fee</span>
       </div>
     </div>

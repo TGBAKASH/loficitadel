@@ -744,22 +744,26 @@ describe('txFirewall, swapPtbCompiler, incineratorPtb, policyVaultClient & route
       latencyMs: 5,
     });
     const futureSec = Math.floor(Date.now() / 1000) + 300;
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          coins: {
-            [`sui:${SUI}`]: { price: 1.5, timestamp: futureSec },
-            [`sui:${USDC}`]: { price: 1.0, timestamp: futureSec },
-          },
-        }),
-        { status: 200 },
-      ),
-    );
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('coins.llama.fi')) {
+        return new Response(
+          JSON.stringify({
+            coins: {
+              [`sui:${SUI}`]: { price: 1.5, timestamp: futureSec },
+              [`sui:${USDC}`]: { price: 1.0, timestamp: futureSec },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('unavailable', { status: 503 });
+    });
     const skewed = await analyzeUnsignedTxBlastRadius({
       txBytesBase64: toBase64(moveCallBytes('router', 'swap')),
       network: 'mainnet',
       expectedSender: SENDER,
     });
+    fetchSpy.mockRestore();
     expect(skewed.verdict).toBe('CAUTION');
   });
 

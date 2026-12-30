@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { decodePtb } from '@lofi-citadel/ptb-checker';
-import { fetchUsdPricesBestEffort, getCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import { fetchUsdPricesBestEffort, getManyCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   clearSignAndSubmitBuiltTx,
   dryRunSuiTransaction,
@@ -195,29 +195,22 @@ export const TxExecutionModal: React.FC = () => {
       const hasSenderSwapLegs =
         senderBcs.some((b) => (parseSignedInt(b.amount) ?? 0n) < 0n) &&
         senderBcs.some((b) => (parseSignedInt(b.amount) ?? 0n) > 0n);
+      // Resolve authoritative on-chain decimals in ONE batched parallel GraphQL call
       const usdPricePromise = hasSenderSwapLegs
         ? fetchUsdPricesBestEffort(senderCoinTypes, proposal.network)
         : Promise.resolve(new Map<string, number>());
-      for (let i = 0; i < uniqueCoins.length; i += 6) {
-        const chunk = uniqueCoins.slice(i, i + 6);
-        await Promise.all(
-          chunk.map(async (ct) => {
-            try {
-              const meta = await getCoinMetadataLive(ct, proposal.network);
-              if (
-                meta &&
-                (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
-                Number.isInteger(meta.decimals) &&
-                meta.decimals >= 0 &&
-                meta.decimals <= 18
-              ) {
-                resolvedDecimals[ct] = meta.decimals;
-              }
-            } catch {
-              // leaves unverified decimals warning active in txFirewall
-            }
-          }),
-        );
+      const batchMetaMap = await getManyCoinMetadataLive(uniqueCoins, proposal.network).catch(() => new Map());
+      for (const ct of uniqueCoins) {
+        const meta = batchMetaMap.get(ct) ?? batchMetaMap.get(ct.toLowerCase());
+        if (
+          meta &&
+          (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
+          Number.isInteger(meta.decimals) &&
+          meta.decimals >= 0 &&
+          meta.decimals <= 18
+        ) {
+          resolvedDecimals[ct] = meta.decimals;
+        }
       }
       const usdPriceMap = await usdPricePromise;
       const usdPricesByCoinType: Record<string, number> = {};
@@ -512,7 +505,7 @@ export const TxExecutionModal: React.FC = () => {
       aria-labelledby="tx-clear-sign-title"
     >
       <div
-        className="w-full max-w-xl rounded-[6px] p-5"
+        className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-[6px] p-4 sm:p-5"
         style={{
           background: 'var(--surface)',
           border: '1px solid var(--line-strong)',
@@ -560,7 +553,7 @@ export const TxExecutionModal: React.FC = () => {
         </div>
 
         {/* 5-Stage Stepper */}
-        <div className="mt-3 grid grid-cols-5 gap-1.5 text-[10px]">
+        <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] sm:grid sm:grid-cols-5">
           {[
             { id: 'building', label: '1. Build PTB' },
             { id: 'simulating', label: '2. Dry-Run' },
@@ -585,7 +578,7 @@ export const TxExecutionModal: React.FC = () => {
             return (
               <div
                 key={s.id}
-                className="tabular-mono rounded-[3px] px-2 py-1 text-center font-medium"
+                className="tabular-mono shrink-0 whitespace-nowrap rounded-[3px] px-2 py-1 text-center font-medium sm:shrink sm:whitespace-normal"
                 style={{
                   border: `1px solid ${active ? 'var(--accent)' : done ? 'var(--ok)' : 'var(--line)'}`,
                   background: done ? 'var(--ok-bg)' : 'var(--surface-raised)',

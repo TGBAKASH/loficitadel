@@ -26,17 +26,23 @@ export const Overview3DHud: React.FC<{
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
   const [lofi, setLofi] = React.useState<{ priceUsd: number; liqUsd: number } | null>(null);
   const [poolCount, setPoolCount] = React.useState<number | null>(null);
+  const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
     let alive = true;
-    void fetchLiveSuiUsdPrice().then((r) => {
-      if (alive && r.live) setSuiUsd(r.price);
-    });
-    void fetchDexScreenerTokenDirect(LOFI_COIN_TYPE).then((m) => {
-      if (alive && m?.found) setLofi({ priceUsd: m.priceUsd, liqUsd: m.totalLiquidityUsd });
-    });
-    void fetchDeepBookPoolsDirect('mainnet').then((list) => {
-      if (alive && list.length > 0) setPoolCount(list.length);
+    setLoading(true);
+    void Promise.allSettled([
+      fetchLiveSuiUsdPrice().then((r) => {
+        if (alive && r.live) setSuiUsd(r.price);
+      }),
+      fetchDexScreenerTokenDirect(LOFI_COIN_TYPE).then((m) => {
+        if (alive && m?.found) setLofi({ priceUsd: m.priceUsd, liqUsd: m.totalLiquidityUsd });
+      }),
+      fetchDeepBookPoolsDirect('mainnet').then((list) => {
+        if (alive && list.length > 0) setPoolCount(list.length);
+      }),
+    ]).finally(() => {
+      if (alive) setLoading(false);
     });
     return () => { alive = false; };
   }, []);
@@ -76,19 +82,19 @@ export const Overview3DHud: React.FC<{
       <div className="grid grid-cols-2 gap-3 pb-3" style={{ borderBottom: '1px solid #262a2f' }}>
         <div>
           <p className="text-[10px]" style={{ color: '#8b929a' }}>SUI Price</p>
-          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{suiUsd !== null ? `$${suiUsd.toFixed(3)}` : '—'}</p>
+          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{suiUsd !== null ? `$${suiUsd.toFixed(3)}` : loading ? 'Loading…' : 'Unavailable'}</p>
         </div>
         <div>
           <p className="text-[10px]" style={{ color: '#8b929a' }}>LOFI Price</p>
-          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{lofi ? formatUsdCompact(lofi.priceUsd) : '—'}</p>
+          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{lofi ? formatUsdCompact(lofi.priceUsd) : loading ? 'Loading…' : 'Unavailable'}</p>
         </div>
         <div>
           <p className="text-[10px]" style={{ color: '#8b929a' }}>LOFI Liquidity</p>
-          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{lofi ? formatUsdCompact(lofi.liqUsd) : '—'}</p>
+          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{lofi ? formatUsdCompact(lofi.liqUsd) : loading ? 'Loading…' : 'Unavailable'}</p>
         </div>
         <div>
           <p className="text-[10px]" style={{ color: '#8b929a' }}>DeepBook Pools</p>
-          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{poolCount !== null ? `${poolCount} live` : '—'}</p>
+          <p className="tabular-mono mt-0.5 text-[13px] font-medium">{poolCount !== null ? `${poolCount} live` : loading ? 'Loading…' : 'Unavailable'}</p>
         </div>
       </div>
 

@@ -37,7 +37,7 @@ describe('CLMM Range vs HOLD property tests (fast-check)', () => {
           expect(Number.isFinite(res.ilUsd)).toBe(true);
           // Concavity invariant: ex-fee LP value never beats HOLD (allow 0.05 USD rounding tolerance)
           expect(res.lpValueUsd).toBeLessThanOrEqual(res.holdValueUsd + 0.05);
-          if (res.targetStatus !== 'IN_RANGE') {
+          if (res.targetStatus !== 'IN_RANGE' && res.inRangePct === 0) {
             expect(res.estFeeUsd).toBe(0);
           }
           if (res.activeLiquiditySharePct !== null) {
@@ -55,7 +55,10 @@ describe('CLMM Range vs HOLD property tests (fast-check)', () => {
       lowerPrice: 1.5,
       upperPrice: 2.5,
       targetPrice: 2.0,
+      quoteUsdPrice: 1,
     });
-    expect(Math.abs(zeroMove.ilUsd)).toBeLessThanOrEqual(0.01);
+    expect(zeroMove.ilUsd).not.toBeNull();
+    expect(Math.abs(zeroMove.ilUsd!)).toBeLessThanOrEqual(0.01);
+    expect(zeroMove.inRangePct).toBe(100);
   });
 });

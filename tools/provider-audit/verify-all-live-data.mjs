@@ -515,6 +515,213 @@ await Promise.all([
       { treasurySui: suiBal, testnetLive: tnAlive, walrusRelayStatus: relay.status, walrusAggregatorsAlive: aggAlive },
     );
   })(),
+
+  // 11. NEW Pre-Mainnet Checks: Live Edge ptb-dryrun, multi-source prices, CSP coverage, GraphQL vs gRPC-Web balance parity, Cetus sqrt_price, TVL cliffs, Proof Registry & Move quarantine
+  (async () => {
+    const MAINNET_PROOF_WALLET = '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
+    const [pricesW, cbSui, cliffsW, cetusPoolGql, cetusApi] = await Promise.all([
+      timedFetchJson(`${TARGET_URL}/api/edge/market/prices?coins=${encodeURIComponent(`${COINS.SUI},${COINS.USDC}`)}`),
+      timedFetchJson('https://api.coinbase.com/v2/prices/SUI-USD/spot'),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/tvl-cliffs`),
+      suiGql(SUI_GQL_MAINNET, `{ object(address: "${CETUS_USDC_SUI_POOL}") { asMoveObject { contents { json } } } }`),
+      timedFetchJson(`${TARGET_URL}/api/edge/intel/cetus-pools?mode=top_tvl&limit=25`),
+    ]);
+
+    // 11a. Edge multi-source prices parity vs Coinbase
+    const edgePrices = pricesW.json?.prices ?? {};
+    const edgeSui = Number(edgePrices[COINS.SUI.toLowerCase()]?.priceUsd ?? 0);
+    const cbPx = Number(cbSui.json?.data?.amount ?? 0);
+    const pxDelta = edgeSui > 0 && cbPx > 0 ? pctDelta(edgeSui, cbPx) : null;
+    record(
+      'edge.market_prices_parity',
+      'prices',
+      pricesW.ok && edgeSui > 0 && pxDelta !== null && pxDelta <= 2.5 ? 'PASS' : pricesW.ok ? 'WARN' : 'FAIL',
+      pricesW.latencyMs,
+      `Edge SUI=$${edgeSui || 'n/a'} vs Coinbase=$${cbPx || 'n/a'} (Δ ${pxDelta ?? 'n/a'}%, stale=${Boolean(pricesW.json?.stale)})`,
+      { edgeSui, cbPx, deltaPct: pxDelta, disagreements: pricesW.json?.disagreements ?? [] },
+    );
+
+    // 11b. Edge TVL cliffs endpoint
+    const cliffsList = Array.isArray(cliffsW.json?.cliffs) ? cliffsW.json.cliffs : Array.isArray(cliffsW.json) ? cliffsW.json : null;
+    record(
+      'lending.tvl_cliffs_live',
+      'lending',
+      cliffsW.ok && cliffsList !== null ? 'PASS' : 'WARN',
+      cliffsW.latencyMs,
+      cliffsList !== null ? `${cliffsList.length} active cliff alert(s) returned (HTTP ${cliffsW.status})` : `HTTP ${cliffsW.status}`,
+    );
+
+    // 11c. Cetus API spot vs on-chain current_sqrt_price
+    const poolJson = cetusPoolGql.json?.data?.object?.asMoveObject?.contents?.json;
+    const sqrtRaw = String(poolJson?.current_sqrt_price ?? '');
+    const onChainSpot = /^\d+$/.test(sqrtRaw) ? (Number(sqrtRaw) / 2 ** 64) ** 2 * 10 ** (6 - 9) : 0;
+    const apiList = Array.isArray(cetusApi.json?.data?.lp_list) ? cetusApi.json.data.lp_list : [];
+    const apiPool = apiList.find((p) => String(p.address ?? '').toLowerCase() === CETUS_USDC_SUI_POOL.toLowerCase());
+    const apiSqrt = String(apiPool?.object?.current_sqrt_price ?? '');
+    const apiSpot = /^\d+$/.test(apiSqrt) ? (Number(apiSqrt) / 2 ** 64) ** 2 * 10 ** (6 - 9) : Number(apiPool?.price ?? 0);
+    const cetusDelta = onChainSpot > 0 && apiSpot > 0 ? pctDelta(apiSpot, onChainSpot) : null;
+    record(
+      'yield.cetus_api_vs_onchain',
+      'yield',
+      cetusDelta !== null && cetusDelta <= 2.5 ? 'PASS' : 'WARN',
+      Math.max(cetusPoolGql.latencyMs, cetusApi.latencyMs),
+      `Cetus USDC/SUI on-chain=${onChainSpot.toFixed(5)} vs API=${apiSpot.toFixed(5)} (Δ ${cetusDelta ?? 'n/a'}%)`,
+    );
+
+    // 11d. Edge ptb-dryrun real GraphQL + canonical BCS check
+    const tDry = performance.now();
+    try {
+      const { Transaction } = await import('@mysten/sui/transactions');
+      const { SuiGraphQLClient } = await import('@mysten/sui/graphql');
+      const { toBase64 } = await import('@mysten/sui/utils');
+      const gClient = new SuiGraphQLClient({ url: SUI_GQL_MAINNET, network: 'mainnet' });
+      const tx = new Transaction();
+      tx.setSender(MAINNET_PROOF_WALLET);
+      const z = tx.moveCall({ target: '0x2::coin::zero', typeArguments: ['0x2::sui::SUI'] });
+      tx.transferObjects([z], MAINNET_PROOF_WALLET);
+      const rawBytes = await tx.build({ client: gClient });
+      const dryRes = await timedFetchJson(`${TARGET_URL}/api/edge/v1/ptb-dryrun`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ txBytesBase64: toBase64(rawBytes), network: 'mainnet' }),
+      });
+      const okDry =
+        dryRes.ok &&
+        dryRes.json?.ok === true &&
+        dryRes.json?.bcsCanonicalChecked === true &&
+        dryRes.json?.simulationTransport === 'sui_graphql_simulateTransaction';
+      record(
+        'edge.ptb_dryrun_live',
+        'security',
+        okDry ? 'PASS' : 'FAIL',
+        Math.round(performance.now() - tDry),
+        okDry
+          ? `status=${dryRes.json.status}, bcs=true, netGas=${dryRes.json.gasSummary?.netGasMist} MIST`
+          : `HTTP ${dryRes.status}: ${dryRes.json?.error ?? 'failed'}`,
+      );
+    } catch (err) {
+      record('edge.ptb_dryrun_live', 'security', 'FAIL', Math.round(performance.now() - tDry), String(err));
+    }
+
+    // 11e. GraphQL vs binary gRPC-Web balance parity (SIP-58 totalBalance/coinBalance/addressBalance)
+    const tBal = performance.now();
+    try {
+      const { SuiGrpcClient } = await import('@mysten/sui/grpc');
+      const grpc = new SuiGrpcClient({ network: 'mainnet', baseUrl: 'https://fullnode.mainnet.sui.io:443' });
+      const [gqlBal, grpcBal] = await Promise.all([
+        suiGql(SUI_GQL_MAINNET, `{ address(address: "${MAINNET_PROOF_WALLET}") { balance(coinType: "${COINS.SUI}") { totalBalance coinBalance addressBalance } } }`),
+        grpc.listBalances({ owner: MAINNET_PROOF_WALLET }),
+      ]);
+      const g = gqlBal.json?.data?.address?.balance ?? {};
+      const gr = (grpcBal.balances ?? []).find((b) => String(b.coinType).toLowerCase().endsWith('::sui::sui')) ?? {};
+      const match =
+        String(g.totalBalance ?? 'x') === String(gr.balance ?? 'y') &&
+        String(g.coinBalance ?? 'x') === String(gr.coinBalance ?? 'y') &&
+        String(g.addressBalance ?? 'x') === String(gr.addressBalance ?? 'y');
+      record(
+        'transport.graphql_vs_grpc_bal',
+        'transport',
+        match ? 'PASS' : 'FAIL',
+        Math.round(performance.now() - tBal),
+        `total=${gr.balance} coin=${gr.coinBalance} addr=${gr.addressBalance} (${match ? 'EXACT MATCH' : 'MISMATCH'})`,
+      );
+    } catch (err) {
+      record('transport.graphql_vs_grpc_bal', 'transport', 'WARN', Math.round(performance.now() - tBal), `gRPC parity error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // 11f. CSP connect-src covers all hardcoded fetch() HTTPS hosts across browser & sui-engine
+    const tCsp = performance.now();
+    try {
+      const rootDir = process.cwd();
+      const workerSrc = fs.readFileSync(path.join(rootDir, 'apps/web/worker/index.ts'), 'utf8');
+      const htmlSrc = fs.readFileSync(path.join(rootDir, 'apps/web/index.html'), 'utf8');
+      const extractConnectHosts = (src) => {
+        const m = /connect-src\s+([^";]+)/.exec(src);
+        if (!m) return new Set();
+        return new Set(
+          m[1]
+            .split(/\s+/)
+            .filter((tok) => tok.startsWith('https://'))
+            .map((tok) => tok.replace(/^https:\/\//, '').replace(/\/.*$/, '').toLowerCase()),
+        );
+      };
+      const workerHosts = extractConnectHosts(workerSrc);
+      const htmlHosts = extractConnectHosts(htmlSrc);
+      const scanFiles = (dir) => {
+        const out = [];
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, ent.name);
+          if (ent.isDirectory()) out.push(...scanFiles(full));
+          else if (/\.(ts|tsx)$/.test(ent.name) && !ent.name.endsWith('.test.ts')) out.push(full);
+        }
+        return out;
+      };
+      const fetchHosts = new Set();
+      const files = [...scanFiles(path.join(rootDir, 'apps/web/src')), ...scanFiles(path.join(rootDir, 'packages/sui-engine/src'))];
+      for (const f of files) {
+        const txt = fs.readFileSync(f, 'utf8');
+        const re = /fetch\(\s*(?:[\w\s\n]*?)\s*['"`](https:\/\/[a-zA-Z0-9.-]+)/g;
+        let m;
+        while ((m = re.exec(txt)) !== null) {
+          try {
+            const h = new URL(m[1]).hostname.toLowerCase();
+            if (!h.includes('suiscan.xyz') && !h.includes('example.')) fetchHosts.add(h);
+          } catch {
+            // ignore template URL fragments
+          }
+        }
+      }
+      const isCovered = (host, set) => set.has(host) || Array.from(set).some((pat) => pat.startsWith('*.') && host.endsWith(pat.slice(1)));
+      const missingWorker = Array.from(fetchHosts).filter((h) => !isCovered(h, workerHosts));
+      const missingHtml = Array.from(fetchHosts).filter((h) => !isCovered(h, htmlHosts));
+      const okCsp = missingWorker.length === 0 && missingHtml.length === 0;
+      record(
+        'security.csp_covers_fetch_hosts',
+        'security',
+        okCsp ? 'PASS' : 'FAIL',
+        Math.round(performance.now() - tCsp),
+        okCsp
+          ? `All ${fetchHosts.size} fetch() host(s) allowed in both EDGE_CSP and index.html`
+          : `Missing in worker=[${missingWorker.join(',')}], html=[${missingHtml.join(',')}]`,
+      );
+    } catch (err) {
+      record('security.csp_covers_fetch_hosts', 'security', 'FAIL', Math.round(performance.now() - tCsp), String(err));
+    }
+
+    // 11g. Move experimental quarantine & Mainnet Proof Registry live check (WARN while pending, never false PASS!)
+    const tProof = performance.now();
+    const depSrc = fs.readFileSync(path.join(process.cwd(), 'packages/shared-types/src/constants/deployments.ts'), 'utf8');
+    const quarantinedCount = (depSrc.match(/status:\s*'QUARANTINED_PROTOTYPE'/g) ?? []).length;
+    record(
+      'security.move_quarantine_guard',
+      'security',
+      quarantinedCount === 9 ? 'PASS' : 'FAIL',
+      Math.round(performance.now() - tProof),
+      `${quarantinedCount}/9 experimental Move package(s) hard-locked QUARANTINED_PROTOTYPE on Mainnet`,
+    );
+
+    const proofSrc = fs.readFileSync(path.join(process.cwd(), 'packages/sui-engine/src/proofs/mainnetProofRegistry.ts'), 'utf8');
+    const registryIdx = proofSrc.indexOf('export const MAINNET_PROOF_REGISTRY');
+    const registrySlice = registryIdx >= 0 ? proofSrc.slice(registryIdx) : proofSrc;
+    const pendingMatches = registrySlice.match(/status:\s*'PENDING_MAINNET_EXECUTION'/g) ?? [];
+    const verifiedDigests = Array.from(registrySlice.matchAll(/status:\s*'VERIFIED_ON_CHAIN'[\s\S]*?txDigest:\s*'([A-Za-z0-9]+)'/g)).map((m) => m[1]);
+    let verifiedOk = 0;
+    let verifiedFail = 0;
+    for (const dig of verifiedDigests) {
+      const txRes = await suiGql(SUI_GQL_MAINNET, `{ transaction(digest: "${dig}") { effects { status } } }`);
+      if (txRes.json?.data?.transaction?.effects?.status === 'SUCCESS') verifiedOk += 1;
+      else verifiedFail += 1;
+    }
+    record(
+      'proofs.mainnet_registry_onchain',
+      'proofs',
+      verifiedFail > 0 ? 'FAIL' : pendingMatches.length > 0 ? 'WARN' : 'PASS',
+      Math.round(performance.now() - tProof),
+      verifiedFail > 0
+        ? `${verifiedFail} VERIFIED_ON_CHAIN digest(s) failed GraphQL lookup!`
+        : `${verifiedOk} verified on-chain, ${pendingMatches.length} still PENDING_MAINNET_EXECUTION (honest WARN)`,
+    );
+  })(),
 ]);
 
 const totalWallMs = Math.round(performance.now() - suiteStart);

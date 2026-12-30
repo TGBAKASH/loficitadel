@@ -22,7 +22,7 @@ export const CommandPalette: React.FC<{
 }> = ({
   open,
   items,
-  placeholder = 'Jump to a page, or paste any 0x CA / wallet / URL / ticker…',
+  placeholder = 'Jump or paste 0x / URL…',
   emptyLabel = 'No matching actions.',
   onInspectQuery,
   onClose,
@@ -120,7 +120,7 @@ export const CommandPalette: React.FC<{
               }
             }}
             placeholder={placeholder}
-            className="w-full bg-transparent text-sm outline-none"
+            className="min-w-0 w-full bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
           <button

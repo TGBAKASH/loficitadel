@@ -12,6 +12,7 @@ import { prefersReducedMotion } from './motion';
 export interface SegmentedTabItem<T extends string> {
   readonly id: T;
   readonly label: string;
+  readonly mobileLabel?: string;
   readonly count?: number | string;
 }
 
@@ -20,6 +21,8 @@ export function SlidingTabs<T extends string>({
   value,
   onChange,
   variant = 'pill',
+  wrapOnMobile = false,
+  mobileGridCols,
   className = '',
   ariaLabel,
 }: {
@@ -27,6 +30,8 @@ export function SlidingTabs<T extends string>({
   value: T;
   onChange: (id: T) => void;
   variant?: 'pill' | 'underline';
+  wrapOnMobile?: boolean;
+  mobileGridCols?: 2;
   className?: string;
   ariaLabel?: string;
 }) {
@@ -38,7 +43,22 @@ export function SlidingTabs<T extends string>({
     ready: false,
   });
 
+  const isUnderline = variant === 'underline';
+  const [isMobileNarrow, setIsMobileNarrow] = React.useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
+  React.useEffect(() => {
+    if (!wrapOnMobile || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobileNarrow(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, [wrapOnMobile]);
+  const activeWrapMode = wrapOnMobile && isMobileNarrow;
+
   const measure = React.useCallback(() => {
+    if (activeWrapMode) return;
     const activeEl = btnRefs.current[value];
     if (!activeEl) return;
     setIndicator({
@@ -46,11 +66,11 @@ export function SlidingTabs<T extends string>({
       width: activeEl.offsetWidth,
       ready: true,
     });
-  }, [value]);
+  }, [value, activeWrapMode]);
 
   React.useLayoutEffect(() => {
     measure();
-  }, [measure, tabs.length]);
+  }, [measure, tabs.length, activeWrapMode]);
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -60,14 +80,20 @@ export function SlidingTabs<T extends string>({
     return () => ro.disconnect();
   }, [measure]);
 
-  const isUnderline = variant === 'underline';
+  const useMobileGrid = activeWrapMode && mobileGridCols === 2;
 
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={`relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto ${
+      className={`relative max-w-full items-center ${
+        useMobileGrid
+          ? 'grid w-full grid-cols-2 gap-1'
+          : activeWrapMode
+            ? 'flex flex-wrap gap-0.5'
+            : 'inline-flex gap-0.5 overflow-x-auto'
+      } ${
         isUnderline ? 'border-b' : 'rounded-[10px] p-1'
       } ${className}`}
       style={
@@ -76,14 +102,14 @@ export function SlidingTabs<T extends string>({
           : { background: 'var(--surface-inset)', border: '1px solid var(--line)' }
       }
     >
-      {indicator.ready && (
+      {indicator.ready && !activeWrapMode && (
         <span
           aria-hidden="true"
-          className={
+          className={`pointer-events-none absolute ${
             isUnderline
-              ? 'pointer-events-none absolute bottom-0 h-[2px] rounded-full'
-              : 'pointer-events-none absolute bottom-1 top-1 rounded-[7px]'
-          }
+              ? 'bottom-0 h-[2px] rounded-full'
+              : 'bottom-1 top-1 rounded-[7px]'
+          }`}
           style={{
             left: 0,
             width: `${indicator.width}px`,
@@ -102,6 +128,21 @@ export function SlidingTabs<T extends string>({
       )}
       {tabs.map((tab) => {
         const active = tab.id === value;
+        const wrapStyle = activeWrapMode
+          ? active
+            ? isUnderline
+              ? { borderBottom: '2px solid var(--accent)', color: 'var(--text-primary)' }
+              : {
+                  background: 'var(--surface-raised)',
+                  border: '1px solid var(--line-ice)',
+                  color: 'var(--text-primary)',
+                }
+            : {
+                borderBottom: isUnderline ? '2px solid transparent' : undefined,
+                border: isUnderline ? undefined : '1px solid transparent',
+                color: 'var(--text-secondary)',
+              }
+          : { color: active ? 'var(--text-primary)' : 'var(--text-secondary)' };
         return (
           <button
             key={tab.id}
@@ -109,18 +150,27 @@ export function SlidingTabs<T extends string>({
             role="tab"
             type="button"
             aria-selected={active}
+            aria-label={
+              activeWrapMode && tab.mobileLabel
+                ? tab.count !== undefined
+                  ? `${tab.label} ${tab.count}`
+                  : tab.label
+                : undefined
+            }
             onClick={() => {
               acousticDirector.playTabSlide();
               onChange(tab.id);
             }}
             className={`relative z-10 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors duration-150 ${
-              isUnderline ? 'h-9 px-3 text-[13px]' : 'h-7 rounded-[7px] px-3 text-[12px]'
+              useMobileGrid ? 'w-full justify-center' : ''
+            } ${
+              isUnderline
+                ? 'h-9 px-2.5 text-[12px] sm:px-3 sm:text-[13px]'
+                : 'h-8 rounded-[7px] px-2.5 text-[11.5px] sm:h-7 sm:px-3 sm:text-[12px]'
             }`}
-            style={{
-              color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
+            style={wrapStyle}
           >
-            <span>{tab.label}</span>
+            <span className="truncate">{activeWrapMode && tab.mobileLabel ? tab.mobileLabel : tab.label}</span>
             {tab.count !== undefined && (
               <span
                 className="tabular-mono rounded-full px-1.5 py-0.5 text-[10px] leading-none"

@@ -38,8 +38,24 @@ export interface MultiDexYieldSnapshot {
   readonly pools: readonly MultiDexYieldPoolRow[];
   readonly venuesOk: readonly MultiDexYieldVenue[];
   readonly venuesFailed: readonly MultiDexYieldVenue[];
+  readonly staleVenues?: readonly MultiDexYieldVenue[];
+  readonly rateLimitedVenues?: readonly MultiDexYieldVenue[];
+  readonly stale?: boolean;
+  readonly rateLimited?: boolean;
   readonly asOfIso: string | null;
   readonly source: 'edge_cached' | 'direct_client';
+}
+
+const YIELD_STALE_MAX_AGE_MS = 3_600_000;
+const YIELD_COOLDOWN_DEFAULT_MS = 25_000;
+const yieldStaleCache = new Map<string, { at: number; data: MultiDexYieldSnapshot }>();
+let yieldCooldownUntilMs = 0;
+
+function parseYieldRetryAfterMs(res: Response): number {
+  const raw = res.headers.get('Retry-After')?.trim();
+  const n = raw ? Number(raw) : Number.NaN;
+  if (Number.isFinite(n) && n > 0) return Math.min(120_000, Math.max(10_000, Math.ceil(n) * 1000));
+  return YIELD_COOLDOWN_DEFAULT_MS;
 }
 
 function numOrNull(raw: unknown): number | null {
@@ -296,24 +312,82 @@ export async function fetchMultiDexYieldPoolsLive(options?: {
   signal?: AbortSignal;
 }): Promise<MultiDexYieldSnapshot> {
   const venue = options?.venue ?? 'all';
-  const res = await fetch(`/api/edge/intel/multi-dex-yield?venue=${encodeURIComponent(venue)}`, {
-    headers: { Accept: 'application/json' },
-    signal: options?.signal ?? AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) {
-    throw new Error(`Multi-DEX yield endpoint returned HTTP ${res.status}`);
+  const staleHit = yieldStaleCache.get(venue);
+  const hasUsableStale = Boolean(staleHit && Date.now() - staleHit.at < YIELD_STALE_MAX_AGE_MS);
+
+  if (Date.now() < yieldCooldownUntilMs && hasUsableStale) {
+    return {
+      ...staleHit!.data,
+      stale: true,
+      rateLimited: true,
+      asOfIso: staleHit!.data.asOfIso ?? new Date(staleHit!.at).toISOString(),
+    };
   }
-  const json = (await res.json()) as {
-    pools?: MultiDexYieldPoolRow[];
-    venuesOk?: MultiDexYieldVenue[];
-    venuesFailed?: MultiDexYieldVenue[];
-    asOfIso?: string | null;
-  };
-  return {
-    pools: Array.isArray(json.pools) ? json.pools : [],
-    venuesOk: Array.isArray(json.venuesOk) ? json.venuesOk : [],
-    venuesFailed: Array.isArray(json.venuesFailed) ? json.venuesFailed : [],
-    asOfIso: typeof json.asOfIso === 'string' ? json.asOfIso : null,
-    source: 'edge_cached',
-  };
+
+  try {
+    const res = await fetch(`/api/edge/intel/multi-dex-yield?venue=${encodeURIComponent(venue)}`, {
+      headers: { Accept: 'application/json' },
+      signal: options?.signal ?? AbortSignal.timeout(10_000),
+    });
+    if (res.status === 429) {
+      yieldCooldownUntilMs = Date.now() + parseYieldRetryAfterMs(res);
+      if (hasUsableStale) {
+        return {
+          ...staleHit!.data,
+          stale: true,
+          rateLimited: true,
+          asOfIso: staleHit!.data.asOfIso ?? new Date(staleHit!.at).toISOString(),
+        };
+      }
+      throw new Error('Multi-DEX yield endpoint rate-limited (HTTP 429)');
+    }
+    if (!res.ok) {
+      if (hasUsableStale) {
+        return {
+          ...staleHit!.data,
+          stale: true,
+          asOfIso: staleHit!.data.asOfIso ?? new Date(staleHit!.at).toISOString(),
+        };
+      }
+      throw new Error(`Multi-DEX yield endpoint returned HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as {
+      pools?: MultiDexYieldPoolRow[];
+      venuesOk?: MultiDexYieldVenue[];
+      venuesFailed?: MultiDexYieldVenue[];
+      staleVenues?: MultiDexYieldVenue[];
+      rateLimitedVenues?: MultiDexYieldVenue[];
+      stale?: boolean;
+      rateLimited?: boolean;
+      asOfIso?: string | null;
+    };
+    const isStale = Boolean(json.stale || res.headers.get('X-Glacier-Stale') === '1');
+    const isRateLimited = Boolean(json.rateLimited || res.headers.get('X-Glacier-Rate-Limited') === '1');
+    const headerAsOf = res.headers.get('X-Glacier-As-Of');
+    const asOfIso = typeof json.asOfIso === 'string' ? json.asOfIso : headerAsOf || new Date().toISOString();
+    const snapshot: MultiDexYieldSnapshot = {
+      pools: Array.isArray(json.pools) ? json.pools : [],
+      venuesOk: Array.isArray(json.venuesOk) ? json.venuesOk : [],
+      venuesFailed: Array.isArray(json.venuesFailed) ? json.venuesFailed : [],
+      staleVenues: Array.isArray(json.staleVenues) ? json.staleVenues : [],
+      rateLimitedVenues: Array.isArray(json.rateLimitedVenues) ? json.rateLimitedVenues : [],
+      stale: isStale,
+      rateLimited: isRateLimited,
+      asOfIso,
+      source: 'edge_cached',
+    };
+    if (snapshot.pools.length > 0 && !isStale) {
+      yieldStaleCache.set(venue, { at: Date.now(), data: snapshot });
+    }
+    return snapshot;
+  } catch (err) {
+    if (hasUsableStale) {
+      return {
+        ...staleHit!.data,
+        stale: true,
+        asOfIso: staleHit!.data.asOfIso ?? new Date(staleHit!.at).toISOString(),
+      };
+    }
+    throw err;
+  }
 }

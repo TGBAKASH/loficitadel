@@ -162,12 +162,12 @@ export const HairlineLedger: React.FC<{
           <dt className="eyebrow-label">{it.label}</dt>
           <dd className="mt-1.5 text-[15px] font-semibold tabular-nums" style={{ color }}>
             {it.value}
+            {it.hint && (
+              <span className="mt-0.5 block text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                {it.hint}
+              </span>
+            )}
           </dd>
-          {it.hint && (
-            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {it.hint}
-            </p>
-          )}
         </div>
       );
     })}

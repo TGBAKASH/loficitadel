@@ -60,13 +60,13 @@ export const SdkHubPanel: React.FC = () => {
         <div className="mt-2.5 space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex items-center justify-between gap-2">
             <span className="tabular-mono inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[10px] font-medium" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ok)' }}>
-              <ShieldCheck className="h-3 w-3" /> {endpoint.includes('walrus') ? 'WALRUS CRYSTAL SDK' : 'YETI SHIELD · VERIFIED'}
+              <ShieldCheck className="h-3 w-3" /> BADGE PREVIEW · VERIFIED
             </span>
             <button
               type="button"
               onClick={() => {
                 const snippet = `import { mountWalrusCrystal } from '@lofi-citadel/embed-walrus-3d';\nmountWalrusCrystal(el, { blobId: '${activeBlobId}', size: 180 });`;
-                void navigator.clipboard?.writeText(snippet);
+                void navigator.clipboard?.writeText(snippet).catch(() => {});
                 setHmacStatus('Copied embed snippet');
               }}
               className="btn-secondary rounded-[4px] px-2.5 py-1 text-[10px] font-medium"
@@ -82,9 +82,21 @@ export const SdkHubPanel: React.FC = () => {
         {/* Live WebCrypto HMAC Signer & Tamper Verifier */}
         <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <p className="font-medium" style={{ color: 'var(--text-primary)' }}>HMAC-SHA256 Webhook Signer & Tamper Test</p>
-          <input value={hmacBody} onChange={(e) => setHmacBody(e.target.value)} className="tabular-mono w-full rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }} />
-          <div className="flex gap-1.5">
-            <input value={hmacSecret} onChange={(e) => setHmacSecret(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-secondary)' }} />
+          <input
+            value={hmacBody}
+            onChange={(e) => setHmacBody(e.target.value)}
+            aria-label="Webhook payload JSON"
+            className="tabular-mono w-full rounded-[4px] border px-2 py-1.5 outline-none"
+            style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}
+          />
+          <div className="flex flex-wrap gap-1.5 sm:flex-nowrap">
+            <input
+              value={hmacSecret}
+              onChange={(e) => setHmacSecret(e.target.value)}
+              aria-label="Webhook HMAC secret"
+              className="tabular-mono min-w-0 flex-1 basis-32 rounded-[4px] border px-2 py-1.5 outline-none"
+              style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-secondary)' }}
+            />
             <button
               type="button"
               onClick={async () => {
@@ -121,7 +133,13 @@ export const SdkHubPanel: React.FC = () => {
         <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Edge &amp; OpenAPI Gateway Tester</p>
           <div className="flex gap-1.5">
-            <select value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
+            <select
+              value={endpoint}
+              onChange={(e) => setEndpoint(e.target.value)}
+              aria-label="Edge or OpenAPI endpoint to test"
+              className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 outline-none"
+              style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}
+            >
               <option value="/api/edge/health">GET /api/edge/health (Build Version &amp; AI Status)</option>
               <option value="/llms.txt">GET /llms.txt (Agent Discovery)</option>
               <option value="/.well-known/mcp.json">GET /.well-known/mcp.json (Read-Only MCP Spec)</option>
@@ -132,7 +150,7 @@ export const SdkHubPanel: React.FC = () => {
               <option value="/api/edge/intel/navi-pools">GET /api/edge/intel/navi-pools (Edge Live)</option>
               <option value="/api/edge/intel/suilend">GET /api/edge/intel/suilend (Suilend TVL Proxy)</option>
               <option value="/api/edge/intel/tvl-cliffs">GET /api/edge/intel/tvl-cliffs (24h TVL Cliff Alerts)</option>
-              <option value="/api/edge/intel/perps">GET /api/edge/intel/perps (Aftermath Perps Live · 87 Markets)</option>
+              <option value="/api/edge/intel/perps">GET /api/edge/intel/perps (Aftermath Perps Live)</option>
               <option value="/api/health">GET /api/health (Optional Gateway)</option>
               <option value="/api/openapi.json">GET /api/openapi.json (Optional Gateway)</option>
             </select>
@@ -161,13 +179,13 @@ export const SdkHubPanel: React.FC = () => {
               Run
             </button>
           </div>
-          {apiOut && <pre className="tabular-mono max-h-24 overflow-auto rounded-[4px] border p-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{apiOut}</pre>}
+          {apiOut && <pre tabIndex={0} className="tabular-mono max-h-24 overflow-auto rounded-[4px] border p-2 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{apiOut}</pre>}
         </div>
 
         {/* Wallet & DeFAI Agent 10-Line Pre-Sign Integration Snippet */}
         <div className="mt-3 space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <p className="font-medium" style={{ color: 'var(--text-primary)' }}>Wallet &amp; DeFAI Agent Pre-Sign API (No API Key Required)</p>
-          <pre className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Unified Agent-to-Agent Check (coinType, Move package, or URL)
+          <pre tabIndex={0} className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Unified Agent-to-Agent Check (coinType, Move package, or URL)
 const check = await fetch('/api/edge/v1/agent-check', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ target: '0xf22da9...::LOFI::LOFI', network: 'mainnet' }),

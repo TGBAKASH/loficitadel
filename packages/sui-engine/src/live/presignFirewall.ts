@@ -260,41 +260,139 @@ export async function fetchUsdPricesBestEffort(
     return priceMap;
   }
   if (network !== 'mainnet' || coinTypes.length === 0) return priceMap;
-  const safeKeys = Array.from(new Set(coinTypes))
+  const normalizedList = Array.from(new Set(coinTypes))
     .map((ct) => normalizeStructTag(ct, { lowercaseIdentifiers: false }))
     .filter((ct): ct is string => Boolean(ct))
-    .slice(0, 30)
-    .map((ct) => encodeURIComponent(`sui:${ct}`));
-  if (safeKeys.length === 0) return priceMap;
-  try {
-    const res = await fetch(`https://coins.llama.fi/prices/current/${safeKeys.join(',')}`, {
-      headers: { Accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(4_000),
-    });
-    if (!res.ok) return priceMap;
-    const json = (await readBoundedPriceJson(res, MAX_PRICE_RESPONSE_BYTES)) as {
-      coins?: Record<string, { price?: number; timestamp?: number }>;
-    };
-    const nowSec = Math.floor(Date.now() / 1000);
-    for (const [k, entry] of Object.entries(json.coins ?? {})) {
-      const rawCt = k.replace(/^sui:/i, '');
-      const ts = Number(entry?.timestamp);
-      const px = Number(entry?.price);
-      // Fail closed: require finite positive timestamp within freshness window (max 60s future clock skew).
-      if (
-        Number.isFinite(px) &&
-        px > 0 &&
-        Number.isFinite(ts) &&
-        ts > 0 &&
-        ts <= nowSec + 60 &&
-        nowSec - ts <= MAX_USD_PRICE_AGE_SEC
-      ) {
-        priceMap.set(canonicalizeCoinType(rawCt), px);
+    .slice(0, 30);
+  if (normalizedList.length === 0) return priceMap;
+
+  // Tier 1: Coalesced Edge Worker multi-source price endpoint (browser context only)
+  if (typeof window !== 'undefined') {
+    try {
+      const qs = encodeURIComponent(normalizedList.join(','));
+      const edgeRes = await fetch(`/api/edge/market/prices?coins=${qs}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4_500),
+      });
+      if (edgeRes.ok) {
+        const j = (await readBoundedPriceJson(edgeRes, MAX_PRICE_RESPONSE_BYTES)) as {
+          prices?: Record<string, { priceUsd?: number }>;
+          disagreements?: string[];
+        };
+        const disagreed = new Set((j.disagreements ?? []).map((ct) => canonicalizeCoinType(ct)));
+        for (const [k, entry] of Object.entries(j.prices ?? {})) {
+          const canon = canonicalizeCoinType(k);
+          const px = Number(entry?.priceUsd);
+          if (!disagreed.has(canon) && Number.isFinite(px) && px > 0) {
+            priceMap.set(canon, px);
+          }
+        }
+        // Only short-circuit when every requested coin resolved (or explicitly disagreed)
+        if (normalizedList.every((ct) => {
+          const c = canonicalizeCoinType(ct);
+          return priceMap.has(c) || disagreed.has(c);
+        })) {
+          return priceMap;
+        }
       }
+    } catch {
+      // Static dev preview without Worker falls through to direct backups below
     }
-  } catch {
-    // Missing/stale prices intentionally fail closed to CAUTION (never SAFE).
+  }
+
+  // Tier 2 & 3: Direct DefiLlama Coins (fresh <= 600s) + DexScreener (liq >= $5k) + Coinbase SUI-USD cross-check
+  const safeKeys = normalizedList.map((ct) => encodeURIComponent(`sui:${ct}`));
+  const needsSui = normalizedList.some((ct) => canonicalizeCoinType(ct) === CANONICAL_SUI_LOWER);
+  const llamaMap = new Map<string, number>();
+  const dsMap = new Map<string, { price: number; liq: number }>();
+  let coinbaseSuiUsd: number | null = null;
+
+  await Promise.allSettled([
+    (async () => {
+      const res = await fetch(`https://coins.llama.fi/prices/current/${safeKeys.join(',')}`, {
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(4_000),
+      });
+      if (!res.ok) return;
+      const json = (await readBoundedPriceJson(res, MAX_PRICE_RESPONSE_BYTES)) as {
+        coins?: Record<string, { price?: number; timestamp?: number }>;
+      };
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [k, entry] of Object.entries(json.coins ?? {})) {
+        const rawCt = k.replace(/^sui:/i, '');
+        const ts = Number(entry?.timestamp);
+        const px = Number(entry?.price);
+        if (
+          Number.isFinite(px) &&
+          px > 0 &&
+          Number.isFinite(ts) &&
+          ts > 0 &&
+          ts <= nowSec + 60 &&
+          nowSec - ts <= MAX_USD_PRICE_AGE_SEC
+        ) {
+          llamaMap.set(canonicalizeCoinType(rawCt), px);
+        }
+      }
+    })(),
+    (async () => {
+      const res = await fetch(
+        `https://api.dexscreener.com/tokens/v1/sui/${normalizedList.join(',')}`,
+        {
+          headers: { Accept: 'application/json' },
+          redirect: 'error',
+          signal: AbortSignal.timeout(4_000),
+        },
+      );
+      if (!res.ok) return;
+      const pairs = (await readBoundedPriceJson(res, MAX_PRICE_RESPONSE_BYTES)) as Array<{
+        chainId?: string;
+        baseToken?: { address?: string };
+        priceUsd?: string | number;
+        liquidity?: { usd?: number };
+      }>;
+      if (!Array.isArray(pairs)) return;
+      for (const p of pairs) {
+        if (p.chainId !== 'sui' || !p.baseToken?.address) continue;
+        const px = Number(p.priceUsd);
+        const liq = Number(p.liquidity?.usd ?? 0);
+        if (!Number.isFinite(px) || px <= 0 || !Number.isFinite(liq) || liq < 5_000) continue;
+        const canon = canonicalizeCoinType(p.baseToken.address);
+        const prev = dsMap.get(canon);
+        if (!prev || liq > prev.liq) dsMap.set(canon, { price: px, liq });
+      }
+    })(),
+    needsSui
+      ? (async () => {
+          const res = await fetch('https://api.coinbase.com/v2/prices/SUI-USD/spot', {
+            headers: { Accept: 'application/json' },
+            redirect: 'error',
+            signal: AbortSignal.timeout(3_500),
+          });
+          if (!res.ok) return;
+          const j = (await readBoundedPriceJson(res, 64 * 1024)) as { data?: { amount?: string } };
+          const px = Number(j.data?.amount);
+          if (Number.isFinite(px) && px > 0) coinbaseSuiUsd = px;
+        })()
+      : Promise.resolve(),
+  ]);
+
+  for (const ct of normalizedList) {
+    const canon = canonicalizeCoinType(ct);
+    if (priceMap.has(canon)) continue;
+    const llama = llamaMap.get(canon);
+    const ds = dsMap.get(canon)?.price;
+    const cb = canon === CANONICAL_SUI_LOWER && coinbaseSuiUsd ? coinbaseSuiUsd : undefined;
+    const candidates = [llama, ds, cb].filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    if (candidates.length === 0) continue;
+    // Fail closed if independent sources disagree by >15%
+    if (candidates.length >= 2) {
+      const minP = Math.min(...candidates);
+      const maxP = Math.max(...candidates);
+      if (minP > 0 && (maxP - minP) / minP > 0.15) continue;
+    }
+    const chosen = llama ?? cb ?? ds;
+    if (chosen !== undefined) priceMap.set(canon, chosen);
   }
   return priceMap;
 }

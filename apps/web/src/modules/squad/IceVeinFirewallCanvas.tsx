@@ -197,7 +197,7 @@ export const IceVeinFirewallCanvas: React.FC<{
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Ice-vein deterministic firewall visualizer"
+      aria-label="Transaction firewall visualizer"
       className="h-[168px] w-full border"
       style={{ borderColor: 'var(--fjord-line)', borderRadius: '3px' }}
     />

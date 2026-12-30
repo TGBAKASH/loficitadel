@@ -60,6 +60,9 @@ export interface DexScreenerTokenSummary {
   readonly topPairUrl: string;
   readonly pools: DexScreenerPoolInfo[];
   readonly queriedAtMs: number;
+  readonly stale?: boolean;
+  readonly asOfIso?: string;
+  readonly rateLimited?: boolean;
 }
 
 export interface DexScreenerPoolVenue {
@@ -187,6 +190,85 @@ const tokenCache = new Map<string, { at: number; data: DexScreenerTokenSummary }
 const searchCache = new Map<string, { at: number; data: DexScreenerPoolInfo[] }>();
 const uniqueSearchCache = new Map<string, { at: number; data: DeduplicatedDexTokenMatch[] }>();
 const CACHE_TTL_MS = 20_000;
+const STALE_MAX_AGE_MS = 3_600_000;
+const DS_COOLDOWN_DEFAULT_MS = 30_000;
+const DS_5XX_THRESHOLD = 3;
+const DS_5XX_WINDOW_MS = 60_000;
+let dexCooldownUntilMs = 0;
+let dexConsecutiveErrors = 0;
+let dexLastErrorAtMs = 0;
+
+function parseDexRetryAfterMs(res: Response | null): number {
+  const raw = res?.headers.get('Retry-After')?.trim();
+  const n = raw ? Number(raw) : Number.NaN;
+  if (Number.isFinite(n) && n > 0) return Math.min(120_000, Math.max(10_000, Math.ceil(n) * 1000));
+  return DS_COOLDOWN_DEFAULT_MS;
+}
+
+function recordDexFailure(status: number, res: Response | null): void {
+  const now = Date.now();
+  if (status === 429) {
+    dexCooldownUntilMs = now + parseDexRetryAfterMs(res);
+    return;
+  }
+  dexConsecutiveErrors = now - dexLastErrorAtMs <= DS_5XX_WINDOW_MS ? dexConsecutiveErrors + 1 : 1;
+  dexLastErrorAtMs = now;
+  if (dexConsecutiveErrors >= DS_5XX_THRESHOLD) {
+    dexCooldownUntilMs = now + DS_COOLDOWN_DEFAULT_MS;
+  }
+}
+
+function recordDexSuccess(): void {
+  dexConsecutiveErrors = 0;
+}
+
+export function getDexScreenerRateLimitStatus(): {
+  isRateLimited: boolean;
+  cooldownUntilMs: number;
+  cachedTokens: number;
+} {
+  return {
+    isRateLimited: Date.now() < dexCooldownUntilMs,
+    cooldownUntilMs: dexCooldownUntilMs,
+    cachedTokens: tokenCache.size,
+  };
+}
+
+async function fetchDexJsonWithEdgeBackup(
+  directUrl: string,
+  edgeQuery: string | null,
+  signal: AbortSignal,
+): Promise<{ json: { pairs?: RawDexScreenerPair[] | null }; stale: boolean; asOfIso: string } | null> {
+  if (Date.now() >= dexCooldownUntilMs) {
+    const res = await fetch(directUrl, { signal }).catch(() => null);
+    if (res && res.ok) {
+      recordDexSuccess();
+      const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
+      return { json, stale: false, asOfIso: new Date().toISOString() };
+    }
+    if (res && (res.status === 429 || res.status >= 500)) {
+      recordDexFailure(res.status, res);
+    } else if (!res) {
+      recordDexFailure(0, null);
+    }
+  }
+  // Backup: Cloudflare Worker edge cache (`/api/edge/dex-cache`) when direct DexScreener throttles or fails
+  if (edgeQuery && typeof window !== 'undefined') {
+    const edgeRes = await fetch(`/api/edge/dex-cache?q=${encodeURIComponent(edgeQuery)}`, {
+      headers: { Accept: 'application/json' },
+      signal,
+    }).catch(() => null);
+    if (edgeRes && edgeRes.ok) {
+      const json = (await edgeRes.json()) as { pairs?: RawDexScreenerPair[] | null };
+      return {
+        json,
+        stale: edgeRes.headers.get('X-Glacier-Stale') === '1',
+        asOfIso: edgeRes.headers.get('X-Glacier-As-Of') ?? new Date().toISOString(),
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Pure deduplication & multi-pool aggregation engine for DexScreener Sui pairs.
@@ -365,12 +447,16 @@ export async function searchUniqueSuiTokensLive(
 
   const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 6500);
   try {
-    const res = await fetch(`${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(clean)}`, {
+    const payload = await fetchDexJsonWithEdgeBackup(
+      `${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(clean)}`,
+      clean,
       signal,
-    });
-    if (!res.ok) throw new Error(`DexScreener search HTTP ${res.status}`);
-    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    );
+    if (!payload) {
+      if (cached && Date.now() - cached.at < STALE_MAX_AGE_MS) return cached.data;
+      throw new Error('DexScreener search unavailable or rate-limited');
+    }
+    const rawPairs = Array.isArray(payload.json.pairs) ? payload.json.pairs : [];
     const deduped = deduplicateDexScreenerPairs(rawPairs, clean).slice(0, 14);
     uniqueSearchCache.set(key, { at: Date.now(), data: deduped });
     return deduped;
@@ -409,12 +495,23 @@ export async function fetchDexScreenerTokenLive(
 
   const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 6500);
   try {
-    const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${encodeURIComponent(coinType.trim())}`, {
+    const payload = await fetchDexJsonWithEdgeBackup(
+      `${DEXSCREENER_API_BASE}/tokens/${encodeURIComponent(coinType.trim())}`,
+      coinType.trim(),
       signal,
-    });
-    if (!res.ok) throw new Error(`DexScreener HTTP ${res.status}`);
-    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    );
+    if (!payload) {
+      if (cached && Date.now() - cached.at < STALE_MAX_AGE_MS) {
+        return {
+          ...cached.data,
+          stale: true,
+          rateLimited: Date.now() < dexCooldownUntilMs,
+          asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString(),
+        };
+      }
+      throw new Error('DexScreener token lookup unavailable or rate-limited');
+    }
+    const rawPairs = Array.isArray(payload.json.pairs) ? payload.json.pairs : [];
     const seen = new Set<string>();
     const pools: DexScreenerPoolInfo[] = [];
 
@@ -429,7 +526,7 @@ export async function fetchDexScreenerTokenLive(
     }
 
     const summary: DexScreenerTokenSummary = pools.length > 0
-      ? summarizePools(pools)
+      ? { ...summarizePools(pools), stale: payload.stale, asOfIso: payload.asOfIso }
       : {
           found: false,
           coinType: coinType.trim(),
@@ -449,9 +546,11 @@ export async function fetchDexScreenerTokenLive(
           topPairUrl: '',
           pools: [],
           queriedAtMs: Date.now(),
+          stale: payload.stale,
+          asOfIso: payload.asOfIso,
         };
 
-    if (summary.found) tokenCache.set(norm, { at: Date.now(), data: summary });
+    if (summary.found && !payload.stale) tokenCache.set(norm, { at: Date.now(), data: summary });
     return summary;
   } finally {
     cleanup();
@@ -470,12 +569,16 @@ export async function searchDexScreenerSuiTokens(
 
   const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 6500);
   try {
-    const res = await fetch(`${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(clean)}`, {
+    const payload = await fetchDexJsonWithEdgeBackup(
+      `${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(clean)}`,
+      clean,
       signal,
-    });
-    if (!res.ok) throw new Error(`DexScreener search HTTP ${res.status}`);
-    const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-    const rawPairs = Array.isArray(json.pairs) ? json.pairs : [];
+    );
+    if (!payload) {
+      if (cached && Date.now() - cached.at < STALE_MAX_AGE_MS) return cached.data;
+      throw new Error('DexScreener search unavailable or rate-limited');
+    }
+    const rawPairs = Array.isArray(payload.json.pairs) ? payload.json.pairs : [];
     const byToken = new Map<string, DexScreenerPoolInfo>();
 
     for (const rp of rawPairs) {
@@ -512,10 +615,15 @@ export async function fetchDexScreenerBatchLive(
   for (const ct of unique) {
     const norm = normalizeSuiCoinType(ct);
     const cached = tokenCache.get(norm);
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) result.set(norm, cached.data);
-    else missing.push(ct);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+      result.set(norm, cached.data);
+    } else if (Date.now() < dexCooldownUntilMs && cached && Date.now() - cached.at < STALE_MAX_AGE_MS) {
+      result.set(norm, { ...cached.data, stale: true, rateLimited: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() });
+    } else {
+      missing.push(ct);
+    }
   }
-  if (missing.length === 0) return result;
+  if (missing.length === 0 || Date.now() < dexCooldownUntilMs) return result;
 
   const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 8000);
   try {
@@ -533,10 +641,16 @@ export async function fetchDexScreenerBatchLive(
 
     const chunkResults = await Promise.allSettled(
       chunks.map(async (chunk) => {
+        if (Date.now() < dexCooldownUntilMs) return [] as RawDexScreenerPair[];
         const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${chunk.map(encodeURIComponent).join(',')}`, {
           signal,
         });
+        if (res.status === 429 || res.status >= 500) {
+          recordDexFailure(res.status, res);
+          throw new Error(`DexScreener batch HTTP ${res.status}`);
+        }
         if (!res.ok) throw new Error(`DexScreener batch HTTP ${res.status}`);
+        recordDexSuccess();
         const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
         return Array.isArray(json.pairs) ? json.pairs : [];
       }),
@@ -560,13 +674,15 @@ export async function fetchDexScreenerBatchLive(
 
     // Fallback single-token lookup for any requested coin still absent (e.g. crowded chunk or quote-side only)
     const stillMissing = missing.filter((ct) => !grouped.has(normalizeSuiCoinType(ct))).slice(0, 6);
-    if (stillMissing.length > 0) {
+    if (stillMissing.length > 0 && Date.now() >= dexCooldownUntilMs) {
       const singles = await Promise.allSettled(
         stillMissing.map(async (ct) => {
-          const res = await fetch(`${DEXSCREENER_API_BASE}/tokens/${encodeURIComponent(ct)}`, { signal });
-          if (!res.ok) return { ct, pairs: [] as RawDexScreenerPair[] };
-          const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-          return { ct, pairs: Array.isArray(json.pairs) ? json.pairs : [] };
+          const payload = await fetchDexJsonWithEdgeBackup(
+            `${DEXSCREENER_API_BASE}/tokens/${encodeURIComponent(ct)}`,
+            ct,
+            signal,
+          );
+          return { ct, pairs: Array.isArray(payload?.json.pairs) ? payload!.json.pairs! : [] };
         }),
       );
       for (const s of singles) {
@@ -587,10 +703,25 @@ export async function fetchDexScreenerBatchLive(
     }
 
     const now = Date.now();
+    const asOfIso = new Date(now).toISOString();
     for (const [norm, pools] of grouped.entries()) {
-      const summary = summarizePools(pools);
+      const summary: DexScreenerTokenSummary = { ...summarizePools(pools), stale: false, asOfIso };
       tokenCache.set(norm, { at: now, data: summary });
       result.set(norm, summary);
+    }
+    // Honest stale fallback for any token that failed during a 429/5xx window
+    for (const ct of missing) {
+      const norm = normalizeSuiCoinType(ct);
+      if (result.has(norm)) continue;
+      const stale = tokenCache.get(norm);
+      if (stale && now - stale.at < STALE_MAX_AGE_MS) {
+        result.set(norm, {
+          ...stale.data,
+          stale: true,
+          rateLimited: now < dexCooldownUntilMs,
+          asOfIso: stale.data.asOfIso ?? new Date(stale.at).toISOString(),
+        });
+      }
     }
     return result;
   } finally {
@@ -636,15 +767,20 @@ export async function fetchRecentActiveDexScreenerSuiPairs(options?: {
   if (recentSuiPairsCache && Date.now() - recentSuiPairsCache.at < 90_000) {
     return recentSuiPairsCache.data;
   }
+  if (Date.now() < dexCooldownUntilMs && recentSuiPairsCache && Date.now() - recentSuiPairsCache.at < STALE_MAX_AGE_MS) {
+    return recentSuiPairsCache.data;
+  }
   const { signal, cleanup } = mergeAbortSignals(options?.signal, options?.timeoutMs ?? 8000);
   try {
     const queries = ['cetus', 'bluefin', 'turbos', '0x2::sui::SUI'];
     const settled = await Promise.allSettled(
       queries.map(async (q) => {
-        const res = await fetch(`${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(q)}`, { signal });
-        if (!res.ok) return [] as RawDexScreenerPair[];
-        const json = (await res.json()) as { pairs?: RawDexScreenerPair[] | null };
-        return Array.isArray(json.pairs) ? json.pairs : [];
+        const payload = await fetchDexJsonWithEdgeBackup(
+          `${DEXSCREENER_API_BASE}/search?q=${encodeURIComponent(q)}`,
+          q,
+          signal,
+        );
+        return Array.isArray(payload?.json.pairs) ? payload!.json.pairs! : [];
       }),
     );
 
@@ -675,8 +811,9 @@ export async function fetchRecentActiveDexScreenerSuiPairs(options?: {
     });
     if (list.length > 0) {
       recentSuiPairsCache = { at: Date.now(), data: list };
+      return list;
     }
-    return list;
+    return recentSuiPairsCache && Date.now() - recentSuiPairsCache.at < STALE_MAX_AGE_MS ? recentSuiPairsCache.data : [];
   } finally {
     cleanup();
   }

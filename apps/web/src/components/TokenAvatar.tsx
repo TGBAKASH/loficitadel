@@ -65,9 +65,8 @@ const VERIFIED_BY_COINTYPE: Readonly<Record<string, string>> = {
 const LOFI_CDN_FALLBACK = LOFI_YETI_ICON_ONCHAIN;
 
 const IPFS_GATEWAYS = [
-  'https://cloudflare-ipfs.com/ipfs/',
-  'https://dweb.link/ipfs/',
-  'https://ipfs.io/ipfs/',
+  'https://ipfs.filebase.io/ipfs/',
+  'https://gateway.pinata.cloud/ipfs/',
 ] as const;
 
 function normalizeIconUrls(raw?: string | null): string[] {
@@ -234,7 +233,7 @@ export const TokenAvatar: React.FC<{
     let alive = true;
     void resolveRemoteIcon(coinType, network).then((url) => {
       if (alive && url) setRemoteUrl(url);
-    });
+    }).catch(() => {});
     return () => {
       alive = false;
     };
@@ -264,7 +263,7 @@ export const TokenAvatar: React.FC<{
           if (coinType && coinType.includes('::') && !remoteUrl) {
             void resolveRemoteIcon(coinType, network).then((u) => {
               if (u && u !== activeUrl) setRemoteUrl(u);
-            });
+            }).catch(() => {});
           }
         }}
         className={`shrink-0 rounded-full object-cover ${className}`}

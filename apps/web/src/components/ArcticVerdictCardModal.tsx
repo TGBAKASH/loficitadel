@@ -52,7 +52,7 @@ function buildSafeCopy(cardInput: VerdictCardInput, mode: 'flex' | 'roast'): { a
         : (cardInput.liquidityUsd ?? 0) >= 250_000
           ? 'Deep Glacier Pool'
           : 'Early-Trail Scout',
-    tagline: `${cardInput.label} checked live · ${cardInput.liquidityUsd ? formatUsdCompact(cardInput.liquidityUsd) : 'Live'} pool cash.`,
+    tagline: `${cardInput.label} checked live · ${cardInput.liquidityUsd ? `${formatUsdCompact(cardInput.liquidityUsd)} pool liquidity` : 'Liquidity unavailable'}.`,
   };
 }
 
@@ -134,7 +134,7 @@ export const ArcticVerdictCardModal: React.FC<{
         ? canonicalPathUrl
         : null;
 
-  // High-DPI Svalbard Midnight Aurora Canvas Renderer (16:9 X, 4:5 IG Feed, 9:16 IG Story)
+  // High-DPI Midnight Aurora Canvas Renderer (16:9 X, 4:5 IG Feed, 9:16 IG Story)
   React.useEffect(() => {
     if (!open || !input || !canvasRef.current) return;
     const canvas = canvasRef.current;
@@ -148,7 +148,7 @@ export const ArcticVerdictCardModal: React.FC<{
     const isWide = aspect === 'x_16_9';
     const isStory = aspect === 'ig_9_16';
 
-    // Deep Svalbard midnight backdrop + subtle polar aurora glow
+    // Deep midnight backdrop + subtle polar aurora glow
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, '#050c17');
     bg.addColorStop(0.55, '#0a182b');
@@ -252,7 +252,7 @@ export const ArcticVerdictCardModal: React.FC<{
               label: input.exitRetentionPct !== null && input.exitRetentionPct !== undefined ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',
               value:
                 input.exitRetentionPct !== null && input.exitRetentionPct !== undefined
-                  ? `${input.exitRetentionPct.toFixed(1)}% · ${input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : '—'}`
+                  ? `${input.exitRetentionPct.toFixed(1)}% · ${input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : 'Unavail.'}`
                   : input.liquidityUsd
                     ? formatUsdCompact(input.liquidityUsd)
                     : 'Unverified',
@@ -352,18 +352,18 @@ export const ArcticVerdictCardModal: React.FC<{
       aria-label="Shareable Arctic Verdict Card"
     >
       <div
-        className="max-h-[92vh] w-full max-w-[820px] space-y-4 overflow-y-auto rounded-xl p-5"
+        className="max-h-[92dvh] w-full max-w-[820px] space-y-4 overflow-y-auto rounded-xl p-4 sm:p-5"
         style={{ background: 'var(--surface-raised)', border: '1px solid var(--line-strong)', color: 'var(--text-primary)' }}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Share2 className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Share2 className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <h3 className="text-sm font-semibold">Shareable Arctic Verdict Card</h3>
-            <span className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}>
+            <span className="tabular-mono shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}>
               {busy ? 'Generating…' : provenance}
             </span>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close share card modal" className="btn-secondary inline-flex h-8 w-8 items-center justify-center rounded-full">
+          <button type="button" onClick={onClose} aria-label="Close share card modal" className="btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
             <X className="h-4 w-4" />
           </button>
         </div>

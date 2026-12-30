@@ -107,17 +107,19 @@ export const YetiSquadPanel: React.FC<{
   const [liveStreamPosts, setLiveStreamPosts] = React.useState<NonNullable<typeof mission>['posts']>([]);
   const abortRef = React.useRef<AbortController | null>(null);
 
-  // Eagerly prefetch the 5 canonical Yeti GLBs on mount so 3D War Table feels instant
+  // Only prefetch the 5 Yeti GLBs when entering 3D War Table mode (saves 5 binary fetches on 2D load!)
   React.useEffect(() => {
-    SQUAD_AGENTS.forEach((a) => {
-      void fetch(`/models/tribunal_agent_${a.id}_lod0.glb`, { cache: 'force-cache' }).catch(() => {});
-    });
+    if (is3DOverlay) {
+      SQUAD_AGENTS.forEach((a) => {
+        void fetch(`/models/tribunal_agent_${a.id}_lod0.glb`, { cache: 'force-cache' }).catch(() => {});
+      });
+    }
     void fetchAiProviderStatus().then((st) => {
       if (st?.liveLlmAvailable) setLlmBadge(`Live · ${st.activeProvider.toUpperCase()}`);
       else setLlmBadge('Deterministic');
-    });
+    }).catch(() => {});
     return () => abortRef.current?.abort();
-  }, []);
+  }, [is3DOverlay]);
 
   React.useEffect(() => {
     if (!is3DOverlay || !drawerOpen) return;
@@ -136,7 +138,7 @@ export const YetiSquadPanel: React.FC<{
     void signSquadMissionPqc(mission).then((signed) => {
       setMissionDirect(signed);
       setChainNote(`${signed.posts.length}/${signed.posts.length} links signed`);
-    });
+    }).catch(() => {});
   }, [mission, setMissionDirect]);
 
   // Auto-run a real live Mainnet check on entry when not in sandbox mode so the drawer never displays stale offline claims.
@@ -477,7 +479,7 @@ export const YetiSquadPanel: React.FC<{
             Re-Seal
           </button>
         ) : (
-          <span className="tabular-mono shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="tabular-mono max-w-full truncate text-[10.5px] sm:shrink-0 sm:text-[11px]" style={{ color: 'var(--text-muted)' }}>
             {chainNote}
           </span>
         )}
@@ -732,7 +734,7 @@ export const YetiSquadPanel: React.FC<{
     return (
       <div className="pointer-events-none relative h-full w-full">
         {/* Live Swarm Detailed Investigation & Transfer Console (richer than 3D speech popup) */}
-        <div className="pointer-events-none absolute left-4 top-4 z-20 flex w-[calc(100%-2rem)] max-w-[388px] flex-col gap-2 sm:left-6 sm:top-5">
+        <div className="pointer-events-none absolute left-3 top-3 z-20 flex w-[calc(100%-3.5rem)] max-w-[320px] flex-col gap-2 sm:left-6 sm:top-5 xl:max-w-[356px]">
           {(swarm.status === 'running' || swarm.status === 'done') && (
             <div className="pointer-events-auto">
               <SwarmLiveConsole
@@ -819,7 +821,7 @@ export const YetiSquadPanel: React.FC<{
               setDrawerOpen(true);
             }
           }}
-          className="pointer-events-auto absolute bottom-28 left-4 z-20 inline-flex h-9 items-center gap-1.5 border px-3.5 text-[12px] font-medium transition hover:brightness-110 sm:left-6 xl:bottom-5"
+          className="pointer-events-auto absolute bottom-4 left-3 z-20 inline-flex h-9 items-center gap-1.5 border px-3 text-[11.5px] font-medium transition hover:brightness-110 sm:left-6 sm:px-3.5 sm:text-[12px] md:bottom-44 lg:bottom-28 xl:bottom-5"
           style={{
             background: 'rgba(7, 16, 29, 0.86)',
             borderColor: 'rgba(229, 154, 60, 0.42)',
@@ -834,7 +836,11 @@ export const YetiSquadPanel: React.FC<{
 
         {/* Unified Sleek 3D Squad Bottom Command Dock */}
         <div
-          className="pointer-events-auto absolute bottom-5 left-1/2 z-20 hidden w-full max-w-[660px] -translate-x-1/2 flex-col gap-2 rounded-2xl p-2.5 shadow-2xl md:flex"
+          className={`pointer-events-auto absolute bottom-5 z-20 hidden w-full -translate-x-1/2 flex-col gap-2 rounded-2xl p-2.5 shadow-2xl md:flex ${
+            swarm.status === 'running' || swarm.status === 'done'
+              ? 'left-1/2 max-w-[calc(100%-32px)] lg:left-[calc(50%+168px)] lg:max-w-[610px] xl:left-[calc(50%+135px)] xl:max-w-[640px]'
+              : 'left-1/2 max-w-[660px]'
+          }`}
           style={{
             background: 'rgba(11, 17, 30, 0.88)',
             border: '1px solid rgba(148, 163, 184, 0.25)',
@@ -978,9 +984,9 @@ export const YetiSquadPanel: React.FC<{
           <aside
             data-drawer="open"
             aria-label="Yeti Squad Inspector"
-            className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-5 pb-24 pt-5"
+            className="pointer-events-auto animate-citadel-in absolute right-0 top-0 z-30 h-full overflow-y-auto px-4 pb-24 pt-5 sm:px-5"
             style={{
-              width: 'clamp(320px, 32vw, 420px)',
+              width: 'min(calc(100vw - 24px), 420px)',
               background: 'var(--surface)',
               borderLeft: '1px solid var(--line-strong)',
               color: 'var(--text-primary)',

@@ -71,7 +71,16 @@ export const TradesAndCandlesCanvas: React.FC<{
   sourceLabel?: string;
   interval?: CandleInterval;
   onIntervalChange?: (next: CandleInterval) => void;
-}> = ({ candles, pairLabel, height = 270, sourceLabel, interval = '15m', onIntervalChange }) => {
+  emptyLabel?: string;
+}> = ({
+  candles,
+  pairLabel,
+  height = 270,
+  sourceLabel,
+  interval = '15m',
+  onIntervalChange,
+  emptyLabel = 'Awaiting live candles…',
+}) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const chartRef = React.useRef<IChartApi | null>(null);
   const candleSeriesRef = React.useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -303,7 +312,7 @@ export const TradesAndCandlesCanvas: React.FC<{
         {hoverText ??
           (latest
             ? `Last close ${formatCandlePrice(latest.close, pairLabel)} · Vol ${latest.volumeBase.toLocaleString(undefined, { maximumFractionDigits: 2 })} · Scroll/drag chart to zoom & pan`
-            : 'Awaiting live DeepBook candles…')}
+            : emptyLabel)}
       </div>
 
       <div

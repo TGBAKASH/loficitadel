@@ -153,7 +153,7 @@ export const SwarmLiveConsole: React.FC<{
 
   return (
     <div
-      className="pointer-events-auto flex max-h-[calc(100vh-236px)] w-full flex-col overflow-hidden rounded-xl shadow-2xl"
+      className="pointer-events-auto flex max-h-[42dvh] w-full flex-col overflow-hidden rounded-xl shadow-2xl lg:max-h-[calc(100dvh-256px)]"
       style={{
         background: 'rgba(9, 16, 28, 0.86)',
         border: `1px solid ${verdictTone.border}`,
@@ -280,8 +280,9 @@ export const SwarmLiveConsole: React.FC<{
                       ? '#5ec29f'
                       : '#e5a44c',
               }}
+              title={swarm.exitRetentionPct === null && !isRunning ? 'Sell-back quote unavailable for this target' : undefined}
             >
-              {swarm.exitRetentionPct !== null ? `${swarm.exitRetentionPct}%` : isRunning ? '…' : '—'}
+              {swarm.exitRetentionPct !== null ? `${swarm.exitRetentionPct}%` : isRunning ? '…' : 'Unavail.'}
             </strong>
           </div>
           <div>

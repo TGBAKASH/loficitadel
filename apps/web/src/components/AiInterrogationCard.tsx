@@ -75,7 +75,7 @@ export const AiInterrogationCard: React.FC<{
               ac.signal,
             ).then((res) => {
               if (!ac.signal.aborted) setDirectCheck(res);
-            });
+            }).catch(() => {});
           }
         }
       })
@@ -142,13 +142,13 @@ export const AiInterrogationCard: React.FC<{
               className="rounded-lg border p-3 text-[11.5px]"
               style={{ borderColor: 'var(--danger)', background: 'var(--danger-bg)', color: 'var(--danger)' }}
             >
-              <strong>WORKER_MISMATCH_DETECTED:</strong> Direct Sui GraphQL disagrees with the Worker API:{' '}
+              <strong>WORKER_MISMATCH_DETECTED:</strong> On-chain check disagrees with the API:{' '}
               {directCheck.mismatches.join(' · ')}
             </div>
           )}
           {directCheck?.code === 'VERIFIED_MATCH' && (
             <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>
-              ✓ Direct browser Sui GraphQL cross-check matched Worker cap &amp; version report.
+              ✓ Browser on-chain cross-check matched API cap &amp; version report.
             </p>
           )}
           {busy && !data && (

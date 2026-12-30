@@ -310,6 +310,17 @@ export async function fetchCetusYieldPoolsLive(opts?: {
 // Exact Concentrated-Liquidity (CLMM) Range vs. HOLD Simulator Math
 // =====================================================================
 
+export type QuoteUsdPriceSource =
+  | 'external_mark'
+  | 'sui_hint'
+  | 'trusted_stable_par_fallback'
+  | 'unanchored';
+
+export interface QuoteUsdResolution {
+  readonly priceUsd: number | null;
+  readonly priceSource: QuoteUsdPriceSource;
+}
+
 export interface ClmmSimInput {
   readonly depositUsd: number;
   readonly spotPrice: number; // quote (B) per 1 base (A)
@@ -319,80 +330,353 @@ export interface ClmmSimInput {
   readonly days?: number;
   readonly fee24hUsd?: number | null;
   readonly poolActiveLiquidityRaw?: string | null;
+  readonly existingPositionLiquidityRaw?: string | null;
   readonly currentSqrtPriceRaw?: string | null;
   readonly decimalsA?: number;
   readonly decimalsB?: number;
-  /** USD price of 1 unit of quote token (B). Needed for active-L fee share estimation. */
+  readonly tickSpacing?: number | null;
+  readonly isPaused?: boolean;
+  /** USD price of 1 unit of quote token (B). Needed for USD outputs and active-L fee share estimation. */
   readonly quoteUsdPrice?: number | null;
+  readonly priceSource?: QuoteUsdPriceSource;
 }
 
 export interface ClmmSimResult {
   readonly valid: boolean;
   readonly initialState: 'in_range' | 'all_base' | 'all_quote';
   readonly targetStatus: 'IN_RANGE' | 'BELOW_RANGE' | 'ABOVE_RANGE';
-  readonly lpValueUsd: number;
-  readonly holdValueUsd: number;
-  readonly ilUsd: number;
+  readonly usdAnchored: boolean;
+  readonly priceSource: QuoteUsdPriceSource;
+  readonly lpValueUsd: number | null;
+  readonly holdValueUsd: number | null;
+  readonly ilUsd: number | null;
+  readonly lpValueQuote: number;
+  readonly holdValueQuote: number;
+  readonly ilQuote: number;
   readonly ilPct: number;
   readonly baseAmount0: number;
   readonly quoteAmount0: number;
   readonly baseAmount1: number;
   readonly quoteAmount1: number;
+  readonly effectiveLowerPrice: number;
+  readonly effectiveUpperPrice: number;
+  readonly alignedTickLower: number | null;
+  readonly alignedTickUpper: number | null;
+  /** Linear spot-to-target path fraction spent inside [effectiveLowerPrice, effectiveUpperPrice] (0..100). */
+  readonly inRangePct: number;
   /** Capital efficiency multiplier STRICTLY vs. a hypothetical full-range position (NOT an APR multiplier!). */
   readonly concentrationFactorVsFullRange: number;
-  /** Active-L pool share in [0, 1) when pool raw liquidity & quote USD price are known. */
+  /** Active-L pool share in [0, 100] when pool raw liquidity & quote USD price are known. */
   readonly activeLiquiditySharePct: number | null;
-  /** Honest instantaneous fee estimate (`myL / (poolL + myL) * fee24h * days`) — null when inputs missing. */
+  /** Honest instantaneous fee estimate (`myL / (others + myL) * fee24h * days * inRangeFraction`) — null when inputs missing. */
   readonly estFeeUsd: number | null;
-  readonly feeMethod: 'INSTANTANEOUS_ACTIVE_L_ESTIMATE' | 'UNAVAILABLE';
-  readonly netVsHoldUsd: number;
+  readonly feeMethod: 'INSTANTANEOUS_ACTIVE_L_ESTIMATE' | 'POOL_PAUSED' | 'UNAVAILABLE';
+  readonly netVsHoldUsd: number | null;
 }
 
-const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'USDY', 'USDSUI', 'AUSD', 'BUCK', 'SUIUSDE']);
+const MIN_CLMM_TICK = -443636;
+const MAX_CLMM_TICK = 443636;
+const LN_1_0001 = Math.log(1.0001);
 
-export function resolveQuoteUsdPriceHint(pool: CetusYieldPoolRow, suiUsdHint?: number | null): number | null {
-  const symA = pool.coinA.symbol.toUpperCase();
-  const symB = pool.coinB.symbol.toUpperCase();
-  if (STABLE_SYMBOLS.has(symB)) return 1;
-  if (STABLE_SYMBOLS.has(symA) && pool.price && pool.price > 0) return 1 / pool.price;
-  if (symB === 'SUI' && suiUsdHint && suiUsdHint > 0) return suiUsdHint;
-  if (symA === 'SUI' && suiUsdHint && suiUsdHint > 0 && pool.price && pool.price > 0) return suiUsdHint / pool.price;
-  return null;
+const CANONICAL_SUI_COIN_TYPE =
+  '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui';
+
+/**
+ * Strictly verified Mainnet USD stablecoin types already pinned in `protocolRegistry.ts`.
+ * `USDY` is intentionally excluded because no canonical 64-hex address is verified in this repo.
+ */
+const TRUSTED_MAINNET_STABLE_COIN_TYPES: ReadonlySet<string> = new Set([
+  // Circle Native CCTP USDC
+  '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc',
+  // Wormhole Bridged WUSDC
+  '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::coin',
+  // Wormhole Bridged USDT
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin',
+  // Sui Native USDSUI
+  '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::usdsui',
+  // Agora AUSD
+  '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::ausd',
+  // Ethena SuiUSDe
+  '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::sui_usde',
+  // Bucket Protocol BUCK
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::buck',
+]);
+
+function normalizeCanonicalCoinType(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') return '';
+  let clean = raw.trim();
+  if (!clean) return '';
+  if (!clean.startsWith('0x') && !clean.startsWith('0X')) {
+    if (/^[0-9a-fA-F]{64}::/.test(clean)) clean = `0x${clean}`;
+    else return '';
+  }
+  const parts = clean.split('::');
+  if (parts.length !== 3) return '';
+  const pkgMatch = /^0[xX]([0-9a-fA-F]{1,64})$/.exec(parts[0]!);
+  const mod = parts[1]!;
+  const structName = parts[2]!;
+  if (!pkgMatch || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(mod) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(structName)) {
+    return '';
+  }
+  return `0x${pkgMatch[1]!.toLowerCase().padStart(64, '0')}::${mod.toLowerCase()}::${structName.toLowerCase()}`;
+}
+
+function buildNormalizedUsdMarkMap(
+  externalUsdByCoinType?: ReadonlyMap<string, number> | Readonly<Record<string, number>> | null,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!externalUsdByCoinType) return out;
+  const entries =
+    externalUsdByCoinType instanceof Map
+      ? externalUsdByCoinType.entries()
+      : Object.entries(externalUsdByCoinType);
+  for (const [rawKey, rawVal] of entries) {
+    const norm = normalizeCanonicalCoinType(rawKey);
+    if (!norm) continue;
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) {
+      out.set(norm, rawVal);
+    }
+  }
+  return out;
+}
+
+/**
+ * Resolves the USD price of 1 unit of quote token (`coinB`) strictly by canonical
+ * normalized 64-hex coin type — never matching bare ticker symbols like `"USDC"`.
+ * Precedence: `external_mark` > `sui_hint` > `trusted_stable_par_fallback` (requires `isTrusted === true`) > `unanchored`.
+ */
+export function resolveQuoteUsdPriceHint(
+  pool: CetusYieldPoolRow,
+  suiUsdHint?: number | null,
+  externalUsdByCoinType?: ReadonlyMap<string, number> | Readonly<Record<string, number>> | null,
+): QuoteUsdResolution {
+  const normA = normalizeCanonicalCoinType(pool.coinA.address);
+  const normB = normalizeCanonicalCoinType(pool.coinB.address);
+  const hasPoolPrice = typeof pool.price === 'number' && Number.isFinite(pool.price) && pool.price > 0;
+  const marks = buildNormalizedUsdMarkMap(externalUsdByCoinType);
+
+  // 1. Live external mark (overrides any $1 par fallback, e.g. depegged stablecoin at $0.92)
+  const markB = normB ? marks.get(normB) : undefined;
+  if (markB !== undefined) {
+    return { priceUsd: markB, priceSource: 'external_mark' };
+  }
+  const markA = normA ? marks.get(normA) : undefined;
+  if (markA !== undefined && hasPoolPrice) {
+    const derived = markA / pool.price!;
+    if (Number.isFinite(derived) && derived > 0) {
+      return { priceUsd: derived, priceSource: 'external_mark' };
+    }
+  }
+
+  // 2. Canonical SUI hint (`0x000...002::sui::sui` only — never bare symbol `'SUI'`)
+  if (typeof suiUsdHint === 'number' && Number.isFinite(suiUsdHint) && suiUsdHint > 0) {
+    if (normB === CANONICAL_SUI_COIN_TYPE) {
+      return { priceUsd: suiUsdHint, priceSource: 'sui_hint' };
+    }
+    if (normA === CANONICAL_SUI_COIN_TYPE && hasPoolPrice) {
+      const derived = suiUsdHint / pool.price!;
+      if (Number.isFinite(derived) && derived > 0) {
+        return { priceUsd: derived, priceSource: 'sui_hint' };
+      }
+    }
+  }
+
+  // 3. Trusted canonical stablecoin $1.00 par fallback (strictly requires BOTH allowlist match AND `isTrusted === true`)
+  if (pool.coinB.isTrusted === true && normB && TRUSTED_MAINNET_STABLE_COIN_TYPES.has(normB)) {
+    return { priceUsd: 1, priceSource: 'trusted_stable_par_fallback' };
+  }
+  if (pool.coinA.isTrusted === true && normA && TRUSTED_MAINNET_STABLE_COIN_TYPES.has(normA) && hasPoolPrice) {
+    const derived = 1 / pool.price!;
+    if (Number.isFinite(derived) && derived > 0) {
+      return { priceUsd: derived, priceSource: 'trusted_stable_par_fallback' };
+    }
+  }
+
+  return { priceUsd: null, priceSource: 'unanchored' };
+}
+
+/**
+ * Fraction of the linear price segment `[start, end]` that lies inside the active
+ * CLMM range `[lower, upper]` (half-open on stationary `start === end`).
+ */
+export function segmentInRange(
+  start: number,
+  end: number,
+  lower: number,
+  upper: number,
+): number {
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    !Number.isFinite(lower) ||
+    !Number.isFinite(upper) ||
+    !(upper > lower)
+  ) {
+    return 0;
+  }
+  if (start === end) {
+    return start >= lower && start < upper ? 1 : 0;
+  }
+  const segLo = Math.min(start, end);
+  const segHi = Math.max(start, end);
+  const overlap = Math.min(segHi, upper) - Math.max(segLo, lower);
+  return Math.max(0, Math.min(1, overlap / Math.abs(end - start)));
+}
+
+function alignPriceBoundsToTicks(
+  lowerPrice: number,
+  upperPrice: number,
+  decimalsA: number,
+  decimalsB: number,
+  tickSpacing: number,
+): { lowerPrice: number; upperPrice: number; tickLower: number; tickUpper: number } | null {
+  if (
+    !Number.isInteger(tickSpacing) ||
+    tickSpacing < 1 ||
+    tickSpacing > MAX_CLMM_TICK ||
+    !Number.isInteger(decimalsA) ||
+    decimalsA < 0 ||
+    decimalsA > 18 ||
+    !Number.isInteger(decimalsB) ||
+    decimalsB < 0 ||
+    decimalsB > 18
+  ) {
+    return null;
+  }
+  const decScale = 10 ** (decimalsA - decimalsB);
+  if (!Number.isFinite(decScale) || decScale <= 0) return null;
+  const rawLow = Math.log(lowerPrice / decScale) / LN_1_0001;
+  const rawHigh = Math.log(upperPrice / decScale) / LN_1_0001;
+  if (!Number.isFinite(rawLow) || !Number.isFinite(rawHigh)) return null;
+
+  const snapNearInt = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v);
+  const lowTick = Math.floor(snapNearInt(rawLow));
+  const highTick = Math.ceil(snapNearInt(rawHigh));
+  const minUsableTick = Math.ceil(MIN_CLMM_TICK / tickSpacing) * tickSpacing;
+  const maxUsableTick = Math.floor(MAX_CLMM_TICK / tickSpacing) * tickSpacing;
+  if (maxUsableTick <= minUsableTick) return null;
+
+  let tickLower = Math.max(minUsableTick, Math.floor(lowTick / tickSpacing) * tickSpacing);
+  let tickUpper = Math.min(maxUsableTick, Math.ceil(highTick / tickSpacing) * tickSpacing);
+  if (tickUpper <= tickLower) {
+    if (tickLower + tickSpacing <= maxUsableTick) tickUpper = tickLower + tickSpacing;
+    else tickLower = Math.max(minUsableTick, tickUpper - tickSpacing);
+  }
+  if (tickUpper <= tickLower) return null;
+
+  const alignedLower = Math.pow(1.0001, tickLower) * decScale;
+  const alignedUpper = Math.pow(1.0001, tickUpper) * decScale;
+  if (!Number.isFinite(alignedLower) || !Number.isFinite(alignedUpper) || !(alignedLower > 0) || !(alignedUpper > alignedLower)) {
+    return null;
+  }
+  return {
+    lowerPrice: alignedLower,
+    upperPrice: alignedUpper,
+    tickLower,
+    tickUpper,
+  };
+}
+
+const U128_MAX = (1n << 128n) - 1n;
+
+function parseNonNegativeLiquidity(
+  raw: string | null | undefined,
+): { ok: true; value: number; exact?: bigint } | { ok: false } {
+  if (typeof raw !== 'string') return { ok: false };
+  const clean = raw.trim();
+  if (!clean || clean.startsWith('-')) return { ok: false };
+  if (/^\d+$/.test(clean)) {
+    try {
+      const bi = BigInt(clean);
+      if (bi < 0n || bi > U128_MAX) return { ok: false };
+      const num = Number(clean);
+      if (!Number.isFinite(num) || num < 0) return { ok: false };
+      return { ok: true, value: num, exact: bi };
+    } catch {
+      return { ok: false };
+    }
+  }
+  const num = Number(clean);
+  if (!Number.isFinite(num) || num < 0) return { ok: false };
+  return { ok: true, value: num };
 }
 
 export function simulateClmmRangeVsHold(input: ClmmSimInput): ClmmSimResult {
-  const { depositUsd, spotPrice, lowerPrice, upperPrice, targetPrice } = input;
-  const days = Math.max(0, Number.isFinite(input.days ?? 30) ? (input.days ?? 30) : 30);
+  const { depositUsd, spotPrice, targetPrice } = input;
+  const rawDays = input.days ?? 30;
+  const validDays = Number.isFinite(rawDays) && rawDays >= 0;
+  const usdAnchored =
+    typeof input.quoteUsdPrice === 'number' &&
+    Number.isFinite(input.quoteUsdPrice) &&
+    input.quoteUsdPrice > 0;
+  const priceSource: QuoteUsdPriceSource = usdAnchored
+    ? (input.priceSource ?? 'external_mark')
+    : 'unanchored';
+  const invalidBase = (isPausedFlag: boolean): ClmmSimResult => ({
+    valid: false,
+    initialState: 'in_range',
+    targetStatus: 'IN_RANGE',
+    usdAnchored,
+    priceSource,
+    lpValueUsd: usdAnchored ? 0 : null,
+    holdValueUsd: usdAnchored ? 0 : null,
+    ilUsd: usdAnchored ? 0 : null,
+    lpValueQuote: 0,
+    holdValueQuote: 0,
+    ilQuote: 0,
+    ilPct: 0,
+    baseAmount0: 0,
+    quoteAmount0: 0,
+    baseAmount1: 0,
+    quoteAmount1: 0,
+    effectiveLowerPrice: 0,
+    effectiveUpperPrice: 0,
+    alignedTickLower: null,
+    alignedTickUpper: null,
+    inRangePct: 0,
+    concentrationFactorVsFullRange: 1,
+    activeLiquiditySharePct: null,
+    estFeeUsd: isPausedFlag ? 0 : null,
+    feeMethod: isPausedFlag ? 'POOL_PAUSED' : 'UNAVAILABLE',
+    netVsHoldUsd: usdAnchored ? 0 : null,
+  });
 
   if (
+    !validDays ||
+    !Number.isFinite(depositUsd) ||
     !(depositUsd > 0) ||
+    !Number.isFinite(spotPrice) ||
     !(spotPrice > 0) ||
-    !(lowerPrice > 0) ||
-    !(upperPrice > lowerPrice) ||
+    !Number.isFinite(input.lowerPrice) ||
+    !(input.lowerPrice > 0) ||
+    !Number.isFinite(input.upperPrice) ||
+    !(input.upperPrice > input.lowerPrice) ||
+    !Number.isFinite(targetPrice) ||
     !(targetPrice > 0)
   ) {
-    return {
-      valid: false,
-      initialState: 'in_range',
-      targetStatus: 'IN_RANGE',
-      lpValueUsd: 0,
-      holdValueUsd: 0,
-      ilUsd: 0,
-      ilPct: 0,
-      baseAmount0: 0,
-      quoteAmount0: 0,
-      baseAmount1: 0,
-      quoteAmount1: 0,
-      concentrationFactorVsFullRange: 1,
-      activeLiquiditySharePct: null,
-      estFeeUsd: null,
-      feeMethod: 'UNAVAILABLE',
-      netVsHoldUsd: 0,
-    };
+    return invalidBase(input.isPaused === true);
   }
 
-  // Work in quote-token units (P = quote per base); scale final USD by quoteUsd (or treat quote=1 unit if purely relative)
-  const unitScale = input.quoteUsdPrice && input.quoteUsdPrice > 0 ? input.quoteUsdPrice : 1;
+  const aligned =
+    input.tickSpacing !== undefined &&
+    input.tickSpacing !== null &&
+    input.decimalsA !== undefined &&
+    input.decimalsB !== undefined
+      ? alignPriceBoundsToTicks(
+          input.lowerPrice,
+          input.upperPrice,
+          input.decimalsA,
+          input.decimalsB,
+          input.tickSpacing,
+        )
+      : null;
+
+  const lowerPrice = aligned ? aligned.lowerPrice : input.lowerPrice;
+  const upperPrice = aligned ? aligned.upperPrice : input.upperPrice;
+  const days = rawDays;
+
+  // Work strictly in quote-token units (`P = quote per base`); never silently fabricate a $1 anchor when unanchored.
+  const unitScale = usdAnchored ? input.quoteUsdPrice! : 1;
   const V0 = depositUsd / unitScale;
   const s0 = Math.sqrt(spotPrice);
   const sa = Math.sqrt(lowerPrice);
@@ -426,10 +710,14 @@ export function simulateClmmRangeVsHold(input: ClmmSimInput): ClmmSimResult {
   const x1 = L * (1 / sc - 1 / sb);
   const y1 = L * (sc - sa);
 
-  const lpValueUsd = (x1 * targetPrice + y1) * unitScale;
-  const holdValueUsd = (x0 * targetPrice + y0) * unitScale;
-  const ilUsd = lpValueUsd - holdValueUsd;
-  const ilPct = holdValueUsd > 0 ? (lpValueUsd / holdValueUsd - 1) * 100 : 0;
+  const lpValueQuote = x1 * targetPrice + y1;
+  const holdValueQuote = x0 * targetPrice + y0;
+  const ilQuote = lpValueQuote - holdValueQuote;
+  const ilPct = holdValueQuote > 0 ? (lpValueQuote / holdValueQuote - 1) * 100 : 0;
+
+  const lpValueUsd = usdAnchored ? Number((lpValueQuote * unitScale).toFixed(2)) : null;
+  const holdValueUsd = usdAnchored ? Number((holdValueQuote * unitScale).toFixed(2)) : null;
+  const ilUsd = usdAnchored ? Number((ilQuote * unitScale).toFixed(2)) : null;
 
   const targetStatus: ClmmSimResult['targetStatus'] =
     targetPrice < lowerPrice
@@ -446,37 +734,76 @@ export function simulateClmmRangeVsHold(input: ClmmSimInput): ClmmSimResult {
       ? Number(Math.max(1, fullRangeDenom / activeDenom).toFixed(2))
       : 1;
 
+  // Path-based linear overlap (`segmentInRange`) and paused-pool zero-flow guard
+  const rawInRangeFraction =
+    input.isPaused === true ? 0 : segmentInRange(spotPrice, targetPrice, lowerPrice, upperPrice);
+  const inRangePct = Number((rawInRangeFraction * 100).toFixed(2));
+
   // Honest instantaneous active-liquidity share fee estimate (zero 170x naive APR multiplication!)
   let activeLiquiditySharePct: number | null = null;
   let estFeeUsd: number | null = null;
   let feeMethod: ClmmSimResult['feeMethod'] = 'UNAVAILABLE';
 
-  const poolL = Number(input.poolActiveLiquidityRaw ?? '');
-  const fee24h = input.fee24hUsd ?? null;
-  const quoteUsd = input.quoteUsdPrice ?? null;
-  if (
-    Number.isFinite(poolL) &&
-    poolL > 0 &&
-    fee24h !== null &&
-    fee24h >= 0 &&
-    quoteUsd !== null &&
-    quoteUsd > 0 &&
-    Number.isInteger(input.decimalsA) &&
-    Number.isInteger(input.decimalsB) &&
-    input.currentSqrtPriceRaw
-  ) {
-    // Convert human liquidity L into raw base/quote units matching Cetus `object.liquidity`
-    // In Uniswap v3 / Cetus: raw_L = human_L * sqrt(10^(decA + decB))
-    const rawScale = Math.sqrt(10 ** ((input.decimalsA ?? 9) + (input.decimalsB ?? 9)));
-    const myRawL = L * rawScale;
-    if (Number.isFinite(myRawL) && myRawL > 0) {
-      const share = myRawL / (poolL + myRawL);
-      activeLiquiditySharePct = Number((share * 100).toFixed(4));
-      feeMethod = 'INSTANTANEOUS_ACTIVE_L_ESTIMATE';
-      estFeeUsd =
-        targetStatus === 'IN_RANGE' && initialState === 'in_range'
-          ? Number((fee24h * share * days).toFixed(2))
-          : 0;
+  if (input.isPaused === true) {
+    feeMethod = 'POOL_PAUSED';
+    estFeeUsd = 0;
+  } else {
+    const poolParsed = parseNonNegativeLiquidity(input.poolActiveLiquidityRaw);
+    const fee24h = input.fee24hUsd;
+    const validFee24h = typeof fee24h === 'number' && Number.isFinite(fee24h) && fee24h >= 0;
+    const hasExisting =
+      input.existingPositionLiquidityRaw !== undefined &&
+      input.existingPositionLiquidityRaw !== null &&
+      input.existingPositionLiquidityRaw.trim() !== '';
+    const existingParsed = hasExisting ? parseNonNegativeLiquidity(input.existingPositionLiquidityRaw) : null;
+    const validDecimals =
+      Number.isInteger(input.decimalsA) &&
+      (input.decimalsA ?? -1) >= 0 &&
+      (input.decimalsA ?? 99) <= 18 &&
+      Number.isInteger(input.decimalsB) &&
+      (input.decimalsB ?? -1) >= 0 &&
+      (input.decimalsB ?? 99) <= 18;
+    const validSqrt =
+      typeof input.currentSqrtPriceRaw === 'string' &&
+      /^\d+$/.test(input.currentSqrtPriceRaw.trim()) &&
+      BigInt(input.currentSqrtPriceRaw.trim()) > 0n;
+
+    if (
+      usdAnchored &&
+      poolParsed.ok &&
+      poolParsed.value > 0 &&
+      validFee24h &&
+      validDecimals &&
+      validSqrt &&
+      (!hasExisting || existingParsed?.ok)
+    ) {
+      let othersRawL: number | null = poolParsed.value;
+      if (hasExisting && existingParsed?.ok) {
+        if (poolParsed.exact !== undefined && existingParsed.exact !== undefined) {
+          if (existingParsed.exact > poolParsed.exact) {
+            othersRawL = null;
+          } else {
+            othersRawL = Number(poolParsed.exact - existingParsed.exact);
+          }
+        } else if (existingParsed.value > poolParsed.value) {
+          othersRawL = null;
+        } else {
+          othersRawL = poolParsed.value - existingParsed.value;
+        }
+      }
+
+      if (othersRawL !== null && Number.isFinite(othersRawL) && othersRawL >= 0) {
+        // In Uniswap v3 / Cetus: raw_L = human_L * sqrt(10^(decA + decB))
+        const rawScale = Math.sqrt(10 ** ((input.decimalsA ?? 9) + (input.decimalsB ?? 9)));
+        const myRawL = L * rawScale;
+        const denom = othersRawL + myRawL;
+        if (Number.isFinite(myRawL) && myRawL > 0 && Number.isFinite(denom) && denom > 0) {
+          const share = myRawL / denom;
+          activeLiquiditySharePct = Number((share * 100).toFixed(4));
+          feeMethod = 'INSTANTANEOUS_ACTIVE_L_ESTIMATE';
+          estFeeUsd = Number((fee24h * share * days * rawInRangeFraction).toFixed(2));
+        }
+      }
     }
   }
 
@@ -484,18 +811,31 @@ export function simulateClmmRangeVsHold(input: ClmmSimInput): ClmmSimResult {
     valid: true,
     initialState,
     targetStatus,
-    lpValueUsd: Number(lpValueUsd.toFixed(2)),
-    holdValueUsd: Number(holdValueUsd.toFixed(2)),
-    ilUsd: Number(ilUsd.toFixed(2)),
+    usdAnchored,
+    priceSource,
+    lpValueUsd,
+    holdValueUsd,
+    ilUsd,
+    lpValueQuote: Number(lpValueQuote.toFixed(6)),
+    holdValueQuote: Number(holdValueQuote.toFixed(6)),
+    ilQuote: Number(ilQuote.toFixed(6)),
     ilPct: Number(ilPct.toFixed(2)),
     baseAmount0: x0,
     quoteAmount0: y0,
     baseAmount1: x1,
     quoteAmount1: y1,
+    effectiveLowerPrice: lowerPrice,
+    effectiveUpperPrice: upperPrice,
+    alignedTickLower: aligned ? aligned.tickLower : null,
+    alignedTickUpper: aligned ? aligned.tickUpper : null,
+    inRangePct,
     concentrationFactorVsFullRange,
     activeLiquiditySharePct,
     estFeeUsd,
     feeMethod,
-    netVsHoldUsd: Number((lpValueUsd + (estFeeUsd ?? 0) - holdValueUsd).toFixed(2)),
+    netVsHoldUsd:
+      usdAnchored && lpValueUsd !== null && holdValueUsd !== null
+        ? Number((lpValueUsd + (estFeeUsd ?? 0) - holdValueUsd).toFixed(2))
+        : null,
   };
 }

@@ -16,20 +16,44 @@ test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)'
     const violationsSummary: Array<{ route: string; theme: string; id: string; impact: string; nodes: number }> = [];
 
     for (const theme of ['light', 'dark'] as const) {
-      await page.setViewportSize({ width: 1440, height: 900 });
+      let seededOrigin = false;
       for (const r of A11Y_ROUTES) {
+        // Persist theme in localStorage before React initializes so app state matches DOM theme cleanly,
+        // and preserve each Playwright project's configured viewport (1440×900 desktop / 390×844 mobile).
         await page.goto(r.path, { waitUntil: 'domcontentloaded' });
-        await page.evaluate((t) => {
-          document.documentElement.setAttribute('data-theme', t);
-          if (t === 'dark') {
-            document.documentElement.setAttribute('data-scrolled-dusk', '1');
-            document.documentElement.style.setProperty('--dusk-t', '1');
-          } else {
-            document.documentElement.setAttribute('data-scrolled-dusk', '0');
-            document.documentElement.style.setProperty('--dusk-t', '0');
+        const neededReload = await page.evaluate((t) => {
+          const prev = window.localStorage.getItem('glacier-theme-v1');
+          try {
+            window.localStorage.setItem('glacier-theme-v1', t);
+          } catch {
+            // ignore storage errors
           }
+          document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.setAttribute('data-scrolled-dusk', t === 'dark' ? '1' : '0');
+          document.documentElement.style.setProperty('--dusk-t', t === 'dark' ? '1' : '0');
+          return prev !== t;
         }, theme);
-        await page.waitForTimeout(1100);
+        if (!seededOrigin && neededReload) {
+          seededOrigin = true;
+          await page.reload({ waitUntil: 'domcontentloaded' });
+        } else {
+          seededOrigin = true;
+        }
+        // Wait for boot splash fade-out + finite entrance animations so axe never samples mid-transition opacity.
+        await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(900);
+        await page.evaluate(async () => {
+          if (document.fonts?.ready) {
+            await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+          }
+          const finite = document
+            .getAnimations()
+            .filter((a) => a.effect?.getTiming().iterations !== Infinity);
+          await Promise.race([
+            Promise.allSettled(finite.map((a) => a.finished)),
+            new Promise((r) => setTimeout(r, 1200)),
+          ]);
+        });
 
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa'])
@@ -66,6 +90,8 @@ test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)'
       console.info('AXE_VIOLATIONS_JSON=' + JSON.stringify(violationsSummary));
     }
     const critical = violationsSummary.filter((v) => v.impact === 'critical');
+    const seriousContrast = violationsSummary.filter((v) => v.impact === 'serious' && v.id === 'color-contrast');
     expect(critical, `Critical WCAG violations: ${JSON.stringify(critical)}`).toEqual([]);
+    expect(seriousContrast, `Serious WCAG color-contrast violations: ${JSON.stringify(seriousContrast)}`).toEqual([]);
   });
 });

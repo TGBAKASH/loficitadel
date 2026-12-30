@@ -18,6 +18,7 @@ import {
   classifyForensicsServer,
   type ForensicsScoreInput,
 } from '../../../packages/edge-intel/src/index.js';
+import { decodePtb } from '../../../packages/ptb-checker/src/index.js';
 import {
   buildLlmsTxt,
   buildMcpManifest,
@@ -64,7 +65,7 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -102,16 +103,296 @@ function ensureMetricsSinceIso(): string {
 const METRICS_KV_KEY = 'glacier:metrics:v1';
 const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
 const OI_HISTORY_ALL_KV_KEY = 'glacier:oi:v1:all';
+const STALE_ALL_KV_KEY = 'glacier:stale:v1:all';
+const INFLOW_ALL_KV_KEY = 'glacier:inflow:v1:all';
 const STALE_KV_WRITE_MIN_MS = 10 * 60_000;
-const METRICS_KV_WRITE_MIN_MS = 60_000;
+const INFLOW_KV_WRITE_MIN_MS = 10 * 60_000;
+const INFLOW_KV_READ_MIN_MS = 30_000;
+const INFLOW_STALE_MAX_AGE_MS = 24 * 3_600_000;
+const INFLOW_MAX_PACKED_ENTRIES = 120;
+const STALE_MAX_PACKED_ENTRIES = 40;
+const STALE_MAX_ENTRY_CHARS = 24_000;
+const STALE_MAX_PACKED_CHARS = 450_000;
+const METRICS_KV_WRITE_MIN_MS = 5 * 60_000; // <= 288 KV writes/day
+const INFLOW_MAX_SUBREQUESTS = 36; // Safe margin below Cloudflare Free Tier 50 subrequests/req cap
+const INFLOW_LIVE_WAVE_CAP = 8;
+const CIRCUIT_5XX_THRESHOLD = 3;
+const CIRCUIT_5XX_WINDOW_MS = 60_000;
+const CIRCUIT_5XX_OPEN_MS = 30_000;
+const CIRCUIT_429_DEFAULT_SEC = 45;
+const CIRCUIT_429_MIN_SEC = 15;
+const CIRCUIT_429_MAX_SEC = 120;
 
-// Isolate-level in-flight coalescing + last-good stale fallback for rate-limited public APIs
-const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string }>>();
+// Isolate-level in-flight coalescing + last-good stale fallback + circuit breakers for free-tier APIs
+const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string; retryAfterSec?: number }>>();
 const lastGoodUpstream = new Map<string, { body: string; contentType: string; asOfIso: string }>();
 const lastStaleKvWriteAt = new Map<string, number>();
-const inflightTokPool = new Map<string, Promise<{ poolAddress: string | null; status: number }>>();
+const inflightTokPool = new Map<string, Promise<{ poolAddress: string | null; status: number; retryAfterSec?: number }>>();
 let lastMetricsKvWriteAt = 0;
 let cachedManifestCommit: string | null = null;
+
+type UpstreamBreakerKey =
+  | 'geckoterminal'
+  | 'dexscreener'
+  | 'deepbook'
+  | 'scallop'
+  | 'suigraphql'
+  | 'defillama'
+  | 'cetus'
+  | 'bluefin'
+  | 'turbos'
+  | 'momentum'
+  | 'tide'
+  | 'inodra'
+  | 'aftermath'
+  | 'navi'
+  | 'other';
+
+interface BreakerState {
+  openUntilMs: number;
+  consecutive5xx: number;
+  lastFailureAtMs: number;
+  lastStatus: number;
+}
+
+const upstreamBreakers = new Map<UpstreamBreakerKey, BreakerState>();
+
+interface PackedStaleRecord {
+  body: string;
+  asOfIso: string;
+  savedAtMs: number;
+}
+
+let packedStaleMem: Record<string, PackedStaleRecord> | null = null;
+let packedStaleLoaded = false;
+let packedStaleDirty = false;
+let lastPackedStaleKvWriteAt = 0;
+
+interface PackedInflowEntry {
+  poolAddress: string;
+  matchedPoolAddress?: string;
+  buyVolumeUsd: number;
+  sellVolumeUsd: number;
+  netInflowUsd: number;
+  totalTradesSampled: number;
+  fetchedAtMs: number;
+  asOfIso?: string;
+  stale?: boolean;
+  retryAfterSec?: number;
+  venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  upstreamStatus?: number;
+}
+
+let packedInflowMem: Record<string, PackedInflowEntry> = {};
+let lastPackedInflowKvReadAt = 0;
+let lastPackedInflowKvWriteAt = 0;
+let packedInflowDirty = false;
+
+let deepBookMetaMem: {
+  atMs: number;
+  activeMap: Map<string, { lastPrice: number; quoteVolume: number; quoteVolumeUsd: number; quoteSym: string; baseCoinTypeNorm: string }>;
+  quoteUsdBySym: Map<string, number>;
+} | null = null;
+
+function upstreamHostKey(rawUrl: string): UpstreamBreakerKey {
+  try {
+    const h = new URL(rawUrl).hostname.toLowerCase();
+    if (h.includes('geckoterminal.com')) return 'geckoterminal';
+    if (h.includes('dexscreener.com')) return 'dexscreener';
+    if (h.includes('deepbook-indexer')) return 'deepbook';
+    if (h.includes('scallop.io')) return 'scallop';
+    if (h.includes('graphql.mainnet.sui.io') || h.includes('graphql.testnet.sui.io')) return 'suigraphql';
+    if (h.includes('llama.fi')) return 'defillama';
+    if (h.includes('cetus.zone')) return 'cetus';
+    if (h.includes('bluefin.io')) return 'bluefin';
+    if (h.includes('turbos.finance')) return 'turbos';
+    if (h.includes('mmt.finance')) return 'momentum';
+    if (h.includes('tide.ad')) return 'tide';
+    if (h.includes('inodra.com')) return 'inodra';
+    if (h.includes('aftermath.finance')) return 'aftermath';
+    if (h.includes('naviprotocol.io')) return 'navi';
+    return 'other';
+  } catch {
+    return 'other';
+  }
+}
+
+function parseRetryAfterSec(res: Response | null, fallbackSec = CIRCUIT_429_DEFAULT_SEC): number {
+  const raw = res?.headers.get('Retry-After')?.trim();
+  if (!raw) return fallbackSec;
+  const asNum = Number(raw);
+  if (Number.isFinite(asNum) && asNum > 0) {
+    return Math.max(CIRCUIT_429_MIN_SEC, Math.min(CIRCUIT_429_MAX_SEC, Math.ceil(asNum)));
+  }
+  const asDate = Date.parse(raw);
+  if (Number.isFinite(asDate)) {
+    const deltaSec = Math.ceil((asDate - Date.now()) / 1000);
+    if (deltaSec > 0) {
+      return Math.max(CIRCUIT_429_MIN_SEC, Math.min(CIRCUIT_429_MAX_SEC, deltaSec));
+    }
+  }
+  return fallbackSec;
+}
+
+function getOpenBreaker(key: UpstreamBreakerKey, nowMs = Date.now()): { open: boolean; retryAfterSec: number; lastStatus: number } {
+  const st = upstreamBreakers.get(key);
+  if (!st || st.openUntilMs <= nowMs) {
+    return { open: false, retryAfterSec: 0, lastStatus: st?.lastStatus ?? 0 };
+  }
+  return {
+    open: true,
+    retryAfterSec: Math.max(1, Math.ceil((st.openUntilMs - nowMs) / 1000)),
+    lastStatus: st.lastStatus,
+  };
+}
+
+function recordBreakerSuccess(key: UpstreamBreakerKey): void {
+  if (upstreamBreakers.has(key)) upstreamBreakers.delete(key);
+}
+
+function recordBreakerFailure(key: UpstreamBreakerKey, status: number, retryAfterSec?: number, nowMs = Date.now()): number {
+  const prev = upstreamBreakers.get(key) ?? { openUntilMs: 0, consecutive5xx: 0, lastFailureAtMs: 0, lastStatus: 0 };
+  if (status === 429) {
+    const waitSec = Math.max(CIRCUIT_429_MIN_SEC, Math.min(CIRCUIT_429_MAX_SEC, retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC));
+    upstreamBreakers.set(key, {
+      openUntilMs: nowMs + waitSec * 1000,
+      consecutive5xx: prev.consecutive5xx,
+      lastFailureAtMs: nowMs,
+      lastStatus: 429,
+    });
+    return waitSec;
+  }
+  if (status === 0 || status >= 500) {
+    const withinWindow = nowMs - prev.lastFailureAtMs <= CIRCUIT_5XX_WINDOW_MS;
+    const nextCount = withinWindow ? prev.consecutive5xx + 1 : 1;
+    const shouldOpen = nextCount >= CIRCUIT_5XX_THRESHOLD;
+    const openMs = shouldOpen ? CIRCUIT_5XX_OPEN_MS : 0;
+    upstreamBreakers.set(key, {
+      openUntilMs: shouldOpen ? nowMs + openMs : prev.openUntilMs,
+      consecutive5xx: nextCount,
+      lastFailureAtMs: nowMs,
+      lastStatus: status || 502,
+    });
+    return shouldOpen ? Math.ceil(openMs / 1000) : 0;
+  }
+  return 0;
+}
+
+export function _resetEdgeCircuitBreakersForTests(): void {
+  upstreamBreakers.clear();
+  lastGoodUpstream.clear();
+  inflightUpstream.clear();
+  inflightTokPool.clear();
+  packedStaleMem = null;
+  packedStaleLoaded = false;
+  packedStaleDirty = false;
+  lastPackedStaleKvWriteAt = 0;
+  packedInflowMem = {};
+  lastPackedInflowKvReadAt = 0;
+  lastPackedInflowKvWriteAt = 0;
+  packedInflowDirty = false;
+  deepBookMetaMem = null;
+}
+
+async function ensurePackedStaleLoaded(env?: Env): Promise<Record<string, PackedStaleRecord>> {
+  if (!packedStaleMem) packedStaleMem = {};
+  if (!packedStaleLoaded && env?.GLACIER_KV) {
+    packedStaleLoaded = true;
+    try {
+      const raw = await env.GLACIER_KV.get(STALE_ALL_KV_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, PackedStaleRecord>;
+        if (parsed && typeof parsed === 'object') {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (v && typeof v.body === 'string' && typeof v.asOfIso === 'string') {
+              packedStaleMem[k] = v;
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: continue with isolate memory map
+    }
+  }
+  return packedStaleMem;
+}
+
+async function recordPackedStaleSnapshot(cacheKeyUrl: string, body: string, asOfIso: string, env?: Env): Promise<void> {
+  if (!env?.GLACIER_KV || body.length > STALE_MAX_ENTRY_CHARS) return;
+  const store = await ensurePackedStaleLoaded(env);
+  const now = Date.now();
+  const prevWrite = lastStaleKvWriteAt.get(cacheKeyUrl) ?? 0;
+  if (now - prevWrite < STALE_KV_WRITE_MIN_MS && store[cacheKeyUrl]) return;
+  lastStaleKvWriteAt.set(cacheKeyUrl, now);
+  if (lastStaleKvWriteAt.size > 512) {
+    const oldest = lastStaleKvWriteAt.keys().next().value;
+    if (oldest) lastStaleKvWriteAt.delete(oldest);
+  }
+  store[cacheKeyUrl] = { body, asOfIso, savedAtMs: now };
+  packedStaleDirty = true;
+
+  // Enforce bounded entry count & serialized size ceiling before writing ONE packed KV key (<= 144 writes/day)
+  if (packedStaleDirty && now - lastPackedStaleKvWriteAt >= STALE_KV_WRITE_MIN_MS) {
+    const entries = Object.entries(store).sort((a, b) => b[1].savedAtMs - a[1].savedAtMs).slice(0, STALE_MAX_PACKED_ENTRIES);
+    const trimmed: Record<string, PackedStaleRecord> = {};
+    let totalChars = 2;
+    for (const [k, v] of entries) {
+      const est = k.length + v.body.length + 64;
+      if (totalChars + est > STALE_MAX_PACKED_CHARS) break;
+      trimmed[k] = v;
+      totalChars += est;
+    }
+    packedStaleMem = trimmed;
+    packedStaleDirty = false;
+    lastPackedStaleKvWriteAt = now;
+    void env.GLACIER_KV
+      .put(STALE_ALL_KV_KEY, JSON.stringify(trimmed), { expirationTtl: 86_400 })
+      .catch(() => {});
+  }
+}
+
+async function readStaleUpstream(cacheKeyUrl: string, env?: Env): Promise<{ body: string; contentType: string; asOfIso: string } | undefined> {
+  const mem = lastGoodUpstream.get(cacheKeyUrl);
+  if (mem) return mem;
+  if (!env?.GLACIER_KV) return undefined;
+  const packed = await ensurePackedStaleLoaded(env);
+  const packedHit = packed[cacheKeyUrl];
+  if (packedHit) {
+    return { body: packedHit.body, contentType: 'application/json; charset=utf-8', asOfIso: packedHit.asOfIso };
+  }
+  try {
+    // Graceful read-only fallback for legacy per-URL stale keys written by earlier deploys
+    const kvRaw = await env.GLACIER_KV.get(`stale:${cacheKeyUrl}`);
+    if (kvRaw) {
+      const parsed = JSON.parse(kvRaw) as { body?: string; asOfIso?: string };
+      if (typeof parsed.body === 'string' && typeof parsed.asOfIso === 'string') {
+        return { body: parsed.body, contentType: 'application/json; charset=utf-8', asOfIso: parsed.asOfIso };
+      }
+    }
+  } catch {
+    // ignore KV read failure
+  }
+  return undefined;
+}
+
+function buildStaleResponse(
+  stale: { body: string; contentType: string; asOfIso: string },
+  requestOrigin: string | null,
+  extraHeaders?: Record<string, string>,
+): Response {
+  const headers = baseSecurityHeaders(false);
+  headers.set('Content-Type', stale.contentType || 'application/json; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=15');
+  headers.set('Vary', 'Origin');
+  headers.set('X-Glacier-Stale', '1');
+  headers.set('X-Glacier-As-Of', stale.asOfIso);
+  if (requestOrigin) headers.set('Access-Control-Allow-Origin', requestOrigin);
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
+  }
+  return new Response(stale.body, { status: 200, headers });
+}
 
 function createWorkerSemaphore(maxConcurrency: number) {
   let active = 0;
@@ -183,63 +464,98 @@ async function cachedCoalescedUpstreamJson(
     if (cached) return withCorsHeaders(cached, requestOrigin);
   }
 
+  const breakerKey = upstreamHostKey(upstreamUrl);
+  const breaker = getOpenBreaker(breakerKey);
+  if (breaker.open) {
+    const stale = await readStaleUpstream(cacheKeyUrl, env);
+    if (stale) {
+      return buildStaleResponse(stale, requestOrigin, {
+        'X-Glacier-Circuit-Open': '1',
+        ...(breaker.lastStatus === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+        'Retry-After': String(breaker.retryAfterSec),
+      });
+    }
+    const errStatus = breaker.lastStatus === 429 ? 429 : 503;
+    return edgeJsonResponse(
+      {
+        error: errStatus === 429 ? 'upstream_rate_limited' : 'upstream_circuit_open',
+        retryAfterSec: breaker.retryAfterSec,
+      },
+      errStatus,
+      requestOrigin,
+      `public, max-age=${Math.min(20, breaker.retryAfterSec)}`,
+      {
+        'X-Glacier-Circuit-Open': '1',
+        ...(errStatus === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+        'Retry-After': String(breaker.retryAfterSec),
+      },
+    );
+  }
+
   let promise = inflightUpstream.get(cacheKeyUrl);
   if (!promise) {
     promise = (async () => {
-      const upstreamRes = await fetch(upstreamUrl, {
-        method: init.method ?? 'GET',
-        headers: { Accept: 'application/json', ...(init.headers ?? {}) },
-        ...(init.body ? { body: init.body } : {}),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-        redirect: 'manual',
-      });
-      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+      try {
+        const upstreamRes = await fetch(upstreamUrl, {
+          method: init.method ?? 'GET',
+          headers: { Accept: 'application/json', ...(init.headers ?? {}) },
+          ...(init.body ? { body: init.body } : {}),
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'manual',
+        });
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          return {
+            status: 502,
+            body: JSON.stringify({ error: 'unexpected_redirect' }),
+            contentType: 'application/json; charset=utf-8',
+            asOfIso: new Date().toISOString(),
+          };
+        }
+        const retryAfterSec = upstreamRes.status === 429 ? parseRetryAfterSec(upstreamRes) : undefined;
+        const rawBody = await readBoundedResponseText(upstreamRes, options?.maxBytes ?? MAX_UPSTREAM_BYTES);
+        const asOfIso = new Date().toISOString();
+        const body =
+          upstreamRes.status >= 200 && upstreamRes.status < 300 && options?.transform
+            ? options.transform(rawBody, asOfIso)
+            : rawBody;
+        if ((upstreamRes.status >= 200 && upstreamRes.status < 300) || upstreamRes.status === 404) {
+          recordBreakerSuccess(breakerKey);
+        } else if (upstreamRes.status === 429 || upstreamRes.status >= 500) {
+          recordBreakerFailure(breakerKey, upstreamRes.status, retryAfterSec);
+        }
         return {
-          status: 502,
-          body: JSON.stringify({ error: 'unexpected_redirect' }),
-          contentType: 'application/json; charset=utf-8',
-          asOfIso: new Date().toISOString(),
+          status: upstreamRes.status,
+          body,
+          contentType: upstreamRes.headers.get('content-type') ?? 'application/json; charset=utf-8',
+          asOfIso,
+          retryAfterSec,
         };
+      } catch (err) {
+        recordBreakerFailure(breakerKey, 0);
+        throw err;
       }
-      const rawBody = await readBoundedResponseText(upstreamRes, options?.maxBytes ?? MAX_UPSTREAM_BYTES);
-      const asOfIso = new Date().toISOString();
-      const body =
-        upstreamRes.status >= 200 && upstreamRes.status < 300 && options?.transform
-          ? options.transform(rawBody, asOfIso)
-          : rawBody;
-      return {
-        status: upstreamRes.status,
-        body,
-        contentType: upstreamRes.headers.get('content-type') ?? 'application/json; charset=utf-8',
-        asOfIso,
-      };
     })().finally(() => {
       inflightUpstream.delete(cacheKeyUrl);
     });
     inflightUpstream.set(cacheKeyUrl, promise);
   }
 
-  const fetched = await promise;
+  let fetched: { status: number; body: string; contentType: string; asOfIso: string; retryAfterSec?: number };
+  try {
+    fetched = await promise;
+  } catch (err) {
+    const stale = await readStaleUpstream(cacheKeyUrl, env);
+    if (stale) return buildStaleResponse(stale, requestOrigin);
+    throw err;
+  }
+
   if (fetched.status >= 200 && fetched.status < 300) {
     lastGoodUpstream.set(cacheKeyUrl, {
       body: fetched.body,
       contentType: fetched.contentType,
       asOfIso: fetched.asOfIso,
     });
-    if (env?.GLACIER_KV) {
-      const now = Date.now();
-      const prevWrite = lastStaleKvWriteAt.get(cacheKeyUrl) ?? 0;
-      if (now - prevWrite >= STALE_KV_WRITE_MIN_MS) {
-        lastStaleKvWriteAt.set(cacheKeyUrl, now);
-        if (lastStaleKvWriteAt.size > 512) {
-          const oldest = lastStaleKvWriteAt.keys().next().value;
-          if (oldest) lastStaleKvWriteAt.delete(oldest);
-        }
-        void env.GLACIER_KV
-          .put(`stale:${cacheKeyUrl}`, JSON.stringify({ body: fetched.body, asOfIso: fetched.asOfIso }), { expirationTtl: 3600 })
-          .catch(() => {});
-      }
-    }
+    await recordPackedStaleSnapshot(cacheKeyUrl, fetched.body, fetched.asOfIso, env);
     const headers = baseSecurityHeaders(false);
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
@@ -252,24 +568,11 @@ async function cachedCoalescedUpstreamJson(
 
   // On 429 / 5xx, serve last-good snapshot tagged honestly as stale instead of dropping UI panels!
   if (fetched.status === 429 || fetched.status >= 500) {
-    let stale = lastGoodUpstream.get(cacheKeyUrl);
-    if (!stale && env?.GLACIER_KV) {
-      try {
-        const kvRaw = await env.GLACIER_KV.get(`stale:${cacheKeyUrl}`);
-        if (kvRaw) {
-          const parsed = JSON.parse(kvRaw) as { body?: string; asOfIso?: string };
-          if (typeof parsed.body === 'string' && typeof parsed.asOfIso === 'string') {
-            stale = { body: parsed.body, contentType: 'application/json; charset=utf-8', asOfIso: parsed.asOfIso };
-          }
-        }
-      } catch {
-        // ignore KV read failure
-      }
-    }
+    const stale = await readStaleUpstream(cacheKeyUrl, env);
     if (stale) {
-      return edgeJsonResponse(JSON.parse(stale.body), 200, requestOrigin, 'public, max-age=15', {
-        'X-Glacier-Stale': '1',
-        'X-Glacier-As-Of': stale.asOfIso,
+      return buildStaleResponse(stale, requestOrigin, {
+        ...(fetched.status === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+        ...(fetched.retryAfterSec ? { 'Retry-After': String(fetched.retryAfterSec) } : {}),
       });
     }
   }
@@ -281,12 +584,16 @@ async function cachedCoalescedUpstreamJson(
         ? 'upstream_rate_limited'
         : 'upstream_error';
   return edgeJsonResponse(
-    { error: errCode },
+    { error: errCode, ...(fetched.retryAfterSec ? { retryAfterSec: fetched.retryAfterSec } : {}) },
     fetched.status,
     requestOrigin,
     fetched.status === 404 || fetched.status === 429
       ? `public, max-age=${NEGATIVE_CACHE_TTL_SEC}, s-maxage=${NEGATIVE_CACHE_TTL_SEC}`
       : 'no-store',
+    {
+      ...(fetched.status === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+      ...(fetched.retryAfterSec ? { 'Retry-After': String(fetched.retryAfterSec) } : {}),
+    },
   );
 }
 
@@ -520,6 +827,20 @@ function withCorsHeaders(res: Response, requestOrigin: string | null): Response 
   headers.set('Content-Type', res.headers.get('content-type') ?? 'application/json; charset=utf-8');
   headers.set('Cache-Control', res.headers.get('cache-control') ?? 'no-store');
   headers.set('Vary', 'Origin');
+  // Preserve honest degradation / cache-age headers across Cache API hits & CORS wrapping
+  const passthrough = [
+    'X-Glacier-Stale',
+    'X-Glacier-As-Of',
+    'X-Glacier-Rate-Limited',
+    'X-Glacier-Unindexed',
+    'X-Glacier-Circuit-Open',
+    'X-Glacier-Subrequests',
+    'Retry-After',
+  ];
+  for (const name of passthrough) {
+    const val = res.headers.get(name);
+    if (val) headers.set(name, val);
+  }
   if (requestOrigin) headers.set('Access-Control-Allow-Origin', requestOrigin);
   return new Response(res.body, { status: res.status, headers });
 }
@@ -854,19 +1175,101 @@ export default {
         if (!txBytes || txBytes.length > MAX_PTB_DRYRUN_B64_CHARS || !/^[A-Za-z0-9+/=\s]+$/.test(txBytes)) {
           return edgeJsonResponse({ error: 'invalid_tx_bytes' }, 400, originHeader);
         }
+        const cleanB64 = txBytes.replace(/\s+/g, '');
+        let rawBytes: Uint8Array;
+        try {
+          const bin = atob(cleanB64);
+          rawBytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) rawBytes[i] = bin.charCodeAt(i);
+        } catch {
+          return edgeJsonResponse({ ok: false, error: 'invalid_base64_tx_bytes', bcsCanonicalChecked: false }, 400, originHeader);
+        }
+        if (rawBytes.byteLength === 0 || rawBytes.byteLength > 128 * 1024) {
+          return edgeJsonResponse({ ok: false, error: 'payload_too_large', bcsCanonicalChecked: false }, 413, originHeader);
+        }
+
+        const decoded = decodePtb(rawBytes);
+        if (!decoded.decoded) {
+          return edgeJsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              error: decoded.issues[0] ?? 'Non-canonical BCS TransactionData bytes rejected.',
+              simulationTransport: 'sui_graphql_simulateTransaction',
+              bcsCanonicalChecked: true,
+              maxPayloadBytes: 128 * 1024,
+              riskFlags: decoded.issues,
+            },
+            400,
+            originHeader,
+            'no-store',
+          );
+        }
+        if (decoded.hasReservationTrailer) {
+          return edgeJsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              error: 'Refused transaction carrying synthetic 0xac coin-reservation trailer.',
+              simulationTransport: 'sui_graphql_simulateTransaction',
+              bcsCanonicalChecked: true,
+              maxPayloadBytes: 128 * 1024,
+              riskFlags: ['Synthetic 0xac coin-reservation trailer detected'],
+            },
+            400,
+            originHeader,
+            'no-store',
+          );
+        }
+
         const net = parsed.network === 'testnet' ? 'testnet' : 'mainnet';
-        const fullnodeUrl =
+        const gqlUrl =
           net === 'testnet'
-            ? 'https://fullnode.testnet.sui.io:443'
-            : 'https://fullnode.mainnet.sui.io:443';
-        const rpcRes = await fetch(fullnodeUrl, {
+            ? 'https://graphql.testnet.sui.io/graphql'
+            : 'https://graphql.mainnet.sui.io/graphql';
+        const gqlQuery = `query EdgeDryRun($tx: JSON!) {
+          simulateTransaction(transaction: $tx, checksEnabled: true, doGasSelection: false) {
+            effects {
+              status
+              executionError { message }
+              gasEffects {
+                gasSummary {
+                  computationCost
+                  storageCost
+                  storageRebate
+                  nonRefundableStorageFee
+                }
+              }
+              balanceChanges {
+                nodes {
+                  owner { address }
+                  coinType { repr }
+                  amount
+                }
+              }
+              objectChanges {
+                nodes {
+                  address
+                  idCreated
+                  idDeleted
+                  outputState {
+                    asMoveObject { contents { type { repr } } }
+                    asMovePackage { address }
+                  }
+                  inputState {
+                    asMoveObject { contents { type { repr } } }
+                  }
+                }
+              }
+            }
+          }
+        }`;
+        const rpcRes = await fetch(gqlUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'sui_dryRunTransactionBlock',
-            params: [txBytes.replace(/\s+/g, '')],
+            query: gqlQuery,
+            variables: { tx: { bcs: { value: cleanB64 } } },
           }),
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
           redirect: 'manual',
@@ -876,84 +1279,111 @@ export default {
         }
         const text = await readBoundedResponseText(rpcRes, MAX_UPSTREAM_BYTES);
         await bumpAggregateMetric(env, 'ptbsDryRun');
-        let parsedRpc: {
-          result?: {
-            effects?: {
-              status?: { status?: string; error?: string };
-              gasUsed?: {
-                computationCost?: string;
-                storageCost?: string;
-                storageRebate?: string;
-                nonRefundableStorageFee?: string;
+        let parsedGql: {
+          data?: {
+            simulateTransaction?: {
+              effects?: {
+                status?: string;
+                executionError?: { message?: string } | null;
+                gasEffects?: {
+                  gasSummary?: {
+                    computationCost?: string | number;
+                    storageCost?: string | number;
+                    storageRebate?: string | number;
+                    nonRefundableStorageFee?: string | number;
+                  };
+                };
+                balanceChanges?: {
+                  nodes?: Array<{
+                    owner?: { address?: string };
+                    coinType?: { repr?: string };
+                    amount?: string | number;
+                  }>;
+                };
+                objectChanges?: {
+                  nodes?: Array<{
+                    address?: string;
+                    idCreated?: boolean;
+                    idDeleted?: boolean;
+                    outputState?: {
+                      asMoveObject?: { contents?: { type?: { repr?: string } } };
+                      asMovePackage?: { address?: string };
+                    } | null;
+                    inputState?: {
+                      asMoveObject?: { contents?: { type?: { repr?: string } } };
+                    } | null;
+                  }>;
+                };
               };
-            };
-            balanceChanges?: Array<{
-              owner?: {
-                AddressOwner?: string;
-                ObjectOwner?: string;
-                ConsensusAddressOwner?: { owner?: string };
-                Immutable?: boolean;
-                Shared?: unknown;
-              };
-              coinType?: string;
-              amount?: string;
-            }>;
-            objectChanges?: Array<{ type?: string; objectType?: string; packageId?: string }>;
-          };
-          error?: { message?: string };
+            } | null;
+          } | null;
+          errors?: Array<{ message?: string }>;
         } | null = null;
         try {
-          parsedRpc = JSON.parse(text);
+          parsedGql = JSON.parse(text);
         } catch {
-          parsedRpc = null;
+          parsedGql = null;
         }
-        const fx = parsedRpc?.result?.effects;
-        const gasUsed = fx?.gasUsed;
-        const compMist = BigInt(/^\d+$/.test(gasUsed?.computationCost ?? '') ? gasUsed!.computationCost! : '0');
-        const storeMist = BigInt(/^\d+$/.test(gasUsed?.storageCost ?? '') ? gasUsed!.storageCost! : '0');
-        const rebateMist = BigInt(/^\d+$/.test(gasUsed?.storageRebate ?? '') ? gasUsed!.storageRebate! : '0');
+        const fx = parsedGql?.data?.simulateTransaction?.effects;
+        const gasUsed = fx?.gasEffects?.gasSummary;
+        const safeMist = (v: string | number | undefined): bigint => {
+          const s = String(v ?? '0').trim();
+          return /^\d+$/.test(s) ? BigInt(s) : 0n;
+        };
+        const compMist = safeMist(gasUsed?.computationCost);
+        const storeMist = safeMist(gasUsed?.storageCost);
+        const rebateMist = safeMist(gasUsed?.storageRebate);
         const netGasMist = compMist + storeMist - rebateMist;
-        const bChanges = (parsedRpc?.result?.balanceChanges ?? []).map((bc) => ({
-          owner:
-            bc.owner?.AddressOwner ??
-            bc.owner?.ObjectOwner ??
-            bc.owner?.ConsensusAddressOwner?.owner ??
-            (bc.owner?.Immutable ? 'immutable' : bc.owner?.Shared ? 'shared' : 'unknown'),
-          coinType: bc.coinType ?? '',
-          amountRaw: bc.amount ?? '0',
+        const bChanges = (fx?.balanceChanges?.nodes ?? []).map((bc) => ({
+          owner: bc.owner?.address ?? 'unknown',
+          coinType: bc.coinType?.repr ?? '',
+          amountRaw: String(bc.amount ?? '0'),
         }));
-        const objChanges = parsedRpc?.result?.objectChanges ?? [];
-        const createdCount = objChanges.filter((o) => o.type === 'created').length;
-        const mutatedCount = objChanges.filter((o) => o.type === 'mutated').length;
-        const deletedCount = objChanges.filter((o) => o.type === 'deleted').length;
-        const transferredCount = objChanges.filter((o) => o.type === 'transferred').length;
+        const objNodes = fx?.objectChanges?.nodes ?? [];
+        let createdCount = 0;
+        let mutatedCount = 0;
+        let deletedCount = 0;
+        const transferredCount = 0;
         const riskFlags: string[] = [];
-        for (const o of objChanges) {
-          if (o.type === 'published') {
-            riskFlags.push(`Publishes new Move package bytecode${o.packageId ? `: ${o.packageId}` : ''}`);
+        for (const hit of decoded.sensitiveCapHits) {
+          riskFlags.push(`BCS references sensitive capability: ${hit}`);
+        }
+        for (const o of objNodes) {
+          const pkgAddr = o.outputState?.asMovePackage?.address;
+          if (pkgAddr) {
+            riskFlags.push(`Publishes new Move package bytecode: ${pkgAddr}`);
             continue;
           }
-          if (!o.objectType || !SENSITIVE_CAP_TYPE_RE.test(o.objectType)) continue;
-          if (o.type === 'deleted') riskFlags.push(`Deletes sensitive capability: ${o.objectType}`);
-          else if (o.type === 'mutated') riskFlags.push(`Mutates sensitive capability: ${o.objectType}`);
-          else if (o.type === 'transferred') riskFlags.push(`Transfers sensitive capability: ${o.objectType}`);
-          else if (o.type === 'created') riskFlags.push(`Creates sensitive capability: ${o.objectType}`);
+          const outType = o.outputState?.asMoveObject?.contents?.type?.repr ?? '';
+          const inType = o.inputState?.asMoveObject?.contents?.type?.repr ?? '';
+          const objType = outType || inType;
+          if (o.idCreated) createdCount += 1;
+          else if (o.idDeleted) deletedCount += 1;
+          else mutatedCount += 1;
+          if (!objType || !SENSITIVE_CAP_TYPE_RE.test(objType)) continue;
+          if (o.idDeleted) riskFlags.push(`Deletes sensitive capability: ${objType}`);
+          else if (o.idCreated) riskFlags.push(`Creates sensitive capability: ${objType}`);
+          else riskFlags.push(`Mutates sensitive capability: ${objType}`);
         }
-        const txStatus = fx?.status?.status ?? (parsedRpc?.error ? 'error' : 'unknown');
+        const txStatus =
+          fx?.status?.toUpperCase() === 'SUCCESS'
+            ? 'success'
+            : fx?.status?.toUpperCase() === 'FAILURE'
+              ? 'failure'
+              : parsedGql?.errors?.length
+                ? 'error'
+                : 'unknown';
+        const errorMsg = fx?.executionError?.message ?? parsedGql?.errors?.[0]?.message ?? null;
         if (riskFlags.length > 0) await bumpAggregateMetric(env, 'threatsFlagged');
         return edgeJsonResponse(
           {
             ok: rpcRes.ok && txStatus === 'success',
             network: net,
             status: txStatus,
-            // Edge Worker uses lightweight JSON-RPC `sui_dryRunTransactionBlock` to avoid pulling
-            // full gRPC/GraphQL SDKs into Worker isolates. It does NOT run canonical BCS framing
-            // or 0xac coin-reservation trailer checks — callers MUST verify raw bytes locally via
-            // `@lofi-citadel/ptb-checker` before clear-signing.
-            simulationTransport: 'jsonrpc_legacy_sui_dryRunTransactionBlock',
-            bcsCanonicalChecked: false,
+            simulationTransport: 'sui_graphql_simulateTransaction',
+            bcsCanonicalChecked: true,
             maxPayloadBytes: 128 * 1024,
-            error: fx?.status?.error ?? parsedRpc?.error?.message ?? null,
+            error: errorMsg,
             gasSummary: {
               computationCostMist: compMist.toString(),
               storageCostMist: storeMist.toString(),
@@ -963,12 +1393,12 @@ export default {
             },
             balanceChanges: bChanges,
             objectSummary: { created: createdCount, mutated: mutatedCount, deleted: deletedCount, transferred: transferredCount },
-            riskFlags,
+            riskFlags: Array.from(new Set(riskFlags)),
             summary:
               txStatus === 'success'
-                ? `Dry-run succeeded (${bChanges.length} balance delta(s), net gas ${(Number(netGasMist) / 1e9).toFixed(6)} SUI, ${riskFlags.length} cap warning(s)).`
-                : `Dry-run failed: ${fx?.status?.error ?? parsedRpc?.error?.message ?? 'validator rejected tx'}`,
-            raw: parsedRpc?.result ?? parsedRpc?.error ?? null,
+                ? `Dry-run succeeded (${bChanges.length} balance delta(s), net gas ${(Number(netGasMist) / 1e9).toFixed(6)} SUI, ${new Set(riskFlags).size} cap warning(s)).`
+                : `Dry-run failed: ${errorMsg ?? 'validator rejected tx'}`,
+            raw: parsedGql?.data?.simulateTransaction ?? parsedGql?.errors ?? null,
           },
           rpcRes.status,
           originHeader,
@@ -978,6 +1408,161 @@ export default {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
+    }
+
+    if (url.pathname === '/api/edge/market/prices') {
+      const coinsParam = (url.searchParams.get('coins') ?? '').trim();
+      const rawTokens = coinsParam
+        .split(',')
+        .map((c) => c.trim().replace(/^sui:/i, ''))
+        .filter((c) => /^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(c));
+      const uniqueCoins = Array.from(new Set(rawTokens)).slice(0, 30);
+      if (uniqueCoins.length === 0) {
+        return edgeJsonResponse({ error: 'invalid_coins_param' }, 400, originHeader);
+      }
+      const normKey = (ct: string): string => {
+        const [pkg, mod, st] = ct.split('::');
+        const hex = (pkg ?? '').replace(/^0x/i, '').toLowerCase().padStart(64, '0');
+        return `0x${hex}::${(mod ?? '').toLowerCase()}::${(st ?? '').toLowerCase()}`;
+      };
+      const CANON_SUI_NORM = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui';
+      const nowSec = Math.floor(Date.now() / 1000);
+      const llamaKeys = uniqueCoins.map((c) => `sui:${c}`).join(',');
+      const llamaCacheKey = buildCanonicalCacheKey(url.origin, `${url.pathname}:llama`, [['coins', uniqueCoins.map(normKey).sort().join(',')]]);
+      const dsCacheKey = buildCanonicalCacheKey(url.origin, `${url.pathname}:ds`, [['coins', uniqueCoins.map(normKey).sort().join(',')]]);
+
+      const llamaPrices = new Map<string, { price: number; timestamp: number }>();
+      const dsPrices = new Map<string, { price: number; liquidityUsd: number }>();
+      let coinbaseSuiUsd: number | null = null;
+      let anyStale = false;
+
+      const needsSui = uniqueCoins.some((c) => normKey(c) === CANON_SUI_NORM);
+      const [llamaRes, dsRes, cbRes] = await Promise.allSettled([
+        cachedCoalescedUpstreamJson(
+          llamaCacheKey,
+          `https://coins.llama.fi/prices/current/${encodeURIComponent(llamaKeys).replace(/%2C/g, ',')}`,
+          originHeader,
+          60,
+          {},
+          env,
+        ),
+        cachedCoalescedUpstreamJson(
+          dsCacheKey,
+          `https://api.dexscreener.com/tokens/v1/sui/${uniqueCoins.join(',')}`,
+          originHeader,
+          60,
+          {},
+          env,
+        ),
+        needsSui
+          ? cachedCoalescedUpstreamJson(
+              buildCanonicalCacheKey(url.origin, `${url.pathname}:cb-sui`, []),
+              'https://api.coinbase.com/v2/prices/SUI-USD/spot',
+              originHeader,
+              45,
+              {},
+              env,
+            )
+          : Promise.resolve(null),
+      ]);
+
+      if (llamaRes.status === 'fulfilled' && llamaRes.value.ok) {
+        if (llamaRes.value.headers.get('X-Glacier-Stale') === '1') anyStale = true;
+        try {
+          const j = JSON.parse(await llamaRes.value.text()) as {
+            coins?: Record<string, { price?: number; timestamp?: number }>;
+          };
+          for (const [k, v] of Object.entries(j.coins ?? {})) {
+            const ct = k.replace(/^sui:/i, '');
+            const px = Number(v?.price);
+            const ts = Number(v?.timestamp);
+            if (Number.isFinite(px) && px > 0 && Number.isFinite(ts) && ts > 0 && ts <= nowSec + 60 && nowSec - ts <= 600) {
+              llamaPrices.set(normKey(ct), { price: px, timestamp: ts });
+            }
+          }
+        } catch {
+          // ignore malformed llama body
+        }
+      }
+      if (dsRes.status === 'fulfilled' && dsRes.value.ok) {
+        if (dsRes.value.headers.get('X-Glacier-Stale') === '1') anyStale = true;
+        try {
+          const pairs = JSON.parse(await dsRes.value.text()) as Array<{
+            chainId?: string;
+            baseToken?: { address?: string };
+            priceUsd?: string | number;
+            liquidity?: { usd?: number };
+          }>;
+          if (Array.isArray(pairs)) {
+            for (const p of pairs) {
+              if (p.chainId !== 'sui' || !p.baseToken?.address) continue;
+              const px = Number(p.priceUsd);
+              const liq = Number(p.liquidity?.usd ?? 0);
+              if (!Number.isFinite(px) || px <= 0 || !Number.isFinite(liq) || liq < 5_000) continue;
+              const nk = normKey(p.baseToken.address);
+              const prev = dsPrices.get(nk);
+              if (!prev || liq > prev.liquidityUsd) {
+                dsPrices.set(nk, { price: px, liquidityUsd: liq });
+              }
+            }
+          }
+        } catch {
+          // ignore malformed dexscreener body
+        }
+      }
+      if (cbRes.status === 'fulfilled' && cbRes.value && cbRes.value.ok) {
+        try {
+          const j = JSON.parse(await cbRes.value.text()) as { data?: { amount?: string } };
+          const px = Number(j.data?.amount);
+          if (Number.isFinite(px) && px > 0) coinbaseSuiUsd = px;
+        } catch {
+          // ignore malformed coinbase body
+        }
+      }
+
+      const prices: Record<string, { priceUsd: number; source: string; disagreement?: boolean }> = {};
+      const disagreements: string[] = [];
+      for (const ct of uniqueCoins) {
+        const nk = normKey(ct);
+        const llama = llamaPrices.get(nk);
+        const ds = dsPrices.get(nk);
+        const cb = nk === CANON_SUI_NORM && coinbaseSuiUsd ? coinbaseSuiUsd : null;
+
+        const candidates: Array<{ source: string; price: number }> = [];
+        if (llama) candidates.push({ source: 'defillama', price: llama.price });
+        if (ds) candidates.push({ source: 'dexscreener', price: ds.price });
+        if (cb !== null) candidates.push({ source: 'coinbase', price: cb });
+
+        if (candidates.length === 0) continue;
+        if (candidates.length >= 2) {
+          const minP = Math.min(...candidates.map((c) => c.price));
+          const maxP = Math.max(...candidates.map((c) => c.price));
+          if (minP > 0 && (maxP - minP) / minP > 0.15) {
+            disagreements.push(ct);
+            continue; // Fail closed: omit ambiguous divergent prices
+          }
+        }
+        const chosen = llama
+          ? { priceUsd: llama.price, source: 'defillama' }
+          : cb !== null
+            ? { priceUsd: cb, source: 'coinbase' }
+            : { priceUsd: ds!.price, source: 'dexscreener' };
+        prices[nk] = chosen;
+      }
+
+      return edgeJsonResponse(
+        {
+          ok: true,
+          asOfIso: new Date().toISOString(),
+          stale: anyStale,
+          prices,
+          disagreements,
+        },
+        200,
+        originHeader,
+        'public, max-age=45, s-maxage=45',
+        anyStale ? { 'X-Glacier-Stale': '1', 'X-Glacier-As-Of': new Date().toISOString() } : undefined,
+      );
     }
 
     if (url.pathname === '/api/edge/intel/scallop-market') {
@@ -1162,32 +1747,55 @@ export default {
         return edgeJsonResponse({ error: 'invalid_pools' }, 400, originHeader);
       }
 
-      type InflowSnap = {
-        poolAddress: string;
-        matchedPoolAddress?: string;
-        buyVolumeUsd: number;
-        sellVolumeUsd: number;
-        netInflowUsd: number;
-        totalTradesSampled: number;
-        fetchedAtMs: number;
-        venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
-        status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
-        upstreamStatus?: number;
-      };
+      type InflowSnap = PackedInflowEntry;
 
       const cacheStore = getCacheStore();
       const results: Record<string, InflowSnap | null> = {};
+      const staleByPool = new Map<string, InflowSnap>();
       const uncached: InflowCandidate[] = [];
+      let subrequestsUsed = 0;
+      let hasAnyStale = false;
+      let hasAnyRateLimit = false;
+      let oldestStaleAsOfMs = Infinity;
+
+      const markStale = (asOfIso: string) => {
+        hasAnyStale = true;
+        const ms = Date.parse(asOfIso);
+        if (Number.isFinite(ms) && ms < oldestStaleAsOfMs) oldestStaleAsOfMs = ms;
+      };
 
       const inflowCacheKeyFor = (cand: InflowCandidate): string => {
         const ctNorm = cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin';
-        return `glacier:pool-inflow:v3:${cand.poolAddress}:${ctNorm}`;
+        return `${cand.poolAddress}:${ctNorm}`;
       };
 
-      // Pass 1: Read Edge Cache + KV in parallel (instant <15ms!)
+      const nowMs = Date.now();
+      // Read packed KV store AT MOST once per 30s per isolate (1 KV read for all pools instead of 24!)
+      if (env.GLACIER_KV && nowMs - lastPackedInflowKvReadAt >= INFLOW_KV_READ_MIN_MS) {
+        lastPackedInflowKvReadAt = nowMs;
+        try {
+          const rawPacked = await env.GLACIER_KV.get(INFLOW_ALL_KV_KEY);
+          if (rawPacked) {
+            const parsed = JSON.parse(rawPacked) as Record<string, InflowSnap>;
+            if (parsed && typeof parsed === 'object') {
+              for (const [k, v] of Object.entries(parsed)) {
+                if (v && typeof v.fetchedAtMs === 'number' && !packedInflowMem[k]) {
+                  packedInflowMem[k] = v;
+                } else if (v && typeof v.fetchedAtMs === 'number' && v.fetchedAtMs > (packedInflowMem[k]?.fetchedAtMs ?? 0)) {
+                  packedInflowMem[k] = v;
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-fatal: continue with isolate memory + Cache API
+        }
+      }
+
+      // Pass 1: Read Edge Cache + packed KV memory in parallel (instant <15ms!)
       const pass1Hits = await Promise.all(
         poolList.map(async (cand) => {
-          const kvKey = inflowCacheKeyFor(cand);
+          const packedKey = inflowCacheKeyFor(cand);
           const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
             ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
             ['pool', cand.poolAddress],
@@ -1204,23 +1812,26 @@ export default {
               }
             }
           }
-          if (!hit && env.GLACIER_KV) {
-            try {
-              const rawKv = await env.GLACIER_KV.get(kvKey);
-              if (rawKv) hit = JSON.parse(rawKv) as InflowSnap;
-            } catch {
-              // ignore KV error
-            }
+          const memHit = packedInflowMem[packedKey];
+          if (memHit && (!hit || memHit.fetchedAtMs > hit.fetchedAtMs)) {
+            hit = memHit;
           }
           return { cand, hit };
         }),
       );
       for (const { cand, hit } of pass1Hits) {
         if (hit && hit.status !== 'RATE_LIMITED' && hit.status !== 'UPSTREAM_ERROR') {
-          results[cand.poolAddress] = hit;
-        } else {
-          uncached.push(cand);
+          const ageMs = nowMs - (hit.fetchedAtMs || 0);
+          const freshTtlMs = hit.status === 'OK' ? 120_000 : 60_000;
+          if (ageMs >= 0 && ageMs < freshTtlMs) {
+            results[cand.poolAddress] = hit;
+            continue;
+          }
+          if (hit.status === 'OK' && hit.totalTradesSampled > 0 && ageMs < INFLOW_STALE_MAX_AGE_MS) {
+            staleByPool.set(cand.poolAddress, hit);
+          }
         }
+        uncached.push(cand);
       }
 
       // Helper: Parse GeckoTerminal trades JSON -> InflowSnap
@@ -1228,6 +1839,8 @@ export default {
         try {
           const parsed = JSON.parse(raw) as { data?: Array<{ attributes?: { kind?: string; volume_in_usd?: string | number } }> };
           const items = Array.isArray(parsed.data) ? parsed.data : [];
+          const fetchedAtMs = Date.now();
+          const asOfIso = new Date(fetchedAtMs).toISOString();
           if (items.length === 0) {
             return {
               poolAddress: poolAddr,
@@ -1235,7 +1848,9 @@ export default {
               sellVolumeUsd: 0,
               netInflowUsd: 0,
               totalTradesSampled: 0,
-              fetchedAtMs: Date.now(),
+              fetchedAtMs,
+              asOfIso,
+              stale: false,
               venueSource,
               status: 'QUIET_ZERO_TRADES',
             };
@@ -1253,7 +1868,9 @@ export default {
             sellVolumeUsd: Number(sellUsd.toFixed(2)),
             netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
             totalTradesSampled: items.length,
-            fetchedAtMs: Date.now(),
+            fetchedAtMs,
+            asOfIso,
+            stale: false,
             venueSource,
             status: 'OK',
           };
@@ -1262,31 +1879,91 @@ export default {
         }
       };
 
-      // Lazy-load DeepBook summary + pool registry (`base_asset_id`) once so Tier 2 strictly
-      // matches `cand.coinType` against the canonical DeepBook base coin — zero copycat poisoning!
-      type DbFallbackMeta = { lastPrice: number; quoteVolume: number; quoteSym: string; baseCoinTypeNorm: string };
-      let deepBookActiveMap: Map<string, DbFallbackMeta> | null = null;
-      let suiUsdSpot = 0;
+      const countedFetch = async (targetUrl: string, init: RequestInit): Promise<Response> => {
+        if (subrequestsUsed >= INFLOW_MAX_SUBREQUESTS) {
+          throw new Error('inflow_subrequest_budget_exhausted');
+        }
+        subrequestsUsed += 1;
+        return fetch(targetUrl, init);
+      };
+
+      // Cached DeepBook summary + pool registry (`base_asset_id`) so Tier 2 strictly matches
+      // `cand.coinType` against canonical DeepBook base coin (zero copycat poisoning!) and costs
+      // 0 subrequests when warm instead of 2 uncached fetches per request.
       const loadDeepBookFallbackMeta = async () => {
-        if (deepBookActiveMap) return deepBookActiveMap;
-        deepBookActiveMap = new Map();
-        try {
-          const [sumRes, poolsRes] = await Promise.all([
-            fetch('https://deepbook-indexer.mainnet.mystenlabs.com/summary', {
+        const memFresh = deepBookMetaMem && Date.now() - deepBookMetaMem.atMs < 30_000;
+        if (memFresh && deepBookMetaMem) return deepBookMetaMem;
+        const dbBreaker = getOpenBreaker('deepbook');
+        if (dbBreaker.open && deepBookMetaMem) return deepBookMetaMem;
+        if (dbBreaker.open) {
+          return { atMs: Date.now(), activeMap: new Map(), quoteUsdBySym: new Map([['USDC', 1]]) };
+        }
+
+        const readCachedOrFetchJson = async <T,>(cachePath: string, upstream: string, ttlSec: number): Promise<T | null> => {
+          const kUrl = buildCanonicalCacheKey(url.origin, cachePath, []);
+          const req = new Request(kUrl, { method: 'GET' });
+          if (cacheStore) {
+            const hit = await cacheStore.match(req);
+            if (hit && hit.ok) {
+              try {
+                return (await hit.json()) as T;
+              } catch {
+                // refetch below
+              }
+            }
+          }
+          if (subrequestsUsed >= INFLOW_MAX_SUBREQUESTS) return null;
+          try {
+            const res = await countedFetch(upstream, {
+              headers: { Accept: 'application/json' },
               signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
               redirect: 'manual',
-            }),
-            fetch('https://deepbook-indexer.mainnet.mystenlabs.com/get_pools', {
-              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-              redirect: 'manual',
-            }),
-          ]);
-          if (!sumRes.ok || !poolsRes.ok) return deepBookActiveMap;
-          const [rows, poolsMeta] = (await Promise.all([sumRes.json(), poolsRes.json()])) as [
-            Array<{ trading_pairs?: string; last_price?: number; quote_volume?: number }>,
-            Array<{ pool_name?: string; base_asset_id?: string }>,
-          ];
-          if (!Array.isArray(rows) || !Array.isArray(poolsMeta)) return deepBookActiveMap;
+            });
+            if (res.ok) {
+              recordBreakerSuccess('deepbook');
+              const txt = await readBoundedResponseText(res, MAX_UPSTREAM_BYTES);
+              if (cacheStore) {
+                const h = baseSecurityHeaders(false);
+                h.set('Content-Type', 'application/json; charset=utf-8');
+                h.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
+                await cacheStore.put(req, new Response(txt, { status: 200, headers: h })).catch(() => {});
+              }
+              return JSON.parse(txt) as T;
+            }
+            if (res.status === 429 || res.status >= 500) {
+              recordBreakerFailure('deepbook', res.status, res.status === 429 ? parseRetryAfterSec(res) : undefined);
+            }
+          } catch {
+            recordBreakerFailure('deepbook', 0);
+          }
+          return null;
+        };
+
+        const [rows, poolsMeta] = await Promise.all([
+          readCachedOrFetchJson<Array<{ trading_pairs?: string; last_price?: number; quote_volume?: number }>>(
+            '/api/edge/market/db-summary-cache-v1',
+            'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
+            30,
+          ),
+          readCachedOrFetchJson<Array<{ pool_name?: string; base_asset_id?: string }>>(
+            '/api/edge/market/db-pools-cache-v1',
+            'https://deepbook-indexer.mainnet.mystenlabs.com/get_pools',
+            600,
+          ),
+        ]);
+
+        const activeMap = new Map<string, { lastPrice: number; quoteVolume: number; quoteVolumeUsd: number; quoteSym: string; baseCoinTypeNorm: string }>();
+        const quoteUsdBySym = new Map<string, number>([['USDC', 1]]);
+        if (Array.isArray(rows) && Array.isArray(poolsMeta)) {
+          // Derive live USD spot prices for quote assets from `*_USDC` pairs (never guess $1 for non-USDC!)
+          for (const r of rows) {
+            const pair = String(r.trading_pairs ?? '').toUpperCase();
+            const px = Number(r.last_price ?? 0) || 0;
+            if (pair.endsWith('_USDC') && px > 0) {
+              const base = pair.slice(0, -'_USDC'.length);
+              if (base) quoteUsdBySym.set(base, px);
+            }
+          }
           const baseByPair = new Map<string, string>();
           for (const pm of poolsMeta) {
             const pName = String(pm.pool_name ?? '').toUpperCase();
@@ -1299,21 +1976,27 @@ export default {
             const pair = String(r.trading_pairs ?? '').toUpperCase();
             const qVol = Number(r.quote_volume ?? 0) || 0;
             const px = Number(r.last_price ?? 0) || 0;
-            if (pair === 'SUI_USDC' && px > 0) suiUsdSpot = px;
             const baseCoinTypeNorm = baseByPair.get(pair);
             if (pair && qVol > 0 && px > 0 && baseCoinTypeNorm) {
               const quoteSym = pair.split('_')[1] ?? '';
-              deepBookActiveMap.set(pair, { lastPrice: px, quoteVolume: qVol, quoteSym, baseCoinTypeNorm });
+              const quoteUsd = quoteUsdBySym.get(quoteSym) ?? 0;
+              activeMap.set(pair, {
+                lastPrice: px,
+                quoteVolume: qVol,
+                quoteVolumeUsd: quoteUsd > 0 ? qVol * quoteUsd : 0,
+                quoteSym,
+                baseCoinTypeNorm,
+              });
             }
           }
-        } catch {
-          // ignore DeepBook error
+          deepBookMetaMem = { atMs: Date.now(), activeMap, quoteUsdBySym };
+          return deepBookMetaMem;
         }
-        return deepBookActiveMap;
+        return deepBookMetaMem ?? { atMs: Date.now(), activeMap, quoteUsdBySym };
       };
 
       const geckoSem = createWorkerSemaphore(2);
-      const deepBookSem = createWorkerSemaphore(6);
+      const deepBookSem = createWorkerSemaphore(4);
 
       const randomJitterMs = (spanMs: number): number => {
         const buf = new Uint32Array(1);
@@ -1321,27 +2004,47 @@ export default {
         return Math.floor((buf[0]! / 0x1_0000_0000) * spanMs);
       };
 
-      const fetchGeckoWithRetry = async (targetUrl: string): Promise<Response | { failedStatus: number }> =>
+      const fetchGeckoWithBreaker = async (targetUrl: string): Promise<Response | { failedStatus: number; retryAfterSec?: number; circuitOpen?: boolean }> =>
         geckoSem(async () => {
+          const br = getOpenBreaker('geckoterminal');
+          if (br.open) {
+            return { failedStatus: br.lastStatus || 429, retryAfterSec: br.retryAfterSec, circuitOpen: true };
+          }
+          if (subrequestsUsed >= INFLOW_MAX_SUBREQUESTS) {
+            return { failedStatus: 503 };
+          }
           let lastStatus = 0;
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
-              const res = await fetch(targetUrl, {
+              const res = await countedFetch(targetUrl, {
                 headers: { Accept: 'application/json;version=20230203' },
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
                 redirect: 'manual',
               });
               lastStatus = res.status;
-              if (res.ok || res.status === 404) return res;
-              if ((res.status === 429 || res.status >= 500) && attempt === 0) {
-                await new Promise((r) => setTimeout(r, 350 + randomJitterMs(150)));
-                continue;
+              if (res.ok || res.status === 404) {
+                recordBreakerSuccess('geckoterminal');
+                return res;
+              }
+              if (res.status === 429) {
+                // CRITICAL: NEVER retry immediately on 429! Trip circuit breaker right away to stop burst storm.
+                const waitSec = parseRetryAfterSec(res);
+                recordBreakerFailure('geckoterminal', 429, waitSec);
+                return { failedStatus: 429, retryAfterSec: waitSec };
+              }
+              if (res.status >= 500) {
+                recordBreakerFailure('geckoterminal', res.status);
+                if (attempt === 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
+                  await new Promise((r) => setTimeout(r, 250 + randomJitterMs(150)));
+                  continue;
+                }
               }
               return { failedStatus: res.status };
             } catch {
               lastStatus = 0;
-              if (attempt === 0) {
-                await new Promise((r) => setTimeout(r, 250 + randomJitterMs(120)));
+              recordBreakerFailure('geckoterminal', 0);
+              if (attempt === 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2 && !getOpenBreaker('geckoterminal').open) {
+                await new Promise((r) => setTimeout(r, 200 + randomJitterMs(120)));
                 continue;
               }
             }
@@ -1349,7 +2052,7 @@ export default {
           return { failedStatus: lastStatus };
         });
 
-      const resolveTopGeckoPoolForCoin = async (coinType: string, excludeAddr?: string): Promise<{ poolAddress: string | null; status: number }> => {
+      const resolveTopGeckoPoolForCoin = async (coinType: string, excludeAddr?: string): Promise<{ poolAddress: string | null; status: number; retryAfterSec?: number }> => {
         const ctNorm = normalizeCanonicalCoinType(coinType);
         const tokPoolsCacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/gecko-tok-top-pool', [['ct', ctNorm]]);
         const tokReq = new Request(tokPoolsCacheUrl, { method: 'GET' });
@@ -1362,14 +2065,18 @@ export default {
             }
           }
         }
+        const br = getOpenBreaker('geckoterminal');
+        if (br.open) {
+          return { poolAddress: null, status: br.lastStatus || 429, retryAfterSec: br.retryAfterSec };
+        }
         let task = inflightTokPool.get(ctNorm);
         if (!task) {
           task = (async () => {
-            const pResp = await fetchGeckoWithRetry(
+            const pResp = await fetchGeckoWithBreaker(
               `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
             );
             if (!(pResp instanceof Response)) {
-              return { poolAddress: null, status: pResp.failedStatus };
+              return { poolAddress: null, status: pResp.failedStatus, retryAfterSec: pResp.retryAfterSec };
             }
             if (!pResp.ok) return { poolAddress: null, status: pResp.status };
             const pTxt = await readBoundedResponseText(pResp, MAX_UPSTREAM_BYTES);
@@ -1399,14 +2106,15 @@ export default {
         return resolved;
       };
 
-      const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap | null> => {
+      const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap> => {
         const addr = cand.poolAddress;
         let sawRateLimit = false;
         let sawUpstreamError = false;
         let lastHttpStatus = 0;
+        let lastRetryAfterSec: number | undefined;
 
-        // Tier 1: Primary GeckoTerminal pool trades (with jittered retry on 429/5xx)
-        const t1 = await fetchGeckoWithRetry(
+        // Tier 1: Primary GeckoTerminal pool trades (breaker-gated, zero instant retry on 429)
+        const t1 = await fetchGeckoWithBreaker(
           `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(addr)}/trades`,
         );
         if (t1 instanceof Response) {
@@ -1421,32 +2129,36 @@ export default {
           }
         } else {
           lastHttpStatus = t1.failedStatus;
-          if (t1.failedStatus === 429) sawRateLimit = true;
-          else if (t1.failedStatus === 0 || t1.failedStatus >= 500 || t1.failedStatus === 403) sawUpstreamError = true;
+          if (t1.failedStatus === 429) {
+            sawRateLimit = true;
+            lastRetryAfterSec = t1.retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC;
+          } else if (t1.failedStatus === 0 || t1.failedStatus >= 500 || t1.failedStatus === 403) {
+            sawUpstreamError = true;
+          }
         }
 
         // Tier 2: Active DeepBook v3 pool trades — STRICT canonical `coinType === base_asset_id` check!
-        // Prevents copycat tickers (e.g. fake `0x...dead::fake::DEEP`) from inheriting real DEEP_USDC volume.
+        // Works even when GeckoTerminal circuit breaker is OPEN (rescues SUI, DEEP, WAL, SEND, IKA, etc.).
         if (cand.coinType && cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
           const candCoinNorm = normalizeCanonicalCoinType(cand.coinType);
-          const dbMap = await loadDeepBookFallbackMeta();
-          const candidatePairs = [`${cand.symbol}_USDC`, `${cand.symbol}_SUI`];
-          const pairName =
-            candidatePairs.find((p) => dbMap.get(p)?.baseCoinTypeNorm === candCoinNorm) ??
-            Array.from(dbMap.entries()).find(([, m]) => m.baseCoinTypeNorm === candCoinNorm)?.[0] ??
-            null;
-          if (pairName) {
-            const meta = dbMap.get(pairName)!;
-            const quoteUsd = meta.quoteSym === 'USDC' ? 1 : meta.quoteSym === 'SUI' ? suiUsdSpot : 0;
+          const dbMeta = await loadDeepBookFallbackMeta();
+          const matchingPairs = Array.from(dbMeta.activeMap.entries())
+            .filter(([, m]) => m.baseCoinTypeNorm === candCoinNorm && (dbMeta.quoteUsdBySym.get(m.quoteSym) ?? 0) > 0)
+            .sort((a, b) => b[1].quoteVolumeUsd - a[1].quoteVolumeUsd);
+          const bestPair = matchingPairs[0];
+          if (bestPair && !getOpenBreaker('deepbook').open && subrequestsUsed < INFLOW_MAX_SUBREQUESTS) {
+            const [pairName, meta] = bestPair;
+            const quoteUsd = dbMeta.quoteUsdBySym.get(meta.quoteSym) ?? 0;
             if (quoteUsd > 0) {
               try {
                 const trRes = await deepBookSem(() =>
-                  fetch(
+                  countedFetch(
                     `https://deepbook-indexer.mainnet.mystenlabs.com/trades/${encodeURIComponent(pairName)}?limit=200`,
                     { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
                   ),
                 );
                 if (trRes.ok) {
+                  recordBreakerSuccess('deepbook');
                   const fills = (await trRes.json()) as Array<{ type?: string; quote_volume?: number }>;
                   if (Array.isArray(fills) && fills.length > 0) {
                     let buyUsd = 0;
@@ -1456,6 +2168,7 @@ export default {
                       if (String(f.type ?? '').toLowerCase() === 'sell') sellUsd += qv;
                       else buyUsd += qv;
                     }
+                    const fetchedAtMs = Date.now();
                     return {
                       poolAddress: addr,
                       matchedPoolAddress: `deepbook:${pairName}`,
@@ -1463,30 +2176,38 @@ export default {
                       sellVolumeUsd: Number(sellUsd.toFixed(2)),
                       netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
                       totalTradesSampled: fills.length,
-                      fetchedAtMs: Date.now(),
+                      fetchedAtMs,
+                      asOfIso: new Date(fetchedAtMs).toISOString(),
+                      stale: false,
                       venueSource: 'deepbook_v3',
                       status: 'OK',
                       upstreamStatus: trRes.status,
                     };
                   }
+                } else if (trRes.status === 429 || trRes.status >= 500) {
+                  recordBreakerFailure('deepbook', trRes.status, trRes.status === 429 ? parseRetryAfterSec(trRes) : undefined);
                 }
               } catch {
-                // continue to tier 3
+                recordBreakerFailure('deepbook', 0);
               }
             }
           }
         }
 
-        // Tier 3: GeckoTerminal #1 indexed pool for coinType (coalesced + sorted by 24h volume)
-        if (cand.coinType) {
+        // Tier 3: GeckoTerminal #1 indexed pool for coinType (ONLY when Gecko is NOT rate-limited and budget allows!)
+        if (cand.coinType && !sawRateLimit && !getOpenBreaker('geckoterminal').open && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
           try {
             const topResolved = await resolveTopGeckoPoolForCoin(cand.coinType, addr);
             lastHttpStatus = topResolved.status;
-            if (topResolved.status === 429) sawRateLimit = true;
-            else if (topResolved.status === 0 || topResolved.status >= 500 || topResolved.status === 403) sawUpstreamError = true;
+            if (topResolved.status === 429) {
+              sawRateLimit = true;
+              lastRetryAfterSec = topResolved.retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC;
+            } else if (topResolved.status === 0 || topResolved.status >= 500 || topResolved.status === 403) {
+              sawUpstreamError = true;
+            }
             const altPoolAddr = topResolved.poolAddress;
-            if (altPoolAddr && SUI_ADDR_RE.test(altPoolAddr)) {
-              const altResp = await fetchGeckoWithRetry(
+            if (altPoolAddr && SUI_ADDR_RE.test(altPoolAddr) && !sawRateLimit && !getOpenBreaker('geckoterminal').open) {
+              const altResp = await fetchGeckoWithBreaker(
                 `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(altPoolAddr)}/trades`,
               );
               if (altResp instanceof Response) {
@@ -1498,8 +2219,12 @@ export default {
                 }
               } else {
                 lastHttpStatus = altResp.failedStatus;
-                if (altResp.failedStatus === 429) sawRateLimit = true;
-                else if (altResp.failedStatus === 0 || altResp.failedStatus >= 500 || altResp.failedStatus === 403) sawUpstreamError = true;
+                if (altResp.failedStatus === 429) {
+                  sawRateLimit = true;
+                  lastRetryAfterSec = altResp.retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC;
+                } else if (altResp.failedStatus === 0 || altResp.failedStatus >= 500 || altResp.failedStatus === 403) {
+                  sawUpstreamError = true;
+                }
               }
             }
           } catch {
@@ -1507,38 +2232,57 @@ export default {
           }
         }
 
-        // Honest error distinction: NEVER mask 429/403/5xx/network failure as UNINDEXED!
+        // Tier 4: Honest stale last-good snapshot (never hide real history during a 429 window!)
+        const staleHit = staleByPool.get(addr);
+        if (staleHit && staleHit.totalTradesSampled > 0) {
+          const asOfIso = staleHit.asOfIso ?? new Date(staleHit.fetchedAtMs).toISOString();
+          markStale(asOfIso);
+          if (sawRateLimit) hasAnyRateLimit = true;
+          return {
+            ...staleHit,
+            stale: true,
+            asOfIso,
+            ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}),
+            ...(lastHttpStatus ? { upstreamStatus: lastHttpStatus } : {}),
+          };
+        }
+
+        // Tier 5: Honest status (ZERO fabricated zeros!)
         const finalStatus: InflowSnap['status'] = sawRateLimit
           ? 'RATE_LIMITED'
           : sawUpstreamError
             ? 'UPSTREAM_ERROR'
             : 'UNINDEXED';
+        if (finalStatus === 'RATE_LIMITED') hasAnyRateLimit = true;
+        const fetchedAtMs = Date.now();
         return {
           poolAddress: addr,
           buyVolumeUsd: 0,
           sellVolumeUsd: 0,
           netInflowUsd: 0,
           totalTradesSampled: 0,
-          fetchedAtMs: Date.now(),
+          fetchedAtMs,
+          asOfIso: new Date(fetchedAtMs).toISOString(),
+          stale: false,
           status: finalStatus,
+          ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}),
           ...(lastHttpStatus ? { upstreamStatus: lastHttpStatus } : {}),
         };
       };
 
-      // Pass 2: Fetch up to 12 uncached candidates in parallel waves of 4
-      // (stays safely under Cloudflare Free Tier's 50 subrequests/invocation cap and GeckoTerminal's 30/min burst limit).
-      const toFetch = uncached.slice(0, 12);
-      for (let i = 0; i < toFetch.length; i += 4) {
-        const chunk = toFetch.slice(i, i + 4);
+      // Pass 2: Process up to INFLOW_LIVE_WAVE_CAP (8) uncached candidates in waves of 2
+      // (strictly below Cloudflare's 50 subrequests/req cap and GeckoTerminal's 30/min burst limit).
+      const toFetch = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
+      for (let i = 0; i < toFetch.length; i += 2) {
+        const chunk = toFetch.slice(i, i + 2);
         await Promise.all(
           chunk.map(async (cand) => {
             const snap = await fetchAndResolveCandidate(cand);
             results[cand.poolAddress] = snap;
-            if (!snap) return;
-            // CRITICAL: Never poison Cache API or KV with transient RATE_LIMITED / UPSTREAM_ERROR results!
-            if (snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
+            // CRITICAL: Never poison Cache API or packed KV with transient RATE_LIMITED / UPSTREAM_ERROR / stale results!
+            if (snap.stale || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
             const ttl = snap.status === 'OK' ? 120 : 60;
-            const kvKey = inflowCacheKeyFor(cand);
+            const packedKey = inflowCacheKeyFor(cand);
             const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
               ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
               ['pool', cand.poolAddress],
@@ -1549,16 +2293,64 @@ export default {
               h.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
               await cacheStore.put(new Request(cacheUrl, { method: 'GET' }), new Response(JSON.stringify(snap), { status: 200, headers: h }));
             }
-            if (env.GLACIER_KV && snap.status === 'OK') {
-              void env.GLACIER_KV.put(kvKey, JSON.stringify(snap), { expirationTtl: ttl }).catch(() => {});
+            if (snap.status === 'OK') {
+              packedInflowMem[packedKey] = snap;
+              packedInflowDirty = true;
             }
           }),
         );
       }
-      for (const skipped of uncached.slice(12)) {
-        results[skipped.poolAddress] = null;
+
+      // Overflow candidates beyond wave cap: serve stale KV snapshot if present, else honest null for next client wave
+      for (const skipped of uncached.slice(INFLOW_LIVE_WAVE_CAP)) {
+        const staleHit = staleByPool.get(skipped.poolAddress);
+        if (staleHit && staleHit.totalTradesSampled > 0) {
+          const asOfIso = staleHit.asOfIso ?? new Date(staleHit.fetchedAtMs).toISOString();
+          markStale(asOfIso);
+          results[skipped.poolAddress] = { ...staleHit, stale: true, asOfIso };
+        } else {
+          results[skipped.poolAddress] = null;
+        }
       }
-      return edgeJsonResponse({ ok: true, results, timestampIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=45');
+
+      // Flush ALL updated real inflow snapshots into ONE packed KV key (<= 144 writes/day, 24h stale retention!)
+      if (env.GLACIER_KV && packedInflowDirty && Date.now() - lastPackedInflowKvWriteAt >= INFLOW_KV_WRITE_MIN_MS) {
+        const entries = Object.entries(packedInflowMem)
+          .filter(([, v]) => v && v.status === 'OK' && Date.now() - v.fetchedAtMs < INFLOW_STALE_MAX_AGE_MS)
+          .sort((a, b) => b[1].fetchedAtMs - a[1].fetchedAtMs)
+          .slice(0, INFLOW_MAX_PACKED_ENTRIES);
+        const packed: Record<string, InflowSnap> = {};
+        for (const [k, v] of entries) packed[k] = v;
+        packedInflowMem = packed;
+        packedInflowDirty = false;
+        lastPackedInflowKvWriteAt = Date.now();
+        void env.GLACIER_KV
+          .put(INFLOW_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 86_400 })
+          .catch(() => {});
+      }
+
+      const geckBreaker = getOpenBreaker('geckoterminal');
+      return edgeJsonResponse(
+        {
+          ok: true,
+          results,
+          stale: hasAnyStale,
+          rateLimited: hasAnyRateLimit || geckBreaker.open,
+          ...(geckBreaker.open ? { retryAfterSec: geckBreaker.retryAfterSec } : {}),
+          ...(hasAnyStale && Number.isFinite(oldestStaleAsOfMs) ? { oldestAsOfIso: new Date(oldestStaleAsOfMs).toISOString() } : {}),
+          timestampIso: new Date().toISOString(),
+        },
+        200,
+        originHeader,
+        hasAnyStale || hasAnyRateLimit ? 'public, max-age=15' : 'public, max-age=45',
+        {
+          'X-Glacier-Subrequests': String(subrequestsUsed),
+          ...(hasAnyStale ? { 'X-Glacier-Stale': '1' } : {}),
+          ...(hasAnyStale && Number.isFinite(oldestStaleAsOfMs) ? { 'X-Glacier-As-Of': new Date(oldestStaleAsOfMs).toISOString() } : {}),
+          ...(hasAnyRateLimit || geckBreaker.open ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+          ...(geckBreaker.open ? { 'X-Glacier-Circuit-Open': '1', 'Retry-After': String(geckBreaker.retryAfterSec) } : {}),
+        },
+      );
     }
 
     if (url.pathname === '/api/edge/market/pool-ohlcv') {
@@ -1587,7 +2379,7 @@ export default {
             if (j.poolAddress) targetPool = j.poolAddress.toLowerCase();
           }
         }
-        if (!targetPool) {
+        if (!targetPool && !getOpenBreaker('geckoterminal').open) {
           let task = inflightTokPool.get(ctNorm);
           if (!task) {
             task = (async () => {
@@ -1595,7 +2387,16 @@ export default {
                 `https://api.geckoterminal.com/api/v2/networks/sui-network/tokens/${encodeURIComponent(coinType)}/pools`,
                 { headers: { Accept: 'application/json;version=20230203' }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'manual' },
               );
-              if (!pRes.ok) return { poolAddress: null, status: pRes.status };
+              if (pRes.status === 429) {
+                const retryAfterSec = parseRetryAfterSec(pRes);
+                recordBreakerFailure('geckoterminal', 429, retryAfterSec);
+                return { poolAddress: null, status: 429, retryAfterSec };
+              }
+              if (!pRes.ok) {
+                if (pRes.status >= 500) recordBreakerFailure('geckoterminal', pRes.status);
+                return { poolAddress: null, status: pRes.status };
+              }
+              recordBreakerSuccess('geckoterminal');
               const pTxt = await readBoundedResponseText(pRes, MAX_UPSTREAM_BYTES);
               const pJson = JSON.parse(pTxt) as {
                 data?: Array<{ attributes?: { address?: string; volume_usd?: { h24?: string | number } } }>;
@@ -1619,8 +2420,18 @@ export default {
           try {
             const resolved = await task;
             if (resolved.poolAddress) targetPool = resolved.poolAddress;
+            else if (resolved.status === 429) {
+              const waitSec = resolved.retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC;
+              return edgeJsonResponse(
+                { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+                200,
+                originHeader,
+                'public, max-age=20, s-maxage=20',
+                { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+              );
+            }
           } catch {
-            // handled below
+            recordBreakerFailure('geckoterminal', 0);
           }
         }
       }
@@ -1641,12 +2452,25 @@ export default {
           env,
         );
         if (res.status === 429) {
+          const waitSec = parseRetryAfterSec(res);
           const stub = edgeJsonResponse(
-            { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, source: 'gecko_rate_limited' },
+            { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
             200,
             originHeader,
             'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1' },
+            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+          );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
+        }
+        if (res.status === 404) {
+          const stub = edgeJsonResponse(
+            { data: { attributes: { ohlcv_list: [] } }, unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
+            200,
+            originHeader,
+            'public, max-age=120, s-maxage=120',
+            { 'X-Glacier-Unindexed': '1' },
           );
           const cs = getCacheStore();
           if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
@@ -1675,12 +2499,25 @@ export default {
           env,
         );
         if (res.status === 429) {
+          const waitSec = parseRetryAfterSec(res);
           const stub = edgeJsonResponse(
-            { data: [], rateLimited: true, source: 'gecko_rate_limited' },
+            { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
             200,
             originHeader,
             'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1' },
+            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+          );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+          return stub;
+        }
+        if (res.status === 404) {
+          const stub = edgeJsonResponse(
+            { data: [], unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
+            200,
+            originHeader,
+            'public, max-age=120, s-maxage=120',
+            { 'X-Glacier-Unindexed': '1' },
           );
           const cs = getCacheStore();
           if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
@@ -1719,12 +2556,13 @@ export default {
         // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
         // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
         if (res.status === 429) {
+          const waitSec = parseRetryAfterSec(res);
           const stub = edgeJsonResponse(
-            { data: [], included: [], rateLimited: true, source: 'gecko_rate_limited' },
+            { data: [], included: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
             200,
             originHeader,
             'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1' },
+            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
           );
           const cs = getCacheStore();
           if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
@@ -1779,7 +2617,14 @@ export default {
           env,
         );
         if (res.status === 429) {
-          const stub = edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20, s-maxage=20', { 'X-Glacier-Rate-Limited': '1' });
+          const waitSec = parseRetryAfterSec(res);
+          const stub = edgeJsonResponse(
+            { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+            200,
+            originHeader,
+            'public, max-age=20, s-maxage=20',
+            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+          );
           const cs = getCacheStore();
           if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
           return stub;
@@ -1997,66 +2842,69 @@ export default {
       }
       try {
         // Keyless authoritative Sui Mainnet GraphQL Coin X-Ray (zero API keys required!)
-        const gqlQuery = `query CoinXray($ct: String!, $t: String!, $d: String!, $d2: String!) {
-          coinMetadata(coinType: $ct) { name symbol decimals supply description iconUrl }
-          treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } } }
-          deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-          denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-        }`;
-        const gqlRes = await fetch('https://graphql.mainnet.sui.io/graphql', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            query: gqlQuery,
-            variables: {
-              ct: coinType,
-              t: `0x2::coin::TreasuryCap<${coinType}>`,
-              d: `0x2::coin::DenyCap<${coinType}>`,
-              d2: `0x2::coin::DenyCapV2<${coinType}>`,
-            },
-          }),
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-          redirect: 'manual',
-        });
-        const gqlText = await readBoundedResponseText(gqlRes, MAX_UPSTREAM_BYTES);
-        if (gqlRes.ok) {
-          const parsed = JSON.parse(gqlText) as {
-            data?: {
-              coinMetadata?: { name?: string; symbol?: string; decimals?: number; supply?: string; description?: string; iconUrl?: string } | null;
-              treasury?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
-              deny?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
-              denyV2?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+        const gqlBreaker = getOpenBreaker('suigraphql');
+        if (!gqlBreaker.open) {
+          const gqlQuery = `query CoinXray($ct: String!, $t: String!, $d: String!, $d2: String!) {
+            coinMetadata(coinType: $ct) { name symbol decimals supply description iconUrl }
+            treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } } }
+            deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+            denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+          }`;
+          const gqlRes = await fetch('https://graphql.mainnet.sui.io/graphql', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              query: gqlQuery,
+              variables: {
+                ct: coinType,
+                t: `0x2::coin::TreasuryCap<${coinType}>`,
+                d: `0x2::coin::DenyCap<${coinType}>`,
+                d2: `0x2::coin::DenyCapV2<${coinType}>`,
+              },
+            }),
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            redirect: 'manual',
+          });
+          const gqlText = await readBoundedResponseText(gqlRes, MAX_UPSTREAM_BYTES);
+          if (gqlRes.ok) {
+            recordBreakerSuccess('suigraphql');
+            const parsed = JSON.parse(gqlText) as {
+              data?: {
+                coinMetadata?: { name?: string; symbol?: string; decimals?: number; supply?: string; description?: string; iconUrl?: string } | null;
+                treasury?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+                deny?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+                denyV2?: { nodes?: Array<{ address?: string; owner?: { __typename?: string; address?: { address?: string } } }> };
+              };
             };
-          };
-          const caps = [
-            ...(parsed.data?.treasury?.nodes ?? []).map((n) => ({
-              capType: 'TreasuryCap',
-              objectId: n.address ?? '',
-              ownerKind: n.owner?.__typename ?? 'Unknown',
-              ownerAddress: n.owner?.address?.address ?? null,
-            })),
-            ...(parsed.data?.deny?.nodes ?? []).map((n) => ({
-              capType: 'DenyCap',
-              objectId: n.address ?? '',
-              ownerKind: n.owner?.__typename ?? 'Unknown',
-              ownerAddress: n.owner?.address?.address ?? null,
-            })),
-            ...(parsed.data?.denyV2?.nodes ?? []).map((n) => ({
-              capType: 'DenyCapV2',
-              objectId: n.address ?? '',
-              ownerKind: n.owner?.__typename ?? 'Unknown',
-              ownerAddress: n.owner?.address?.address ?? null,
-            })),
-          ];
-          const hasActiveDenyCap = caps.some(
-            (c) => (c.capType === 'DenyCap' || c.capType === 'DenyCapV2') && c.ownerKind !== 'Immutable',
-          );
-          const hasMutableTreasuryCap = caps.some(
-            (c) => c.capType === 'TreasuryCap' && c.ownerKind !== 'Immutable',
-          );
-          if (hasActiveDenyCap) await bumpAggregateMetric(env, 'threatsFlagged');
-          const out = edgeJsonResponse(
-            {
+            const caps = [
+              ...(parsed.data?.treasury?.nodes ?? []).map((n) => ({
+                capType: 'TreasuryCap',
+                objectId: n.address ?? '',
+                ownerKind: n.owner?.__typename ?? 'Unknown',
+                ownerAddress: n.owner?.address?.address ?? null,
+              })),
+              ...(parsed.data?.deny?.nodes ?? []).map((n) => ({
+                capType: 'DenyCap',
+                objectId: n.address ?? '',
+                ownerKind: n.owner?.__typename ?? 'Unknown',
+                ownerAddress: n.owner?.address?.address ?? null,
+              })),
+              ...(parsed.data?.denyV2?.nodes ?? []).map((n) => ({
+                capType: 'DenyCapV2',
+                objectId: n.address ?? '',
+                ownerKind: n.owner?.__typename ?? 'Unknown',
+                ownerAddress: n.owner?.address?.address ?? null,
+              })),
+            ];
+            const hasActiveDenyCap = caps.some(
+              (c) => (c.capType === 'DenyCap' || c.capType === 'DenyCapV2') && c.ownerKind !== 'Immutable',
+            );
+            const hasMutableTreasuryCap = caps.some(
+              (c) => c.capType === 'TreasuryCap' && c.ownerKind !== 'Immutable',
+            );
+            if (hasActiveDenyCap) await bumpAggregateMetric(env, 'threatsFlagged');
+            const asOfIso = new Date().toISOString();
+            const payload = {
               ok: true,
               provenance: 'sui_mainnet_graphql_live',
               coinType,
@@ -2066,23 +2914,39 @@ export default {
               hasMutableTreasuryCap,
               isRegulated: caps.some((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2'),
               suiscanUrl: `https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`,
-              timestampIso: new Date().toISOString(),
-            },
-            200,
-            originHeader,
-            'public, max-age=180, s-maxage=180',
-          );
-          if (cacheStore) await cacheStore.put(reqKey, out.clone());
-          return out;
+              timestampIso: asOfIso,
+            };
+            const bodyStr = JSON.stringify(payload);
+            lastGoodUpstream.set(keyUrl, { body: bodyStr, contentType: 'application/json; charset=utf-8', asOfIso });
+            await recordPackedStaleSnapshot(keyUrl, bodyStr, asOfIso, env);
+            const out = edgeJsonResponse(payload, 200, originHeader, 'public, max-age=180, s-maxage=180', {
+              'X-Glacier-As-Of': asOfIso,
+            });
+            if (cacheStore) await cacheStore.put(reqKey, out.clone());
+            return out;
+          }
+          if (gqlRes.status === 429 || gqlRes.status >= 500) {
+            recordBreakerFailure('suigraphql', gqlRes.status, gqlRes.status === 429 ? parseRetryAfterSec(gqlRes) : undefined);
+          }
         }
-        return await cachedUpstreamJson(
-          keyUrl,
+        const staleXray = await readStaleUpstream(keyUrl, env);
+        if (staleXray) {
+          return buildStaleResponse(staleXray, originHeader, {
+            ...(gqlBreaker.open ? { 'X-Glacier-Circuit-Open': '1', 'Retry-After': String(gqlBreaker.retryAfterSec) } : {}),
+          });
+        }
+        return await cachedCoalescedUpstreamJson(
+          buildCanonicalCacheKey(url.origin, '/api/edge/v1/coin-xray:tide', [['type', normType]]),
           `https://api.tide.ad/v1/coins/${encodeURIComponent(coinType)}/security`,
           originHeader,
           300,
           { headers: tideHeaders(env) },
+          env,
         );
       } catch (err) {
+        recordBreakerFailure('suigraphql', 0);
+        const staleXray = await readStaleUpstream(keyUrl, env);
+        if (staleXray) return buildStaleResponse(staleXray, originHeader);
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
@@ -2560,7 +3424,25 @@ export default {
         return edgeJsonResponse({ error: 'invalid_venue' }, 400, originHeader);
       }
 
-      const fetchVenueRows = async (venue: MultiDexYieldVenue): Promise<MultiDexYieldPoolRow[]> => {
+      const fetchVenueRows = async (venue: MultiDexYieldVenue): Promise<{
+        rows: MultiDexYieldPoolRow[];
+        stale: boolean;
+        asOfIso: string | null;
+        rateLimited: boolean;
+      }> => {
+        const readVenueRes = async (r: Response, label: string) => {
+          if (!r.ok) {
+            const err = new Error(`${label}_${r.status}`) as Error & { status?: number };
+            err.status = r.status;
+            throw err;
+          }
+          return {
+            rows: (await r.json()) as MultiDexYieldPoolRow[],
+            stale: r.headers.get('X-Glacier-Stale') === '1',
+            asOfIso: r.headers.get('X-Glacier-As-Of'),
+            rateLimited: r.headers.get('X-Glacier-Rate-Limited') === '1',
+          };
+        };
         if (venue === 'cetus_dlmm') {
           const r = await cachedCoalescedUpstreamJson(
             buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'cetus_dlmm']]),
@@ -2578,8 +3460,7 @@ export default {
               transform: (raw) => JSON.stringify(parseCetusDlmmPools(JSON.parse(raw))),
             },
           );
-          if (!r.ok) throw new Error(`cetus_dlmm_${r.status}`);
-          return (await r.json()) as MultiDexYieldPoolRow[];
+          return readVenueRes(r, 'cetus_dlmm');
         }
         if (venue === 'bluefin') {
           const r = await cachedCoalescedUpstreamJson(
@@ -2594,8 +3475,7 @@ export default {
               transform: (raw) => JSON.stringify(parseBluefinPools(JSON.parse(raw))),
             },
           );
-          if (!r.ok) throw new Error(`bluefin_${r.status}`);
-          return (await r.json()) as MultiDexYieldPoolRow[];
+          return readVenueRes(r, 'bluefin');
         }
         if (venue === 'turbos') {
           const r = await cachedCoalescedUpstreamJson(
@@ -2610,8 +3490,7 @@ export default {
               transform: (raw) => JSON.stringify(parseTurbosPools(JSON.parse(raw))),
             },
           );
-          if (!r.ok) throw new Error(`turbos_${r.status}`);
-          return (await r.json()) as MultiDexYieldPoolRow[];
+          return readVenueRes(r, 'turbos');
         }
         const r = await cachedCoalescedUpstreamJson(
           buildCanonicalCacheKey(url.origin, '/api/edge/intel/multi-dex-raw', [['v', 'momentum']]),
@@ -2625,35 +3504,56 @@ export default {
             transform: (raw) => JSON.stringify(parseMomentumPools(JSON.parse(raw))),
           },
         );
-        if (!r.ok) throw new Error(`momentum_${r.status}`);
-        return (await r.json()) as MultiDexYieldPoolRow[];
+        return readVenueRes(r, 'momentum');
       };
 
       const settled = await Promise.allSettled(requested.map(fetchVenueRows));
       const pools: MultiDexYieldPoolRow[] = [];
       const venuesOk: MultiDexYieldVenue[] = [];
       const venuesFailed: MultiDexYieldVenue[] = [];
+      const staleVenues: MultiDexYieldVenue[] = [];
+      const rateLimitedVenues: MultiDexYieldVenue[] = [];
+      let oldestAsOfMs = Infinity;
       settled.forEach((res, idx) => {
         const v = requested[idx]!;
         if (res.status === 'fulfilled') {
           venuesOk.push(v);
-          pools.push(...res.value);
+          pools.push(...res.value.rows);
+          if (res.value.stale) staleVenues.push(v);
+          if (res.value.rateLimited) rateLimitedVenues.push(v);
+          if (res.value.asOfIso) {
+            const ms = Date.parse(res.value.asOfIso);
+            if (Number.isFinite(ms) && ms < oldestAsOfMs) oldestAsOfMs = ms;
+          }
         } else {
           venuesFailed.push(v);
+          const status = (res.reason as { status?: number } | undefined)?.status;
+          if (status === 429) rateLimitedVenues.push(v);
         }
       });
       pools.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
+      const isStale = staleVenues.length > 0;
+      const asOfIso = Number.isFinite(oldestAsOfMs) ? new Date(oldestAsOfMs).toISOString() : new Date().toISOString();
       return edgeJsonResponse(
         {
           ok: venuesOk.length > 0,
           venuesOk,
           venuesFailed,
+          staleVenues,
+          rateLimitedVenues,
+          stale: isStale,
+          rateLimited: rateLimitedVenues.length > 0,
           pools: pools.slice(0, 80),
-          asOfIso: new Date().toISOString(),
+          asOfIso,
         },
         venuesOk.length > 0 ? 200 : 502,
         originHeader,
-        'public, max-age=120, s-maxage=120',
+        isStale ? 'public, max-age=20, s-maxage=20' : 'public, max-age=120, s-maxage=120',
+        {
+          ...(isStale ? { 'X-Glacier-Stale': '1' } : {}),
+          'X-Glacier-As-Of': asOfIso,
+          ...(rateLimitedVenues.length > 0 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+        },
       );
     }
 
@@ -2821,7 +3721,7 @@ export default {
         const upstream = isCoinLookup
           ? `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(q)}`
           : `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(q)}`;
-        return await cachedUpstreamJson(keyUrl, upstream, originHeader, 10);
+        return await cachedCoalescedUpstreamJson(keyUrl, upstream, originHeader, 15, {}, env);
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);

@@ -2,7 +2,6 @@ import React from 'react';
 import { Activity, AlertTriangle, Layers, RefreshCw } from 'lucide-react';
 import {
   computeMarginLiquidationLevels,
-  fetchDeepBookMarginStatesLive,
   fetchDeepBookOnChainLiquidationRatioLive,
   fetchDeepBookPoolsLive,
   formatTokenPriceUsd,
@@ -25,16 +24,57 @@ import {
 
 const DEFAULT_MARGIN_PAIRS = ['SUI_USDC', 'DEEP_USDC', 'WAL_USDC', 'XBTC_USDC'] as const;
 
-async function fetchJsonWithEdgeFallback<T>(edgePath: string, directUrl: string, init?: RequestInit): Promise<T> {
+type FeedFetchResult<T> = {
+  data: T;
+  stale: boolean;
+  asOfIso: string | null;
+  rateLimited: boolean;
+  usedBackup: boolean;
+};
+
+function formatCachedAgeShort(iso?: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  return `${Math.floor(mins / 60)}h ago`;
+}
+
+async function fetchJsonWithEdgeFallback<T>(edgePath: string, directUrl: string, init?: RequestInit): Promise<FeedFetchResult<T>> {
+  let edgeRateLimited = false;
   try {
-    const r = await fetch(edgePath);
-    if (r.ok) return (await r.json()) as T;
+    const r = await fetch(edgePath, init);
+    if (r.status === 429) {
+      edgeRateLimited = true;
+    } else if (r.ok) {
+      const data = (await r.json()) as T;
+      const bodyRec = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+      return {
+        data,
+        stale: r.headers.get('X-Glacier-Stale') === '1' || bodyRec?.stale === true,
+        asOfIso: r.headers.get('X-Glacier-As-Of') || (typeof bodyRec?.asOfIso === 'string' ? bodyRec.asOfIso : null),
+        rateLimited: bodyRec?.rateLimited === true,
+        usedBackup: false,
+      };
+    }
   } catch {
     // Dev server without Worker proxy falls back directly to public HTTPS endpoint
   }
+  if (edgeRateLimited) {
+    throw new Error('HTTP 429 rate-limited');
+  }
   const res = await fetch(directUrl, init);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as T;
+  return {
+    data: (await res.json()) as T,
+    stale: false,
+    asOfIso: new Date().toISOString(),
+    rateLimited: false,
+    usedBackup: true,
+  };
 }
 
 export const LiquidationIntelPanel: React.FC = () => {
@@ -46,6 +86,15 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [oiHistoryStorage, setOiHistoryStorage] = React.useState<string>('unbound');
   const [busy, setBusy] = React.useState<boolean>(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [anyRateLimited, setAnyRateLimited] = React.useState<boolean>(false);
+  const [staleFeeds, setStaleFeeds] = React.useState<Array<{ label: string; asOfIso: string | null }>>([]);
+  const [backupFeeds, setBackupFeeds] = React.useState<string[]>([]);
+  const [marginStatus, setMarginStatus] = React.useState<'idle' | 'ok' | 'rate_limited' | 'error'>('idle');
+  const [naviStatus, setNaviStatus] = React.useState<'idle' | 'ok' | 'rate_limited' | 'error'>('idle');
+  const [aftermathStatus, setAftermathStatus] = React.useState<'idle' | 'ok' | 'rate_limited' | 'error'>('idle');
+  const [scallopRateLimited, setScallopRateLimited] = React.useState<boolean>(false);
+  const [scallopStaleIso, setScallopStaleIso] = React.useState<string | null>(null);
+  const refreshSeqRef = React.useRef<number>(0);
 
   const [poolIdByName, setPoolIdByName] = React.useState<Record<string, string>>({});
   const [marginStates, setMarginStates] = React.useState<DeepBookMarginPositionState[]>([]);
@@ -79,21 +128,28 @@ export const LiquidationIntelPanel: React.FC = () => {
   const [updatedAt, setUpdatedAt] = React.useState<string | null>(null);
 
   const refresh = React.useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     setBusy(true);
     setError(null);
+    const nextStale: Array<{ label: string; asOfIso: string | null }> = [];
+    const nextBackup: string[] = [];
+    let rlHit = false;
     try {
       const [poolsRaw, marginRes, scallopRes, naviRes, summaryRes, suilendEdgeRes, tvlCliffsEdgeRes, aftermathRes] = await Promise.allSettled([
         fetchDeepBookPoolsLive('mainnet'),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/deepbook-margin?maxRiskRatio=100',
           'https://deepbook-indexer.mainnet.mystenlabs.com/margin_manager_states?max_risk_ratio=100',
-        ).catch(() => fetchDeepBookMarginStatesLive({ network: 'mainnet', maxRiskRatio: 100 })),
+        ),
         fetch('/api/edge/intel/scallop-market').then(async (r) => {
-          const json = (await r.json()) as Record<string, unknown>;
-          if (!r.ok || json.rateLimited) {
-            return { rateLimited: true, fallback: json.fallback ?? null };
+          const hdrStale = r.headers.get('X-Glacier-Stale') === '1';
+          const hdrAsOf = r.headers.get('X-Glacier-As-Of');
+          const json = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+          if (r.status === 429 || json.rateLimited) {
+            return { rateLimited: true, fallback: json.fallback ?? null, stale: hdrStale, asOfIso: hdrAsOf };
           }
-          return json;
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return { ...json, stale: hdrStale || json.stale === true, asOfIso: hdrAsOf || (typeof json.asOfIso === 'string' ? json.asOfIso : null) };
         }),
         fetchJsonWithEdgeFallback<unknown>(
           '/api/edge/intel/navi-pools',
@@ -116,8 +172,10 @@ export const LiquidationIntelPanel: React.FC = () => {
           cliffs?: Array<{ name: string; tvlUsd: number; change24hPct: number }>;
         }>('/api/edge/intel/tvl-cliffs', 'https://api.llama.fi/protocols'),
         fetch('/api/edge/intel/perps').then(async (r) => {
+          const hdrStale = r.headers.get('X-Glacier-Stale') === '1';
+          const hdrAsOf = r.headers.get('X-Glacier-As-Of');
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return (await r.json()) as {
+          const data = (await r.json()) as {
             markets?: Array<{
               marketParams?: { baseAssetSymbol?: string; marginRatioInitial?: number; marginRatioMaintenance?: number };
               marketState?: { openInterest?: number };
@@ -125,8 +183,10 @@ export const LiquidationIntelPanel: React.FC = () => {
               estimatedFundingRate?: number;
             }>;
           };
+          return { data, stale: hdrStale, asOfIso: hdrAsOf };
         }),
       ]);
+      if (refreshSeqRef.current !== seq) return;
 
       if (poolsRaw.status === 'fulfilled') {
         const map: Record<string, string> = {};
@@ -136,9 +196,11 @@ export const LiquidationIntelPanel: React.FC = () => {
         setPoolIdByName(map);
       }
 
-      if (summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value)) {
+      if (summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value.data)) {
+        if (summaryRes.value.stale) nextStale.push({ label: 'DeepBook summary', asOfIso: summaryRes.value.asOfIso });
+        if (summaryRes.value.usedBackup) nextBackup.push('DeepBook summary');
         const spots: Record<string, number> = {};
-        for (const s of summaryRes.value) {
+        for (const s of summaryRes.value.data) {
           if (s.trading_pairs && Number(s.last_price) > 0) {
             spots[s.trading_pairs] = Number(s.last_price);
           }
@@ -147,7 +209,9 @@ export const LiquidationIntelPanel: React.FC = () => {
       }
 
       if (marginRes.status === 'fulfilled') {
-        const val = marginRes.value;
+        if (marginRes.value.stale) nextStale.push({ label: 'Margin', asOfIso: marginRes.value.asOfIso });
+        if (marginRes.value.usedBackup) nextBackup.push('DeepBook margin');
+        const val = marginRes.value.data;
         const rows = Array.isArray(val)
           ? val
           : val && typeof val === 'object' && Array.isArray((val as { states?: unknown[] }).states)
@@ -180,11 +244,30 @@ export const LiquidationIntelPanel: React.FC = () => {
           })
           .filter((s) => Boolean(s.marginManagerId));
         setMarginStates(normalized);
+        setMarginStatus('ok');
+      } else {
+        const isRl = /429|rate.?limit/i.test(String(marginRes.reason ?? ''));
+        if (isRl) rlHit = true;
+        setMarginStatus(isRl ? 'rate_limited' : 'error');
       }
 
       if (scallopRes.status === 'fulfilled') {
-        const sVal = scallopRes.value as { rateLimited?: boolean; source?: string; fallback?: { tvlUsd?: number; borrowedUsd?: number } | null };
+        const sVal = scallopRes.value as {
+          rateLimited?: boolean;
+          source?: string;
+          stale?: boolean;
+          asOfIso?: string | null;
+          fallback?: { tvlUsd?: number; borrowedUsd?: number } | null;
+        };
+        if (sVal?.stale) {
+          setScallopStaleIso(sVal.asOfIso ?? null);
+          nextStale.push({ label: 'Scallop', asOfIso: sVal.asOfIso ?? null });
+        } else {
+          setScallopStaleIso(null);
+        }
         if (sVal?.rateLimited) {
+          rlHit = true;
+          setScallopRateLimited(true);
           setScallopPools([]);
           setScallopSource('defillama_fallback');
           const fbTvl = Number(sVal.fallback?.tvlUsd ?? 0) || 0;
@@ -192,28 +275,52 @@ export const LiquidationIntelPanel: React.FC = () => {
           if (fbTvl > 0) {
             setScallopTvlUsd(fbTvl);
             setScallopFallback({ tvlUsd: fbTvl, borrowedUsd: fbBorrow });
+            nextBackup.push('Scallop (DefiLlama)');
           } else {
             setScallopFallback(null);
           }
         } else {
+          setScallopRateLimited(false);
           const parsed = parseScallopMarketRisk(scallopRes.value);
           setScallopPools(parsed.pools);
           setScallopTvlUsd(parsed.totalTvlUsd);
           setScallopSource(typeof sVal?.source === 'string' ? sVal.source : 'scallop_rest');
           setScallopFallback(null);
         }
+      } else {
+        const isRl = /429|rate.?limit/i.test(String(scallopRes.reason ?? ''));
+        if (isRl) {
+          rlHit = true;
+          setScallopRateLimited(true);
+        }
       }
 
       if (naviRes.status === 'fulfilled') {
+        if (naviRes.value.stale) nextStale.push({ label: 'NAVI', asOfIso: naviRes.value.asOfIso });
+        if (naviRes.value.usedBackup) nextBackup.push('NAVI');
         setNaviPools(
-          parseNaviPoolsRisk(naviRes.value)
+          parseNaviPoolsRisk(naviRes.value.data)
             .filter((p) => p.totalSupplyUsd > 0 || p.totalSupply > 0 || p.ltv > 0)
-            .sort((a, b) => b.totalSupplyUsd - a.totalSupplyUsd || b.totalSupply - a.totalSupply),
+            .sort((a, b) => {
+              const aSup = a.totalSupplyUsd > 0 ? a.totalSupplyUsd : null;
+              const bSup = b.totalSupplyUsd > 0 ? b.totalSupplyUsd : null;
+              if (aSup !== null && bSup !== null && bSup !== aSup) return bSup - aSup;
+              if (aSup !== null && bSup === null) return -1;
+              if (aSup === null && bSup !== null) return 1;
+              return b.totalSupply - a.totalSupply;
+            }),
         );
+        setNaviStatus('ok');
+      } else {
+        const isRl = /429|rate.?limit/i.test(String(naviRes.reason ?? ''));
+        if (isRl) rlHit = true;
+        setNaviStatus(isRl ? 'rate_limited' : 'error');
       }
 
       if (suilendEdgeRes.status === 'fulfilled') {
-        const d = suilendEdgeRes.value;
+        if (suilendEdgeRes.value.stale) nextStale.push({ label: 'Suilend', asOfIso: suilendEdgeRes.value.asOfIso });
+        if (suilendEdgeRes.value.usedBackup) nextBackup.push('Suilend');
+        const d = suilendEdgeRes.value.data;
         if (typeof d.tvlUsd === 'number') {
           setSuilendInfo({
             tvlUsd: d.tvlUsd,
@@ -233,7 +340,7 @@ export const LiquidationIntelPanel: React.FC = () => {
       }
 
       if (tvlCliffsEdgeRes.status === 'fulfilled') {
-        const val = tvlCliffsEdgeRes.value as unknown;
+        const val = tvlCliffsEdgeRes.value.data as unknown;
         if (val && typeof val === 'object' && Array.isArray((val as { cliffs?: unknown[] }).cliffs)) {
           setTvlCliffAlerts((val as { cliffs: Array<{ name: string; tvlUsd: number; change24hPct: number }> }).cliffs.slice(0, 4));
         } else if (Array.isArray(val)) {
@@ -259,8 +366,9 @@ export const LiquidationIntelPanel: React.FC = () => {
         }
       }
 
-      if (aftermathRes.status === 'fulfilled' && Array.isArray(aftermathRes.value?.markets)) {
-        const all = aftermathRes.value.markets;
+      if (aftermathRes.status === 'fulfilled' && Array.isArray(aftermathRes.value.data?.markets)) {
+        if (aftermathRes.value.stale) nextStale.push({ label: 'Aftermath Perps', asOfIso: aftermathRes.value.asOfIso });
+        const all = aftermathRes.value.data.markets;
         setAftermathTotalMarkets(all.length);
         const parsed = all
           .map((m) => {
@@ -298,29 +406,51 @@ export const LiquidationIntelPanel: React.FC = () => {
             };
           })
           .filter((m) => Boolean(m.symbol) && m.indexPrice > 0)
-          .sort((a, b) => b.openInterestUsd - a.openInterestUsd)
+          .sort((a, b) => {
+            const aOi = a.openInterestUsd > 0 ? a.openInterestUsd : null;
+            const bOi = b.openInterestUsd > 0 ? b.openInterestUsd : null;
+            if (aOi !== null && bOi !== null) return bOi - aOi;
+            if (aOi !== null) return -1;
+            if (bOi !== null) return 1;
+            return a.symbol.localeCompare(b.symbol);
+          })
           .slice(0, 10);
         setAftermathPerps(parsed);
+        setAftermathStatus('ok');
+      } else if (aftermathRes.status === 'rejected') {
+        const isRl = /429|rate.?limit/i.test(String(aftermathRes.reason ?? ''));
+        if (isRl) rlHit = true;
+        setAftermathStatus(isRl ? 'rate_limited' : 'error');
       }
 
+      setAnyRateLimited(rlHit);
+      setStaleFeeds(nextStale);
+      setBackupFeeds(nextBackup);
+
       if (marginRes.status === 'rejected' && scallopRes.status === 'rejected' && naviRes.status === 'rejected') {
-        setError('Live margin and lending feeds did not respond right now.');
+        setError(rlHit ? 'Rate-limited — retrying shortly.' : 'Live margin and lending feeds did not respond right now.');
       } else {
         setUpdatedAt(new Date().toLocaleTimeString());
       }
     } finally {
-      setBusy(false);
+      if (refreshSeqRef.current === seq) setBusy(false);
     }
   }, []);
 
   React.useEffect(() => {
     void refresh();
+    return () => {
+      refreshSeqRef.current += 1;
+    };
+  }, [refresh]);
+
+  React.useEffect(() => {
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void refresh();
-    }, 30_000);
+    }, anyRateLimited ? 60_000 : 30_000);
     return () => window.clearInterval(id);
-  }, [refresh]);
+  }, [refresh, anyRateLimited]);
 
   React.useEffect(() => {
     let active = true;
@@ -480,16 +610,16 @@ export const LiquidationIntelPanel: React.FC = () => {
           </span>
           <span style={{ color: 'var(--text-muted)' }}>
             {oiHistoryPoints.length > 0
-              ? `Rolling OI history: ${oiHistoryPoints.length} KV snapshot(s)`
+              ? `Rolling OI history: ${oiHistoryPoints.length} snapshot(s)`
               : oiHistoryStorage === 'kv_backed'
-                ? 'Live Mainnet state · KV Cron accumulating 15m OI snapshots.'
-                : 'Live Mainnet state (bind GLACIER_KV + 15m Cron to record 24h OI history).'}
+                ? 'Live Mainnet state · 15m OI history is accumulating.'
+                : 'Live Mainnet state · 24h OI history activates once KV snapshots are configured.'}
           </span>
         </div>
 
         <label className="tabular-mono flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-primary)' }} title="Stress-test override around DeepBook v3 on-chain MarginRegistry liquidation risk ratio.">
           <span style={{ color: 'var(--text-muted)' }}>
-            What-If R_liq
+            Stress-test R_liq
             {onChainRLiq?.source === 'onchain_margin_registry'
               ? ` (on-chain ${onChainRLiq.ratio.toFixed(2)}×)`
               : ''}
@@ -517,6 +647,28 @@ export const LiquidationIntelPanel: React.FC = () => {
           )}
         </label>
       </div>
+
+      {(staleFeeds.length > 0 || backupFeeds.length > 0 || anyRateLimited) && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-[11px]"
+          style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1px solid var(--line)' }}
+        >
+          {anyRateLimited && <span className="font-semibold">Rate-limited — retrying shortly.</span>}
+          {staleFeeds.map((s) => {
+            const age = formatCachedAgeShort(s.asOfIso);
+            return (
+              <span key={s.label} className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
+                {s.label}: Stale{age ? ` (cached ${age})` : ''}
+              </span>
+            );
+          })}
+          {backupFeeds.length > 0 && (
+            <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+              Backup source active: {backupFeeds.join(', ')}
+            </span>
+          )}
+        </div>
+      )}
 
       {error && (
         <div
@@ -557,7 +709,7 @@ export const LiquidationIntelPanel: React.FC = () => {
               </span>
             </div>
             <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-              Direct on-chain package + keyless DefiLlama TVL feed (public Suilend REST returns 403 RBAC).
+              On-chain Sui package check + DefiLlama TVL (Suilend’s public API is restricted).
             </p>
           </div>
           <div className="tabular-mono flex flex-wrap items-center gap-5 text-[11.5px]">
@@ -584,8 +736,12 @@ export const LiquidationIntelPanel: React.FC = () => {
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Positions Loaded</span>
-          <strong className="tabular-mono text-sm" style={{ color: 'var(--text-primary)' }}>{marginStates.length.toLocaleString()}</strong>
-          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>{pairStates.length} in {selectedPair.replace('_', '/')}</span>
+          <strong className="tabular-mono text-sm" style={{ color: marginStatus === 'ok' ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+            {marginStatus === 'ok' ? marginStates.length.toLocaleString() : marginStatus === 'rate_limited' ? 'Limit' : '—'}
+          </strong>
+          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            {marginStatus === 'ok' ? `${pairStates.length} in ${selectedPair.replace('_', '/')}` : marginStatus === 'rate_limited' ? 'Rate-limited' : busy ? 'Loading…' : 'Unavailable'}
+          </span>
         </div>
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Spot Mid</span>
@@ -596,13 +752,21 @@ export const LiquidationIntelPanel: React.FC = () => {
         </div>
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Long Debt at Risk</span>
-          <strong className="tabular-mono text-sm" style={{ color: 'var(--ok)' }}>{formatUsdCompact(liqModel.longNotionalUsd)}</strong>
-          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>{liqModel.longCount} long position(s)</span>
+          <strong className="tabular-mono text-sm" style={{ color: marginStatus === 'ok' && activeQuotePriceValid ? 'var(--ok)' : 'var(--text-muted)' }}>
+            {marginStatus === 'ok' && activeQuotePriceValid ? formatUsdCompact(liqModel.longNotionalUsd) : '—'}
+          </strong>
+          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            {marginStatus === 'ok' && activeQuotePriceValid ? `${liqModel.longCount} long position(s)` : 'Awaiting live data'}
+          </span>
         </div>
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Short Debt at Risk</span>
-          <strong className="tabular-mono text-sm" style={{ color: 'var(--danger)' }}>{formatUsdCompact(liqModel.shortNotionalUsd)}</strong>
-          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>{liqModel.shortCount} short position(s)</span>
+          <strong className="tabular-mono text-sm" style={{ color: marginStatus === 'ok' && activeQuotePriceValid ? 'var(--danger)' : 'var(--text-muted)' }}>
+            {marginStatus === 'ok' && activeQuotePriceValid ? formatUsdCompact(liqModel.shortNotionalUsd) : '—'}
+          </strong>
+          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>
+            {marginStatus === 'ok' && activeQuotePriceValid ? `${liqModel.shortCount} short position(s)` : 'Awaiting live data'}
+          </span>
         </div>
       </div>
 
@@ -645,20 +809,35 @@ export const LiquidationIntelPanel: React.FC = () => {
                 : 'No non-dust leveraged positions matched this pair.'}
           </p>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2 sm:space-y-1.5">
             {displayedBuckets.slice(0, 12).map((b) => {
               const pct = Math.max(4, Math.min(100, (b.totalNotionalUsd / maxBucketUsd) * 100));
               const isLong = b.side === 'long';
               const distPct = activeSpot > 0 ? ((b.priceLevel - activeSpot) / activeSpot) * 100 : null;
               return (
-                <div key={`${b.side}-${b.priceLevel}`} className="tabular-mono grid grid-cols-[76px_54px_1fr_84px_56px] items-center gap-2 text-[11px]">
-                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {formatTokenPriceUsd(b.priceLevel)}
-                  </span>
-                  <span className="text-[10px] font-medium uppercase" style={{ color: isLong ? 'var(--ok)' : 'var(--danger)' }}>
-                    {b.side}
-                  </span>
-                  <div className="h-2.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-inset)' }}>
+                <div
+                  key={`${b.side}-${b.priceLevel}`}
+                  className="tabular-mono flex flex-col gap-1 text-[11px] sm:grid sm:grid-cols-[76px_54px_1fr_84px_56px] sm:items-center sm:gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2 sm:contents">
+                    <div className="flex items-center gap-2 sm:contents">
+                      <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {formatTokenPriceUsd(b.priceLevel)}
+                      </span>
+                      <span className="text-[10px] font-medium uppercase" style={{ color: isLong ? 'var(--ok)' : 'var(--danger)' }}>
+                        {b.side}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 sm:hidden">
+                      <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {formatUsdCompact(b.totalNotionalUsd)}
+                      </span>
+                      <span className="min-w-[36px] text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {distPct !== null ? `${distPct >= 0 ? '+' : ''}${distPct.toFixed(0)}%` : `${b.positionCount}pos`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full sm:h-2.5" style={{ background: 'var(--surface-inset)' }}>
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{
@@ -668,10 +847,10 @@ export const LiquidationIntelPanel: React.FC = () => {
                       }}
                     />
                   </div>
-                  <span className="text-right font-medium" style={{ color: 'var(--text-primary)' }}>
+                  <span className="hidden text-right font-medium sm:inline" style={{ color: 'var(--text-primary)' }}>
                     {formatUsdCompact(b.totalNotionalUsd)}
                   </span>
-                  <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="hidden text-right text-[10px] sm:inline" style={{ color: 'var(--text-muted)' }}>
                     {distPct !== null ? `${distPct >= 0 ? '+' : ''}${distPct.toFixed(0)}%` : `${b.positionCount}pos`}
                   </span>
                 </div>
@@ -703,12 +882,18 @@ export const LiquidationIntelPanel: React.FC = () => {
       {/* Live Scallop Protocol + NAVI Lending Risk */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-lg p-3.5" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-              <Activity className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              Scallop Lending &amp; Borrow Risk
-              <span className="rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                {scallopSource === 'sui_graphql_onchain' ? 'On-Chain GraphQL' : scallopSource === 'defillama_fallback' ? 'DefiLlama' : 'Live'}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <Activity className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>Scallop Lending &amp; Borrow Risk</span>
+              <span className="shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: scallopStaleIso ? 'var(--warn-bg)' : 'var(--accent-soft)', color: scallopStaleIso ? 'var(--warn)' : 'var(--accent)' }}>
+                {scallopSource === 'sui_graphql_onchain'
+                  ? 'On-Chain GraphQL'
+                  : scallopSource === 'defillama_fallback'
+                    ? 'Backup source active'
+                    : scallopStaleIso
+                      ? `Stale${formatCachedAgeShort(scallopStaleIso) ? ` (${formatCachedAgeShort(scallopStaleIso)})` : ''}`
+                      : 'Live'}
               </span>
             </h4>
             <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
@@ -719,7 +904,7 @@ export const LiquidationIntelPanel: React.FC = () => {
             scallopFallback ? (
               <div className="space-y-1.5 py-2 text-[11px]">
                 <p style={{ color: 'var(--warn)' }}>
-                  Scallop reserve API rate-limited (HTTP 429) — showing live DefiLlama aggregate fallback.
+                  Scallop reserve API rate-limited — retrying shortly. Showing DefiLlama backup totals.
                 </p>
                 <div className="tabular-mono flex flex-wrap gap-4" style={{ color: 'var(--text-primary)' }}>
                   <span>TVL: <strong>{formatUsdCompact(scallopFallback.tvlUsd)}</strong></span>
@@ -729,8 +914,12 @@ export const LiquidationIntelPanel: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {busy ? 'Loading Scallop market risk…' : 'Scallop feed unavailable right now.'}
+              <p className="py-3 text-[11px]" style={{ color: scallopRateLimited ? 'var(--warn)' : 'var(--text-muted)' }}>
+                {busy
+                  ? 'Loading Scallop market risk…'
+                  : scallopRateLimited
+                    ? 'Rate-limited — retrying shortly.'
+                    : 'Scallop feed unavailable right now.'}
               </p>
             )
           ) : (
@@ -741,11 +930,11 @@ export const LiquidationIntelPanel: React.FC = () => {
                   <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
                     {m.supplyUsd > 0 ? formatUsdCompact(m.supplyUsd) : '—'}
                   </span>
-                  <span className="text-right" style={{ color: m.utilizationPct >= 80 ? 'var(--danger)' : m.utilizationPct >= 60 ? 'var(--warn)' : 'var(--ok)' }}>
-                    {m.utilizationPct.toFixed(1)}%
+                  <span className="text-right" style={{ color: !Number.isFinite(m.utilizationPct) ? 'var(--text-muted)' : m.utilizationPct >= 80 ? 'var(--danger)' : m.utilizationPct >= 60 ? 'var(--warn)' : 'var(--ok)' }}>
+                    {Number.isFinite(m.utilizationPct) ? `${m.utilizationPct.toFixed(1)}%` : '—'}
                   </span>
                   <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {m.borrowApyPct.toFixed(1)}% APR
+                    {Number.isFinite(m.borrowApyPct) ? `${m.borrowApyPct.toFixed(1)}% APY` : '—'}
                   </span>
                 </div>
               ))}
@@ -761,25 +950,37 @@ export const LiquidationIntelPanel: React.FC = () => {
             <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>LTV · Liq Threshold</span>
           </div>
           {naviPools.length === 0 ? (
-            <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {busy ? 'Loading NAVI reserve parameters…' : 'NAVI reserve feed unavailable.'}
+            <p className="py-3 text-[11px]" style={{ color: naviStatus === 'rate_limited' ? 'var(--warn)' : 'var(--text-muted)' }}>
+              {busy
+                ? 'Loading NAVI reserve parameters…'
+                : naviStatus === 'rate_limited'
+                  ? 'Rate-limited — retrying shortly.'
+                  : 'NAVI reserve feed unavailable.'}
             </p>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
               {naviPools.slice(0, 8).map((p) => (
-                <div key={p.coinType} className="tabular-mono grid grid-cols-[1fr_0.8fr_0.65fr_0.65fr_0.75fr] items-center gap-1.5 py-1.5 text-[11px]">
-                  <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{p.symbol}</span>
-                  <span className="text-right" style={{ color: 'var(--text-primary)' }}>
+                <div
+                  key={p.coinType}
+                  className="tabular-mono grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2.5 gap-y-0.5 py-2 text-[10.5px] sm:grid-cols-[1fr_0.8fr_0.65fr_0.65fr_0.75fr] sm:gap-1.5 sm:py-1.5 sm:text-[11px]"
+                >
+                  <div className="min-w-0 sm:contents">
+                    <span className="block truncate font-medium" style={{ color: 'var(--text-primary)' }}>{p.symbol}</span>
+                    <span className="block text-[9.5px] sm:hidden" style={{ color: 'var(--text-muted)' }}>
+                      {p.totalSupplyUsd > 0 ? formatUsdCompact(p.totalSupplyUsd) : '—'}
+                    </span>
+                  </div>
+                  <span className="hidden text-right sm:inline" style={{ color: 'var(--text-primary)' }}>
                     {p.totalSupplyUsd > 0 ? formatUsdCompact(p.totalSupplyUsd) : '—'}
                   </span>
-                  <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
-                    LTV {(p.ltv > 1 ? p.ltv : p.ltv * 100).toFixed(0)}%
+                  <span className="whitespace-nowrap text-right" style={{ color: 'var(--text-secondary)' }}>
+                    {Number.isFinite(p.ltv) ? `LTV ${(p.ltv > 1 ? p.ltv : p.ltv * 100).toFixed(0)}%` : 'LTV —'}
                   </span>
-                  <span className="text-right" style={{ color: 'var(--warn)' }}>
-                    LT {(p.liquidationThreshold > 1 ? p.liquidationThreshold : p.liquidationThreshold * 100).toFixed(0)}%
+                  <span className="whitespace-nowrap text-right" style={{ color: 'var(--warn)' }}>
+                    {Number.isFinite(p.liquidationThreshold) ? `LT ${(p.liquidationThreshold > 1 ? p.liquidationThreshold : p.liquidationThreshold * 100).toFixed(0)}%` : 'LT —'}
                   </span>
-                  <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    +{(p.liquidationBonus > 1 ? p.liquidationBonus : p.liquidationBonus * 100).toFixed(0)}%
+                  <span className="whitespace-nowrap text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {Number.isFinite(p.liquidationBonus) ? `+${(p.liquidationBonus > 1 ? p.liquidationBonus : p.liquidationBonus * 100).toFixed(0)}%` : '—'}
                   </span>
                 </div>
               ))}
@@ -800,24 +1001,36 @@ export const LiquidationIntelPanel: React.FC = () => {
           </span>
         </div>
         {aftermathPerps.length === 0 ? (
-          <p className="py-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {busy ? 'Loading live Aftermath Perps markets…' : 'Aftermath Perps feed unavailable right now.'}
+          <p className="py-3 text-[11px]" style={{ color: aftermathStatus === 'rate_limited' ? 'var(--warn)' : 'var(--text-muted)' }}>
+            {busy
+              ? 'Loading live Aftermath Perps markets…'
+              : aftermathStatus === 'rate_limited'
+                ? 'Rate-limited — retrying shortly.'
+                : 'Aftermath Perps feed unavailable right now.'}
           </p>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
             {aftermathPerps.map((m) => (
-              <div key={m.symbol} className="tabular-mono grid grid-cols-[1fr_0.85fr_0.85fr_0.8fr_0.75fr] items-center gap-2 py-1.5 text-[11px]">
-                <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{m.symbol}</span>
-                <span className="text-right" style={{ color: 'var(--text-secondary)' }}>
+              <div
+                key={m.symbol}
+                className="tabular-mono grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.85fr)_auto] items-center gap-x-2.5 gap-y-0.5 py-2 text-[10.5px] sm:grid-cols-[1fr_0.85fr_0.85fr_0.8fr_0.75fr] sm:gap-2 sm:py-1.5 sm:text-[11px]"
+              >
+                <div className="min-w-0 sm:contents">
+                  <span className="block truncate font-medium" style={{ color: 'var(--text-primary)' }}>{m.symbol}</span>
+                  <span className="block text-[9.5px] sm:hidden" style={{ color: 'var(--text-secondary)' }}>
+                    {formatTokenPriceUsd(m.indexPrice)} · {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : '—'}
+                  </span>
+                </div>
+                <span className="hidden text-right sm:inline" style={{ color: 'var(--text-secondary)' }}>
                   {formatTokenPriceUsd(m.indexPrice)}
                 </span>
-                <span className="text-right" style={{ color: 'var(--text-primary)' }}>
+                <span className="hidden text-right sm:inline" style={{ color: 'var(--text-primary)' }}>
                   {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : '—'}
                 </span>
-                <span className="text-right text-[10px]" style={{ color: m.fundingPctHr === null ? 'var(--text-muted)' : m.fundingPctHr > 0 ? 'var(--ok)' : m.fundingPctHr < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
+                <span className="whitespace-nowrap text-right text-[10px]" style={{ color: m.fundingPctHr === null ? 'var(--text-muted)' : m.fundingPctHr > 0 ? 'var(--ok)' : m.fundingPctHr < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
                   {m.fundingPctHr === null ? '—' : `${m.fundingPctHr >= 0 ? '+' : ''}${m.fundingPctHr.toFixed(4)}%`}
                 </span>
-                <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="whitespace-nowrap text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
                   {m.maxLeverage > 0 ? `${m.maxLeverage}x` : '—'} / {m.maintMarginPct.toFixed(1)}%
                 </span>
               </div>

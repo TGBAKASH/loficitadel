@@ -51,7 +51,6 @@ export const WalrusArchivePanel: React.FC = () => {
   const setExplode = useCitadelStore((s) => s.setCrystalExplode);
   const artifacts = useCitadelStore((s) => s.artifacts);
   const threats = useCitadelStore((s) => s.threats);
-  const walrusViewMode = useCitadelStore((s) => s.walrusViewMode);
   const setWalrusViewMode = useCitadelStore((s) => s.setWalrusViewMode);
   const setThreats = useCitadelStore((s) => s.setThreats);
   const addThreatCrystal = useCitadelStore((s) => s.addThreatCrystal);
@@ -251,7 +250,10 @@ export const WalrusArchivePanel: React.FC = () => {
   }, [blobId, offlineNodes]);
 
   const handleQuorumVerify = async () => {
-    if (!blobId.trim() || blobId.startsWith('local_') || blobId.startsWith('msn_') || blobId.startsWith('cap_') || blobId.startsWith('pqcap_') || blobId.startsWith('receipt_')) {
+    if (
+      !blobId.trim() ||
+      /^(local_|msn_|cap_|pqcap_|receipt_|quilt_|wat_|thr_)/.test(blobId.trim())
+    ) {
       setVerifyNote('Upload a live file above or paste a real Walrus Blob ID to verify Mainnet quorum.');
       return;
     }
@@ -307,7 +309,7 @@ export const WalrusArchivePanel: React.FC = () => {
         parentBlobId: blobId,
         entropyScore: 0.99,
       });
-      pushToast({ tone: 'success', title: 'PQ Capsule Sealed & Verified', message: 'Protected against harvest-now-decrypt-later.' });
+      pushToast({ tone: 'success', title: 'Encrypted Backup Sealed & Verified', message: 'ML-KEM-768 + AES-256-GCM round-trip check passed.' });
     } catch (err) {
       pushToast({ tone: 'error', title: 'PQ Capsule Error', message: String(err) });
     }
@@ -315,9 +317,9 @@ export const WalrusArchivePanel: React.FC = () => {
 
   const handleSubmitThreatSample = async () => {
     const kp = generateMlDsa65Keypair();
-    const title = `SENTINEL Alert: ${blobId.slice(0, 14)}`;
+    const title = `Sample Alert: ${blobId.slice(0, 14)}`;
     const pkg = '0x0000000000000000000000000000000000000000000000000000000000000000';
-    const summary = 'ML-DSA-65 signed Threat Crystal submitted from Walrus Storage.';
+    const summary = 'ML-DSA-65 signed sample safety alert submitted from Walrus Storage.';
     const digest = await sha256HexAsync(utf8ToBytes(`${pkg}:denycap_freeze:${title}:${summary}`));
     const sig = signMlDsa65(utf8ToBytes(digest), kp.secretKey);
     const sigB64 = bytesToBase64(sig);
@@ -351,7 +353,7 @@ export const WalrusArchivePanel: React.FC = () => {
       signerPubKeyB64: kp.publicKeyB64,
       network: networkMode,
     });
-    pushToast({ tone: 'warning', title: 'Threat Crystal Published', message: 'Signed with ML-DSA-65 & added to constellation.' });
+    pushToast({ tone: 'warning', title: 'Sample Alert Submitted', message: 'Signed with ML-DSA-65 and added to the feed.' });
   };
 
   const sealPreview = React.useMemo(
@@ -360,18 +362,22 @@ export const WalrusArchivePanel: React.FC = () => {
   );
 
   const handleEncryptDemo = async () => {
+    if (passphrase.trim().length < 6) {
+      pushToast({ tone: 'warning', title: 'Passphrase Too Short', message: 'Enter at least 6 characters to encrypt this local backup.' });
+      return;
+    }
     try {
-      const sample = new TextEncoder().encode(`Private Glacier capsule for ${blobId}`);
+      const sample = new TextEncoder().encode(`Private Glacier archive for ${blobId}`);
       const env = await encryptCapsule(sample, passphrase, { originalName: 'audit-note.txt' });
       setCapsuleDigest(env.header.ciphertextSha256.slice(0, 18));
       pinArtifact({
         blobId: `cap_${env.header.ciphertextSha256.slice(0, 22)}`,
-        title: 'Encrypted Private Capsule',
+        title: 'Encrypted Private Backup',
         kind: 'capsule',
         parentBlobId: blobId,
         entropyScore: 0.96,
       });
-      pushToast({ tone: 'success', title: 'AES-256-GCM Capsule Sealed', message: 'Zero server key custody — added to DAG.' });
+      pushToast({ tone: 'success', title: 'AES-256-GCM Backup Sealed', message: 'Encrypted locally — your passphrase never leaves this browser.' });
     } catch (err) {
       pushToast({ tone: 'error', title: 'Encryption Failed', message: String(err) });
     }
@@ -380,18 +386,28 @@ export const WalrusArchivePanel: React.FC = () => {
   return (
     <div className="pointer-events-auto flex w-full max-w-full flex-col gap-3 pr-0.5 sm:pr-1">
       <FrostPanel
-        eyebrow="WALRUS RED STUFF · THREAT CONSTELLATION"
+        eyebrow="WALRUS STORAGE · SAFETY ALERTS"
         title={translate(locale, 'walrus.title')}
         subtitle={translate(locale, 'walrus.subtitle')}
         variant="elevated"
-        action={<TruthBadge origin={tab === 'capsule' ? 'CLIENT_REAL_CRYPTO' : walrusOrigin} />}
+        action={
+          <TruthBadge
+            origin={
+              tab === 'capsule'
+                ? 'CLIENT_REAL_CRYPTO'
+                : tab === 'redstuff' || tab === 'quilt'
+                  ? 'LOCAL_SANDBOX'
+                  : walrusOrigin
+            }
+          />
+        }
       >
-        <div className="mb-3 flex gap-1 overflow-x-auto rounded-[4px] border p-1" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+        <div className="mb-3 flex flex-wrap gap-1 rounded-[4px] border p-1" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           {([
-            ['crystal', 'Crystal'],
-            ['redstuff', 'Red Stuff'],
-            ['quilt', 'Quilt'],
-            ['threats', `Threats (${threats.length})`],
+            ['crystal', 'Verify Blob'],
+            ['redstuff', 'Recovery Test'],
+            ['quilt', 'Bundle'],
+            ['threats', `Safety Alerts (${threats.length})`],
             ['capsule', 'PQ Capsule'],
           ] as const).map(([k, label]) => (
             <button
@@ -409,7 +425,7 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'crystal' && (
           <div className="space-y-3">
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 value={draftId}
                 onChange={(e) => setDraftId(e.target.value)}
@@ -417,58 +433,60 @@ export const WalrusArchivePanel: React.FC = () => {
                 className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-3 py-2 text-[11px] outline-none"
                 style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}
               />
-              <button
-                type="button"
-                onClick={() => void handleQuorumVerify()}
-                className="btn-secondary shrink-0 rounded-[4px] px-2.5 py-2 text-[11px] font-medium"
-                title="Cross-check SHA-256 across 2 independent Walrus aggregators"
-              >
-                Quorum
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const id = draftId.trim();
-                  if (!/^[A-Za-z0-9_-]{16,128}$/.test(id)) {
-                    pushToast({ tone: 'warning', title: 'Invalid Blob ID', message: 'Use 16-128 base64url chars.' });
-                    return;
-                  }
-                  setBlobId(id);
-                  if (networkMode !== 'sandbox') {
-                    const live = await fetchLiveWalrusBlob(id, networkMode);
-                    if (live?.live) {
-                      setDataOrigin('walrus', live.dataOrigin);
-                      setLiveWalrusMsg(`${live.dataOrigin} · ${live.sizeBytes}B · ${live.latencyMs}ms`);
-                      pushToast({ tone: 'success', title: 'Live Walrus Blob Fetched', message: `${live.sizeBytes}B verified.` });
+              <div className="flex gap-2 sm:contents">
+                <button
+                  type="button"
+                  onClick={() => void handleQuorumVerify()}
+                  className="btn-secondary flex-1 shrink-0 rounded-[4px] px-2.5 py-2 text-[11px] font-medium sm:flex-none"
+                  title="Cross-check SHA-256 across 2 independent Walrus aggregators"
+                >
+                  Quorum
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = draftId.trim();
+                    if (!/^[A-Za-z0-9_-]{16,128}$/.test(id)) {
+                      pushToast({ tone: 'warning', title: 'Invalid Blob ID', message: 'Use 16-128 base64url chars.' });
                       return;
                     }
-                  }
-                  setDataOrigin('walrus', 'LOCAL_SANDBOX');
-                  setLiveWalrusMsg('Receipt compiled locally (offline mode).');
-                  pushToast({ tone: 'success', title: 'Walrus Proof Loaded', message: id.slice(0, 18) });
-                }}
-                className="btn-primary rounded-[4px] px-3 py-2 text-xs font-medium"
-              >
-                Load
-              </button>
+                    setBlobId(id);
+                    if (networkMode !== 'sandbox') {
+                      const live = await fetchLiveWalrusBlob(id, networkMode);
+                      if (live?.live) {
+                        setDataOrigin('walrus', live.dataOrigin);
+                        setLiveWalrusMsg(`${live.dataOrigin} · ${live.sizeBytes}B · ${live.latencyMs}ms`);
+                        pushToast({ tone: 'success', title: 'Live Walrus Blob Fetched', message: `${live.sizeBytes}B verified.` });
+                        return;
+                      }
+                    }
+                    setDataOrigin('walrus', 'LOCAL_SANDBOX');
+                    setLiveWalrusMsg('Receipt compiled locally (offline mode).');
+                    pushToast({ tone: 'success', title: 'Walrus Proof Loaded', message: id.slice(0, 18) });
+                  }}
+                  className="btn-primary flex-1 rounded-[4px] px-3 py-2 text-xs font-medium sm:flex-none"
+                >
+                  Load
+                </button>
+              </div>
             </div>
             {liveWalrusMsg && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>{liveWalrusMsg}</p>}
             {verifyNote && <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>{verifyNote}</p>}
             <div className="space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] font-medium uppercase tracking-[0.08em]" style={{ color: 'var(--ok)' }}>
-                  {networkMode === 'mainnet' ? 'Mainnet WAL / Testnet Free Publish' : 'Publish Real Blob (WALRUS_TESTNET_FREE_RELAY)'}
+                  {networkMode === 'mainnet' ? 'Mainnet WAL / Testnet Free Publish' : 'Publish Blob (Testnet — Free)'}
                 </span>
                 <span className="tabular-mono text-[9px]" style={{ color: 'var(--text-muted)' }}>
                   {relayTip?.reachable ? 'Mainnet Relay OK' : 'PUT /v1/blobs'}
                 </span>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-col gap-1.5 sm:flex-row">
                 <input
                   value={uploadText}
                   onChange={(e) => setUploadText(e.target.value)}
                   aria-label="Payload JSON to publish to Walrus Testnet"
-                  className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1 text-[10px] outline-none"
+                  className="tabular-mono min-w-0 flex-1 rounded-[4px] border px-2 py-1.5 text-[10.5px] outline-none sm:py-1 sm:text-[10px]"
                   style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}
                 />
                 {walletAddress && networkMode === 'mainnet' && (
@@ -534,10 +552,10 @@ export const WalrusArchivePanel: React.FC = () => {
             </div>
             <div>
               <div className="mb-1 flex justify-between text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                <span>Shard Recovery Level</span>
+                <span>Shard Separation</span>
                 <span className="tabular-mono" style={{ color: 'var(--accent)' }}>{Math.round(explode * 100)}%</span>
               </div>
-              <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Crystal sliver explosion amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-full" style={{ accentColor: 'var(--accent)' }} />
+              <input type="range" min={0} max={1} step={0.02} value={explode} aria-label="Spread storage shards apart" onChange={(e) => setExplode(Number(e.target.value))} className="w-full" style={{ accentColor: 'var(--accent)' }} />
             </div>
             <SparklineChart
               values={crystal.entropyBuckets64}
@@ -550,7 +568,7 @@ export const WalrusArchivePanel: React.FC = () => {
               onClick={() => setShowCrystalDiff((v) => !v)}
               className="btn-secondary w-full rounded-[4px] py-1.5 text-[10px] font-medium"
             >
-              {showCrystalDiff ? 'Hide v1 → v2 Lineage Diff' : 'Compare v1 → v2 Crystal Diff'}
+              {showCrystalDiff ? 'Hide Baseline Diff' : 'Compare with Baseline'}
             </button>
             {showCrystalDiff && (
               <div className="tabular-mono space-y-1.5 rounded-[4px] border p-2.5 text-[10px]" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
@@ -597,7 +615,7 @@ export const WalrusArchivePanel: React.FC = () => {
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <TelemetryMetric label="Offline Nodes (Simulation)" value={`${offlineNodes.length} / ${matrix.totalNodes}`} accent={matrix.recoverable ? 'gold' : 'rose'} />
-              <TelemetryMetric label="GF(2⁸) Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : undefined} />
+              <TelemetryMetric label="Data Match" value={matrix.verifiedMatch ? 'VERIFIED' : 'LOST'} accent={matrix.verifiedMatch ? 'aqua' : 'rose'} caption={mode === 'pro' ? `${matrix.reconstructedCount} repaired · ${matrix.recoveryStepsMs}ms` : 'Simulation'} />
             </div>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
               <button type="button" onClick={() => applyOutageScenario([0, 1, 2, 7])} className="btn-secondary rounded-[4px] py-1.5 font-medium" style={{ color: 'var(--warn)' }}>
@@ -615,9 +633,9 @@ export const WalrusArchivePanel: React.FC = () => {
 
         {tab === 'quilt' && (
           <div className="space-y-3 text-xs">
-            <p style={{ color: 'var(--text-secondary)' }}>Pack multiple files (audit JSON + Markdown + media) into one SHA-256 verified Walrus Quilt bundle (local simulation).</p>
+            <p style={{ color: 'var(--text-secondary)' }}>Bundle multiple files (JSON, notes, media) into one SHA-256 checked archive package (local simulation).</p>
             <button type="button" onClick={handleSealQuilt} className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[4px] py-2 text-xs font-medium">
-              <Package className="h-4 w-4" /> Pack &amp; Pin Quilt Bundle
+              <Package className="h-4 w-4" /> Pack &amp; Save Bundle
             </button>
             {quiltRoot && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>Root SHA-256: {quiltRoot}…</p>}
           </div>
@@ -626,7 +644,7 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'threats' && (
           <div className="space-y-2 text-xs">
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Crowd-Immune Threat Crystal Constellation ({walrusViewMode.toUpperCase()}) — signed with ML-DSA-65, anti-poison quorum dispute enabled.
+              Community Safety Alerts — signed with ML-DSA-65, with 3-vote dispute review to quarantine false reports.
             </p>
             <button
               type="button"
@@ -634,7 +652,7 @@ export const WalrusArchivePanel: React.FC = () => {
               className="w-full rounded-[4px] border py-1.5 text-[11px] font-medium transition"
               style={{ borderColor: 'var(--danger)', background: 'transparent', color: 'var(--danger)' }}
             >
-              Emit ML-DSA-65 Signed Threat Crystal
+              Submit Signed Sample Alert
             </button>
             <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
               {threats.map((t) => {
@@ -685,16 +703,24 @@ export const WalrusArchivePanel: React.FC = () => {
         {tab === 'capsule' && (
           <div className="space-y-2">
             <p className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-              Upgrade classical AES-256-GCM to real NIST{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>ML-KEM-768 + AES-256-GCM</strong>{' '}
-              (<code className="tabular-mono">.lofi.pqcap</code>) — harvest-now-decrypt-later resistant.
+              Encrypt a local backup with AES-256-GCM and post-quantum key exchange{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>(ML-KEM-768)</strong>{' '}
+              saved as <code className="tabular-mono">.lofi.pqcap</code>.
             </p>
             <button type="button" onClick={() => void handleSealPqCapsule()} className="btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-xs font-medium">
-              <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 PQ Capsule
+              <Lock className="h-3.5 w-3.5" /> Seal &amp; Verify ML-KEM-768 Backup
             </button>
             {pqStatus && <p className="tabular-mono rounded-[4px] border p-2 text-[9px]" style={{ borderColor: 'var(--ok)', background: 'var(--bg)', color: 'var(--ok)' }}>{pqStatus}</p>}
             <div className="flex gap-2">
-              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="min-w-0 flex-1 rounded-[4px] border px-3 py-1.5 text-xs outline-none" style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }} />
+              <input
+                type="password"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                placeholder="Enter passphrase (6+ chars)"
+                aria-label="Encryption passphrase"
+                className="min-w-0 flex-1 rounded-[4px] border px-3 py-1.5 text-xs outline-none"
+                style={{ borderColor: 'var(--line)', background: 'var(--bg)', color: 'var(--text-primary)' }}
+              />
               <button type="button" onClick={() => void handleEncryptDemo()} className="btn-secondary rounded-[4px] px-3 py-1 text-[10px] font-medium">
                 AES-256
               </button>

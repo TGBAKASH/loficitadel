@@ -17,7 +17,7 @@ export interface PublishedPackageRecord {
   readonly txDigest: string | null;
   readonly upgradeCapId: string | null;
   readonly primarySharedObjectId?: string | null;
-  readonly status: 'LIVE_ON_CHAIN' | 'READY_FOR_PUBLISH';
+  readonly status: 'LIVE_ON_CHAIN' | 'READY_FOR_PUBLISH' | 'QUARANTINED_PROTOTYPE';
 }
 
 export interface NetworkDeploymentManifest {
@@ -42,15 +42,15 @@ export const CITADEL_DEPLOYMENTS: Record<'mainnet' | 'testnet', NetworkDeploymen
     deployer: null,
     packages: {
       glacier_guard: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      citadel_core: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      aegis_vault: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      yeti_tribunal: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      deepbook_forge: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      water_steward: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      walrus_oracle: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      yeti_legends: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      glacial_trials: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
-      kiosk_bridge: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
+      citadel_core: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      aegis_vault: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      yeti_tribunal: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      deepbook_forge: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      water_steward: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      walrus_oracle: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      yeti_legends: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      glacial_trials: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
+      kiosk_bridge: { packageId: null, txDigest: null, upgradeCapId: null, status: 'QUARANTINED_PROTOTYPE' },
     },
   },
   testnet: {

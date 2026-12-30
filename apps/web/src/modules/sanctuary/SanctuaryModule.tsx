@@ -1,6 +1,9 @@
 import React from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   Search,
   ShieldCheck,
@@ -132,14 +135,35 @@ interface ScreenerRow {
   isMeme?: boolean;
 }
 
+type InflowStatusExtended =
+  | 'OK'
+  | 'QUIET_ZERO_TRADES'
+  | 'UNINDEXED'
+  | 'RATE_LIMITED'
+  | 'UPSTREAM_ERROR';
+
+type ScreenerInflowEntry = Omit<PoolTradesInflowSnapshot, 'status'> & {
+  status?: InflowStatusExtended;
+  stale?: boolean;
+  asOfIso?: string;
+  error?: string;
+};
+
+type ScreenerSortKey = 'price' | 'change1h' | 'change24h' | 'volume24h' | 'netInflow' | 'liquidity';
+type SortDir = 'asc' | 'desc';
+
+function formatCacheTimestamp(iso?: string, ms?: number): string {
+  const parsed = iso ? Date.parse(iso) : typeof ms === 'number' ? ms : NaN;
+  if (!Number.isFinite(parsed)) return 'earlier snapshot';
+  const d = new Date(parsed);
+  const mins = Math.max(0, Math.round((Date.now() - parsed) / 60_000));
+  return mins < 1 ? `${d.toLocaleTimeString()} (<1m ago)` : `${d.toLocaleTimeString()} (${mins}m ago)`;
+}
+
 /**
- * GLACIER Home (`SanctuaryModule.tsx`) — 4-Elevation Sunlit -> Dusk Arctic Journey.
- *   0m   Sunlit Glacier Ridge : Editorial Serif Masthead + Frameless Sui Omnibar + Interactive 3D Glowing Igloo
- *  -60m  Ice Shelf Spread     : Asymmetric hairline index (Trending & Net Inflow | New Launches & DeepBook Pairs)
- * -130m  Glacial Ledger       : Borderless full-width Sui screener with real coin logos & hover actions
- * -240m  Twilight Fjord Hearth: Smooth daylight -> dusk crossing + aurora + Warm Amber Rent Refund & Verified Contracts
+ * GLACIER Home (`SanctuaryModule.tsx`) — 4-Section Sunlit -> Dusk Arctic Layout.
  */
-export const SanctuaryOverview: React.FC<{
+const SanctuaryOverviewInner: React.FC<{
   onOpen3D?: () => void;
   onOpenTribunal?: () => void;
   isSplitPane?: boolean;
@@ -185,23 +209,35 @@ export const SanctuaryOverview: React.FC<{
   }>>([]);
   const [trendingMode, setTrendingMode] = React.useState<'active' | 'gainers'>('active');
   const [showHiddenNew, setShowHiddenNew] = React.useState(false);
-  const [realInflow, setRealInflow] = React.useState<RealPoolInflowRow[]>([]);
-  const [inflowByPool, setInflowByPool] = React.useState<Map<string, PoolTradesInflowSnapshot>>(() => {
+  const [realInflow, setRealInflow] = React.useState<Array<RealPoolInflowRow & { stale?: boolean; asOfIso?: string }>>([]);
+  const [inflowByPool, setInflowByPool] = React.useState<Map<string, ScreenerInflowEntry>>(() => {
     try {
       const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('glacier-home-inflow-v2') : null;
       if (!raw) return new Map();
-      const parsed = JSON.parse(raw) as { at?: number; entries?: Array<[string, PoolTradesInflowSnapshot]> };
+      const parsed = JSON.parse(raw) as { at?: number; entries?: Array<[string, ScreenerInflowEntry]> };
       if (typeof parsed.at === 'number' && Array.isArray(parsed.entries) && Date.now() - parsed.at < 120_000) {
-        return new Map(parsed.entries);
+        const clean = parsed.entries.filter(([, v]) => {
+          if (!v) return false;
+          if (v.rateLimited || v.status === 'RATE_LIMITED' || v.status === 'UPSTREAM_ERROR') return false;
+          return v.totalTradesSampled > 0 || v.status === 'QUIET_ZERO_TRADES' || v.status === 'UNINDEXED';
+        });
+        return new Map(clean);
       }
     } catch {
       // ignore storage errors
     }
     return new Map();
   });
+  const [inflowFetchState, setInflowFetchState] = React.useState<Map<string, 'loading' | 'rate_limited' | 'unavailable'>>(new Map());
+  const [inflowRetryNonce, setInflowRetryNonce] = React.useState(0);
+  const attemptedInflowRef = React.useRef<Set<string>>(new Set());
+  const inflowByPoolRef = React.useRef<Map<string, ScreenerInflowEntry>>(inflowByPool);
+  inflowByPoolRef.current = inflowByPool;
   const [inflowHydratingPools, setInflowHydratingPools] = React.useState(false);
   const [inflowRateLimited, setInflowRateLimited] = React.useState(false);
   const [inflowLoading, setInflowLoading] = React.useState(true);
+  const [sortKey, setSortKey] = React.useState<ScreenerSortKey | null>(null);
+  const [sortDir, setSortDir] = React.useState<SortDir>('desc');
   const [liveSearchHits, setLiveSearchHits] = React.useState<DeduplicatedDexTokenMatch[]>([]);
   const [searchingLive, setSearchingLive] = React.useState(false);
   const [showInactivePools, setShowInactivePools] = React.useState(false);
@@ -245,12 +281,15 @@ export const SanctuaryOverview: React.FC<{
         setInflowByPool((prev) => {
           const next = new Map(prev);
           for (const r of res.rows) {
+            const ext = r as RealPoolInflowRow & { stale?: boolean; asOfIso?: string };
             next.set(r.poolAddress.toLowerCase(), {
               poolAddress: r.poolAddress.toLowerCase(),
               buyVolumeUsd: r.buyVolumeUsd,
               sellVolumeUsd: r.sellVolumeUsd,
               netInflowUsd: r.netInflowUsd,
               totalTradesSampled: r.totalTradesSampled,
+              stale: ext.stale,
+              asOfIso: ext.asOfIso,
               fetchedAtMs: res.fetchedAtMs,
             });
           }
@@ -630,71 +669,274 @@ export const SanctuaryOverview: React.FC<{
   };
 
   const formatSignedUsd = (val: number): string => {
+    if (!Number.isFinite(val)) return 'Unavailable';
     const abs = Math.abs(val);
     if (abs < 1) return '$0';
     return `${val >= 0 ? '+' : '-'}${formatUsdCompact(abs)}`;
   };
 
-  // Progressive real executed Net Inflow hydration (3-tier Edge batch: Gecko primary -> DeepBook v3 -> Gecko alt pool!)
+  // Progressive real executed Net Flow hydration for ALL visible screener rows (clean batches of 12,
+  // never silently sliced to 12/24!) merging results honestly as each batch resolves.
   React.useEffect(() => {
     if (tableTab === 'pools') return;
-    const missingItems = activeRows
-      .slice(0, 24)
-      .filter((r) => {
-        const p = r.poolAddress?.trim().toLowerCase();
-        return Boolean(p && /^0x[0-9a-f]{16,64}$/.test(p) && !inflowByPool.has(p));
-      })
-      .map((r) => ({
-        poolAddress: r.poolAddress!.trim().toLowerCase(),
-        coinType: r.coinType,
-        symbol: r.symbol,
-      }));
+    const missingItems: Array<{ poolAddress: string; coinType: string; symbol: string }> = [];
+    const seen = new Set<string>();
+    for (const r of activeRows) {
+      const p = r.poolAddress?.trim().toLowerCase();
+      if (!p || !/^0x[0-9a-f]{16,64}$/.test(p) || seen.has(p)) continue;
+      seen.add(p);
+      if (inflowByPool.has(p) || attemptedInflowRef.current.has(p)) continue;
+      missingItems.push({ poolAddress: p, coinType: r.coinType, symbol: r.symbol });
+    }
     if (missingItems.length === 0) return;
+
     const ac = new AbortController();
+    const BATCH_SIZE = 12;
+    const persistEntries = (map: Map<string, ScreenerInflowEntry>) => {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const valid = Array.from(map.entries())
+            .filter(([, v]) => !v.rateLimited && v.status !== 'RATE_LIMITED' && v.status !== 'UPSTREAM_ERROR')
+            .slice(-80);
+          sessionStorage.setItem('glacier-home-inflow-v2', JSON.stringify({ at: Date.now(), entries: valid }));
+        }
+      } catch {
+        // ignore quota errors
+      }
+    };
+
+    for (const item of missingItems) attemptedInflowRef.current.add(item.poolAddress);
+    const settledInEffect = new Set<string>();
     setInflowHydratingPools(true);
-    void fetchPoolInflowBatchDirect(missingItems, {
-      signal: ac.signal,
-      spacingMs: 900,
-      onResolved: (snap) => {
-        if (ac.signal.aborted) return;
-        setInflowByPool((prev) => {
-          const next = new Map(prev);
-          next.set(snap.poolAddress.toLowerCase(), snap);
-          try {
-            if (typeof sessionStorage !== 'undefined') {
-              sessionStorage.setItem(
-                'glacier-home-inflow-v2',
-                JSON.stringify({ at: Date.now(), entries: Array.from(next.entries()).slice(-60) }),
-              );
+    setInflowFetchState((prev) => {
+      const next = new Map(prev);
+      for (const item of missingItems) next.set(item.poolAddress, 'loading');
+      return next;
+    });
+
+    const runBatches = async () => {
+      for (let offset = 0; offset < missingItems.length; offset += BATCH_SIZE) {
+        if (ac.signal.aborted) break;
+        if (offset > 0) {
+          await new Promise((r) => setTimeout(r, 350));
+          if (ac.signal.aborted) break;
+        }
+        const batch = missingItems.slice(offset, offset + BATCH_SIZE);
+        const resolvedInBatch = new Set<string>();
+        let sawRateLimit = false;
+
+        let batchMap: Map<string, PoolTradesInflowSnapshot>;
+        try {
+          batchMap = await fetchPoolInflowBatchDirect(batch, {
+            signal: ac.signal,
+            spacingMs: 900,
+            onResolved: (rawSnap) => {
+              if (ac.signal.aborted) return;
+              const snap = rawSnap as ScreenerInflowEntry;
+              const key = snap.poolAddress.toLowerCase();
+              if (snap.rateLimited || snap.status === 'RATE_LIMITED') {
+                sawRateLimit = true;
+                settledInEffect.add(key);
+                setInflowRateLimited(true);
+                setInflowFetchState((prev) => {
+                  const next = new Map(prev);
+                  next.set(key, 'rate_limited');
+                  return next;
+                });
+                return;
+              }
+              resolvedInBatch.add(key);
+              settledInEffect.add(key);
+              setInflowByPool((prev) => {
+                const next = new Map(prev);
+                next.set(key, snap);
+                persistEntries(next);
+                return next;
+              });
+              setInflowFetchState((prev) => {
+                if (!prev.has(key)) return prev;
+                const next = new Map(prev);
+                next.delete(key);
+                return next;
+              });
+            },
+          });
+        } catch {
+          batchMap = new Map();
+        }
+
+        if (ac.signal.aborted) break;
+
+        // Also ingest any entries returned directly in the Map that might not have fired onResolved
+        const unresolved: string[] = [];
+        for (const item of batch) {
+          const hit = batchMap.get(item.poolAddress) as ScreenerInflowEntry | undefined;
+          if (hit) {
+            if (hit.rateLimited || hit.status === 'RATE_LIMITED') {
+              sawRateLimit = true;
+              settledInEffect.add(item.poolAddress);
+            } else if (!resolvedInBatch.has(item.poolAddress)) {
+              resolvedInBatch.add(item.poolAddress);
+              settledInEffect.add(item.poolAddress);
+              setInflowByPool((prev) => {
+                const next = new Map(prev);
+                next.set(item.poolAddress, hit);
+                persistEntries(next);
+                return next;
+              });
             }
-          } catch {
-            // ignore quota errors
           }
-          return next;
-        });
-      },
-    }).finally(() => {
+          if (!resolvedInBatch.has(item.poolAddress)) {
+            settledInEffect.add(item.poolAddress);
+            unresolved.push(item.poolAddress);
+          }
+        }
+
+        if (sawRateLimit) setInflowRateLimited(true);
+        if (unresolved.length > 0 || resolvedInBatch.size > 0) {
+          setInflowFetchState((prev) => {
+            const next = new Map(prev);
+            for (const key of resolvedInBatch) next.delete(key);
+            for (const key of unresolved) {
+              next.set(key, sawRateLimit ? 'rate_limited' : 'unavailable');
+            }
+            return next;
+          });
+        }
+      }
+    };
+
+    void runBatches().finally(() => {
       if (!ac.signal.aborted) setInflowHydratingPools(false);
     });
-    return () => ac.abort();
-  }, [tableTab, activeRows]);
+
+    return () => {
+      ac.abort();
+      // Only re-queue pools that neither settled nor resolved before abort
+      for (const item of missingItems) {
+        if (!settledInEffect.has(item.poolAddress) && !inflowByPoolRef.current.has(item.poolAddress)) {
+          attemptedInflowRef.current.delete(item.poolAddress);
+        }
+      }
+    };
+  }, [tableTab, activeRows, inflowRetryNonce]);
+
+  const handleRetryMissingInflow = React.useCallback(() => {
+    for (const [pool, st] of inflowFetchState) {
+      if (st === 'rate_limited' || st === 'unavailable') {
+        attemptedInflowRef.current.delete(pool);
+      }
+    }
+    setInflowRateLimited(false);
+    setInflowFetchState((prev) => {
+      const next = new Map(prev);
+      for (const [pool, st] of next) {
+        if (st === 'rate_limited' || st === 'unavailable') next.delete(pool);
+      }
+      return next;
+    });
+    setInflowRetryNonce((n) => n + 1);
+  }, [inflowFetchState]);
+
+  const hasRetryableInflow = React.useMemo(() => {
+    for (const st of inflowFetchState.values()) {
+      if (st === 'rate_limited' || st === 'unavailable') return true;
+    }
+    return false;
+  }, [inflowFetchState]);
 
   const formatPctSmart = (val: number): string => {
+    if (!Number.isFinite(val)) return '—';
     const abs = Math.abs(val);
     const digits = abs < 1 && abs > 0 ? 2 : 1;
     return `${val >= 0 ? '+' : ''}${val.toFixed(digits)}%`;
   };
 
-  // Look up real executed trade-tape inflow strictly by normalized coinType, symbol (DeepBook), OR poolAddress (zero fake formulas!)
+  // Look up real executed trade-tape inflow strictly by verified normalized coinType (zero copycat symbol collision!)
   const realInflowByCoin = React.useMemo(() => {
-    const m = new Map<string, RealPoolInflowRow>();
+    const m = new Map<string, RealPoolInflowRow & { stale?: boolean; asOfIso?: string }>();
     for (const item of realInflow) {
       if (!m.has(item.normalizedCoinType)) m.set(item.normalizedCoinType, item);
-      const symKey = `sym:${item.symbol.trim().toUpperCase()}`;
-      if (!m.has(symKey)) m.set(symKey, item);
     }
     return m;
   }, [realInflow]);
+
+  const resolveInflowForRow = React.useCallback(
+    (row: ScreenerRow): ScreenerInflowEntry | undefined => {
+      const poolSnap = row.poolAddress ? inflowByPool.get(row.poolAddress.toLowerCase()) : undefined;
+      const dbSnap = realInflowByCoin.get(normType(row.coinType));
+      if (poolSnap && poolSnap.totalTradesSampled > 0 && Number.isFinite(poolSnap.netInflowUsd)) {
+        return poolSnap;
+      }
+      if (dbSnap && dbSnap.totalTradesSampled > 0 && Number.isFinite(dbSnap.netInflowUsd)) {
+        return {
+          poolAddress: dbSnap.poolAddress,
+          buyVolumeUsd: dbSnap.buyVolumeUsd,
+          sellVolumeUsd: dbSnap.sellVolumeUsd,
+          netInflowUsd: dbSnap.netInflowUsd,
+          totalTradesSampled: dbSnap.totalTradesSampled,
+          venueSource: dbSnap.dexId === 'deepbook' ? 'deepbook_v3' : 'gecko_primary',
+          status: 'OK',
+          stale: dbSnap.stale,
+          asOfIso: dbSnap.asOfIso,
+          fetchedAtMs: Date.now(),
+        };
+      }
+      return poolSnap;
+    },
+    [inflowByPool, realInflowByCoin],
+  );
+
+  const toggleSort = React.useCallback((key: ScreenerSortKey) => {
+    setSortKey((cur) => {
+      if (cur !== key) {
+        setSortDir('desc');
+        return key;
+      }
+      if (sortDir === 'desc') {
+        setSortDir('asc');
+        return key;
+      }
+      return null;
+    });
+  }, [sortDir]);
+
+  const sortedRows = React.useMemo<ScreenerRow[]>(() => {
+    if (!sortKey) return activeRows;
+    const getVal = (row: ScreenerRow): number | null => {
+      switch (sortKey) {
+        case 'price':
+          return row.priceUsd > 0 && Number.isFinite(row.priceUsd) ? row.priceUsd : null;
+        case 'change1h':
+          return row.priceUsd > 0 && Number.isFinite(row.change1h) ? row.change1h : null;
+        case 'change24h':
+          return row.priceUsd > 0 && Number.isFinite(row.change24h) ? row.change24h : null;
+        case 'volume24h':
+          return row.volume24hUsd > 0 && Number.isFinite(row.volume24hUsd) ? row.volume24hUsd : null;
+        case 'liquidity':
+          return row.liquidityUsd > 0 && Number.isFinite(row.liquidityUsd) ? row.liquidityUsd : null;
+        case 'netInflow': {
+          const snap = resolveInflowForRow(row);
+          if (!snap || snap.totalTradesSampled <= 0) return null;
+          if (snap.rateLimited || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR' || snap.status === 'UNINDEXED' || snap.status === 'QUIET_ZERO_TRADES') {
+            return null;
+          }
+          return Number.isFinite(snap.netInflowUsd) ? snap.netInflowUsd : null;
+        }
+      }
+    };
+    return [...activeRows].sort((a, b) => {
+      const av = getVal(a);
+      const bv = getVal(b);
+      const aMissing = av === null || !Number.isFinite(av);
+      const bMissing = bv === null || !Number.isFinite(bv);
+      if (aMissing && bMissing) return 0;
+      // Missing / null / rate-limited / unindexed / quiet rows ALWAYS sort last in BOTH directions!
+      if (aMissing) return 1;
+      if (bMissing) return -1;
+      return sortDir === 'desc' ? bv - av : av - bv;
+    });
+  }, [activeRows, sortKey, sortDir, resolveInflowForRow]);
 
   const discoveryTrending = React.useMemo<ScreenerRow[]>(() => {
     const clean: ScreenerRow[] =
@@ -778,8 +1020,8 @@ export const SanctuaryOverview: React.FC<{
         id="elevation-ridge"
         className={
           isSplitPane
-            ? 'px-4 py-6 sm:px-6'
-            : 'mx-auto w-full max-w-[1380px] px-4 pb-16 pt-12 sm:px-8 sm:pb-24 sm:pt-16 lg:min-h-[76vh] lg:flex lg:flex-col lg:justify-center lg:px-12'
+            ? 'px-3 py-5 sm:px-6'
+            : 'mx-auto w-full max-w-[1380px] px-3 pb-12 pt-8 sm:px-8 sm:pb-24 sm:pt-16 lg:min-h-[76vh] lg:flex lg:flex-col lg:justify-center lg:px-12'
         }
       >
         <div
@@ -818,8 +1060,8 @@ export const SanctuaryOverview: React.FC<{
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   aria-label="Check any Sui token, wallet, URL, or transaction"
-                  placeholder="Paste Sui coin CA, ticker, 0x wallet, tx hash, or URL"
-                  className="min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none"
+                  placeholder="Paste CA, ticker, or URL"
+                  className="min-w-0 flex-1 bg-transparent py-1.5 text-[13.5px] outline-none sm:text-[14px]"
                   style={{ color: 'var(--text-primary)' }}
                 />
                 <button
@@ -841,9 +1083,6 @@ export const SanctuaryOverview: React.FC<{
                 <button type="button" onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
                   Phish URL
                 </button>
-                <span className="hidden text-[11px] sm:ml-auto sm:inline" style={{ color: 'var(--text-muted)' }}>
-                  Direct Sui GraphQL · 0% rent fee
-                </span>
               </div>
             </form>
 
@@ -907,16 +1146,14 @@ export const SanctuaryOverview: React.FC<{
       {!isSplitPane && (
         <section
           id="elevation-shelf"
-          className="relative mx-auto w-full max-w-[1380px] px-4 py-10 sm:px-8 lg:px-12"
+          className="relative mx-auto w-full max-w-[1380px] px-3 py-8 sm:px-8 sm:py-10 lg:px-12"
         >
           <ScrollReveal>
             <div
               id="elevation-pulse"
-              className="space-y-6 rounded-md p-5 sm:p-7"
+              className="min-w-0 max-w-full space-y-6 rounded-md p-3.5 sm:p-7"
               style={{
                 background: 'var(--surface)',
-                backdropFilter: 'blur(16px)',
-                WebkitBackdropFilter: 'blur(16px)',
                 border: '1px solid var(--line)',
               }}
             >
@@ -925,7 +1162,7 @@ export const SanctuaryOverview: React.FC<{
                 {/* Left: Featured Dual Hairline Columns (Trending + Real Executed Net Inflow) */}
                 <div className="grid grid-cols-1 items-start gap-8 sm:grid-cols-2 sm:gap-10">
                   <SpotlightCard className="self-start space-y-3 py-1">
-                    <div className="flex items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
                       <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
                         Trending
                       </h2>
@@ -991,7 +1228,7 @@ export const SanctuaryOverview: React.FC<{
                   </SpotlightCard>
 
                   <SpotlightCard className="self-start space-y-3 py-1">
-                    <div className="flex items-baseline justify-between border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
                       <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
                         Top Net Inflow
                       </h2>
@@ -1015,7 +1252,7 @@ export const SanctuaryOverview: React.FC<{
                             type="button"
                             onClick={() => inspectTarget(r.coinType, 'mainnet')}
                             onMouseEnter={() => acousticDirector.playHoverTick()}
-                            title={`${r.pairLabel} · Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)} (${r.totalTradesSampled} trades)`}
+                            title={`${r.pairLabel} · Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)} (${r.totalTradesSampled} trades)${r.stale ? ` · Cached ${formatCacheTimestamp(r.asOfIso)}` : ''}`}
                             className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
                           >
                             <span className="flex min-w-0 items-center gap-2.5">
@@ -1023,7 +1260,9 @@ export const SanctuaryOverview: React.FC<{
                               <TokenAvatar symbol={r.symbol} coinType={r.coinType} iconUrl={r.iconUrl} size={22} />
                               <span className="min-w-0">
                                 <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.pairLabel.replace(/\s+\d+(\.\d+)?%$/, '')}</span>
-                                <span className="block truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{r.dexId.replace(/-sui$/i, '')} · {r.totalTradesSampled} trades</span>
+                                <span className="block truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                  {r.dexId.replace(/-sui$/i, '')} · {r.totalTradesSampled} trades{r.stale ? ' · Stale' : ''}
+                                </span>
                               </span>
                             </span>
                             <span className="text-[12px] font-semibold tabular-nums" style={{ color: r.netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
@@ -1036,13 +1275,13 @@ export const SanctuaryOverview: React.FC<{
                   </SpotlightCard>
                 </div>
 
-                {/* Right: Editorial Glacier Ridge Plate + Filtered Active Launches & Volume-Sorted DeepBook Pairs */}
+                {/* Right: Arctic Ridge Image + Filtered Active Launches & Volume-Sorted DeepBook Pairs */}
                 <div className="space-y-7">
                   <ArcticImagePlate
                     src="/arctic/glacier_ridge_dusk.webp"
                     alt="Layered polar glacier mountain ridges in quiet dusk mist"
-                    caption="Svalbard-inspired horizon — daylight clarity down to deep fjord settlement."
-                    meta="68°N · LIVE MAINNET"
+                    caption="Live Sui prices, real pool cash, and contract safety checks."
+                    meta="SUI MAINNET"
                     aspectClass="aspect-video"
                   />
 
@@ -1084,7 +1323,13 @@ export const SanctuaryOverview: React.FC<{
                           onClick={() => {
                             setTableTab('new');
                             setShowHiddenNew(true);
-                            document.getElementById('elevation-table')?.scrollIntoView({ behavior: 'smooth' });
+                            const el = document.getElementById('elevation-table');
+                            const sc = document.getElementById('workspace-scroll-container');
+                            if (el && sc) {
+                              sc.scrollTop = Math.max(0, sc.scrollTop + (el.getBoundingClientRect().top - sc.getBoundingClientRect().top) - 12);
+                            } else {
+                              el?.scrollIntoView({ behavior: 'auto', block: 'start' });
+                            }
                           }}
                           className="text-[10.5px] hover:underline"
                           style={{ color: 'var(--text-muted)' }}
@@ -1140,27 +1385,36 @@ export const SanctuaryOverview: React.FC<{
         id="elevation-table"
         className={
           isSplitPane
-            ? 'space-y-4 px-4 pb-8 sm:px-6'
-            : 'mx-auto w-full max-w-[1380px] px-4 pb-16 pt-8 sm:px-8 lg:px-12'
+            ? 'space-y-4 px-3 pb-8 sm:px-6'
+            : 'mx-auto w-full max-w-[1380px] px-3 pb-14 pt-6 sm:px-8 sm:pb-16 sm:pt-8 lg:px-12'
         }
       >
-        <ScrollReveal variant="scale" delayMs={60}>
-        <div
-          className="glacier-screener-card space-y-5 rounded-md p-5 sm:p-7"
-          style={{
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
-          }}
-        >
-        <IceDivider
-          label="All Sui Coins"
-          elevation={inflowHydratingPools ? 'Updating trade inflow…' : 'Live On-Chain Data'}
-        />
+        <ScrollReveal variant="scale" delayMs={60} className="min-w-0 max-w-full">
+        <div className="glacier-screener-card min-w-0 max-w-full space-y-5 overflow-hidden rounded-md p-3.5 sm:p-7">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <IceDivider
+              label="All Sui Coins"
+              elevation={inflowHydratingPools ? 'Updating trade flow…' : 'Live On-Chain Data'}
+            />
+          </div>
+          {tableTab !== 'pools' && hasRetryableInflow && !inflowHydratingPools && (
+            <button
+              type="button"
+              onClick={handleRetryMissingInflow}
+              className="shrink-0 text-[11px] font-medium hover:underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              Retry flow
+            </button>
+          )}
+        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-3" style={{ borderColor: 'var(--line)' }}>
-          <div className="max-w-full overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 sm:gap-4" style={{ borderColor: 'var(--line)' }}>
+          <div className="min-w-0 max-w-full">
             <SlidingTabs
               variant="underline"
+              wrapOnMobile
               value={tableTab}
               onChange={setTableTab}
               ariaLabel="Sui market screener feeds"
@@ -1191,7 +1445,7 @@ export const SanctuaryOverview: React.FC<{
         </div>
 
         {tableTab === 'pools' ? (
-          <div className="overflow-x-auto">
+          <div className="@container overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--line-strong)', color: 'var(--text-muted)' }}>
@@ -1299,18 +1553,47 @@ export const SanctuaryOverview: React.FC<{
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[13px]">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-[12px] sm:text-[13px]">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--line-strong)', color: 'var(--text-muted)' }}>
-                  <th className="py-3 pl-2 pr-2 text-left text-[10.5px] font-semibold uppercase tracking-[0.1em]">Token</th>
-                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">Price</th>
-                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[640px]:table-cell">1h</th>
-                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[520px]:table-cell">24h</th>
-                  <th className="hidden py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[760px]:table-cell">24h Vol</th>
-                  <th className="hidden py-3 px-2 text-center text-[10.5px] font-semibold uppercase tracking-[0.1em] @min-[840px]:table-cell">Net Inflow</th>
-                  <th className="py-3 px-2 text-right text-[10.5px] font-semibold uppercase tracking-[0.1em]">Liquidity</th>
-                  <th className="py-3 pl-2 pr-2 text-right"><span className="sr-only">Actions</span></th>
+                  <th className="py-3 pl-1.5 pr-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] sm:px-2 sm:text-[10.5px] sm:tracking-[0.1em]">Token</th>
+                  {(
+                    [
+                      { key: 'price', label: 'Price', cls: 'py-3 px-1.5 text-right sm:px-2' },
+                      { key: 'change1h', label: '1h', cls: 'hidden py-3 px-2 text-right @min-[660px]:table-cell' },
+                      { key: 'change24h', label: '24h', cls: 'hidden py-3 px-2 text-right @min-[520px]:table-cell' },
+                      { key: 'volume24h', label: '24h Vol', cls: 'hidden py-3 px-2 text-right @min-[760px]:table-cell' },
+                      { key: 'netInflow', label: 'Net Flow', cls: 'hidden py-3 px-2 text-center @min-[840px]:table-cell', title: 'Sort by real executed buy USD minus sell USD (missing rows always sort last)' },
+                      { key: 'liquidity', label: 'Liquidity', cls: 'py-3 px-1.5 text-right sm:px-2' },
+                    ] as Array<{ key: ScreenerSortKey; label: string; cls: string; title?: string }>
+                  ).map((col) => {
+                    const active = sortKey === col.key;
+                    const ariaSort = active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+                    return (
+                      <th
+                        key={col.key}
+                        aria-sort={ariaSort}
+                        className={`${col.cls} text-[10px] font-semibold uppercase tracking-[0.08em] sm:text-[10.5px] sm:tracking-[0.1em]`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(col.key)}
+                          title={col.title ?? `Sort by ${col.label} (missing rows always sort last)`}
+                          className={`inline-flex items-center gap-1 transition hover:opacity-100 ${col.key === 'netInflow' ? 'justify-center' : 'justify-end'} ${active ? 'opacity-100' : 'opacity-80'}`}
+                          style={{ color: active ? 'var(--accent)' : 'inherit' }}
+                        >
+                          <span>{col.label}</span>
+                          {active ? (
+                            sortDir === 'asc' ? <ArrowUp className="h-3 w-3 shrink-0" /> : <ArrowDown className="h-3 w-3 shrink-0" />
+                          ) : (
+                            <ArrowUpDown className="h-3 w-3 shrink-0 opacity-60" />
+                          )}
+                        </button>
+                      </th>
+                    );
+                  })}
+                  <th className="py-3 pl-1 pr-1.5 text-right sm:pl-2 sm:pr-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -1322,23 +1605,30 @@ export const SanctuaryOverview: React.FC<{
                       </td>
                     </tr>
                   ))
-                ) : activeRows.length === 0 ? (
+                ) : sortedRows.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
                       No Sui pools found for “{filterText || tableTab}”. Try pasting a contract address above.
                     </td>
                   </tr>
                 ) : (
-                  activeRows.map((row) => {
+                  sortedRows.map((row) => {
                     const liqPct =
                       row.liquidityUsd > 0
                         ? Math.max(6, Math.round(Math.sqrt(row.liquidityUsd / maxLiquidity) * 100))
                         : 0;
-                    // Strict match by poolAddress or verified normalized coinType — zero copycat symbol collision!
-                    const matchedInflow =
-                      (row.poolAddress ? inflowByPool.get(row.poolAddress.toLowerCase()) : undefined) ??
-                      realInflowByCoin.get(normType(row.coinType));
-                    const netInflowUsd = matchedInflow ? matchedInflow.netInflowUsd : null;
+                    const poolKey = row.poolAddress?.trim().toLowerCase();
+                    const matchedInflow = resolveInflowForRow(row);
+                    const fetchStatus = poolKey ? inflowFetchState.get(poolKey) : undefined;
+                    const hasNumericInflow = Boolean(
+                      matchedInflow &&
+                        matchedInflow.totalTradesSampled > 0 &&
+                        Number.isFinite(matchedInflow.netInflowUsd) &&
+                        !matchedInflow.rateLimited &&
+                        matchedInflow.status !== 'RATE_LIMITED' &&
+                        matchedInflow.status !== 'UPSTREAM_ERROR',
+                    );
+                    const netInflowUsd = hasNumericInflow ? matchedInflow!.netInflowUsd : null;
                     const usdFlowTotal = matchedInflow ? matchedInflow.buyVolumeUsd + matchedInflow.sellVolumeUsd : 0;
                     const usdBuyPct = usdFlowTotal > 0 ? Math.round((matchedInflow!.buyVolumeUsd / usdFlowTotal) * 100) : 50;
                     const dexLink = buildOfficialDexSwapUrl(row.dexId ?? 'cetus', SUI_COIN_TYPE, row.coinType);
@@ -1350,23 +1640,23 @@ export const SanctuaryOverview: React.FC<{
                         className="row-accent cursor-pointer"
                         style={{ borderBottom: '1px solid var(--line)' }}
                       >
-                        <td className="py-3 pl-2 pr-2">
+                        <td className="py-2.5 pl-1.5 pr-1.5 sm:py-3 sm:px-2">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               inspectTarget(row.coinType, 'mainnet');
                             }}
-                            className="flex items-center gap-3 text-left focus-visible:underline"
+                            className="flex items-center gap-2 text-left focus-visible:underline sm:gap-3"
                           >
-                            <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={28} />
+                            <TokenAvatar symbol={row.symbol} coinType={row.coinType} iconUrl={row.iconUrl} size={24} className="shrink-0" />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                              <div className="flex items-center gap-1.5 sm:gap-2">
+                                <span className="max-w-[74px] truncate font-semibold sm:max-w-none" style={{ color: 'var(--text-primary)' }}>
                                   {row.symbol}
                                 </span>
                                 {row.ageLabel && (
-                                  <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                  <span className="hidden text-[10.5px] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>
                                     {row.ageLabel}
                                   </span>
                                 )}
@@ -1382,14 +1672,14 @@ export const SanctuaryOverview: React.FC<{
                             </div>
                           </button>
                         </td>
-                        <td className="py-3 px-2 text-right">
+                        <td className="py-2.5 px-1.5 text-right sm:py-3 sm:px-2">
                           <TickFlashValue
                             value={row.priceUsd}
                             formatted={row.priceUsd > 0 ? formatTokenPriceUsd(row.priceUsd) : '—'}
-                            className="text-[13px] font-medium !font-sans tabular-nums"
+                            className="text-[11.5px] font-medium !font-sans tabular-nums sm:text-[13px]"
                           />
                         </td>
-                        <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[640px]:table-cell">
+                        <td className="hidden py-3 px-2 text-right text-[12.5px] tabular-nums @min-[660px]:table-cell">
                           <span style={{ color: row.change1h >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                             {formatPctSmart(row.change1h)}
                           </span>
@@ -1403,13 +1693,21 @@ export const SanctuaryOverview: React.FC<{
                           {row.volume24hUsd > 0 ? formatUsdCompact(row.volume24hUsd) : '—'}
                         </td>
                         <td className="hidden py-3 px-2 @min-[840px]:table-cell">
-                          {matchedInflow && matchedInflow.totalTradesSampled > 0 && netInflowUsd !== null ? (
+                          {hasNumericInflow && matchedInflow && netInflowUsd !== null ? (
                             <div
-                              className="mx-auto w-[96px] space-y-1"
-                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})`}
+                              className="mx-auto w-[104px] space-y-1"
+                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})${matchedInflow.stale ? ` · Cached snapshot from ${formatCacheTimestamp(matchedInflow.asOfIso, matchedInflow.fetchedAtMs)}` : ''}`}
                             >
-                              <div className="text-center text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
-                                {formatSignedUsd(netInflowUsd)}
+                              <div className="flex items-center justify-center gap-1 text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
+                                <span>{formatSignedUsd(netInflowUsd)}</span>
+                                {matchedInflow.stale && (
+                                  <span
+                                    className="rounded px-1 text-[9px] font-normal"
+                                    style={{ background: 'var(--surface-inset)', color: 'var(--text-muted)' }}
+                                  >
+                                    Stale
+                                  </span>
+                                )}
                               </div>
                               <div className="bar-grow flex h-1 w-full overflow-hidden" style={{ background: 'var(--surface-inset)' }}>
                                 <div style={{ width: `${usdBuyPct}%`, background: 'var(--hearth-amber)' }} />
@@ -1420,11 +1718,19 @@ export const SanctuaryOverview: React.FC<{
                             <span
                               className="block text-center text-[10.5px]"
                               style={{ color: 'var(--text-muted)' }}
-                              title="0 executed trades in the recent sampling window"
+                              title="Verified 0 executed trades in the recent sampling window"
                             >
                               Quiet
                             </span>
-                          ) : matchedInflow?.status === 'UNINDEXED' ? (
+                          ) : matchedInflow?.rateLimited || matchedInflow?.status === 'RATE_LIMITED' || fetchStatus === 'rate_limited' ? (
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--warn)' }}
+                              title="Rate-limited by upstream API — retrying shortly"
+                            >
+                              Limit
+                            </span>
+                          ) : matchedInflow?.status === 'UNINDEXED' || !row.poolAddress ? (
                             <span
                               className="block text-center text-[10.5px]"
                               style={{ color: 'var(--text-muted)' }}
@@ -1432,16 +1738,30 @@ export const SanctuaryOverview: React.FC<{
                             >
                               Unindexed
                             </span>
-                          ) : inflowHydratingPools && row.poolAddress ? (
+                          ) : matchedInflow?.status === 'UPSTREAM_ERROR' || fetchStatus === 'unavailable' ? (
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                              title={matchedInflow?.error ?? 'Live trade tape temporarily unreachable'}
+                            >
+                              Unavailable
+                            </span>
+                          ) : fetchStatus === 'loading' || (inflowHydratingPools && row.poolAddress) ? (
                             <span className="block text-center text-[10.5px]" style={{ color: 'var(--text-muted)' }}>Loading…</span>
                           ) : (
-                            <span className="block text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="Queued to fetch live trade flow"
+                            >
+                              Loading…
+                            </span>
                           )}
                         </td>
-                        <td className="py-3 px-2 text-right">
+                        <td className="py-2.5 px-1.5 text-right sm:py-3 sm:px-2">
                           {row.liquidityUsd > 0 ? (
-                            <div className="ml-auto flex max-w-[96px] flex-col items-end gap-1">
-                              <span className="text-[12.5px] font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                            <div className="ml-auto flex max-w-[74px] flex-col items-end gap-1 sm:max-w-[96px]">
+                              <span className="text-[11.5px] font-medium tabular-nums sm:text-[12.5px]" style={{ color: 'var(--text-primary)' }}>
                                 {formatUsdCompact(row.liquidityUsd)}
                               </span>
                               <div className="h-1 w-full overflow-hidden" style={{ background: 'var(--surface-inset)' }}>
@@ -1452,7 +1772,7 @@ export const SanctuaryOverview: React.FC<{
                             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>—</span>
                           )}
                         </td>
-                        <td className="py-3 pl-2 pr-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-2.5 pl-1 pr-1.5 text-right whitespace-nowrap sm:py-3 sm:pl-2 sm:pr-2" onClick={(e) => e.stopPropagation()}>
                           <div className="row-hover-actions inline-flex items-center gap-1.5">
                             <button
                               type="button"
@@ -1460,7 +1780,7 @@ export const SanctuaryOverview: React.FC<{
                                 e.stopPropagation();
                                 inspectTarget(row.coinType, 'mainnet');
                               }}
-                              className="btn-secondary h-7 px-2.5 text-[11px] font-medium"
+                              className="btn-secondary hidden h-7 px-2.5 text-[11px] font-medium lg:inline-flex lg:items-center"
                             >
                               Check
                             </button>
@@ -1470,10 +1790,11 @@ export const SanctuaryOverview: React.FC<{
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               title={`Open ${row.symbol} on ${dexLink.label}`}
-                              className="btn-secondary inline-flex h-7 items-center gap-1 px-2.5 text-[11px] font-medium"
+                              aria-label={`Open ${row.symbol} on ${dexLink.label}`}
+                              className="btn-secondary inline-flex h-7 items-center gap-0.5 px-2 text-[10.5px] font-medium sm:gap-1 sm:px-2.5 sm:text-[11px]"
                               style={{ color: 'var(--accent)', borderColor: 'var(--accent-line)' }}
                             >
-                              DEX <ArrowUpRight className="h-3 w-3" />
+                              <span className="hidden min-[380px]:inline">DEX</span> <ArrowUpRight className="h-3 w-3" />
                             </a>
                           </div>
                         </td>
@@ -1612,7 +1933,7 @@ export const SanctuaryOverview: React.FC<{
                   <div>
                     <p className="text-[13.5px] font-medium text-[#f4f7fb]">Orderbook, AMM Depth &amp; Lending Risk</p>
                     <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--fjord-muted)' }}>
-                      Compare 8 Sui DEX quotes, inspect active DeepBook CLOB books, AMM slippage curves &amp; Suilend/NAVI/Scallop risk.
+                      Compare 8 Sui DEX quotes, inspect active DeepBook orderbooks, AMM slippage curves &amp; Suilend/NAVI/Scallop risk.
                     </p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-[#5ec29f]" />
@@ -1697,4 +2018,5 @@ export const SanctuaryOverview: React.FC<{
   );
 };
 
+export const SanctuaryOverview = React.memo(SanctuaryOverviewInner);
 export const SanctuaryPanel = SanctuaryOverview;

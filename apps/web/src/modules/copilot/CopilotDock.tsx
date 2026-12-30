@@ -487,7 +487,7 @@ export const CopilotDock: React.FC = () => {
       onNavigate: (d) => setDistrict(d),
       onRunCommand: (cmd) => void runPrompt(cmd),
       onCopy: (label, text) => {
-        void navigator.clipboard?.writeText(text);
+        void navigator.clipboard?.writeText(text).catch(() => {});
         pushToast({ tone: 'success', title: `${label} copied`, message: text.slice(0, 48) });
       },
       onPinProof: (title, payload) => {
@@ -507,7 +507,7 @@ export const CopilotDock: React.FC = () => {
         return `> ${e.query}\n[${e.card.provenance}] ${e.card.kind}\n${summary}`;
       })
       .join('\n\n');
-    void navigator.clipboard?.writeText(md);
+    void navigator.clipboard?.writeText(md).catch(() => {});
     pushToast({ tone: 'success', title: 'Transcript copied', message: `${entries.length} command(s) copied.` });
   };
 
@@ -552,18 +552,26 @@ export const CopilotDock: React.FC = () => {
   if (!open) return null;
 
   return (
-    <aside
-      role="dialog"
-      aria-label="Glacier AI Assistant"
-      className="pointer-events-auto fixed bottom-16 right-3 z-50 flex max-w-[calc(100vw-24px)] flex-col rounded-[3px] border sm:bottom-4 sm:right-4"
-      style={{
-        width: expanded ? 'min(560px, calc(100vw - 32px))' : '390px',
-        height: expanded ? 'min(680px, calc(100dvh - 96px - env(safe-area-inset-bottom)))' : 'min(540px, calc(100dvh - 96px - env(safe-area-inset-bottom)))',
-        background: 'var(--rail-bg)',
-        backdropFilter: 'blur(20px) saturate(140%)',
-        borderColor: 'var(--line-strong)',
-      }}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] sm:hidden"
+        onClick={() => setOpen(false)}
+        aria-hidden="true"
+      />
+      <aside
+        role="dialog"
+        aria-label="Glacier AI Assistant"
+        className={`pointer-events-auto fixed inset-x-2 bottom-2 top-16 z-50 flex flex-col rounded-[6px] border sm:inset-auto sm:bottom-4 sm:right-4 sm:max-w-[calc(100vw-24px)] sm:rounded-[3px] ${
+          expanded
+            ? 'sm:h-[min(680px,calc(100dvh-96px-env(safe-area-inset-bottom)))] sm:w-[min(560px,calc(100vw-32px))]'
+            : 'sm:h-[min(540px,calc(100dvh-96px-env(safe-area-inset-bottom)))] sm:w-[390px]'
+        }`}
+        style={{
+          background: 'var(--rail-bg)',
+          backdropFilter: 'blur(20px) saturate(140%)',
+          borderColor: 'var(--line-strong)',
+        }}
+      >
       {/* Header */}
       <header
         className="flex h-11 shrink-0 items-center justify-between gap-2 px-3"
@@ -841,7 +849,7 @@ export const CopilotDock: React.FC = () => {
           aria-activedescendant={slashSuggestions.length > 0 ? `citadel-bot-opt-${slashIdx}` : undefined}
           aria-autocomplete="list"
           aria-label="Command Bot input"
-          placeholder="Type / for commands or paste CA, wallet, URL…"
+          placeholder="Type / or paste CA / wallet / URL…"
           className="h-8 min-w-0 flex-1 rounded-[4px] border px-2.5 text-[12px] outline-none"
           style={{
             background: 'var(--surface)',
@@ -880,5 +888,6 @@ export const CopilotDock: React.FC = () => {
         )}
       </form>
     </aside>
+    </>
   );
 };

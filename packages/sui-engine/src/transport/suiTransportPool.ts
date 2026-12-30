@@ -342,34 +342,66 @@ export class SuiTransportPool {
     latencyMs: number;
   }> {
     const started = Date.now();
-    const client = this.getGraphQLClient(network);
-    const sim = await client.simulateTransaction({
-      transaction: txBytes,
-      include: { effects: true, balanceChanges: true, objectTypes: true },
-    });
-    const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
-    const gas = txData.effects?.gasUsed;
-    const comp = BigInt(gas?.computationCost ?? '0');
-    const stor = BigInt(gas?.storageCost ?? '0');
-    const reb = BigInt(gas?.storageRebate ?? '0');
-    const success = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
-    const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
+    try {
+      const client = this.getGraphQLClient(network);
+      const sim = await client.simulateTransaction({
+        transaction: txBytes,
+        include: { effects: true, balanceChanges: true, objectTypes: true },
+      });
+      const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
+      const gas = txData.effects?.gasUsed;
+      const comp = BigInt(gas?.computationCost ?? '0');
+      const stor = BigInt(gas?.storageCost ?? '0');
+      const reb = BigInt(gas?.storageRebate ?? '0');
+      const success = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
+      const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
 
-    return {
-      success,
-      error: success ? undefined : (txData.effects?.status.error?.message ?? 'simulation_failed'),
-      gasComputationMist: comp.toString(),
-      gasStorageMist: stor.toString(),
-      gasRebateMist: reb.toString(),
-      netGasMist: (comp + stor - reb).toString(),
-      balanceChanges: (txData.balanceChanges ?? []).map((bc) => ({
-        owner: bc.address,
-        coinType: bc.coinType,
-        amount: bc.amount,
-      })),
-      ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
-      latencyMs: Math.max(1, Date.now() - started),
-    };
+      return {
+        success,
+        error: success ? undefined : (txData.effects?.status.error?.message ?? 'simulation_failed'),
+        gasComputationMist: comp.toString(),
+        gasStorageMist: stor.toString(),
+        gasRebateMist: reb.toString(),
+        netGasMist: (comp + stor - reb).toString(),
+        balanceChanges: (txData.balanceChanges ?? []).map((bc) => ({
+          owner: bc.address,
+          coinType: bc.coinType,
+          amount: bc.amount,
+        })),
+        ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
+        latencyMs: Math.max(1, Date.now() - started),
+      };
+    } catch {
+      // Cross-transport failover: official binary gRPC-Web (`fullnode.{mainnet,testnet}.sui.io:443`)
+      const grpc = this.getGrpcClient(network);
+      const sim = await grpc.simulateTransaction({
+        transaction: txBytes,
+        include: { effects: true, balanceChanges: true, objectTypes: true },
+      });
+      const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
+      const gas = txData.effects?.gasUsed;
+      const comp = BigInt(gas?.computationCost ?? '0');
+      const stor = BigInt(gas?.storageCost ?? '0');
+      const reb = BigInt(gas?.storageRebate ?? '0');
+      const success = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
+      const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
+
+      return {
+        success,
+        error: success ? undefined : (txData.effects?.status.error?.message ?? 'simulation_failed'),
+        gasComputationMist: comp.toString(),
+        gasStorageMist: stor.toString(),
+        gasRebateMist: reb.toString(),
+        netGasMist: (comp + stor - reb).toString(),
+        balanceChanges: (txData.balanceChanges ?? []).map((bc) => ({
+          owner: bc.address,
+          coinType: bc.coinType,
+          amount: bc.amount,
+        })),
+        ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
+        latencyMs: Math.max(1, Date.now() - started),
+      };
+    }
   }
 
   /**

@@ -19,6 +19,7 @@ import {
   formatTokenPriceUsd,
   formatUsdCompact,
   getCoinMetadataLive,
+  isPureStablePool,
   mapWithConcurrency,
   normalizeCoinTypeLookupKey,
   simulateOrderbookFill,
@@ -49,8 +50,11 @@ import {
   fetchDeepBookPoolsDirect,
   fetchDexScreenerBatchDirect,
   fetchDexScreenerTokenDirect,
+  fetchGeckoScreenerDirect,
   fetchLiveSuiUsdPrice,
   fetchMultiDexDirect,
+  fetchRecentDexScreenerSuiPairsDirect,
+  isSpoofedLiquidityPool,
   searchUniqueSuiTokensDirect,
 } from '../../lib/liveDataClient';
 import { TruthBadge } from '../../components/GlobalOverlays';
@@ -66,6 +70,40 @@ const QUICK_DEEPBOOK_POOLS = [
   'SEND_USDC',
   'IKA_USDC',
 ];
+
+function formatCachedAge(tsMs: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ago`;
+}
+
+function isRateLimitMessage(msg?: string | null): boolean {
+  if (!msg) return false;
+  return /429|rate.?limit|too many requests/i.test(msg);
+}
+
+interface AmmCoinCandidate {
+  readonly normKey: string;
+  readonly token: DexTokenSpec;
+  readonly iconUrl?: string;
+  readonly poolAddressHint?: string;
+  readonly volume24hUsd: number | null;
+  readonly liquidityUsd: number | null;
+  readonly hasClobPool: boolean;
+  readonly source: 'curated' | 'gecko_top_volume' | 'gecko_trending' | 'dexscreener';
+}
+
+function compareNullableDesc(a: number | null, b: number | null): number {
+  const aValid = typeof a === 'number' && Number.isFinite(a) && a >= 0;
+  const bValid = typeof b === 'number' && Number.isFinite(b) && b >= 0;
+  if (aValid && bValid) return b - a;
+  if (aValid) return -1;
+  if (bValid) return 1;
+  return 0;
+}
 
 const TokenPickerModal: React.FC<{
   open: boolean;
@@ -143,7 +181,7 @@ const TokenPickerModal: React.FC<{
     iconUrl?: string;
     verified: boolean;
     copycatWarning: boolean;
-    totalLiquidityUsd: number;
+    totalLiquidityUsd: number | null;
     poolCount: number;
     venues: DeduplicatedDexTokenMatch['venues'];
   };
@@ -167,7 +205,7 @@ const TokenPickerModal: React.FC<{
       iconUrl: hydrated?.iconUrl,
       verified: true,
       copycatWarning: false,
-      totalLiquidityUsd: hydrated?.totalLiquidityUsd ?? 0,
+      totalLiquidityUsd: hydrated && hydrated.totalLiquidityUsd > 0 ? hydrated.totalLiquidityUsd : null,
       poolCount: hydrated?.pools.length ?? 0,
       venues: (hydrated?.pools ?? []).map((p) => ({
         dexId: p.dexId,
@@ -184,7 +222,7 @@ const TokenPickerModal: React.FC<{
   for (const live of results) {
     const existing = unifiedMap.get(live.normalizedCoinType);
     if (existing) {
-      existing.totalLiquidityUsd = live.totalLiquidityUsd;
+      existing.totalLiquidityUsd = live.totalLiquidityUsd > 0 ? live.totalLiquidityUsd : existing.totalLiquidityUsd;
       existing.poolCount = live.poolCount;
       existing.venues = live.venues;
       if (live.iconUrl) existing.iconUrl = live.iconUrl;
@@ -198,7 +236,7 @@ const TokenPickerModal: React.FC<{
         iconUrl: live.iconUrl,
         verified: false,
         copycatWarning: verifiedSymbols.has(symUpper),
-        totalLiquidityUsd: live.totalLiquidityUsd,
+        totalLiquidityUsd: live.totalLiquidityUsd > 0 ? live.totalLiquidityUsd : null,
         poolCount: live.poolCount,
         venues: live.venues,
       });
@@ -207,7 +245,7 @@ const TokenPickerModal: React.FC<{
 
   const unifiedRows = Array.from(unifiedMap.values()).sort((a, b) => {
     if (a.verified !== b.verified) return a.verified ? -1 : 1;
-    return b.totalLiquidityUsd - a.totalLiquidityUsd;
+    return compareNullableDesc(a.totalLiquidityUsd, b.totalLiquidityUsd);
   });
 
   const handlePasteCustom = async () => {
@@ -270,7 +308,7 @@ const TokenPickerModal: React.FC<{
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handlePasteCustom();
               }}
-              placeholder="Search any Sui coin, memecoin (BLUB, FUD…) or paste 0x…"
+              placeholder="Search coin, memecoin, or 0x…"
               className="w-full bg-transparent text-[13px] outline-none"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -364,8 +402,8 @@ const TokenPickerModal: React.FC<{
                     <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                       {row.poolCount > 0 ? (
                         <>
-                          <span className="tabular-mono text-[12px] font-semibold" style={{ color: 'var(--ok)' }}>
-                            {formatUsdCompact(row.totalLiquidityUsd)}
+                          <span className="tabular-mono text-[12px] font-semibold" style={{ color: row.totalLiquidityUsd !== null ? 'var(--ok)' : 'var(--text-muted)' }}>
+                            {row.totalLiquidityUsd !== null ? formatUsdCompact(row.totalLiquidityUsd) : '—'}
                           </span>
                           <button
                             type="button"
@@ -429,9 +467,15 @@ export const DeepBookPanel: React.FC = () => {
   const [fromToken, setFromToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[0]!);
   const [toToken, setToToken] = React.useState<DexTokenSpec>(SUPPORTED_SWAP_TOKENS[3]!); // LOFI
   const [pickerSlot, setPickerSlot] = React.useState<'from' | 'to' | 'depth' | null>(null);
-  const [depthCoin, setDepthCoin] = React.useState<DexTokenSpec | null>(null);
+  const [depthCoin, setDepthCoin] = React.useState<{ token: DexTokenSpec; iconUrl?: string; poolAddressHint?: string } | null>(null);
+  const [depthFilter, setDepthFilter] = React.useState<'all' | 'clob' | 'amm'>('all');
+  const [ammCoins, setAmmCoins] = React.useState<AmmCoinCandidate[]>([]);
+  const [ammFeedState, setAmmFeedState] = React.useState<'idle' | 'loading' | 'ok' | 'partial' | 'rate_limited'>('idle');
+  const [ammLoadedOnce, setAmmLoadedOnce] = React.useState(false);
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
+  const [routeErrorMsg, setRouteErrorMsg] = React.useState<string | null>(null);
+  const [routeRateLimited, setRouteRateLimited] = React.useState(false);
   const [liveRoute, setLiveRoute] = React.useState<MultiDexComparisonResult | null>(null);
   const [marketInfo, setMarketInfo] = React.useState<DexScreenerTokenSummary | null>(null);
   const [expandedVenue, setExpandedVenue] = React.useState<string | null>(null);
@@ -447,19 +491,26 @@ export const DeepBookPanel: React.FC = () => {
     venue: string;
   }> | null>(null);
 
-  // Live DeepBook v3 pools (all 27!), candles, maker flow & Fill Simulator
+  // Live DeepBook v3 pools (all protocol pools!), candles, maker flow & Fill Simulator
   const [allPools, setAllPools] = React.useState<string[]>(QUICK_DEEPBOOK_POOLS);
-  const [poolVolumeByKey, setPoolVolumeByKey] = React.useState<Record<string, number>>({});
+  const [poolListLoaded, setPoolListLoaded] = React.useState(false);
+  const [poolVolumeByKey, setPoolVolumeByKey] = React.useState<Record<string, number | null>>({});
+  const [activePoolSet, setActivePoolSet] = React.useState<Set<string>>(new Set());
+  const [poolSummaryState, setPoolSummaryState] = React.useState<'loading' | 'ok' | 'unavailable'>('loading');
   const [lastRefreshedMs, setLastRefreshedMs] = React.useState<number>(0);
   const [secondsAgo, setSecondsAgo] = React.useState<number>(0);
   const [poolSearch, setPoolSearch] = React.useState('');
   const [bookBusy, setBookBusy] = React.useState(false);
+  const [bookStatus, setBookStatus] = React.useState<'idle' | 'ok' | 'stale' | 'rate_limited' | 'error'>('idle');
+  const [bookErrorMsg, setBookErrorMsg] = React.useState<string | null>(null);
+  const [bookCachedAtMs, setBookCachedAtMs] = React.useState<number>(0);
   const [simSide, setSimSide] = React.useState<'buy' | 'sell'>('buy');
   const [simSizeDraft, setSimSizeDraft] = React.useState<string>('1000');
   const [ohlcvCandles, setOhlcvCandles] = React.useState<Array<OhlcvCandle | NativeOhlcvCandle>>([]);
   const [candleInterval, setCandleInterval] = React.useState<CandleInterval>('15m');
   const [candleSourceLabel, setCandleSourceLabel] = React.useState<string>('DeepBook v3 Candles');
   const [recentTrades, setRecentTrades] = React.useState<DeepBookTradeFill[]>([]);
+  const [tradesPoolKey, setTradesPoolKey] = React.useState<string>('');
   const [showInactivePools, setShowInactivePools] = React.useState<boolean>(false);
   const [orderFlowStats, setOrderFlowStats] = React.useState<{
     canceledSharePct: number;
@@ -468,6 +519,7 @@ export const DeepBookPanel: React.FC = () => {
     note: string;
   } | null>(null);
   const lastAutoSizedPoolRef = React.useRef<string>('');
+  const bookCacheByPoolRef = React.useRef<Map<string, { at: number; book: typeof book }>>(new Map());
 
   const fillSim = React.useMemo(
     () => simulateOrderbookFill(book, simSide, Number(simSizeDraft) || 0),
@@ -495,6 +547,8 @@ export const DeepBookPanel: React.FC = () => {
     const runId = ++runCounterRef.current;
 
     setRoutingBusy(true);
+    setRouteErrorMsg(null);
+    setRouteRateLimited(false);
     setLiveRoute(null);
     setMarketInfo(null);
     setImpactLadder(null);
@@ -519,10 +573,22 @@ export const DeepBookPanel: React.FC = () => {
       });
       if (runCounterRef.current !== runId) return;
       setLiveRoute(res);
+      const anyRateLimited = res.quotes.some((q) => !q.ok && isRateLimitMessage(q.error));
+      setRouteRateLimited(anyRateLimited);
       if (res.live) {
         setLastRefreshedMs(Date.now());
         const best = res.quotes.find((q) => q.isBest);
         setExpandedVenue(best?.venueId ?? null);
+      } else if (anyRateLimited) {
+        setRouteErrorMsg('DEX quote APIs are rate-limited — retrying shortly.');
+      } else {
+        setRouteErrorMsg('No live DEX routers responded right now.');
+      }
+    } catch (err) {
+      if (runCounterRef.current === runId && !ac.signal.aborted) {
+        const msg = err instanceof Error ? err.message : 'Unable to fetch quotes right now.';
+        setRouteRateLimited(isRateLimitMessage(msg));
+        setRouteErrorMsg(isRateLimitMessage(msg) ? 'DEX quote APIs are rate-limited — retrying shortly.' : msg);
       }
     } finally {
       if (runCounterRef.current === runId) setRoutingBusy(false);
@@ -599,6 +665,12 @@ export const DeepBookPanel: React.FC = () => {
     const targetInterval = overrideInterval ?? candleInterval;
     const seq = ++bookSeqRef.current;
     setBookBusy(true);
+    setBookErrorMsg(null);
+    if (tradesPoolKey && tradesPoolKey !== targetPool) {
+      setRecentTrades([]);
+      setOhlcvCandles([]);
+      setOrderFlowStats(null);
+    }
     try {
       const [res, ohlcvRes, tradesRes, updatesRes] = await Promise.all([
         fetchDeepBookDirect(targetPool, 'mainnet'),
@@ -608,8 +680,13 @@ export const DeepBookPanel: React.FC = () => {
       ]);
       if (bookSeqRef.current !== seq) return;
       if (res.live && res.book) {
+        const now = Date.now();
+        bookCacheByPoolRef.current.set(targetPool, { at: now, book: res.book });
         setBookSnapshotDirect(res.book, res.dataOrigin);
-        setLastRefreshedMs(Date.now());
+        setLastRefreshedMs(now);
+        setBookCachedAtMs(now);
+        setBookStatus('ok');
+        setBookErrorMsg(null);
         // Auto-size simulator to ~$1,000 notional whenever switching pools so XBTC_USDC never starts at 5000 XBTC ($247M)!
         if (lastAutoSizedPoolRef.current !== targetPool && res.book.midPrice > 0) {
           lastAutoSizedPoolRef.current = targetPool;
@@ -625,20 +702,39 @@ export const DeepBookPanel: React.FC = () => {
           setSimSizeDraft(formatted);
         }
       } else {
-        pushToast({ tone: 'info', title: `Pool ${targetPool}`, message: res.error ?? 'Indexer unavailable.' });
+        const rl = isRateLimitMessage(res.error);
+        const cached = bookCacheByPoolRef.current.get(targetPool);
+        if (cached) {
+          setBookSnapshotDirect(cached.book, 'LIVE_MAINNET');
+          setBookCachedAtMs(cached.at);
+          setBookStatus(rl ? 'rate_limited' : 'stale');
+          setBookErrorMsg(
+            rl
+              ? `Rate-limited — retrying shortly (showing cached snapshot from ${formatCachedAge(cached.at)})`
+              : `Stale (cached ${formatCachedAge(cached.at)}) — DeepBook indexer unreachable`,
+          );
+        } else {
+          setBookStatus(rl ? 'rate_limited' : 'error');
+          setBookErrorMsg(
+            rl
+              ? 'Rate-limited — retrying shortly. No cached orderbook for this pool yet.'
+              : res.error ?? 'DeepBook v3 indexer unavailable right now.',
+          );
+        }
       }
       if (ohlcvRes && ohlcvRes.candles.length > 0) {
         setOhlcvCandles(ohlcvRes.candles);
         setCandleSourceLabel(`DeepBook v3 Candles (${targetInterval})`);
       } else if (tradesRes.length > 0) {
-        // Fix critical unit bug: buildOhlcvCandlesFromTrades expects SECONDS, not milliseconds!
+        // buildOhlcvCandlesFromTrades expects SECONDS, not milliseconds!
         setOhlcvCandles(buildOhlcvCandlesFromTrades(tradesRes, CANDLE_INTERVAL_SECONDS[targetInterval]));
         setCandleSourceLabel(`Built from last ${tradesRes.length} live trades (${targetInterval})`);
       } else {
         setOhlcvCandles([]);
-        setCandleSourceLabel('No live candles available');
+        setCandleSourceLabel('No live DeepBook candles returned');
       }
       setRecentTrades(tradesRes);
+      setTradesPoolKey(targetPool);
       if (updatesRes && updatesRes.metrics.totalUpdates > 0) {
         const canceledSharePct = Math.round((updatesRes.metrics.canceledCount / updatesRes.metrics.totalUpdates) * 100);
         setOrderFlowStats({
@@ -653,22 +749,30 @@ export const DeepBookPanel: React.FC = () => {
     } finally {
       if (bookSeqRef.current === seq) setBookBusy(false);
     }
-  }, [poolKey, candleInterval, setBookSnapshotDirect, pushToast]);
+  }, [poolKey, candleInterval, tradesPoolKey, setBookSnapshotDirect]);
 
   const initRef = React.useRef(false);
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
     void fetchDeepBookPoolsDirect('mainnet').then((list) => {
-      if (list.length > 0) setAllPools(list.map((p) => p.pool_name));
+      if (list.length > 0) {
+        setAllPools(list.map((p) => p.pool_name));
+        setPoolListLoaded(true);
+      }
     });
     void fetchDeepBookMarketSummariesLive('mainnet')
       .then((rows) => {
-        if (rows.length === 0) return;
+        if (rows.length === 0) {
+          setPoolSummaryState('unavailable');
+          return;
+        }
         const suiRow = rows.find((r) => r.tradingPairs === 'SUI_USDC');
         const suiPrice = suiRow && suiRow.lastPrice > 0 ? suiRow.lastPrice : 0;
-        const vols: Record<string, number> = {};
+        const vols: Record<string, number | null> = {};
+        const activeSet = new Set<string>();
         for (const r of rows) {
+          if (r.quoteVolume > 0 || r.baseVolume > 0) activeSet.add(r.tradingPairs);
           const quoteSym = r.tradingPairs.split('_')[1]?.toUpperCase() ?? '';
           const quoteUsd =
             quoteSym === 'USDC' || quoteSym === 'USDT' || quoteSym === 'AUSD' || quoteSym === 'BUCK' || quoteSym === 'USDSUI'
@@ -676,11 +780,22 @@ export const DeepBookPanel: React.FC = () => {
               : quoteSym === 'SUI'
                 ? suiPrice
                 : 0;
-          vols[r.tradingPairs] = r.quoteVolume * (quoteUsd > 0 ? quoteUsd : 0);
+          if (r.quoteVolume > 0 && quoteUsd > 0) {
+            vols[r.tradingPairs] = r.quoteVolume * quoteUsd;
+          } else if (r.quoteVolume === 0 && r.baseVolume === 0) {
+            vols[r.tradingPairs] = 0;
+          } else {
+            // Never assume an unknown quote asset is $1.00 — leave USD volume null!
+            vols[r.tradingPairs] = null;
+          }
         }
         setPoolVolumeByKey(vols);
+        setActivePoolSet(activeSet);
+        setPoolSummaryState('ok');
       })
-      .catch(() => {});
+      .catch(() => {
+        setPoolSummaryState('unavailable');
+      });
     if (pendingDeepBookPool) {
       const target = pendingDeepBookPool;
       setPendingDeepBookPool(null);
@@ -768,7 +883,7 @@ export const DeepBookPanel: React.FC = () => {
     }
   }, [pendingDeepBookPool, pendingSwapCoinType, setPendingDeepBookPool, setPendingSwapCoinType, setPoolKey, handleRefreshLiveBook, runLiveMultiDex]);
 
-  // Live "Updated Xs ago" ticker + visibility-aware 10s auto-refresh for active Quote / Orderbook tab!
+  // Live "Updated Xs ago" ticker + visibility-aware auto-refresh with 429 backoff
   React.useEffect(() => {
     const t = window.setInterval(() => {
       setSecondsAgo(lastRefreshedMs > 0 ? Math.max(0, Math.floor((Date.now() - lastRefreshedMs) / 1000)) : 0);
@@ -778,6 +893,9 @@ export const DeepBookPanel: React.FC = () => {
 
   React.useEffect(() => {
     if (tab === 'liquidation' || tab === 'yield') return;
+    if (tab === 'canyon' && depthCoin) return;
+    const isLimited = (tab === 'router' && routeRateLimited) || (tab === 'canyon' && bookStatus === 'rate_limited');
+    const delayMs = isLimited ? 30_000 : 12_000;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (tab === 'router' && !routingBusy) {
@@ -785,49 +903,218 @@ export const DeepBookPanel: React.FC = () => {
       } else if (tab === 'canyon' && !bookBusy) {
         void handleRefreshLiveBook(poolKey, candleInterval);
       }
-    }, 10_000);
+    }, delayMs);
     return () => window.clearInterval(id);
-  }, [tab, routingBusy, bookBusy, fromToken, toToken, poolKey, candleInterval, runLiveMultiDex, handleRefreshLiveBook]);
+  }, [tab, depthCoin, routingBusy, bookBusy, routeRateLimited, bookStatus, fromToken, toToken, poolKey, candleInterval, runLiveMultiDex, handleRefreshLiveBook]);
+
+  // Lazy-hydrate 25+ live top Sui AMM coins when Orderbook & Pool Depth opens (verified canonical + live Gecko/DexScreener feeds)
+  React.useEffect(() => {
+    if (tab !== 'canyon' || ammLoadedOnce) return;
+    setAmmLoadedOnce(true);
+    setAmmFeedState('loading');
+    const ac = new AbortController();
+
+    const clobBaseSymbols = new Set(
+      allPools
+        .filter((p) => activePoolSet.has(p) || QUICK_DEEPBOOK_POOLS.includes(p))
+        .map((p) => (p.split('_')[0] ?? '').toUpperCase())
+        .filter(Boolean),
+    );
+    const curatedByNorm = new Map<string, DexTokenSpec>();
+    const map = new Map<string, AmmCoinCandidate>();
+
+    for (const tok of SUPPORTED_SWAP_TOKENS) {
+      const symUp = tok.symbol.toUpperCase();
+      if (symUp === 'USDC' || symUp === 'USDT') continue;
+      const nk = normalizeCoinTypeLookupKey(tok.coinType);
+      curatedByNorm.set(nk, tok);
+      map.set(nk, {
+        normKey: nk,
+        token: tok,
+        volume24hUsd: null,
+        liquidityUsd: null,
+        hasClobPool: clobBaseSymbols.has(symUp),
+        source: 'curated',
+      });
+    }
+    setAmmCoins(Array.from(map.values()));
+
+    void Promise.allSettled([
+      fetchGeckoScreenerDirect('top_volume', { signal: ac.signal }),
+      fetchGeckoScreenerDirect('trending_pools', { signal: ac.signal }),
+      fetchRecentDexScreenerSuiPairsDirect({ signal: ac.signal }),
+    ]).then(([topVolRes, trendingRes, dexRes]) => {
+      if (ac.signal.aborted) return;
+      const geckoTop = topVolRes.status === 'fulfilled' ? topVolRes.value : [];
+      const geckoTrend = trendingRes.status === 'fulfilled' ? trendingRes.value : [];
+      const dexRecent = dexRes.status === 'fulfilled' ? dexRes.value : [];
+
+      const absorbGecko = (rows: typeof geckoTop, src: 'gecko_top_volume' | 'gecko_trending') => {
+        for (const r of rows) {
+          if (!r.coinType || !r.coinType.includes('::')) continue;
+          if (isPureStablePool(r.pairLabel)) continue;
+          if (isSpoofedLiquidityPool(r.liquidityUsd, r.volume24hUsd)) continue;
+          const symUp = r.symbol.trim().toUpperCase();
+          if (!symUp || symUp === 'USDC' || symUp === 'USDT') continue;
+          const nk = normalizeCoinTypeLookupKey(r.coinType);
+          const curated = curatedByNorm.get(nk);
+          const vol = Number.isFinite(r.volume24hUsd) && r.volume24hUsd > 0 ? r.volume24hUsd : null;
+          const liq = Number.isFinite(r.liquidityUsd) && r.liquidityUsd > 0 ? r.liquidityUsd : null;
+          const existing = map.get(nk);
+          if (existing) {
+            map.set(nk, {
+              ...existing,
+              iconUrl: existing.iconUrl || r.iconUrl,
+              poolAddressHint: existing.poolAddressHint || r.poolAddress,
+              volume24hUsd: vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd,
+              liquidityUsd: liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd,
+              hasClobPool: existing.hasClobPool || clobBaseSymbols.has(symUp),
+            });
+          } else {
+            map.set(nk, {
+              normKey: nk,
+              token: curated ?? {
+                symbol: r.symbol.trim().slice(0, 12),
+                coinType: r.coinType,
+                decimals: 9,
+                decimalsUnverified: true,
+              },
+              iconUrl: r.iconUrl,
+              poolAddressHint: r.poolAddress,
+              volume24hUsd: vol,
+              liquidityUsd: liq,
+              hasClobPool: clobBaseSymbols.has(symUp),
+              source: src,
+            });
+          }
+        }
+      };
+
+      absorbGecko(geckoTop, 'gecko_top_volume');
+      absorbGecko(geckoTrend, 'gecko_trending');
+
+      for (const p of dexRecent) {
+        if (!p.baseAddress || !p.baseAddress.includes('::')) continue;
+        if (isSpoofedLiquidityPool(p.liquidityUsd, p.volume24hUsd)) continue;
+        const symUp = p.baseSymbol.trim().toUpperCase();
+        if (!symUp || symUp === 'USDC' || symUp === 'USDT' || symUp === 'USDSUI' || symUp === 'AUSD') continue;
+        const nk = normalizeCoinTypeLookupKey(p.baseAddress);
+        const curated = curatedByNorm.get(nk);
+        const vol = Number.isFinite(p.volume24hUsd) && p.volume24hUsd > 0 ? p.volume24hUsd : null;
+        const liq = Number.isFinite(p.liquidityUsd) && p.liquidityUsd > 0 ? p.liquidityUsd : null;
+        const existing = map.get(nk);
+        if (existing) {
+          map.set(nk, {
+            ...existing,
+            iconUrl: existing.iconUrl || p.iconUrl,
+            poolAddressHint: existing.poolAddressHint || p.pairAddress,
+            volume24hUsd: vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd,
+            liquidityUsd: liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd,
+          });
+        } else {
+          map.set(nk, {
+            normKey: nk,
+            token: curated ?? {
+              symbol: p.baseSymbol.trim().slice(0, 12),
+              coinType: p.baseAddress,
+              decimals: 9,
+              decimalsUnverified: true,
+            },
+            iconUrl: p.iconUrl,
+            poolAddressHint: p.pairAddress,
+            volume24hUsd: vol,
+            liquidityUsd: liq,
+            hasClobPool: clobBaseSymbols.has(symUp),
+            source: 'dexscreener',
+          });
+        }
+      }
+
+      const sorted = Array.from(map.values()).sort((a, b) => {
+        // Put non-zero volume first (null/missing always last), then liquidity nulls last, then curated
+        const volCmp = compareNullableDesc(a.volume24hUsd, b.volume24hUsd);
+        if (volCmp !== 0) return volCmp;
+        const liqCmp = compareNullableDesc(a.liquidityUsd, b.liquidityUsd);
+        if (liqCmp !== 0) return liqCmp;
+        if ((a.source === 'curated') !== (b.source === 'curated')) return a.source === 'curated' ? -1 : 1;
+        return a.token.symbol.localeCompare(b.token.symbol);
+      });
+      setAmmCoins(sorted);
+
+      const gotGecko = geckoTop.length > 0 || geckoTrend.length > 0;
+      const gotDex = dexRecent.length > 0;
+      if (gotGecko && gotDex) setAmmFeedState('ok');
+      else if (gotGecko || gotDex) setAmmFeedState('partial');
+      else setAmmFeedState('rate_limited');
+    });
+
+    return () => ac.abort();
+  }, [tab, ammLoadedOnce, allPools, activePoolSet]);
 
   const sortedPools = React.useMemo(() => {
     return [...allPools].sort((a, b) => {
-      const va = poolVolumeByKey[a] ?? -1;
-      const vb = poolVolumeByKey[b] ?? -1;
-      if (vb !== va) return vb - va;
+      if (poolSummaryState === 'ok') {
+        const aAct = activePoolSet.has(a);
+        const bAct = activePoolSet.has(b);
+        if (aAct !== bAct) return aAct ? -1 : 1;
+      }
+      const va = Object.prototype.hasOwnProperty.call(poolVolumeByKey, a) ? poolVolumeByKey[a]! : null;
+      const vb = Object.prototype.hasOwnProperty.call(poolVolumeByKey, b) ? poolVolumeByKey[b]! : null;
+      const volCmp = compareNullableDesc(va, vb);
+      if (volCmp !== 0) return volCmp;
       const qa = QUICK_DEEPBOOK_POOLS.indexOf(a);
       const qb = QUICK_DEEPBOOK_POOLS.indexOf(b);
       if (qa !== -1 || qb !== -1) return (qa === -1 ? 999 : qa) - (qb === -1 ? 999 : qb);
       return a.localeCompare(b);
     });
-  }, [allPools, poolVolumeByKey]);
+  }, [allPools, poolVolumeByKey, activePoolSet, poolSummaryState]);
 
   const filteredPools = sortedPools.filter((p) => {
     const matchText = !poolSearch.trim() || p.toLowerCase().includes(poolSearch.trim().toLowerCase().replace('/', '_'));
     if (!matchText) return false;
-    if (poolSearch.trim() || showInactivePools || Object.keys(poolVolumeByKey).length === 0) return true;
-    return (poolVolumeByKey[p] ?? 0) > 0;
+    if (poolSearch.trim() || showInactivePools || poolSummaryState !== 'ok') return true;
+    return activePoolSet.has(p);
   });
   const activePoolCount = React.useMemo(
-    () => sortedPools.filter((p) => (poolVolumeByKey[p] ?? 0) > 0).length,
-    [sortedPools, poolVolumeByKey],
+    () => (poolSummaryState === 'ok' ? sortedPools.filter((p) => activePoolSet.has(p)).length : 0),
+    [sortedPools, activePoolSet, poolSummaryState],
   );
+  const liveClobBaseSymbols = React.useMemo(
+    () =>
+      new Set(
+        allPools
+          .filter((p) => activePoolSet.has(p) || (poolSummaryState !== 'ok' && QUICK_DEEPBOOK_POOLS.includes(p)))
+          .map((p) => (p.split('_')[0] ?? '').toUpperCase())
+          .filter(Boolean),
+      ),
+    [allPools, activePoolSet, poolSummaryState],
+  );
+  const filteredAmmCoins = React.useMemo(() => {
+    const q = poolSearch.trim().toLowerCase();
+    return ammCoins.filter((c) => {
+      if (!q) return true;
+      return c.token.symbol.toLowerCase().includes(q) || c.token.coinType.toLowerCase().includes(q);
+    });
+  }, [ammCoins, poolSearch]);
+  const bookMatchesPool = book.source === 'deepbook_v3_live' && book.poolKey === poolKey;
+  const activeTrades = tradesPoolKey === poolKey ? recentTrades : [];
   const tradeNetFlow = React.useMemo(() => {
     let buyQuote = 0;
     let sellQuote = 0;
-    for (const t of recentTrades) {
+    for (const t of activeTrades) {
       if (t.side === 'buy') buyQuote += t.quoteVolume;
       else sellQuote += t.quoteVolume;
     }
     const net = buyQuote - sellQuote;
     const total = buyQuote + sellQuote;
     const buyPct = total > 0 ? Math.round((buyQuote / total) * 100) : 50;
-    return { buyQuote, sellQuote, net, total, buyPct, count: recentTrades.length };
-  }, [recentTrades]);
+    return { buyQuote, sellQuote, net, total, buyPct, count: activeTrades.length };
+  }, [activeTrades]);
 
-  const rawTotalDepth = book.bidDepthNotional + book.askDepthNotional;
+  const rawTotalDepth = bookMatchesPool ? book.bidDepthNotional + book.askDepthNotional : 0;
   const bidSharePct = rawTotalDepth > 0 ? Math.round((book.bidDepthNotional / rawTotalDepth) * 100) : 50;
-  const maxBidQty = Math.max(1, ...book.bids.slice(0, 10).map((b) => b.cumulativeQty));
-  const maxAskQty = Math.max(1, ...book.asks.slice(0, 10).map((a) => a.cumulativeQty));
+  const maxBidQty = Math.max(1, ...(bookMatchesPool ? book.bids.slice(0, 10).map((b) => b.cumulativeQty) : []));
+  const maxAskQty = Math.max(1, ...(bookMatchesPool ? book.asks.slice(0, 10).map((a) => a.cumulativeQty) : []));
 
   return (
     <div className="pointer-events-auto flex w-full flex-col gap-2">
@@ -837,7 +1124,7 @@ export const DeepBookPanel: React.FC = () => {
         title={pickerSlot === 'depth' ? 'Pick Any Sui Coin for AMM Depth & Candles' : pickerSlot === 'from' ? 'Select From Token' : 'Select To Token'}
         onSelect={(tok) => {
           if (pickerSlot === 'depth') {
-            setDepthCoin(tok);
+            setDepthCoin({ token: tok });
             setTab('canyon');
             return;
           }
@@ -852,12 +1139,12 @@ export const DeepBookPanel: React.FC = () => {
 
       <FrostPanel
         title="Markets & Live DEX Quotes"
-        subtitle="Compare real read-only prices across 8 Sui DEX routes and open the official DEX directly — zero third-party swap custody."
+        subtitle="Compare live read-only quotes across 8 Sui DEX routes and open the official DEX directly — you always sign in your own wallet."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {lastRefreshedMs > 0 && (
               <span className="tabular-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                Updated {secondsAgo}s ago · Auto 10s
+                Updated {secondsAgo}s ago
               </span>
             )}
             <TruthBadge origin={tab === 'router' && liveRoute?.live ? 'LIVE_MAINNET' : deepbookOrigin} />
@@ -867,20 +1154,27 @@ export const DeepBookPanel: React.FC = () => {
         <div className="mb-5">
           <SlidingTabs
             value={tab}
+            wrapOnMobile
+            mobileGridCols={2}
             ariaLabel="Markets view mode"
             onChange={(next) => {
               setTab(next);
-              if (next === 'canyon' && (book.source !== 'deepbook_v3_live' || Date.now() - lastRefreshedMs > 10_000)) {
+              if (next === 'canyon' && (book.source !== 'deepbook_v3_live' || Date.now() - lastRefreshedMs > 12_000)) {
                 const defaultPool = allPools.includes(poolKey) ? poolKey : 'SUI_USDC';
                 setPoolKey(defaultPool);
                 void handleRefreshLiveBook(defaultPool);
               }
             }}
             tabs={[
-              { id: 'router', label: 'Compare DEX Prices' },
-              { id: 'canyon', label: 'Orderbook & Pool Depth', count: activePoolCount > 0 ? activePoolCount : undefined },
-              { id: 'liquidation', label: 'Liquidations & Risk' },
-              { id: 'yield', label: 'LP & Yield' },
+              { id: 'router', label: 'Compare DEX Prices', mobileLabel: 'Compare' },
+              {
+                id: 'canyon',
+                label: 'Orderbook & Pool Depth',
+                mobileLabel: 'Orderbook',
+                count: (activePoolCount || allPools.length) + ammCoins.length > 0 ? (activePoolCount || allPools.length) + ammCoins.length : undefined,
+              },
+              { id: 'liquidation', label: 'Liquidations & Risk', mobileLabel: 'Risk' },
+              { id: 'yield', label: 'LP & Yield', mobileLabel: 'LP & Yield' },
             ]}
           />
         </div>
@@ -977,15 +1271,21 @@ export const DeepBookPanel: React.FC = () => {
                 </span>
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>Liquidity </span>
-                  <strong style={{ color: 'var(--ok)' }}>{formatUsdCompact(marketInfo.totalLiquidityUsd)}</strong>
+                  <strong style={{ color: marketInfo.totalLiquidityUsd > 0 ? 'var(--ok)' : 'var(--text-muted)' }}>
+                    {marketInfo.totalLiquidityUsd > 0 ? formatUsdCompact(marketInfo.totalLiquidityUsd) : '—'}
+                  </strong>
                 </span>
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>24h Vol </span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{formatUsdCompact(marketInfo.totalVolume24hUsd)}</strong>
+                  <strong style={{ color: marketInfo.totalVolume24hUsd > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                    {marketInfo.totalVolume24hUsd > 0 ? formatUsdCompact(marketInfo.totalVolume24hUsd) : '—'}
+                  </strong>
                 </span>
                 <span className="tabular-mono">
                   <span style={{ color: 'var(--text-muted)' }}>FDV </span>
-                  <span style={{ color: 'var(--text-secondary)' }}>{formatUsdCompact(marketInfo.fdvUsd)}</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    {marketInfo.fdvUsd > 0 ? formatUsdCompact(marketInfo.fdvUsd) : '—'}
+                  </span>
                 </span>
                 {marketInfo.topPairUrl && (
                   <a
@@ -998,6 +1298,27 @@ export const DeepBookPanel: React.FC = () => {
                     Chart <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
+              </div>
+            )}
+
+            {routeErrorMsg && (
+              <div
+                className="rounded-lg px-3 py-2 text-[11px]"
+                style={{
+                  background: routeRateLimited ? 'var(--warn-bg)' : 'var(--danger-bg)',
+                  color: routeRateLimited ? 'var(--warn)' : 'var(--danger)',
+                  border: `1px solid ${routeRateLimited ? 'var(--warn)' : 'var(--danger)'}`,
+                }}
+              >
+                {routeErrorMsg}
+              </div>
+            )}
+            {routeRateLimited && liveRoute?.live && (
+              <div
+                className="rounded-lg px-3 py-1.5 text-[10.5px]"
+                style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1px solid var(--line)' }}
+              >
+                Rate-limited on one or more backup routers — showing verified live quotes only.
               </div>
             )}
 
@@ -1091,11 +1412,11 @@ export const DeepBookPanel: React.FC = () => {
               ];
               return (
                 <div
-                  className="space-y-3 rounded-lg p-4"
+                  className="min-w-0 space-y-3 overflow-hidden rounded-lg p-3 sm:p-4"
                   style={{ background: 'var(--surface-inset)', border: '1px solid var(--line-strong)' }}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
+                    <div className="min-w-0 space-y-1">
                       <div className="text-[11px] font-medium uppercase tracking-[0.06em]" style={{ color: 'var(--ok)' }}>
                         Best Live Quote · {bestQuote?.venueLabel ?? liveRoute.bestVenue}
                       </div>
@@ -1117,7 +1438,7 @@ export const DeepBookPanel: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -1203,7 +1524,7 @@ export const DeepBookPanel: React.FC = () => {
                             },
                           });
                         }}
-                        className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[12px] font-semibold"
+                        className="btn-primary inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11.5px] font-semibold sm:px-4 sm:text-[12px]"
                       >
                         Build &amp; Dry-Run Swap (0% fee)
                       </button>
@@ -1275,27 +1596,32 @@ export const DeepBookPanel: React.FC = () => {
                       borderColor: 'var(--line)',
                     }}
                   >
-                    <div className="grid h-11 grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] items-center gap-2 px-2 text-xs">
+                    <div className="grid min-h-11 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2 text-xs sm:h-11 sm:grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] sm:px-2 sm:py-0">
                       <button
                         type="button"
                         onClick={() => setExpandedVenue(isExpanded ? null : q.venueId)}
-                        className="flex min-w-0 items-center gap-2 text-left"
+                        className="flex min-w-0 flex-col items-start text-left sm:flex-row sm:items-center sm:gap-2"
                       >
-                        <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {q.venueLabel}
-                          {showSinglePoolNote ? ' (pool)' : ''}
+                        <span className="flex min-w-0 max-w-full items-center gap-1.5">
+                          <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {q.venueLabel}
+                            {showSinglePoolNote ? ' (pool)' : ''}
+                          </span>
+                          {q.isBest && (
+                            <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
+                          )}
                         </span>
-                        {q.isBest && (
-                          <span className="tabular-mono shrink-0 text-[10px] font-semibold" style={{ color: 'var(--accent)' }}>BEST</span>
-                        )}
+                        <span className="tabular-mono text-[10px] sm:hidden" style={{ color: 'var(--text-muted)' }}>
+                          {q.avgFeeBps}bps · {q.latencyMs}ms
+                        </span>
                       </button>
-                      <span className="tabular-mono text-right font-medium" style={{ color: 'var(--text-primary)' }}>
+                      <span className="tabular-mono truncate text-right font-medium" style={{ color: 'var(--text-primary)' }}>
                         {q.amountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })}
                       </span>
-                      <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="tabular-mono hidden text-right text-[11px] sm:inline" style={{ color: 'var(--text-secondary)' }}>
                         {q.avgFeeBps}bps
                       </span>
-                      <span className="tabular-mono text-right text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      <span className="tabular-mono hidden text-right text-[11px] sm:inline" style={{ color: 'var(--text-muted)' }}>
                         {q.latencyMs}ms
                       </span>
                       <div className="text-right">
@@ -1346,13 +1672,13 @@ export const DeepBookPanel: React.FC = () => {
                 <>
                   <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                     <div
-                      className="tabular-mono grid grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] gap-2 pb-2 text-[10px] uppercase tracking-[0.08em]"
+                      className="tabular-mono grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] gap-2 px-1.5 pb-2 text-[10px] uppercase tracking-[0.08em] sm:grid-cols-[1.8fr_1.1fr_0.7fr_0.7fr_auto] sm:px-2"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <span>Venue</span>
-                      <span className="text-right">Output ({toToken.symbol})</span>
-                      <span className="text-right">Fee</span>
-                      <span className="text-right">Time</span>
+                      <span className="truncate text-right">Output ({toToken.symbol})</span>
+                      <span className="hidden text-right sm:inline">Fee</span>
+                      <span className="hidden text-right sm:inline">Time</span>
                       <span className="text-right">Open</span>
                     </div>
 
@@ -1414,55 +1740,28 @@ export const DeepBookPanel: React.FC = () => {
 
         {tab === 'canyon' && (
           <div className="space-y-4">
-            {/* Switch between True DeepBook CLOB Orderbooks & ANY Top Sui Coin AMM Depth/Candles */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDepthCoin(null)}
-                  className="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
-                  style={
-                    !depthCoin
-                      ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
-                      : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
-                  }
-                >
-                  DeepBook CLOB ({activePoolCount > 0 ? `${activePoolCount} active` : allPools.length})
-                </button>
-                {SUPPORTED_SWAP_TOKENS.filter((t) => ['LOFI', 'CETUS', 'BLUB', 'SCA', 'BUCK', 'AFSUI', 'WAL', 'DEEP'].includes(t.symbol)).map((tok) => {
-                  const selected = depthCoin?.coinType.toLowerCase() === tok.coinType.toLowerCase();
-                  return (
-                    <button
-                      key={tok.coinType}
-                      type="button"
-                      onClick={() => setDepthCoin(tok)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition"
-                      style={
-                        selected
-                          ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
-                          : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
-                      }
-                    >
-                      <TokenAvatar symbol={tok.symbol} coinType={tok.coinType} size={14} />
-                      {tok.symbol}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPickerSlot('depth')}
-                className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
-              >
-                <Search className="h-3 w-3" /> Any Sui Coin / CA
-              </button>
+            {/* Plain 1-line explanation of DeepBook CLOB pool count vs live AMM coins */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <p>
+                {poolSummaryState === 'ok'
+                  ? `DeepBook v3 has ${activePoolCount} active / ${allPools.length} total CLOB orderbook pools on Sui — AMM-only coins have no limit orderbook, so they show live execution depth, candles & trades.`
+                  : poolListLoaded
+                    ? `DeepBook v3 has ${allPools.length} total CLOB orderbook pools on Sui (24h summary unavailable right now). AMM-only coins show live execution depth & candles instead.`
+                    : 'Loading DeepBook v3 CLOB pools alongside live top Sui AMM coins…'}
+              </p>
+              {ammFeedState === 'rate_limited' && (
+                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                  Rate-limited — showing verified Sui list
+                </span>
+              )}
+              {ammFeedState === 'partial' && (
+                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                  Backup source active
+                </span>
+              )}
             </div>
 
-            {depthCoin ? (
-              <AmmCoinDepthPanel coin={depthCoin} />
-            ) : (
-            <>
-            {/* Search & Select across Active DeepBook CLOB Pools */}
+            {/* Unified Search + Filter (All / CLOB / AMM) + Any Sui Coin CA */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div
                 className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2"
@@ -1472,62 +1771,209 @@ export const DeepBookPanel: React.FC = () => {
                 <input
                   value={poolSearch}
                   onChange={(e) => setPoolSearch(e.target.value)}
-                  placeholder={`Search ${activePoolCount || allPools.length} active DeepBook pairs (or pick any Sui coin above)…`}
-                  aria-label="Search DeepBook pools"
+                  placeholder="Search CLOB pairs or top Sui AMM coins…"
+                  aria-label="Search DeepBook pairs and Sui AMM coins"
                   className="w-full bg-transparent text-xs outline-none"
                   style={{ color: 'var(--text-primary)' }}
                 />
               </div>
-              <button
-                type="button"
-                disabled={bookBusy}
-                onClick={() => void handleRefreshLiveBook()}
-                className="btn-secondary inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-medium"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${bookBusy ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(poolSearch.trim() ? filteredPools.slice(0, 14) : filteredPools.slice(0, showInactivePools ? 27 : 12)).map((pk) => {
-                const active = poolKey === pk;
-                const [baseSym] = pk.split('_');
-                const tok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol.toUpperCase() === (baseSym ?? '').toUpperCase());
-                return (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  { id: 'all', label: 'All' },
+                  { id: 'clob', label: `CLOB (${activePoolCount || allPools.length})` },
+                  { id: 'amm', label: `AMM (${ammCoins.length})` },
+                ] as const).map((f) => (
                   <button
-                    key={pk}
+                    key={f.id}
                     type="button"
-                    onClick={() => {
-                      setPoolKey(pk);
-                      void handleRefreshLiveBook(pk);
-                    }}
-                    className="tabular-mono inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                    onClick={() => setDepthFilter(f.id)}
+                    className="tabular-mono rounded-md px-2.5 py-1.5 text-[10.5px] font-medium transition"
                     style={
-                      active
+                      depthFilter === f.id
                         ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
                         : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
                     }
                   >
-                    <TokenAvatar symbol={baseSym ?? pk} coinType={tok?.coinType} size={16} />
-                    {pk.replace('_', '/')}
+                    {f.label}
                   </button>
-                );
-              })}
-              {activePoolCount > 0 && activePoolCount < allPools.length && !poolSearch.trim() && (
+                ))}
                 <button
                   type="button"
-                  onClick={() => setShowInactivePools((v) => !v)}
-                  className="rounded-md px-2.5 py-1 text-[10.5px] font-medium transition hover:underline"
-                  style={{ color: 'var(--accent)' }}
+                  onClick={() => setPickerSlot('depth')}
+                  className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium"
                 >
-                  {showInactivePools
-                    ? `Hide ${allPools.length - activePoolCount} inactive pairs`
-                    : `Show ${allPools.length - activePoolCount} inactive pairs`}
+                  <Search className="h-3 w-3" /> Any Sui Coin / CA
                 </button>
-              )}
+                {!depthCoin && (
+                  <button
+                    type="button"
+                    disabled={bookBusy}
+                    onClick={() => void handleRefreshLiveBook()}
+                    className="btn-secondary inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${bookBusy ? 'animate-spin' : ''}`} />
+                    Refresh
+                  </button>
+                )}
+              </div>
             </div>
 
+            {/* CLOB Orderbook Pairs + 25+ Live Top Sui AMM Coins */}
+            {(depthFilter === 'all' || depthFilter === 'clob') && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="font-semibold uppercase tracking-wider">
+                    DeepBook v3 Orderbooks · CLOB (Live L2 Orderbook)
+                  </span>
+                  {activePoolCount > 0 && activePoolCount < allPools.length && !poolSearch.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInactivePools((v) => !v)}
+                      className="text-[10.5px] font-medium hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {showInactivePools
+                        ? `Hide ${allPools.length - activePoolCount} inactive pools`
+                        : `Show all ${allPools.length} pools (+${allPools.length - activePoolCount} inactive)`}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filteredPools.slice(0, showInactivePools || poolSearch.trim() ? 30 : 12).map((pk) => {
+                    const active = !depthCoin && poolKey === pk;
+                    const [baseSym] = pk.split('_');
+                    const tok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol.toUpperCase() === (baseSym ?? '').toUpperCase());
+                    return (
+                      <button
+                        key={pk}
+                        type="button"
+                        title="Real L2 limit orderbook on DeepBook v3"
+                        onClick={() => {
+                          setDepthCoin(null);
+                          setPoolKey(pk);
+                          void handleRefreshLiveBook(pk);
+                        }}
+                        className="tabular-mono inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition"
+                        style={
+                          active
+                            ? { background: 'var(--btn-bg)', color: 'var(--btn-fg)' }
+                            : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
+                        }
+                      >
+                        <TokenAvatar symbol={baseSym ?? pk} coinType={tok?.coinType} size={15} />
+                        <span>{pk.replace('_', '/')}</span>
+                        <span
+                          className="rounded px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide"
+                          style={
+                            active
+                              ? { background: 'rgba(255,255,255,0.18)', color: 'var(--btn-fg)' }
+                              : { background: 'var(--ok-bg)', color: 'var(--ok)' }
+                          }
+                        >
+                          CLOB
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {filteredPools.length === 0 && (
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      No DeepBook CLOB pair matches “{poolSearch}”. Check AMM coins below.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {(depthFilter === 'all' || depthFilter === 'amm') && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="font-semibold uppercase tracking-wider">
+                    Top Sui AMM Coins ({filteredAmmCoins.length}) · Live Depth Curve, Candles &amp; Trade Tape
+                  </span>
+                  {ammFeedState === 'loading' && <span>Hydrating live Sui pools…</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filteredAmmCoins.slice(0, poolSearch.trim() ? 40 : 30).map((entry) => {
+                    const selected = depthCoin?.token.coinType.toLowerCase() === entry.token.coinType.toLowerCase();
+                    return (
+                      <button
+                        key={entry.normKey}
+                        type="button"
+                        aria-label={`${entry.token.symbol} — Live AMM depth curve`}
+                        title={
+                          entry.hasClobPool || liveClobBaseSymbols.has(entry.token.symbol.toUpperCase())
+                            ? `Live AMM execution curve for ${entry.token.symbol} (also has a DeepBook CLOB pair above)`
+                            : `Live AMM depth curve, quotes, candles & trade tape for ${entry.token.symbol}`
+                        }
+                        onClick={() =>
+                          setDepthCoin({
+                            token: entry.token,
+                            iconUrl: entry.iconUrl,
+                            poolAddressHint: entry.poolAddressHint,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition after:rounded after:px-1 after:py-px after:text-[8.5px] after:font-semibold after:uppercase after:tracking-wide after:content-['AMM'] ${
+                          selected
+                            ? 'after:bg-white/20 after:text-[var(--accent-ink)]'
+                            : 'after:bg-[var(--accent-soft)] after:text-[var(--accent)]'
+                        }`}
+                        style={
+                          selected
+                            ? { background: 'var(--accent)', color: 'var(--accent-ink)' }
+                            : { background: 'var(--surface-inset)', border: '1px solid var(--line)', color: 'var(--text-secondary)' }
+                        }
+                      >
+                        <TokenAvatar symbol={entry.token.symbol} coinType={entry.token.coinType} iconUrl={entry.iconUrl} size={15} />
+                        <span>{entry.token.symbol}</span>
+                      </button>
+                    );
+                  })}
+                  {filteredAmmCoins.length === 0 && (
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      No listed AMM coin matches “{poolSearch}”. Click “Any Sui Coin / CA” to paste a contract address.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {depthCoin ? (
+              <AmmCoinDepthPanel
+                coin={depthCoin.token}
+                iconUrl={depthCoin.iconUrl}
+                poolAddressHint={depthCoin.poolAddressHint}
+              />
+            ) : (
+            <>
+            {(bookStatus === 'rate_limited' || bookStatus === 'stale' || bookStatus === 'error') && bookErrorMsg && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px]"
+                style={{
+                  background: bookStatus === 'error' ? 'var(--danger-bg)' : 'var(--warn-bg)',
+                  color: bookStatus === 'error' ? 'var(--danger)' : 'var(--warn)',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                <span>{bookErrorMsg}</span>
+                {bookCachedAtMs > 0 && bookMatchesPool && (
+                  <span className="tabular-mono text-[10px]">Cached {formatCachedAge(bookCachedAtMs)}</span>
+                )}
+              </div>
+            )}
+
+            {!bookMatchesPool ? (
+              <div
+                className="rounded-lg px-4 py-8 text-center text-xs"
+                style={{ background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--text-muted)' }}
+              >
+                {bookBusy
+                  ? `Loading live DeepBook v3 orderbook for ${poolKey.replace('_', '/')}…`
+                  : bookStatus === 'rate_limited'
+                    ? 'Rate-limited — retrying shortly. No cached orderbook for this pair.'
+                    : `No live orderbook data available for ${poolKey.replace('_', '/')} right now.`}
+              </div>
+            ) : (
+            <>
             {tradeNetFlow.count > 0 && (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] px-3 py-2 text-[11px]"
@@ -1683,6 +2129,13 @@ export const DeepBookPanel: React.FC = () => {
                 pairLabel={`${book.baseSymbol}/${book.quoteSymbol}`}
                 sourceLabel={candleSourceLabel}
                 interval={candleInterval}
+                emptyLabel={
+                  bookStatus === 'rate_limited'
+                    ? 'Rate-limited — retrying shortly'
+                    : bookBusy
+                      ? 'Loading live DeepBook candles…'
+                      : 'No live DeepBook candles returned for this pool'
+                }
                 onIntervalChange={(next) => {
                   setCandleInterval(next);
                   const activePool = book.source === 'deepbook_v3_live' && book.poolKey ? book.poolKey : poolKey;
@@ -1764,21 +2217,21 @@ export const DeepBookPanel: React.FC = () => {
               </div>
             </div>
 
-            {recentTrades.length > 0 && (
+            {activeTrades.length > 0 && (
               <div
                 className="rounded-[4px] p-3 text-[11px]"
                 style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}
               >
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    Live Executed Trade Tape ({recentTrades.length})
+                    Live Executed Trade Tape ({activeTrades.length})
                   </span>
                   <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
                     DeepBook v3 /trades/{poolKey}
                   </span>
                 </div>
                 <div className="max-h-36 overflow-y-auto divide-y" style={{ borderColor: 'var(--line)' }}>
-                  {recentTrades.slice(0, 12).map((tr, i) => (
+                  {activeTrades.slice(0, 12).map((tr, i) => (
                     <div key={`${tr.tradeId ?? tr.timestampMs}-${i}`} className="tabular-mono grid grid-cols-4 gap-2 py-1 text-[10px]">
                       <span style={{ color: tr.side === 'buy' ? 'var(--ok)' : 'var(--danger)' }}>
                         {tr.side.toUpperCase()}
@@ -1795,6 +2248,8 @@ export const DeepBookPanel: React.FC = () => {
                   ))}
                 </div>
               </div>
+            )}
+            </>
             )}
             </>
             )}
