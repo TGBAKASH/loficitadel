@@ -223,7 +223,7 @@ export const OpsConsolePanel: React.FC = () => {
               { name: 'URL Phishing & RDAP Rules', status: 'SERVER EDGE ISOLATE', color: 'var(--accent)' },
               { name: '15 Simulated Attack Tests', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
               { name: 'yeti_tribunal Move Pkg', status: 'TESTNET ONLY', color: 'var(--warn)' },
-              { name: 'glacier_guard Move Pkg', status: 'AUDITED · UNPUBLISHED', color: 'var(--warn)' },
+              { name: 'glacier_guard Move Pkg', status: 'TESTED · PENDING EXTERNAL AUDIT', color: 'var(--warn)' },
               { name: 'AWS Nitro TEE Enclave', status: 'ENCLAVE_READY_NOT_DEPLOYED', color: 'var(--text-muted)' },
               ...(edgeMetrics
                 ? [{

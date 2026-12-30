@@ -1,6 +1,7 @@
 import { CITADEL_TESTNET_DEPLOYMENTS } from './lofi.js';
 
 export type CitadelMovePackageName =
+  | 'glacier_guard'
   | 'citadel_core'
   | 'aegis_vault'
   | 'yeti_tribunal'
@@ -40,6 +41,7 @@ export const CITADEL_DEPLOYMENTS: Record<'mainnet' | 'testnet', NetworkDeploymen
     network: 'mainnet',
     deployer: null,
     packages: {
+      glacier_guard: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
       citadel_core: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
       aegis_vault: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
       yeti_tribunal: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
@@ -55,6 +57,7 @@ export const CITADEL_DEPLOYMENTS: Record<'mainnet' | 'testnet', NetworkDeploymen
     network: 'testnet',
     deployer: CITADEL_TESTNET_DEPLOYMENTS.deployer,
     packages: {
+      glacier_guard: { packageId: null, txDigest: null, upgradeCapId: null, status: 'READY_FOR_PUBLISH' },
       citadel_core: {
         packageId: CITADEL_TESTNET_DEPLOYMENTS.packages.citadel_core.packageId,
         txDigest: CITADEL_TESTNET_DEPLOYMENTS.packages.citadel_core.txDigest,

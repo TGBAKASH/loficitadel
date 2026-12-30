@@ -2,18 +2,23 @@
 /**
  * LOFI CITADEL — Topological Sui Move Mainnet Preflight, Test, Build & Publish Orchestrator.
  *
+ * Publishes the 9 legacy packages located under `move/experimental/*`.
+ * Note: Consolidated `move/glacier_guard` MUST be published separately via
+ * `move/scripts/mainnet_multisig_publish.sh` (with 2-of-3 multisig Cap transfer).
+ *
  * Usage:
- *   node move/scripts/publish-mainnet.mjs --dry-run    # Runs move tests + builds all 9 packages + verifies gas
+ *   node move/scripts/publish-mainnet.mjs --dry-run    # Runs move tests + builds all 9 experimental packages + verifies gas
  *   node move/scripts/publish-mainnet.mjs --publish    # Publishes sequentially to active Sui env & writes deployments.json
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MOVE_ROOT = resolve(__dirname, '..');
+const EXPERIMENTAL_ROOT = resolve(MOVE_ROOT, 'experimental');
 const REPO_ROOT = resolve(MOVE_ROOT, '..');
 
 // Strict topological order: dependencies (`citadel_core`) MUST be published before dependents.
@@ -29,9 +34,7 @@ const PACKAGE_ORDER = [
   'kiosk_bridge',
 ];
 
-const SUI_BIN = existsSync('C:\\Users\\tgbak\\AppData\\Local\\bin\\sui.exe')
-  ? 'C:\\Users\\tgbak\\AppData\\Local\\bin\\sui.exe'
-  : 'sui';
+const SUI_BIN = process.env.SUI_BIN?.trim() || 'sui';
 
 const isPublish = process.argv.includes('--publish');
 const skipTests = process.argv.includes('--skip-tests');
@@ -46,30 +49,58 @@ function runCmd(args, cwd = REPO_ROOT) {
   return res;
 }
 
+function parseGasJsonTotalMist(parsed) {
+  if (Array.isArray(parsed)) {
+    return parsed.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n);
+  }
+  if (parsed && typeof parsed === 'object') {
+    if (parsed.addressMistBalance !== undefined && parsed.addressMistBalance !== null) {
+      const addrMist = BigInt(parsed.addressMistBalance);
+      const coinMist = Array.isArray(parsed.gasCoins)
+        ? parsed.gasCoins.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n)
+        : 0n;
+      return addrMist + coinMist;
+    }
+    if (Array.isArray(parsed.gasCoins)) {
+      return parsed.gasCoins.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n);
+    }
+  }
+  return 0n;
+}
+
 function getActiveEnvAndGas() {
   try {
     const activeEnv = execSync(`"${SUI_BIN}" client active-env`, { encoding: 'utf8' }).trim();
     const activeAddress = execSync(`"${SUI_BIN}" client active-address`, { encoding: 'utf8' }).trim();
     const gasRaw = execSync(`"${SUI_BIN}" client gas --json`, { encoding: 'utf8' });
-    const coins = JSON.parse(gasRaw);
-    let totalMist = 0n;
-    for (const c of Array.isArray(coins) ? coins : []) {
-      totalMist += BigInt(c.mistBalance ?? c.balance ?? 0);
-    }
-    return { activeEnv, activeAddress, totalMist };
+    const parsedGas = JSON.parse(gasRaw);
+    const totalMist = parseGasJsonTotalMist(parsedGas);
+    const addressMist =
+      parsedGas && !Array.isArray(parsedGas) && parsedGas.addressMistBalance !== undefined
+        ? BigInt(parsedGas.addressMistBalance)
+        : 0n;
+    const gasCoinCount = Array.isArray(parsedGas)
+      ? parsedGas.length
+      : Array.isArray(parsedGas?.gasCoins)
+        ? parsedGas.gasCoins.length
+        : 0;
+    return { activeEnv, activeAddress, totalMist, addressMist, gasCoinCount };
   } catch (err) {
-    return { activeEnv: 'unknown', activeAddress: 'unknown', totalMist: 0n, error: String(err) };
+    return { activeEnv: 'unknown', activeAddress: 'unknown', totalMist: 0n, addressMist: 0n, gasCoinCount: 0, error: String(err) };
   }
 }
 
-console.log('[LOFI CITADEL] Topological Move Mainnet Orchestrator');
+console.log('[LOFI CITADEL] Topological Move Mainnet Orchestrator (move/experimental/*)');
+console.log('NOTE: For consolidated `move/glacier_guard`, use `move/scripts/mainnet_multisig_publish.sh`.');
 console.log(`Mode: ${isPublish ? 'LIVE PUBLISH' : 'DRY-RUN + TEST + BUILD'}`);
 
 const walletState = getActiveEnvAndGas();
 console.log(
   `Active env: ${walletState.activeEnv} | Address: ${walletState.activeAddress} | Gas: ${(
     Number(walletState.totalMist) / 1e9
-  ).toFixed(4)} SUI`,
+  ).toFixed(4)} SUI (gasCoins=${walletState.gasCoinCount}, addressBalance=${(
+    Number(walletState.addressMist) / 1e9
+  ).toFixed(4)} SUI)`,
 );
 
 if (isPublish && !skipGasCheck) {
@@ -78,7 +109,7 @@ if (isPublish && !skipGasCheck) {
     process.exit(1);
   }
   if (walletState.totalMist < 1_500_000_000n) {
-    console.error('Refusing --publish: insufficient Mainnet SUI gas (need >= 1.50 SUI for all 9 packages).');
+    console.error('Refusing --publish: insufficient Mainnet SUI gas (need >= 1.50 SUI for all 9 experimental packages).');
     process.exit(1);
   }
 }
@@ -86,7 +117,7 @@ if (isPublish && !skipGasCheck) {
 const results = [];
 
 for (const pkg of PACKAGE_ORDER) {
-  const pkgPath = resolve(MOVE_ROOT, pkg);
+  const pkgPath = resolve(EXPERIMENTAL_ROOT, pkg);
   if (!skipTests) {
     console.log(`\n==> [TEST] ${pkg}`);
     const testRes = runCmd(['move', 'test', '--path', pkgPath]);
