@@ -1043,7 +1043,7 @@ export const SanctuaryOverview: React.FC<{
                     alt="Layered polar glacier mountain ridges in quiet dusk mist"
                     caption="Svalbard-inspired horizon — daylight clarity down to deep fjord settlement."
                     meta="68°N · LIVE MAINNET"
-                    aspectClass="aspect-[21/9]"
+                    aspectClass="aspect-video"
                   />
 
                   <div className="grid grid-cols-1 items-start gap-7 sm:grid-cols-2">

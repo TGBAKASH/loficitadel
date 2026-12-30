@@ -1,0 +1,9 @@
+title = "GLACIER gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Historical empty placeholder GAS_RELAY_TESTNET_KEY= in .env.example (commit 6c5ae117)"
+commits = ["6c5ae117e2964a4c518147c1c510a39f51fe7a2f"]
+paths = ['''^\.env\.example$''']

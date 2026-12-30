@@ -40,10 +40,10 @@ jobs:
         run: npm ci
       - name: Audit npm dependencies
         run: npm audit --audit-level=high
-      - name: Typecheck all workspaces
-        run: npm run typecheck
       - name: Build all workspaces
         run: npm run build
+      - name: Typecheck all workspaces
+        run: npm run typecheck
       - name: Verify zero secret rules leaked into browser bundle
         run: node scripts/verify-zero-rule-leak.mjs
       - name: Validate GLSL shaders

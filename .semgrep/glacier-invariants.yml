@@ -59,8 +59,8 @@ rules:
       include:
         - apps/web/worker/**
     patterns:
-      - pattern: fetch($URL, $OPTS)
-      - pattern-not: fetch($URL, { ..., signal: $SIG, ... })
+      - pattern: 'fetch($URL, $OPTS)'
+      - pattern-not: 'fetch($URL, { ..., signal: $SIG, ... })'
 
   - id: glacier-no-hardcoded-privkey-prefix
     message: "Potential hardcoded Sui/API secret detected."

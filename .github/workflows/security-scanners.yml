@@ -34,7 +34,7 @@ jobs:
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           chmod +x /tmp/gitleaks
       - name: Scan git history & working tree (redacted output)
-        run: /tmp/gitleaks git --redact --no-banner
+        run: /tmp/gitleaks git --redact --no-banner --config .gitleaks.toml
 
   osv-scanner:
     name: Google OSV-Scanner CVEs
@@ -51,7 +51,7 @@ jobs:
           echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
           chmod +x /tmp/osv-scanner
       - name: Scan lockfiles for CVEs (zero source uploaded)
-        run: /tmp/osv-scanner scan --recursive .
+        run: /tmp/osv-scanner scan --config .osv-scanner.toml --recursive .
 
   trivy-config:
     name: Aqua Trivy Config & IaC
@@ -71,7 +71,7 @@ jobs:
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
           chmod +x /tmp/trivy
       - name: Offline config & Dockerfile misconfiguration scan
-        run: /tmp/trivy config --offline-scan --skip-version-check --severity HIGH,CRITICAL --exit-code 1 .
+        run: /tmp/trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 .
 
   semgrep-invariants:
     name: Semgrep Local Rules (--metrics=off)
