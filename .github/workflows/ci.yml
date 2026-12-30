@@ -105,8 +105,28 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Boot local Worker (port 8010) and run Playwright E2E
+        run: |
+          set -euo pipefail
+          setsid npx wrangler dev --local --port 8010 > /tmp/wrangler-e2e.log 2>&1 &
+          WPID=$!
+          trap 'kill -TERM -- -$WPID 2>/dev/null || kill $WPID 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8010/api/edge/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Local Worker on port 8010 failed to become ready within 30s."
+            cat /tmp/wrangler-e2e.log || true
+            exit 1
+          fi
+          npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:

@@ -1218,6 +1218,12 @@ export default {
       const geckoSem = createWorkerSemaphore(2);
       const deepBookSem = createWorkerSemaphore(6);
 
+      const randomJitterMs = (spanMs: number): number => {
+        const buf = new Uint32Array(1);
+        crypto.getRandomValues(buf);
+        return Math.floor((buf[0]! / 0x1_0000_0000) * spanMs);
+      };
+
       const fetchGeckoWithRetry = async (targetUrl: string): Promise<Response | { failedStatus: number }> =>
         geckoSem(async () => {
           let lastStatus = 0;
@@ -1231,14 +1237,14 @@ export default {
               lastStatus = res.status;
               if (res.ok || res.status === 404) return res;
               if ((res.status === 429 || res.status >= 500) && attempt === 0) {
-                await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 150)));
+                await new Promise((r) => setTimeout(r, 350 + randomJitterMs(150)));
                 continue;
               }
               return { failedStatus: res.status };
             } catch {
               lastStatus = 0;
               if (attempt === 0) {
-                await new Promise((r) => setTimeout(r, 250 + Math.floor(Math.random() * 120)));
+                await new Promise((r) => setTimeout(r, 250 + randomJitterMs(120)));
                 continue;
               }
             }

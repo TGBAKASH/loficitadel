@@ -30,25 +30,44 @@ jobs:
       - name: Boot local Cloudflare Worker & run header/CORS/429 contract suite
         run: |
           set -euo pipefail
-          npx wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
+          setsid npx wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
           WPID=$!
-          trap 'kill $WPID || true' EXIT
+          trap 'kill -TERM -- -$WPID 2>/dev/null || kill $WPID 2>/dev/null || true' EXIT
+          ready=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8787/api/edge/health >/dev/null 2>&1; then break; fi
+            if curl -fsS http://127.0.0.1:8787/api/edge/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Local Worker on port 8787 failed to become ready within 30s."
+            cat /tmp/wrangler.log || true
+            exit 1
+          fi
           GLACIER_DAST_URL=http://127.0.0.1:8787 node scripts/run-dast-contract-suite.mjs
       - name: Run official OWASP ZAP baseline (telemetry disabled)
         run: |
           set -euo pipefail
-          npx wrangler dev --local --port 8788 > /tmp/wrangler-zap.log 2>&1 &
+          setsid npx wrangler dev --local --port 8788 > /tmp/wrangler-zap.log 2>&1 &
           WPID=$!
-          trap 'kill $WPID || true' EXIT
+          trap 'kill -TERM -- -$WPID 2>/dev/null || kill $WPID 2>/dev/null || true' EXIT
+          ready=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8788/api/edge/health >/dev/null 2>&1; then break; fi
+            if curl -fsS http://127.0.0.1:8788/api/edge/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Local Worker on port 8788 failed to become ready within 30s."
+            cat /tmp/wrangler-zap.log || true
+            exit 1
+          fi
           mkdir -p /tmp/zap-out
+          chmod 777 /tmp/zap-out
           docker run --rm --network host \
             -v /tmp/zap-out:/zap/wrk:rw \
             ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \

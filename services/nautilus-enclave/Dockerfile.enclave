@@ -4,9 +4,13 @@ FROM rust:1.83-slim-bookworm AS builder
 WORKDIR /src
 COPY Cargo.toml ./
 COPY src ./src
-RUN cargo build --release --locked --features nitro-nsm || cargo build --release --features nitro-nsm
+# Add --locked once Cargo.lock is generated and committed on a Rust build host.
+RUN cargo build --release --features nitro-nsm
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin enclave
 COPY --from=builder /src/target/release/yeti-tribunal-enclave /usr/local/bin/yeti-tribunal-enclave
+USER enclave
 ENTRYPOINT ["/usr/local/bin/yeti-tribunal-enclave"]
