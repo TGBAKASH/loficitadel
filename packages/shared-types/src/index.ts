@@ -1,3 +1,5 @@
+import './zodInit.js';
+
 export * from './constants/lofi.js';
 export * from './constants/deployments.js';
 export * from './constants/errors.js';
