@@ -1,7 +1,7 @@
 {
   "asset": "lofi_yeti",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/lofi_yeti_lod0.glb",
+  "path": "apps/web/public/models/lofi_yeti_lod0.glb",
   "triangles": 16648,
   "vertices": 8679,
   "file_bytes": 3599828,
@@ -62,10 +62,10 @@
     "walk_cycle"
   ],
   "baked_textures": {
-    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_basecolor.png",
-    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_normal.png",
-    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_orm.png",
-    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_emissive.png",
-    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\lofi_yeti\\lofi_yeti_thickness.png"
+    "baseColor": "apps/web/public/models/textures/lofi_yeti/lofi_yeti_basecolor.png",
+    "normal": "apps/web/public/models/textures/lofi_yeti/lofi_yeti_normal.png",
+    "orm": "apps/web/public/models/textures/lofi_yeti/lofi_yeti_orm.png",
+    "emissive": "apps/web/public/models/textures/lofi_yeti/lofi_yeti_emissive.png",
+    "thickness": "apps/web/public/models/textures/lofi_yeti/lofi_yeti_thickness.png"
   }
 }

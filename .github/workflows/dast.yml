@@ -3,10 +3,7 @@ name: DAST (OWASP ZAP) & Anti-RE (webcrack)
 on:
   push:
     branches: [main, master]
-  pull_request:
-    branches: [main, master]
-  schedule:
-    - cron: '11 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read

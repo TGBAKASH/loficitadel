@@ -177,7 +177,7 @@ If a project where Blender is installed, assets are rendered carefully, and imag
 - `npm run build:packages` / `build:services` / `build:web`: **PASS** (`build:web`: `5.61s`, `0` TS errors, `index.js 518.86 kB` / `gzip 160.03 kB`)
 - `npx vitest run` (`v5.1.2`): **`3/3` files, `21/21` passed** (`2.05s`) — includes live HTTP/WS RFC 6455 CSWSH `1008` rejection
 - `python -m pytest -q` (`services/ai-orchestrator`): **`20 passed, 1 warning`** (`0.97s`)
-- `sui move test` (`C:\Users\tgbak\AppData\Local\bin\sui.exe` = `sui 1.86.1` — **do NOT use `C:\Users\tgbak\sui-bin\sui.exe` which is `1.39.2`**): **`8/8` packages, `32/32` passed, `0` failed**
+- `sui move test` (using `sui 1.86.1`, NOT legacy `1.39.2`): **`8/8` packages, `32/32` passed, `0` failed**
 - `node scripts/verify-shaders.mjs`: **`14/14` passed**
 - `node scripts/secret-scan.mjs`: **`0` findings**
 - `node scripts/verify-env.mjs`: **`13/13` checks OK** (`Node v24.14.0`, `npm 11.9.0`, `Python 3.11.9`, `Blender 4.2.2 LTS`, `Sui 1.86.1`)

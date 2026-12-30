@@ -1,7 +1,7 @@
 {
   "asset": "walrus_vault",
   "lod": "lod2",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_vault_lod2.glb",
+  "path": "apps/web/public/models/walrus_vault_lod2.glb",
   "triangles": 5006,
   "vertices": 3990,
   "file_bytes": 238056,

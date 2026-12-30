@@ -1,7 +1,7 @@
 {
   "asset": "prop_cryo_staff",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_cryo_staff_lod0.glb",
+  "path": "apps/web/public/models/prop_cryo_staff_lod0.glb",
   "triangles": 944,
   "vertices": 474,
   "file_bytes": 41496,

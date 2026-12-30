@@ -1,7 +1,7 @@
 {
   "asset": "walrus_node_rack",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_node_rack_lod0.glb",
+  "path": "apps/web/public/models/walrus_node_rack_lod0.glb",
   "triangles": 544,
   "vertices": 288,
   "file_bytes": 2183544,
@@ -26,10 +26,10 @@
   "bones": [],
   "actions": [],
   "baked_textures": {
-    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_basecolor.png",
-    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_normal.png",
-    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_orm.png",
-    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_emissive.png",
-    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_node_rack\\walrus_node_rack_thickness.png"
+    "baseColor": "apps/web/public/models/textures/walrus_node_rack/walrus_node_rack_basecolor.png",
+    "normal": "apps/web/public/models/textures/walrus_node_rack/walrus_node_rack_normal.png",
+    "orm": "apps/web/public/models/textures/walrus_node_rack/walrus_node_rack_orm.png",
+    "emissive": "apps/web/public/models/textures/walrus_node_rack/walrus_node_rack_emissive.png",
+    "thickness": "apps/web/public/models/textures/walrus_node_rack/walrus_node_rack_thickness.png"
   }
 }

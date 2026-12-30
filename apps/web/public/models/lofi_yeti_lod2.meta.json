@@ -1,7 +1,7 @@
 {
   "asset": "lofi_yeti",
   "lod": "lod2",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/lofi_yeti_lod2.glb",
+  "path": "apps/web/public/models/lofi_yeti_lod2.glb",
   "triangles": 12490,
   "vertices": 6600,
   "file_bytes": 3356016,

@@ -1,7 +1,7 @@
 {
   "asset": "solar_well",
   "lod": "lod2",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/solar_well_lod2.glb",
+  "path": "apps/web/public/models/solar_well_lod2.glb",
   "triangles": 1481,
   "vertices": 1546,
   "file_bytes": 93132,

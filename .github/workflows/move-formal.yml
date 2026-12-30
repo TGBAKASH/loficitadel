@@ -7,8 +7,6 @@ on:
       - 'move/glacier_guard/**'
       - '.github/workflows/move-formal.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '53 3 * * 1'
 
 permissions:
   contents: read

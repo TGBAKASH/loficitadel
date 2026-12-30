@@ -1,7 +1,7 @@
 {
   "asset": "well_village_jug",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/well_village_jug_lod0.glb",
+  "path": "apps/web/public/models/well_village_jug_lod0.glb",
   "triangles": 848,
   "vertices": 432,
   "file_bytes": 1534000,
@@ -26,10 +26,10 @@
   "bones": [],
   "actions": [],
   "baked_textures": {
-    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_basecolor.png",
-    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_normal.png",
-    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_orm.png",
-    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_emissive.png",
-    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\well_village_jug\\well_village_jug_thickness.png"
+    "baseColor": "apps/web/public/models/textures/well_village_jug/well_village_jug_basecolor.png",
+    "normal": "apps/web/public/models/textures/well_village_jug/well_village_jug_normal.png",
+    "orm": "apps/web/public/models/textures/well_village_jug/well_village_jug_orm.png",
+    "emissive": "apps/web/public/models/textures/well_village_jug/well_village_jug_emissive.png",
+    "thickness": "apps/web/public/models/textures/well_village_jug/well_village_jug_thickness.png"
   }
 }

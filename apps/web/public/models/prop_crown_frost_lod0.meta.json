@@ -1,7 +1,7 @@
 {
   "asset": "prop_crown_frost",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_crown_frost_lod0.glb",
+  "path": "apps/web/public/models/prop_crown_frost_lod0.glb",
   "triangles": 1588,
   "vertices": 808,
   "file_bytes": 66540,

@@ -1,7 +1,7 @@
 {
   "asset": "walrus_quilt_cube",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/walrus_quilt_cube_lod0.glb",
+  "path": "apps/web/public/models/walrus_quilt_cube_lod0.glb",
   "triangles": 972,
   "vertices": 504,
   "file_bytes": 1890588,
@@ -26,10 +26,10 @@
   "bones": [],
   "actions": [],
   "baked_textures": {
-    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_basecolor.png",
-    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_normal.png",
-    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_orm.png",
-    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_emissive.png",
-    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\walrus_quilt_cube\\walrus_quilt_cube_thickness.png"
+    "baseColor": "apps/web/public/models/textures/walrus_quilt_cube/walrus_quilt_cube_basecolor.png",
+    "normal": "apps/web/public/models/textures/walrus_quilt_cube/walrus_quilt_cube_normal.png",
+    "orm": "apps/web/public/models/textures/walrus_quilt_cube/walrus_quilt_cube_orm.png",
+    "emissive": "apps/web/public/models/textures/walrus_quilt_cube/walrus_quilt_cube_emissive.png",
+    "thickness": "apps/web/public/models/textures/walrus_quilt_cube/walrus_quilt_cube_thickness.png"
   }
 }

@@ -1,7 +1,7 @@
 {
   "asset": "yeti_pedestal_mystic",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/yeti_pedestal_mystic_lod0.glb",
+  "path": "apps/web/public/models/yeti_pedestal_mystic_lod0.glb",
   "triangles": 6940,
   "vertices": 3520,
   "file_bytes": 2034904,
@@ -26,10 +26,10 @@
   "bones": [],
   "actions": [],
   "baked_textures": {
-    "baseColor": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_mystic\\yeti_pedestal_mystic_basecolor.png",
-    "normal": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_mystic\\yeti_pedestal_mystic_normal.png",
-    "orm": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_mystic\\yeti_pedestal_mystic_orm.png",
-    "emissive": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_mystic\\yeti_pedestal_mystic_emissive.png",
-    "thickness": "C:\\Users\\tgbak\\lofi hackathon\\apps\\web\\public\\models\\textures\\yeti_pedestal_mystic\\yeti_pedestal_mystic_thickness.png"
+    "baseColor": "apps/web/public/models/textures/yeti_pedestal_mystic/yeti_pedestal_mystic_basecolor.png",
+    "normal": "apps/web/public/models/textures/yeti_pedestal_mystic/yeti_pedestal_mystic_normal.png",
+    "orm": "apps/web/public/models/textures/yeti_pedestal_mystic/yeti_pedestal_mystic_orm.png",
+    "emissive": "apps/web/public/models/textures/yeti_pedestal_mystic/yeti_pedestal_mystic_emissive.png",
+    "thickness": "apps/web/public/models/textures/yeti_pedestal_mystic/yeti_pedestal_mystic_thickness.png"
   }
 }

@@ -1,7 +1,7 @@
 {
   "asset": "tribunal_agent_glacier",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_glacier_lod0.glb",
+  "path": "apps/web/public/models/tribunal_agent_glacier_lod0.glb",
   "triangles": 15288,
   "vertices": 7919,
   "file_bytes": 1395980,

@@ -1,10 +1,10 @@
 # GLACIER — Sui Data Provider Deep Technical Audit
 
 **Audit Timestamp:** `2026-12-25T15:25Z` (IST `20:55`)  
-**Repository:** `c:\Users\tgbak\lofi hackathon` (read-only research — zero edits made to `apps/`, `packages/`, `services/`, or `move/`)  
-**Execution Harness:** `tools/provider-audit/` (`audit-tide.mjs`, `audit-inodra.mjs`, `audit-sui-deepbook.mjs`, `audit-protocols-nansen.mjs`, `audit-retest.mjs`, `run-wallet-mirror-benchmark.mjs`)  
-**Live PoC Artifact:** `glacier_liquidation_heatmap_poc.html`  
-**Secret Hygiene:** `INODRA_API_KEY` was supplied in-memory via `process.env` only, never saved to disk or echoed. **Action required:** Because that key was shared in chat with the red **`Manage`** scope toggled ON, rotate/revoke it in `inodra.com/dashboard/api-keys` after review and issue a **read-only (`Data` + `Streams` only)** key.
+**Repository:** `./` (read-only research — zero edits made to `apps/`, `packages/`, `services/`, or `move/`)
+**Execution Harness:** `tools/provider-audit/` (`audit-tide.mjs`, `audit-inodra.mjs`, `audit-sui-deepbook.mjs`, `audit-protocols-nansen.mjs`, `audit-retest.mjs`, `run-wallet-mirror-benchmark.mjs`)
+**Live PoC Artifact:** `glacier_liquidation_heatmap_poc.html`
+**Secret Hygiene:** Provider API keys (`INODRA_API_KEY`, `TIDE_API_KEY`) must be supplied strictly via server-side environment variables or Cloudflare Worker Secrets using least-privilege **read-only (`Data` + `Streams` only)** scopes — never committed or exposed to browser bundles.
 
 ---
 
@@ -304,7 +304,7 @@ Assumptions: Server-side proxy (`apps/web/worker/index.ts`) caches token checks 
 
 ## 15. Next Step Security & Implementation Checklist
 
-1. **Rotate** the Inodra PAT shared in chat (`Manage` was enabled) → create a new **Data + Streams only** key in `inodra.com/dashboard/api-keys`.
+1. **Provision** a least-privilege **Inodra** read-only key (`Data + Streams only` — keep `Manage` disabled) in `inodra.com/dashboard/api-keys` if enabling optional historical enrichment.
 2. **Create** your free **Tide** API key (5M cr/mo, 15L/5H RPS) via the blue **"Your keys"** button at `tide.ad/docs/methods/keys.create`.
 3. Store both keys ONLY in server-side env (`.env` locally, Cloudflare Worker Secrets `wrangler secret put` in production) — never `VITE_*`.
 4. Proceed to **Plan 2 Phase 1** on **Gemini Helium (`Extra`)** or **Orchestrator (`Carbon`)**.

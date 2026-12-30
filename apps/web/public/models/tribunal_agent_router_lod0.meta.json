@@ -1,7 +1,7 @@
 {
   "asset": "tribunal_agent_router",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_agent_router_lod0.glb",
+  "path": "apps/web/public/models/tribunal_agent_router_lod0.glb",
   "triangles": 16520,
   "vertices": 8545,
   "file_bytes": 1480600,

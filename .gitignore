@@ -35,6 +35,9 @@ secrets/
 *.sqlite-shm
 data/
 
+# Local personal working guide (kept on disk for Antigravity, excluded from public GitHub)
+USER_WORKING_GUIDE.md
+
 # Python caches
 __pycache__/
 *.py[cod]

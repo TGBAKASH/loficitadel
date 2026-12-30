@@ -12,6 +12,7 @@ const A11Y_ROUTES = [
 ];
 
 test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)', () => {
+  test.use({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark'] as const) {
     test(`reports critical/serious WCAG violations across core routes (${theme} theme)`, async ({ page }) => {
       const violationsSummary: Array<{ route: string; theme: string; id: string; impact: string; nodes: number }> = [];

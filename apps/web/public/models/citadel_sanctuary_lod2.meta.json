@@ -1,7 +1,7 @@
 {
   "asset": "citadel_sanctuary",
   "lod": "lod2",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/citadel_sanctuary_lod2.glb",
+  "path": "apps/web/public/models/citadel_sanctuary_lod2.glb",
   "triangles": 4090,
   "vertices": 5125,
   "file_bytes": 234708,

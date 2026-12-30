@@ -1,7 +1,7 @@
 {
   "asset": "prop_solar_vest",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_solar_vest_lod0.glb",
+  "path": "apps/web/public/models/prop_solar_vest_lod0.glb",
   "triangles": 320,
   "vertices": 168,
   "file_bytes": 17052,

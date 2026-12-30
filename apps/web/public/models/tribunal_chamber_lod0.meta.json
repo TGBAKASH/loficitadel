@@ -1,7 +1,7 @@
 {
   "asset": "tribunal_chamber",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/tribunal_chamber_lod0.glb",
+  "path": "apps/web/public/models/tribunal_chamber_lod0.glb",
   "triangles": 25620,
   "vertices": 13076,
   "file_bytes": 1416468,

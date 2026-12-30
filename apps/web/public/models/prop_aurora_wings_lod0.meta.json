@@ -1,7 +1,7 @@
 {
   "asset": "prop_aurora_wings",
   "lod": "lod0",
-  "path": "C:/Users/tgbak/lofi hackathon/apps/web/public/models/prop_aurora_wings_lod0.glb",
+  "path": "apps/web/public/models/prop_aurora_wings_lod0.glb",
   "triangles": 372,
   "vertices": 200,
   "file_bytes": 33324,
