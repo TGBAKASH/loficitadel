@@ -1,0 +1,19 @@
+{
+  "name": "@lofi-citadel/policy",
+  "version": "1.0.0",
+  "description": "Zero-dependency deterministic spending policy, rolling window, mismatch detection, and prompt-injection quarantine engine for Sui agents.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

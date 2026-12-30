@@ -1,0 +1,22 @@
+{
+  "name": "@lofi-citadel/ptb-checker",
+  "version": "1.0.0",
+  "description": "Bounded canonical raw-BCS Sui TransactionData::V1 and TransactionEffects::V2 verifier with generic-aware struct tag parsing and intent profiles.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@mysten/sui": "^3.2.0"
+  }
+}

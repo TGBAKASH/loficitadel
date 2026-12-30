@@ -11,6 +11,7 @@ export * from './live/entityRegistry.js';
 export * from './live/dexScreenerClient.js';
 export * from './live/geckoTerminalClient.js';
 export * from './live/scallopRiskClient.js';
+export * from './live/lendingFixedPointMath.js';
 export * from './live/cetusYieldClient.js';
 export * from './live/multiDexYieldClient.js';
 export * from './live/cetusPositionReader.js';
