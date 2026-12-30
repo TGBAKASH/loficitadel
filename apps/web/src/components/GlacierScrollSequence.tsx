@@ -17,6 +17,19 @@ const TOTAL_FRAMES = 240;
 const IS_MOBILE =
   typeof window !== 'undefined' &&
   (window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+const IS_SOFTWARE_GL = (() => {
+  if (typeof document === 'undefined') return false;
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return true;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    return /swiftshader|llvmpipe|mesa/i.test(name);
+  } catch {
+    return false;
+  }
+})();
 const FRAME_STEP = IS_MOBILE ? 2 : 1;
 const FRAME_COUNT = Math.ceil(TOTAL_FRAMES / FRAME_STEP);
 const MAX_DPR = IS_MOBILE ? 1.25 : 1.5;
@@ -110,10 +123,12 @@ export const GlacierScrollSequence: React.FC<{
   onReadyState?: (ready: boolean) => void;
 }> = ({ isDark, onReadyState }) => {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
-  const [hasSequence, setHasSequence] = React.useState(!sequenceFailed);
+  const [hasSequence, setHasSequence] = React.useState(!sequenceFailed && !IS_SOFTWARE_GL);
   const [loadedPct, setLoadedPct] = React.useState(0);
   const currentPosRef = React.useRef(isDark ? FRAME_COUNT - 1 : 0);
   const rafRef = React.useRef<number | null>(null);
+  const hasPaintedRef = React.useRef(false);
+  const lastReportedPctRef = React.useRef(-5);
   const reducedMotion = React.useMemo(
     () =>
       typeof window !== 'undefined' &&
@@ -122,6 +137,10 @@ export const GlacierScrollSequence: React.FC<{
   );
 
   React.useEffect(() => {
+    if (IS_SOFTWARE_GL) {
+      onReadyState?.(false);
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -151,6 +170,7 @@ export const GlacierScrollSequence: React.FC<{
 
       const srcA = ensureBitmap(nearBase, () => scheduleRender()) ?? cachedFrames[nearBase];
       if (!srcA || ('complete' in srcA && !srcA.complete)) return;
+      hasPaintedRef.current = true;
       ctx.fillStyle = isDark ? '#07101d' : '#dfe9f3';
       ctx.fillRect(0, 0, cw, ch);
       drawCover(ctx, srcA, cw, ch, 1);
@@ -216,9 +236,15 @@ export const GlacierScrollSequence: React.FC<{
             cachedFrames[idx] = img;
             loadedFlags[idx] = true;
             const doneCount = loadedFlags.reduce((a, b) => a + (b ? 1 : 0), 0);
-            if (alive) setLoadedPct(Math.round((doneCount / FRAME_COUNT) * 100));
+            const pct = Math.round((doneCount / FRAME_COUNT) * 100);
+            if (alive && (pct === 100 || pct - lastReportedPctRef.current >= 5)) {
+              lastReportedPctRef.current = pct;
+              setLoadedPct(pct);
+            }
             if (idx === 0 || idx === FRAME_COUNT - 1) onReadyState?.(true);
-            scheduleRender();
+            if (!hasPaintedRef.current || Math.abs(idx - Math.round(currentPosRef.current)) <= 1) {
+              scheduleRender();
+            }
             resolve(true);
           };
           img.onerror = () => resolve(false);

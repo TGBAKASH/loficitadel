@@ -110,5 +110,9 @@ describe('Server-side URL Intelligence (urlAuditServer.ts — all live branches)
     const rep = await auditWebsiteUrlServer('https://trailing-dot-check.example', { liveIntel: true });
     expect(rep.intelSources.rdapDomainAgeDays).toBeNull();
     expect(spy.mock.calls.some(([u]) => String(u).includes('nip.io'))).toBe(false);
+    const direct = await auditWebsiteUrlServer('https://127.0.0.1.nip.io./login', { liveIntel: true });
+    expect(direct.verdict).toBe('CAUTION');
+    expect(direct.findings.some((f) => f.id === 'local-or-rebinding-host')).toBe(true);
+    expect(direct.intelSources.rdapDomainAgeDays).toBeNull();
   });
 });

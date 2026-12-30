@@ -131,26 +131,30 @@ function levenshtein(a: string, b: string): number {
 const GUARD_MESSAGE =
   'Even on official domains, DNS/CDN hijacks can serve tampered scripts — always verify high-value unsigned transactions inside GLACIER Pre-Sign Firewall before signing.';
 
+function isBlockedOrRebindingHost(rawHostname: string): boolean {
+  const h = rawHostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  return (
+    !h ||
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.endsWith('.localtest.me') ||
+    h.endsWith('.nip.io') ||
+    h.endsWith('.sslip.io') ||
+    h.endsWith('.xip.io') ||
+    h === 'metadata.google.internal' ||
+    /^169\.254\./.test(h) ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
+    h.includes(':')
+  );
+}
+
 function isSafePublicHttpsUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'https:') return null;
-    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
-    if (
-      !h ||
-      h === 'localhost' ||
-      h.endsWith('.localhost') ||
-      h.endsWith('.local') ||
-      h.endsWith('.internal') ||
-      h.endsWith('.localtest.me') ||
-      h.endsWith('.nip.io') ||
-      h.endsWith('.sslip.io') ||
-      h.endsWith('.xip.io') ||
-      h === 'metadata.google.internal' ||
-      /^169\.254\./.test(h) ||
-      /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
-      h.includes(':')
-    ) {
+    if (isBlockedOrRebindingHost(u.hostname)) {
       return null;
     }
     return u;
@@ -530,6 +534,16 @@ export function evaluateUrlRulesServer(rawInput: string): {
       severity: 'warn',
       title: 'Suspicious Path / Query Keywords',
       detail: `Contains phishing-prone terms inside "${pathAndQuery.slice(0, 60)}".`,
+    });
+  }
+
+  if (isBlockedOrRebindingHost(hostname)) {
+    internalScore -= 35;
+    findings.push({
+      id: 'local-or-rebinding-host',
+      severity: 'warn',
+      title: 'Local, IP, or DNS-Rebinding Host',
+      detail: `"${hostname}" is a literal IP, local/internal host, or DNS-rebinding alias — verify legitimacy before connecting a wallet.`,
     });
   }
 

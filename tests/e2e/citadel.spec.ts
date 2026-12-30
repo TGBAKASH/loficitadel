@@ -307,7 +307,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await rentInput.fill('0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff');
     await page.getByRole('button', { name: 'Check Wallet', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Empty Coins' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Sui Address Balance/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Sui Address Balance/i).first()).toBeVisible({ timeout: 10000 });
     await page.screenshot({ path: `test-results/${prefix}05b-rent-reclaimer.png` });
 
     // Markets: read-only quote comparator, official DEX deep-links & zero inbuilt swap signing!

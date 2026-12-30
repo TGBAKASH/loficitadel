@@ -32,8 +32,23 @@ export const IglooScrollBackdrop: React.FC<{
         contain: 'strict',
       }}
     >
-      {/* Frame-0 static fallback plates (hidden once the 240-frame Cycles canvas is ready on Home) */}
-      {(!seqReady || isAmbient) && (
+      {/* Frame-0 static fallback plates (hidden once the 240-frame Cycles canvas is ready on Home;
+          in ambient-page mode only mount the active mood plate to cut full-screen blur compositing in half) */}
+      {isAmbient ? (
+        <img
+          src={isDark ? '/arctic/igloo_twilight_hero.webp' : '/arctic/igloo_sunlit_hero.webp'}
+          alt=""
+          loading="eager"
+          decoding="async"
+          className={`${isDark ? 'igloo-photo-dusk' : 'igloo-photo-day'} absolute inset-0 h-full w-full object-cover object-[72%_52%]`}
+          style={{
+            opacity: 1,
+            transform: imgTransform,
+            transformOrigin: 'center center',
+            filter: blurStyle,
+          }}
+        />
+      ) : !seqReady ? (
         <>
           <img
             src="/arctic/igloo_sunlit_hero.webp"
@@ -42,12 +57,10 @@ export const IglooScrollBackdrop: React.FC<{
             decoding="async"
             className="igloo-photo-day absolute inset-0 h-full w-full object-cover object-[72%_52%]"
             style={{
-              opacity: isAmbient ? (isDark ? 0 : 1) : 'calc(1 - var(--igloo-fade, 0))',
+              opacity: 'calc(1 - var(--igloo-fade, 0))',
               transform: imgTransform,
-              transformOrigin: isAmbient ? 'center center' : '72% 60%',
-              filter: blurStyle,
-              willChange: isAmbient ? 'opacity' : 'opacity, transform',
-              transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
+              transformOrigin: '72% 60%',
+              willChange: 'opacity, transform',
             }}
           />
           <img
@@ -57,16 +70,14 @@ export const IglooScrollBackdrop: React.FC<{
             decoding="async"
             className="igloo-photo-dusk absolute inset-0 h-full w-full object-cover object-[72%_52%]"
             style={{
-              opacity: isAmbient ? (isDark ? 1 : 0) : 'var(--igloo-fade, 0)',
+              opacity: 'var(--igloo-fade, 0)',
               transform: imgTransform,
-              transformOrigin: isAmbient ? 'center center' : '72% 60%',
-              filter: blurStyle,
-              willChange: isAmbient ? 'opacity' : 'opacity, transform',
-              transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
+              transformOrigin: '72% 60%',
+              willChange: 'opacity, transform',
             }}
           />
         </>
-      )}
+      ) : null}
 
       {/* True 240-frame Blender Cycles 3D camera push-in + @lofitheyeti scroll cinema */}
       {!isAmbient && <GlacierScrollSequence isDark={isDark} onReadyState={setSeqReady} />}
