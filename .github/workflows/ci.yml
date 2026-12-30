@@ -126,7 +126,7 @@ jobs:
             cat /tmp/wrangler-e2e.log || true
             exit 1
           fi
-          npm run test:e2e
+          E2E_BASE_URL=http://127.0.0.1:8010 npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:

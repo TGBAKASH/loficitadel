@@ -38,10 +38,12 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm --workspace @lofi-citadel/web run preview -- --port 4173 --strictPort --host 127.0.0.1',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: true,
-    timeout: 60000,
-  },
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : {
+        command: 'npm --workspace @lofi-citadel/web run preview -- --port 4173 --strictPort --host 127.0.0.1',
+        url: 'http://127.0.0.1:4173',
+        reuseExistingServer: true,
+        timeout: 60000,
+      },
 });

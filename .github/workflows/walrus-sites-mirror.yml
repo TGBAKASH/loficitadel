@@ -33,6 +33,6 @@ jobs:
           path: apps/web/dist/build-manifest.json
       - name: Walrus Sites publish instructions
         run: |
-          echo "Install MystenLabs/walrus-sites CLI (`site-builder`) with your hardware/multisig Sui wallet"
+          echo "Install MystenLabs/walrus-sites CLI (site-builder) with your hardware/multisig Sui wallet"
           echo "and run: site-builder --config site-builder.yaml publish ./apps/web/dist --epochs 5"
           echo "Do NOT store Mainnet private keys directly in CI secrets for production mirrors."

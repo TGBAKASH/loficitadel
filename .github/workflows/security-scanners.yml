@@ -86,7 +86,7 @@ jobs:
       - name: Install Semgrep CLI
         run: python -m pip install --upgrade "semgrep>=1.95.0,<2.0.0"
       - name: Run GLACIER invariant & Move rules (telemetry off)
-        run: semgrep --metrics=off --severity ERROR --config .semgrep/glacier-invariants.yml --config .semgrep/glacier-move.yml --error .
+        run: semgrep --metrics=off --severity ERROR --severity WARNING --config .semgrep/glacier-invariants.yml --config .semgrep/glacier-move.yml --error .
 
   knip-and-pin-hygiene:
     name: Knip Hygiene & CI SHA-Pin Check
