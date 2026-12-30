@@ -349,8 +349,29 @@ export async function compileAndSimulateSwapPtb(
         const waterSui = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
         const effectiveAmount =
           waterSui > 0 && normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)
-            ? Math.max(0.0001, req.amountIn - waterSui)
+            ? Math.max(0, req.amountIn - waterSui)
             : req.amountIn;
+
+        if (effectiveAmount <= 0) {
+          return {
+            ok: false,
+            venueUsed,
+            builderKind,
+            txBytesB64: '',
+            expectedOut: 0,
+            minOut: 0,
+            slippageBps: safeSlippageBps,
+            waterSplitBps,
+            waterDonationSui: waterSui,
+            simulatedSuccess: false,
+            computationCostMist: '0',
+            storageCostMist: '0',
+            storageRebateMist: '0',
+            netGasMist: '0',
+            balanceChanges: [],
+            error: 'Net swap amount after water split must be greater than zero.',
+          };
+        }
 
         // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
         // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.

@@ -294,6 +294,37 @@ describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
     expect(res.builderKind).toBe('aftermath_v1');
     expect(res.error).toMatch(/aftermath offline/i);
   });
+
+  it('never inflates effectiveAmount above amountIn on dust SUI swaps with waterSplitBps > 0', async () => {
+    mockWhitelistClient(true);
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
+      success: true,
+      gasComputationMist: '1000',
+      gasStorageMist: '0',
+      gasRebateMist: '0',
+      netGasMist: '1000',
+      // 0.00005 SUI * 0.98 * 2.0 USDC/SUI = 0.000098 USDC (98 raw); if inflated to 0.0001 SUI, expectedOut would wrongly be 0.0002 (200 raw)
+      balanceChanges: [{ owner: wallet, coinType: USDC_MAINNET_TYPE, amount: '98' }],
+    });
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 0.00005,
+      slippageBps: 100,
+      waterSplitBps: 200,
+      preferredQuote: {
+        ...deepBookQuote,
+        amountOut: 0.0001,
+        amountOutRaw: '100',
+      },
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.minOut).toBeLessThanOrEqual(0.000098);
+  });
 });
 
 describe.skipIf(!runLive)('Phase 1 & 2 LIVE MAINNET Verification', () => {
