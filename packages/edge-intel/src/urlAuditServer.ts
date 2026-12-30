@@ -135,12 +135,19 @@ function isSafePublicHttpsUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'https:') return null;
-    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
     if (
       !h ||
       h === 'localhost' ||
+      h.endsWith('.localhost') ||
       h.endsWith('.local') ||
       h.endsWith('.internal') ||
+      h.endsWith('.localtest.me') ||
+      h.endsWith('.nip.io') ||
+      h.endsWith('.sslip.io') ||
+      h.endsWith('.xip.io') ||
+      h === 'metadata.google.internal' ||
+      /^169\.254\./.test(h) ||
       /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
       h.includes(':')
     ) {
@@ -150,6 +157,42 @@ function isSafePublicHttpsUrl(raw: string): URL | null {
   } catch {
     return null;
   }
+}
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string | null> {
+  const declaredLen = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.body) {
+    const text = await res.text();
+    return text.length > maxBytes ? null : text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 async function fetchRdapSafely(startUrl: string): Promise<Response | null> {
@@ -164,6 +207,7 @@ async function fetchRdapSafely(startUrl: string): Promise<Response | null> {
     });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
+      await res.body?.cancel().catch(() => {});
       if (!loc) return null;
       currentUrl = new URL(loc, validated.href).href;
       continue;
@@ -181,8 +225,8 @@ async function lookupRdapDomainAge(regDomain: string): Promise<{ ageDays: number
     // Queries authoritative IANA RDAP ONLY with validated HTTPS hops — never touches untrusted target host!
     const res = await fetchRdapSafely(`https://rdap.org/domain/${encodeURIComponent(regDomain)}`);
     if (!res || !res.ok) return { ageDays: null, registeredIso: null };
-    const text = await res.text();
-    if (text.length > 256 * 1024) return { ageDays: null, registeredIso: null };
+    const text = await readBoundedText(res, 256 * 1024);
+    if (!text) return { ageDays: null, registeredIso: null };
     const json = JSON.parse(text) as { events?: Array<{ eventAction?: string; eventDate?: string }> };
     const regEvent = (json.events ?? []).find(
       (ev) => typeof ev.eventAction === 'string' && ev.eventAction.toLowerCase() === 'registration',
@@ -209,8 +253,8 @@ async function lookupCtCertRecency(regDomain: string): Promise<{ ageDays: number
       redirect: 'manual',
     });
     if (!res.ok) return { ageDays: null, proofUrl };
-    const text = await res.text();
-    if (text.length > 512 * 1024) return { ageDays: null, proofUrl };
+    const text = await readBoundedText(res, 512 * 1024);
+    if (!text) return { ageDays: null, proofUrl };
     const rows = JSON.parse(text) as Array<{ not_before?: string }>;
     if (!Array.isArray(rows) || rows.length === 0) return { ageDays: null, proofUrl };
     let earliest = Infinity;

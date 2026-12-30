@@ -89,4 +89,26 @@ describe('Server-side URL Intelligence (urlAuditServer.ts — all live branches)
     expect(rep.verdict).toBe('OFFICIAL');
     expect(rep.compromisedFrontendGuard).toMatch(/DNS\/CDN hijacks|Pre-Sign Firewall/i);
   });
+
+  it('blocks DNS-rebinding/metadata RDAP redirects and oversized responses safely', async () => {
+    const spy = makeFetchRouter({
+      blocklist: [],
+      rdap: () => new Response(null, { status: 302, headers: { Location: 'https://127.0.0.1.nip.io/domain/x' } }),
+      crt: () => new Response('x'.repeat(600 * 1024), { status: 200 }),
+    });
+    const rep = await auditWebsiteUrlServer('https://rebinding-check.example', { liveIntel: true });
+    expect(rep.intelSources.rdapDomainAgeDays).toBeNull();
+    expect(rep.intelSources.ctCertAgeDays).toBeNull();
+    expect(spy.mock.calls.some(([u]) => String(u).includes('nip.io'))).toBe(false);
+  });
+
+  it('blocks trailing-dot FQDN SSRF bypasses in RDAP redirects', async () => {
+    const spy = makeFetchRouter({
+      blocklist: [],
+      rdap: () => new Response(null, { status: 302, headers: { Location: 'https://127.0.0.1.nip.io./domain/x' } }),
+    });
+    const rep = await auditWebsiteUrlServer('https://trailing-dot-check.example', { liveIntel: true });
+    expect(rep.intelSources.rdapDomainAgeDays).toBeNull();
+    expect(spy.mock.calls.some(([u]) => String(u).includes('nip.io'))).toBe(false);
+  });
 });

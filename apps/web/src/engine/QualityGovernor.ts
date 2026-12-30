@@ -46,11 +46,11 @@ const TIER_PROFILES: Record<ResolvedQualityTier, Omit<QualityConfig, 'preset' | 
   },
   smooth: {
     dpr: 1.0,
-    shadowMapSize: 512,
+    shadowMapSize: 0,
     bloomEnabled: false,
     aoEnabled: false,
     refractionEnabled: false,
-    particleCount: 2500,
+    particleCount: 600,
     maxLod: 2,
   },
   '2d': {

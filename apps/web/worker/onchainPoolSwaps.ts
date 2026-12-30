@@ -323,6 +323,7 @@ function venueHintFromEventType(eventType: string): string {
   if (lower.includes('0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267')) return 'bluefin';
   if (lower.includes('0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1')) return 'turbos';
   if (lower.includes('0x0c6b6b0ec858d76381f7f5f787eb8cd6479d65df24ca6f726e9ae246d4ace339')) return 'momentum';
+  if (lower.includes('0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860')) return 'momentum';
   return 'sui_amm';
 }
 
@@ -375,7 +376,6 @@ export function parseOnChainPoolSwapTransactions(
   const coinBNorm = normArgs[1]!;
   const { baseIdx, quoteIdx } = chooseBaseQuoteIndices([coinANorm, coinBNorm]);
   const quoteNorm = normArgs[quoteIdx]!;
-  const baseNorm = normArgs[baseIdx]!;
   const quoteUsd = quoteUsdByNorm.get(quoteNorm) ?? 0;
 
   const getDecimals = (ctNorm: string): number | null => {
@@ -431,10 +431,9 @@ export function parseOnChainPoolSwapTransactions(
             side = baseIsA ? 'buy' : 'sell';
           }
         } else if (typeof json.is_buy === 'boolean' && json.amount_in !== undefined && json.amount_out !== undefined) {
-          // Momentum / DeepBook-style SwapExecutedV2 (`is_buy` refers to base asset vs quote asset)
-          const evArgs = extractGenericTypeArgs(evType).map((a) => normalizeHex64CoinType(a));
-          const evBaseIsA = evArgs.length >= 2 ? evArgs[0] === baseNorm : baseIsA;
-          const inH = parsePositiveBigIntAsHuman(json.amount_in, json.is_buy ? (evBaseIsA ? decQuote : decBase) : decBase);
+          // Momentum / DeepBook-style SwapExecutedV2 (`is_buy` means buying base with quote).
+          // When `is_buy` is true, `amount_in` is ALWAYS quote (`decQuote`) and `amount_out` is base (`decBase`).
+          const inH = parsePositiveBigIntAsHuman(json.amount_in, json.is_buy ? decQuote : decBase);
           const outH = parsePositiveBigIntAsHuman(json.amount_out, json.is_buy ? decBase : decQuote);
           if (json.is_buy) {
             quoteHuman = inH;
@@ -469,6 +468,14 @@ export function parseOnChainPoolSwapTransactions(
           baseHuman = baseIsA ? aAmt : bAmt;
           quoteHuman = baseIsA ? bAmt : aAmt;
           side = json.a_to_b ? (baseIsA ? 'sell' : 'buy') : (baseIsA ? 'buy' : 'sell');
+        } else if (typeof json.x_for_y === 'boolean' && json.amount_x !== undefined && json.amount_y !== undefined) {
+          // Momentum CLMM (`mmt_v3` `0x702855...::trade::SwapEvent`): verified live on Sui Mainnet GraphQL
+          // (`x_for_y=false` decrements `reserve_x` by `amount_x` and increments `reserve_y` by `amount_y`).
+          const aAmt = parsePositiveBigIntAsHuman(json.amount_x, decA);
+          const bAmt = parsePositiveBigIntAsHuman(json.amount_y, decB);
+          baseHuman = baseIsA ? aAmt : bAmt;
+          quoteHuman = baseIsA ? bAmt : aAmt;
+          side = json.x_for_y ? (baseIsA ? 'sell' : 'buy') : (baseIsA ? 'buy' : 'sell');
         }
 
         if (!side || !(quoteHuman > 0)) continue;

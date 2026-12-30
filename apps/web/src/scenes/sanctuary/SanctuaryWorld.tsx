@@ -14,6 +14,22 @@ import { useCitadelStore } from '../../stores/useCitadelStore';
  * GPU-advected curl-noise snowfield particles.
  */
 export const ArcticBackdrop: React.FC<{ particleCount?: number }> = ({ particleCount = 1600 }) => {
+  const [qTier, setQTier] = React.useState(() => sharedQualityGovernor.getConfig().resolvedTier);
+  React.useEffect(() => {
+    return sharedQualityGovernor.subscribe((cfg) => {
+      setQTier((prev) => (prev === cfg.resolvedTier ? prev : cfg.resolvedTier));
+    });
+  }, []);
+
+  const effectiveParticles =
+    qTier === '2d'
+      ? 0
+      : qTier === 'smooth'
+        ? Math.min(particleCount, 200)
+        : qTier === 'balanced'
+          ? Math.round(particleCount * 0.55)
+          : particleCount;
+
   const auroraMat = React.useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -45,6 +61,10 @@ export const ArcticBackdrop: React.FC<{ particleCount?: number }> = ({ particleC
     geo.setAttribute('aScale', new THREE.BufferAttribute(scale, 1));
     return geo;
   }, [particleCount]);
+
+  React.useEffect(() => {
+    snowGeo.setDrawRange(0, Math.min(particleCount, effectiveParticles));
+  }, [snowGeo, particleCount, effectiveParticles]);
 
   const snowMat = React.useMemo(
     () =>
@@ -80,7 +100,7 @@ export const ArcticBackdrop: React.FC<{ particleCount?: number }> = ({ particleC
         <planeGeometry args={[52, 18, 48, 12]} />
         <primitive object={auroraMat} attach="material" />
       </mesh>
-      {particleCount > 0 && <points geometry={snowGeo} material={snowMat} />}
+      {effectiveParticles > 0 && <points geometry={snowGeo} material={snowMat} />}
     </group>
   );
 };
@@ -137,9 +157,6 @@ export const SanctuaryWorld: React.FC<{
     { id: 'wellspring', label: 'Wellspring', pos: [0, isPortrait ? 4.3 : 3.35, -8.5], color: '#2DD4BF' },
   ];
 
-  const qTier = sharedQualityGovernor.getConfig().resolvedTier;
-  const arcticParticles = qTier === 'smooth' ? 220 : qTier === 'balanced' ? 750 : 1500;
-
   React.useEffect(() => {
     return () => {
       document.body.style.cursor = '';
@@ -149,7 +166,7 @@ export const SanctuaryWorld: React.FC<{
   return (
     <group>
       <fog attach="fog" args={['#05090F', 24, 68]} />
-      <ArcticBackdrop particleCount={arcticParticles} />
+      <ArcticBackdrop particleCount={1500} />
 
       <MountainFortress
         entranceProgress={entranceActive ? entranceProgress : 1}

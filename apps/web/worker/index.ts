@@ -1097,7 +1097,9 @@ export default {
         return edgeJsonResponse({ error: 'method_not_allowed' }, 405, originHeader);
       }
 
-      if (url.pathname !== '/api/edge/health' && url.pathname !== '/api/edge/metrics/summary') {
+      const isAiBucketRoute =
+        url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check';
+      if (url.pathname !== '/api/edge/health' && url.pathname !== '/api/edge/metrics/summary' && !isAiBucketRoute) {
         const isUrlAudit =
           url.pathname === '/api/edge/intel/url-audit' || url.pathname === '/api/edge/v1/url-audit';
         const isPaid =
@@ -1522,7 +1524,6 @@ export default {
         const hex = (pkg ?? '').replace(/^0x/i, '').toLowerCase().padStart(64, '0');
         return `0x${hex}::${(mod ?? '').toLowerCase()}::${(st ?? '').toLowerCase()}`;
       };
-      const CANON_SUI_NORM = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui';
       const nowSec = Math.floor(Date.now() / 1000);
       const llamaKeys = uniqueCoins.map((c) => `sui:${c}`).join(',');
       const llamaCacheKey = buildCanonicalCacheKey(url.origin, `${url.pathname}:llama`, [['coins', uniqueCoins.map(normKey).sort().join(',')]]);
@@ -2088,7 +2089,11 @@ export default {
           throw new Error('inflow_subrequest_budget_exhausted');
         }
         subrequestsUsed += 1;
-        return fetch(targetUrl, init);
+        return fetch(targetUrl, {
+          ...init,
+          signal: init.signal ?? AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          redirect: 'manual',
+        });
       };
 
       // Cached DeepBook summary + pool registry (`base_asset_id`) so Tier 2 strictly matches
@@ -2938,8 +2943,12 @@ export default {
           } catch {
             // continue honestly
           }
+          const verMap = await batchVerifyPoolsOnChain([poolAddress]);
+          const verPool = verMap?.get(poolAddress);
           const swapsRes = await fetchOnChainPoolSwaps(poolAddress, {
             quoteUsdByNorm: quoteUsdMap,
+            poolTypeHint: verPool?.typeRepr ?? null,
+            rawCoinTypesHint: verPool?.rawCoinTypes,
             limit: 25,
           });
           if (swapsRes && swapsRes.swaps.length > 0) {
@@ -3170,12 +3179,17 @@ export default {
           if (hit) return withCorsHeaders(hit, originHeader);
         }
 
-        const report = await runContractInterrogation(env, target, network);
-        await bumpAggregateMetric(env, 'coinsScanned');
-        if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
-        const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
-        if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
-        return res;
+        try {
+          const report = await runContractInterrogation(env, target, network);
+          await bumpAggregateMetric(env, 'coinsScanned');
+          if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
+          const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
+          if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
+          return res;
+        } catch (err) {
+          const mapped = edgeErrorCode(err);
+          return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+        }
       }
 
       if (url.pathname === '/api/edge/ai/intent-ptb' && request.method === 'POST') {
@@ -3184,12 +3198,17 @@ export default {
         const body = parsed.data;
         const prompt = String(body.prompt ?? '').trim();
         if (!prompt || prompt.length > 500) return edgeJsonResponse({ error: 'invalid_prompt' }, 400, originHeader);
-        const result = await runIntentToPtbPlanner(env, prompt, {
-          connectedAddress: body.connectedAddress ?? null,
-          network: body.network === 'testnet' ? 'testnet' : 'mainnet',
-        });
-        if (result.status === 'SENTINEL_VETO') await bumpAggregateMetric(env, 'threatsFlagged');
-        return edgeJsonResponse(result, 200, originHeader, 'no-store');
+        try {
+          const result = await runIntentToPtbPlanner(env, prompt, {
+            connectedAddress: body.connectedAddress ?? null,
+            network: body.network === 'testnet' ? 'testnet' : 'mainnet',
+          });
+          if (result.status === 'SENTINEL_VETO') await bumpAggregateMetric(env, 'threatsFlagged');
+          return edgeJsonResponse(result, 200, originHeader, 'no-store');
+        } catch (err) {
+          const mapped = edgeErrorCode(err);
+          return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+        }
       }
 
       if (url.pathname === '/api/edge/ai/squad-stream' && request.method === 'POST') {
@@ -3218,17 +3237,22 @@ export default {
         }>(request, 8_192);
         if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
         const body = parsed.data;
-        const out = await runRoastOrFlexCard(env, {
-          mode: body.mode === 'flex' ? 'flex' : 'roast',
-          kind: body.kind === 'coin' ? 'coin' : 'wallet',
-          label: String(body.label ?? 'Sui Target'),
-          reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
-          spamDodged: Number(body.spamDodged ?? 0) || 0,
-          objectsCount: Number(body.objectsCount ?? 0) || 0,
-          liquidityUsd: Number(body.liquidityUsd ?? 0) || 0,
-          verdict: typeof body.verdict === 'string' ? body.verdict : undefined,
-        });
-        return edgeJsonResponse(out, 200, originHeader, 'no-store');
+        try {
+          const out = await runRoastOrFlexCard(env, {
+            mode: body.mode === 'flex' ? 'flex' : 'roast',
+            kind: body.kind === 'coin' ? 'coin' : 'wallet',
+            label: String(body.label ?? 'Sui Target'),
+            reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
+            spamDodged: Number(body.spamDodged ?? 0) || 0,
+            objectsCount: Number(body.objectsCount ?? 0) || 0,
+            liquidityUsd: Number(body.liquidityUsd ?? 0) || 0,
+            verdict: typeof body.verdict === 'string' ? body.verdict : undefined,
+          });
+          return edgeJsonResponse(out, 200, originHeader, 'no-store');
+        } catch (err) {
+          const mapped = edgeErrorCode(err);
+          return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+        }
       }
 
       if (url.pathname === '/api/edge/v1/agent-check' && request.method === 'POST') {
@@ -3237,38 +3261,45 @@ export default {
         const body = parsed.data;
         const target = String(body.target ?? '').trim();
         if (!target || target.length > 320) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
-        if (/^https?:\/\//i.test(target)) {
-          const urlRep = await auditWebsiteUrlServer(target);
+        try {
+          if (/^https?:\/\//i.test(target)) {
+            const urlRep = await auditWebsiteUrlServer(target, { liveIntel: true });
+            if (urlRep.verdict === 'PHISHING_RISK') await bumpAggregateMetric(env, 'threatsFlagged');
+            return edgeJsonResponse(
+              {
+                ok: true,
+                kind: 'url',
+                verdict: urlRep.verdict,
+                safeToProceed: urlRep.verdict === 'OFFICIAL' || urlRep.verdict === 'LOOKS_CLEAN',
+                summary: urlRep.recommendation,
+                mystenBlocklist: urlRep.intelSources.mystenBlocklist,
+              },
+              200,
+              originHeader,
+              'public, max-age=60',
+            );
+          }
+          const report = await runContractInterrogation(env, target, body.network === 'testnet' ? 'testnet' : 'mainnet');
+          if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
           return edgeJsonResponse(
             {
               ok: true,
-              kind: 'url',
-              verdict: urlRep.verdict,
-              safeToProceed: urlRep.verdict === 'OFFICIAL' || urlRep.verdict === 'LOOKS_CLEAN',
-              summary: urlRep.recommendation,
-              mystenBlocklist: urlRep.intelSources.mystenBlocklist,
+              kind: 'contract',
+              verdict: report.verdict,
+              safeToProceed: report.verdict === 'CLEAN_IMMUTABLE',
+              provenance: report.provenance,
+              summary: report.plainSummary,
+              evidence: report.evidenceSummary,
+              disclaimer: report.disclaimer,
             },
             200,
             originHeader,
             'public, max-age=60',
           );
+        } catch (err) {
+          const mapped = edgeErrorCode(err);
+          return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
         }
-        const report = await runContractInterrogation(env, target, body.network === 'testnet' ? 'testnet' : 'mainnet');
-        return edgeJsonResponse(
-          {
-            ok: true,
-            kind: 'contract',
-            verdict: report.verdict,
-            safeToProceed: report.verdict === 'CLEAN_IMMUTABLE',
-            provenance: report.provenance,
-            summary: report.plainSummary,
-            evidence: report.evidenceSummary,
-            disclaimer: report.disclaimer,
-          },
-          200,
-          originHeader,
-          'public, max-age=60',
-        );
       }
     }
 
@@ -4367,12 +4398,23 @@ export default {
         const packedInflow: Record<string, PackedInflowEntry> = existingInflowRaw
           ? (JSON.parse(existingInflowRaw) as Record<string, PackedInflowEntry>)
           : {};
+        const topAddrs = topItems
+          .map((row) => row.attributes?.address?.toLowerCase() ?? '')
+          .filter((a) => SUI_ADDR_RE.test(a));
+        const topVerMap = topAddrs.length > 0 ? await batchVerifyPoolsOnChain(topAddrs) : null;
         let warmed = 0;
         for (const row of topItems) {
           const pAddr = row.attributes?.address?.toLowerCase();
           const rawBase = row.relationships?.base_token?.data?.id?.replace(/^sui-network_/, '') ?? '';
           if (!pAddr || !SUI_ADDR_RE.test(pAddr)) continue;
-          const sw = await fetchOnChainPoolSwaps(pAddr, { quoteUsdByNorm: qMap, limit: 15, timeoutMs: 5_000 });
+          const verPool = topVerMap?.get(pAddr);
+          const sw = await fetchOnChainPoolSwaps(pAddr, {
+            quoteUsdByNorm: qMap,
+            poolTypeHint: verPool?.typeRepr ?? null,
+            rawCoinTypesHint: verPool?.rawCoinTypes,
+            limit: 15,
+            timeoutMs: 5_000,
+          });
           if (sw && sw.totalTradesSampled > 0) {
             const ctNorm = COIN_TYPE_RE.test(rawBase) ? normalizeCanonicalCoinType(rawBase) : 'nocoin';
             packedInflow[`${pAddr}:${ctNorm}`] = {
@@ -4392,7 +4434,13 @@ export default {
           }
         }
         if (warmed > 0) {
-          await env.GLACIER_KV.put(INFLOW_ALL_KV_KEY, JSON.stringify(packedInflow), { expirationTtl: 86_400 });
+          const prunedEntries = Object.entries(packedInflow)
+            .filter(([, v]) => v && v.status === 'OK' && Date.now() - v.fetchedAtMs < INFLOW_STALE_MAX_AGE_MS)
+            .sort((a, b) => b[1].fetchedAtMs - a[1].fetchedAtMs)
+            .slice(0, INFLOW_MAX_PACKED_ENTRIES);
+          const pruned: Record<string, PackedInflowEntry> = {};
+          for (const [k, v] of prunedEntries) pruned[k] = v;
+          await env.GLACIER_KV.put(INFLOW_ALL_KV_KEY, JSON.stringify(pruned), { expirationTtl: 86_400 });
         }
       } catch {
         // Non-fatal Cron pre-warm error

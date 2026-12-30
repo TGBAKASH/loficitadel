@@ -135,7 +135,8 @@ function toEnvDistrict(d: CitadelDistrictId): DistrictId {
 
 const StudioPipelineBridge: React.FC<{
   district: CitadelDistrictId;
-  qualityPreset: string;
+  resolvedTier: 'ultra' | 'balanced' | 'smooth' | '2d';
+  shadowMapSize: 2048 | 1024 | 0;
   flurryLens: '35' | '50' | '85';
   flurryDofEnabled: boolean;
   flurryAperture: number;
@@ -144,7 +145,8 @@ const StudioPipelineBridge: React.FC<{
   flurryRimColor: string;
 }> = ({
   district,
-  qualityPreset,
+  resolvedTier,
+  shadowMapSize,
   flurryLens,
   flurryDofEnabled,
   flurryAperture,
@@ -156,9 +158,12 @@ const StudioPipelineBridge: React.FC<{
   const envRef = React.useRef<StudioEnvironmentController | null>(null);
   const fxRef = React.useRef<PostFXPipeline | null>(null);
   const failedFxRef = React.useRef(false);
+  const initShadowRef = React.useRef(shadowMapSize);
+  const initTierRef = React.useRef(resolvedTier);
 
   React.useEffect(() => {
-    const env = new StudioEnvironmentController(gl, toEnvDistrict(district), 1024);
+    const initSmooth = initTierRef.current === 'smooth' || initTierRef.current === '2d';
+    const env = new StudioEnvironmentController(gl, toEnvDistrict(district), initShadowRef.current);
     env.attachToScene(scene, true);
     envRef.current = env;
 
@@ -166,12 +171,12 @@ const StudioPipelineBridge: React.FC<{
       const fx = new PostFXPipeline(gl, {
         width: size.width,
         height: size.height,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-        bloom: { enabled: true, threshold: 1.15, strength: 0.30, radius: 0.42 },
-        ao: { enabled: false, radius: 1.35, intensity: 0.85, bias: 0.08, edgeAccent: 0.18, maxDistance: 55 },
+        dpr: initSmooth ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+        bloom: { enabled: !initSmooth, threshold: 1.15, strength: 0.30, radius: 0.42 },
+        ao: { enabled: initTierRef.current === 'ultra', radius: 1.35, intensity: 0.85, bias: 0.08, edgeAccent: 0.18, maxDistance: 55 },
         dof: { enabled: false, focusDistance: 9.6, focusRange: 5.5, maxBlurPx: 5.0, bokehBoost: 0.35 },
         finish: { chromaticAberration: 0.0004, vignetteStrength: 0.24, vignetteSoftness: 0.72, ditherAmount: 0.0018, vignetteColorHex: ARCTIC_VOID_HEX },
-        directRenderOnly: false,
+        directRenderOnly: initSmooth,
       });
       fxRef.current = fx;
     } catch {
@@ -190,14 +195,15 @@ const StudioPipelineBridge: React.FC<{
 
   React.useEffect(() => {
     envRef.current?.setPreset(toEnvDistrict(district), false);
+    envRef.current?.setShadowMapSize(shadowMapSize);
     if (district === 'flurry' && envRef.current) {
       envRef.current.keyLight.intensity = flurryKeyIntensity;
       envRef.current.rimLight.intensity = flurryRimIntensity;
       envRef.current.rimLight.color.set(flurryRimColor);
     }
     if (fxRef.current) {
-      const isSmooth = qualityPreset === 'smooth';
-      const isUltra = qualityPreset === 'ultra';
+      const isSmooth = resolvedTier === 'smooth' || resolvedTier === '2d';
+      const isUltra = resolvedTier === 'ultra';
       fxRef.current.setDirectRenderOnly(isSmooth);
       fxRef.current.setBloomConfig({
         enabled: !isSmooth,
@@ -214,11 +220,12 @@ const StudioPipelineBridge: React.FC<{
         maxBlurPx: maxBlur,
       });
     }
-  }, [district, qualityPreset, flurryLens, flurryDofEnabled, flurryAperture, flurryKeyIntensity, flurryRimIntensity, flurryRimColor]);
+  }, [district, resolvedTier, shadowMapSize, flurryLens, flurryDofEnabled, flurryAperture, flurryKeyIntensity, flurryRimIntensity, flurryRimColor]);
 
   React.useEffect(() => {
-    fxRef.current?.resize(size.width, size.height, Math.min(window.devicePixelRatio || 1, 2));
-  }, [size.width, size.height]);
+    const isSmooth = resolvedTier === 'smooth' || resolvedTier === '2d';
+    fxRef.current?.resize(size.width, size.height, isSmooth ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  }, [size.width, size.height, resolvedTier]);
 
   useFrame((_state, delta) => {
     envRef.current?.update(delta);
@@ -227,7 +234,7 @@ const StudioPipelineBridge: React.FC<{
       envRef.current.rimLight.intensity = flurryRimIntensity;
       envRef.current.rimLight.color.set(flurryRimColor);
     }
-    if (district === 'flurry' && fxRef.current && flurryDofEnabled && qualityPreset !== 'smooth') {
+    if (district === 'flurry' && fxRef.current && flurryDofEnabled && resolvedTier !== 'smooth' && resolvedTier !== '2d') {
       const heroDist = camera.position.distanceTo(new THREE.Vector3(0, 1.9, 0));
       fxRef.current.setDofConfig({ focusDistance: heroDist });
     }
@@ -396,18 +403,22 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
     return buildHolderClusterReport(swarm.target || '0x0', []);
   }, [swarm.target]);
 
+  const [qCfg, setQCfg] = React.useState(() => sharedQualityGovernor.getConfig());
+
   React.useEffect(() => {
     sharedQualityGovernor.setPreset(qualityPreset);
   }, [qualityPreset]);
 
   React.useEffect(() => {
     return sharedQualityGovernor.subscribe((cfg) => {
+      setQCfg(cfg);
       updateGpuMetrics(cfg.resolvedTier, cfg.fpsEstimate, cfg.p95FrameMs);
     });
   }, [updateGpuMetrics]);
 
-  const qCfg = sharedQualityGovernor.getConfig();
   const isSmooth = qCfg.resolvedTier === 'smooth';
+  const clampedShadowSize: 2048 | 1024 | 0 =
+    qCfg.shadowMapSize >= 2048 ? 2048 : qCfg.shadowMapSize >= 1024 ? 1024 : 0;
 
   if (qualityPreset === '2d') {
     return (
@@ -450,7 +461,8 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
         >
         <StudioPipelineBridge
           district={district}
-          qualityPreset={qualityPreset}
+          resolvedTier={qCfg.resolvedTier}
+          shadowMapSize={clampedShadowSize}
           flurryLens={flurryLens}
           flurryDofEnabled={flurryLighting.dofEnabled}
           flurryAperture={flurryLighting.apertureFStop}

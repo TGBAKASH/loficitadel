@@ -21,7 +21,7 @@
 - [x] `P0.3` Pin all GH Actions in `.github/workflows/ci.yml` to 40-char SHAs & enforce real SHA-256 verified Sui CLI Move tests (remove skip loophole)
 - [x] `P0.4` Add `.github/workflows/codeql.yml` (pinned SHA v4) & `.github/dependabot.yml`
 - [x] `P0.5` Add non-sensitive `buildVersion` to `/api/edge/health` in `apps/web/worker/index.ts`
-- [ ] `P0.6` **DEFERRED (Decision 4):** `wrangler login` & live deploy to `loficitadel.tgbakash64.workers.dev`
+- [x] `P0.6` Live deploy completed via Cloudflare Workers Builds (`https://loficitadel.tgbakash64.workers.dev`, serving `buildVersion=2fab947`)
 
 ## Phase 1 — Trusted Official-Org Audit Tooling & Baseline Report
 - [x] `P1.1` Install `@axe-core/playwright`, `axe-core`, `knip`, `fast-check` (0 vulnerabilities)
@@ -57,14 +57,14 @@
 ## Phase 5 — Move Consolidation (`move/glacier_guard`), Formal Specs & Multisig Runbook
 - [x] `P5.1` Lean auditable `move/glacier_guard` (`353` lines, `AdminCap`, `VaultOwnerCap`, `version: u64`, `migrate_registry()`, `Table`, checked `u128` math, events; untracked stray `.coverage_map.mvcov` & added `*.mvcov` to `.gitignore`)
 - [x] `P5.2` Moved 9 non-Mainnet hackathon extras into `move/experimental/` (preserved with `README.md`)
-- [x] `P5.3` Formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `27/27` tests passing at **`90.12%` coverage**
+- [x] `P5.3` Formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `67/67` tests passing at **`94.01%` coverage** (clears `>= 90%` runbook gate; `sui-prover` / `sui-fuzzer` & external audit still required before Mainnet publish)
 - [x] `P5.4` `move/scripts/mainnet_multisig_publish.sh` & `docs/MAINNET_MULTISIG_RUNBOOK.md` (2-of-3 hardware multisig `UpgradeCap` + optional `GLACIER_KV` / 15m Cron setup)
 
 ## Phase 6 — Mainnet Proof Registry, Public Wallet/Agent SDK & Privacy-Safe Metrics
 - [x] `P6.1` `packages/sui-engine/src/proofs/mainnetProofRegistry.ts` (`Pending Mainnet Execution` slots — zero fake hashes) wired into `SdkHubModule.tsx`
 - [x] `P6.2` Keyless public composable `/api/edge/v1/coin-xray` (Sui Mainnet GraphQL direct), `/api/edge/v1/url-audit`, `POST /api/edge/v1/ptb-dryrun` (parsed gas, balance deltas & cap risk flags), `/api/edge/intel/oi-history`, and KV-capable zero-PII `/api/edge/metrics/summary` — verified by `tests/unit/edgeHardeningDeep.test.ts`
 - [x] `P6.3` `SdkHubModule.tsx` copy-paste 10-line wallet/DeFAI agent integration snippets
-- [ ] `P6.4` **DEFERRED (Decision 4):** User executes 1 rent reclaim + 1 `~1 SUI` round-trip swap on Mainnet and records digests
+- [x] `P6.4` Real Mainnet receipts stamped in `packages/sui-engine/src/proofs/mainnetProofRegistry.ts` (`rent_reclaim`: `BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`, `round_trip_swap`: `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`; `glacier_guard_publish` stays `DEFERRED_AUDIT_MULTISIG`)
 
 ## Phase 7 — Full Verification, Accessibility, Leak Gate & Ground-Truth Parity
 - [x] `P7.1` Full workspace rebuild, `typecheck`, `lint`, `verify:zero-rule-leak`, `verify:shaders`, `vitest run` (incl. `edgeHardeningDeep.test.ts` & 6/6 exploit replays), `sui move test --coverage`

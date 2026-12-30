@@ -557,9 +557,8 @@ export const IncineratorPanel: React.FC = () => {
             </div>
           </div>
 
-          {/* Honest Sui Address Balance note when funds are not held as Coin objects */}
-          {report.totalObjectsSampled === 0 &&
-            /^\d+$/.test(report.suiAddressBalanceMist ?? '') &&
+          {/* Honest Sui Address Balance note whenever any SUI sits outside Coin objects */}
+          {/^\d+$/.test(report.suiAddressBalanceMist ?? '') &&
             BigInt(report.suiAddressBalanceMist!) > 0n && (
               <div
                 className="rounded-xl px-4 py-3 text-[12px]"
@@ -570,12 +569,14 @@ export const IncineratorPanel: React.FC = () => {
                 }}
               >
                 <p className="font-medium">
-                  Funds live in a Sui Address Balance ({mistToSui(report.suiAddressBalanceMist!).toFixed(4)} SUI)
+                  {report.totalObjectsSampled === 0
+                    ? `Funds live in a Sui Address Balance (${mistToSui(report.suiAddressBalanceMist!).toFixed(4)} SUI)`
+                    : `Wallet also holds a Sui Address Balance (${mistToSui(report.suiAddressBalanceMist!).toFixed(4)} SUI)`}
                 </p>
                 <p className="mt-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  This wallet currently holds <strong>0 Coin objects</strong> (coin balance:{' '}
+                  This wallet currently holds <strong>{report.totalObjectsSampled} Coin {report.totalObjectsSampled === 1 ? 'object' : 'objects'}</strong> (coin balance:{' '}
                   {mistToSui(/^\d+$/.test(report.suiCoinBalanceMist ?? '') ? report.suiCoinBalanceMist! : '0').toFixed(4)} SUI).
-                  Because Sui Address Balances do not create separate Coin objects, there are no empty coins,
+                  Because Sui Address Balances do not create separate Coin objects, that portion has no empty coins,
                   duplicate splits, or storage rent deposits to reclaim.
                 </p>
               </div>

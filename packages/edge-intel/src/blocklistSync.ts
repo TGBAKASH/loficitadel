@@ -143,7 +143,10 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       redirect: 'manual',
     });
-    if (res.status >= 300 && res.status < 400) return null;
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
     if (!res.ok) return null;
     const declaredLen = Number(res.headers.get('content-length') ?? '0');
     if (Number.isFinite(declaredLen) && declaredLen > MAX_LIST_BYTES) {

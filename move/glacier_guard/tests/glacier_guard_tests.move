@@ -529,3 +529,691 @@ fun test_v2_registry_admin_and_unpause_flow() {
     transfer::public_transfer(g, GUARDIAN);
     ts.end();
 }
+
+#[test]
+fun test_v2_accessors_and_guardian_revoke_flow() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    assert!(guard_vault::daily_spend_cap_mist(&v) == 500, 0);
+    assert!(guard_vault::active_guardian_epoch(&v) == 1, 1);
+    assert!(!guard_vault::is_guardian_removed(&v), 2);
+    assert!(!guard_vault::is_revoked(&v), 3);
+
+    advance_to(&mut ts, GUARDIAN, 1_100);
+    guard_vault::revoke_vault_by_guardian(&mut v, &g, ts.ctx());
+    assert!(guard_vault::is_revoked(&v), 4);
+    assert!(guard_vault::is_paused(&v), 5);
+
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EAgentExpired)]
+fun test_v2_rejects_expired_agent_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 150, 2_000, clock::borrow(), ts.ctx());
+    advance_to(&mut ts, AGENT, 2_001);
+    guard_vault::authorize_and_consume(&mut v, &agent, RECIP, 50, 10, 5_000, b"nonce_exp_01", hash32(1), clock::borrow());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EPerTxLimitExceeded)]
+fun test_v2_rejects_agent_amount_above_agent_per_tx_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 300, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 100, 5_000, clk, ts.ctx());
+    guard_vault::authorize_and_consume(&mut v, &agent, RECIP, 101, 10, 5_000, b"nonce_agt_01", hash32(1), clk);
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidSlippage)]
+fun test_v2_rejects_excessive_slippage() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::owner_authorize_and_consume(&mut v, &cap, RECIP, 50, 101, 5_000, b"nonce_slp_01", hash32(1), clk);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidNonce)]
+fun test_v2_rejects_short_nonce() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::owner_authorize_and_consume(&mut v, &cap, RECIP, 50, 10, 5_000, b"short", hash32(1), clk);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidHashLength)]
+fun test_v2_rejects_invalid_policy_hash_len() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::owner_authorize_and_consume(&mut v, &cap, RECIP, 50, 10, 5_000, b"nonce_hsh_01", b"badhash", clk);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EPolicyExpired)]
+fun test_v2_rejects_expired_policy() {
+    let mut ts = begin_at(OWNER, 5_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::owner_authorize_and_consume(&mut v, &cap, RECIP, 50, 10, 4_999, b"nonce_exp_02", hash32(1), clk);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidRecipient)]
+fun test_v2_rejects_wrong_recipient() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::owner_authorize_and_consume(&mut v, &cap, ATTACKER, 50, 10, 5_000, b"nonce_rcp_01", hash32(1), clk);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EDuplicateReceipt)]
+fun test_v2_rejects_duplicate_receipt_same_vault() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let clk = clock::borrow();
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(42), b"walrus_dup_1", clk, ts.ctx());
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(42), b"walrus_dup_2", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::ERegistryPaused)]
+fun test_v2_rejects_receipt_when_registry_paused() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let admin = test_scenario::take_from_sender<AdminCap>(&ts);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::set_registry_paused(&mut reg, &admin, true);
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(43), b"walrus_pau_1", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    test_scenario::return_to_sender(&ts, admin);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EVaultRevoked)]
+fun test_v2_unpause_rejected_when_revoked() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::revoke_vault(&mut v, &cap, ts.ctx());
+    guard_vault::unpause_vault(&mut v, &cap, ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidLimits)]
+fun test_v2_update_limits_rejects_per_tx_above_daily() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::update_limits(&mut v, &cap, 600, 500, 100);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInsufficientBalance)]
+fun test_v2_custody_withdraw_rejects_overdraw() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let mut custody = guard_vault::create_custody_vault<SUI>(&v, &cap, ts.ctx());
+    guard_vault::deposit_balance(&mut custody, balance::create_for_testing<SUI>(50));
+    let out = guard_vault::owner_emergency_withdraw(&mut custody, &cap, 51, ts.ctx());
+    balance::destroy_for_testing(out);
+    transfer::public_transfer(custody, OWNER);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_anchor_receipt_rejects_wrong_registry_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::set_registry_version_for_testing(&mut reg, 1);
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(10), b"walrus_ver_1", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_anchor_receipt_rejects_wrong_vault_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(11), b"walrus_ver_2", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_anchor_receipt_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::anchor_audit_receipt(&mut reg, &v1, &c2, hash32(12), b"walrus_bind", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidHashLength)]
+fun test_v2_anchor_receipt_rejects_bad_sha_length() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, b"short", b"walrus_sha", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidBlobIdLength)]
+fun test_v2_anchor_receipt_rejects_empty_blob_id() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    let clk = clock::borrow();
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(13), b"", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidLimits)]
+fun test_v2_mint_agent_rejects_above_vault_per_tx() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 201, 5_000, clk, ts.ctx());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EPolicyExpired)]
+fun test_v2_mint_agent_rejects_past_expiry() {
+    let mut ts = begin_at(OWNER, 5_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 100, 5_000, clk, ts.ctx());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EVaultRevoked)]
+fun test_v2_mint_agent_rejects_revoked_vault() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::revoke_vault(&mut v, &cap, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 100, 5_000, clk, ts.ctx());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_mint_agent_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v1, &c2, 100, 5_000, clk, ts.ctx());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_mint_agent_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 100, 5_000, clk, ts.ctx());
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_update_limits_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    guard_vault::update_limits(&mut v, &cap, 100, 300, 50);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_update_limits_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::update_limits(&mut v1, &c2, 100, 300, 50);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EVaultRevoked)]
+fun test_v2_update_limits_rejects_revoked() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::revoke_vault(&mut v, &cap, ts.ctx());
+    guard_vault::update_limits(&mut v, &cap, 100, 300, 50);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidAmount)]
+fun test_v2_update_limits_rejects_zero_daily() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::update_limits(&mut v, &cap, 0, 0, 50);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidSlippage)]
+fun test_v2_update_limits_rejects_zero_slippage() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::update_limits(&mut v, &cap, 100, 300, 0);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidGuardian)]
+fun test_v2_create_vault_rejects_zero_guardian() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(@0x0, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidAmount)]
+fun test_v2_create_vault_rejects_zero_daily() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 0, 0, 100, clock::borrow(), ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidSlippage)]
+fun test_v2_create_vault_rejects_excessive_slippage() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 501, clock::borrow(), ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidGuardian)]
+fun test_v2_rotate_guardian_rejects_self() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let g2 = guard_vault::rotate_guardian(&mut v, &cap, OWNER, ts.ctx());
+    transfer::public_transfer(g2, NEW_GUARDIAN);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_rotate_guardian_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let gn = guard_vault::rotate_guardian(&mut v1, &c2, NEW_GUARDIAN, ts.ctx());
+    transfer::public_transfer(gn, NEW_GUARDIAN);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_rotate_guardian_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    let gn = guard_vault::rotate_guardian(&mut v, &cap, NEW_GUARDIAN, ts.ctx());
+    transfer::public_transfer(gn, NEW_GUARDIAN);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_create_custody_vault_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    let custody = guard_vault::create_custody_vault<SUI>(&v, &cap, ts.ctx());
+    transfer::public_transfer(custody, OWNER);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_create_custody_vault_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let custody = guard_vault::create_custody_vault<SUI>(&v1, &c2, ts.ctx());
+    transfer::public_transfer(custody, OWNER);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidAmount)]
+fun test_v2_custody_withdraw_rejects_zero_amount() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let mut custody = guard_vault::create_custody_vault<SUI>(&v, &cap, ts.ctx());
+    let out = guard_vault::owner_emergency_withdraw(&mut custody, &cap, 0, ts.ctx());
+    balance::destroy_for_testing(out);
+    transfer::public_transfer(custody, OWNER);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_custody_withdraw_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let mut custody = guard_vault::create_custody_vault<SUI>(&v1, &c1, ts.ctx());
+    guard_vault::deposit_balance(&mut custody, balance::create_for_testing<SUI>(50));
+    let out = guard_vault::owner_emergency_withdraw(&mut custody, &c2, 10, ts.ctx());
+    balance::destroy_for_testing(out);
+    transfer::public_transfer(custody, OWNER);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EAgentRevokedOrUnknown)]
+fun test_v2_revoke_unknown_agent_rejected() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let bogus_id = object::id(&v);
+    guard_vault::revoke_agent(&mut v, &cap, bogus_id);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_pause_and_unpause_reject_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::pause_vault_by_owner(&mut v1, &c2, ts.ctx());
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_unpause_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    guard_vault::unpause_vault(&mut v, &cap, ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_unpause_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::unpause_vault(&mut v1, &c2, ts.ctx());
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_pause_by_owner_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    guard_vault::pause_vault_by_owner(&mut v, &cap, ts.ctx());
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVersion)]
+fun test_v2_revoke_agent_rejects_wrong_version() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v, &cap, 100, 5_000, clk, ts.ctx());
+    let aid = object::id(&agent);
+    guard_vault::set_vault_version_for_testing(&mut v, 1);
+    guard_vault::revoke_agent(&mut v, &cap, aid);
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EWrongVaultBinding)]
+fun test_v2_revoke_agent_rejects_mismatched_cap() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let clk = clock::borrow();
+    let (mut v1, c1, g1) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let (v2, c2, g2) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    let agent = guard_vault::mint_agent_cap(&mut v1, &c1, 100, 5_000, clk, ts.ctx());
+    let aid = object::id(&agent);
+    guard_vault::revoke_agent(&mut v1, &c2, aid);
+    transfer::public_transfer(agent, AGENT);
+    transfer::public_transfer(v1, OWNER);
+    transfer::public_transfer(c1, OWNER);
+    transfer::public_transfer(g1, GUARDIAN);
+    transfer::public_transfer(v2, OWNER);
+    transfer::public_transfer(c2, OWNER);
+    transfer::public_transfer(g2, GUARDIAN);
+    ts.end();
+}

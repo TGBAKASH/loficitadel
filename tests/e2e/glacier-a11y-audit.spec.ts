@@ -12,10 +12,9 @@ const A11Y_ROUTES = [
 ];
 
 test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)', () => {
-  test('reports critical/serious WCAG violations across core routes in Light & Dark themes', async ({ page }) => {
-    const violationsSummary: Array<{ route: string; theme: string; id: string; impact: string; nodes: number }> = [];
-
-    for (const theme of ['light', 'dark'] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`reports critical/serious WCAG violations across core routes (${theme} theme)`, async ({ page }) => {
+      const violationsSummary: Array<{ route: string; theme: string; id: string; impact: string; nodes: number }> = [];
       let seededOrigin = false;
       for (const r of A11Y_ROUTES) {
         // Persist theme in localStorage before React initializes so app state matches DOM theme cleanly,
@@ -84,14 +83,14 @@ test.describe('GLACIER Accessibility & WCAG 2.1 AA Audit (axe-core, 100% local)'
           }
         }
       }
-    }
 
-    if (violationsSummary.length > 0) {
-      console.info('AXE_VIOLATIONS_JSON=' + JSON.stringify(violationsSummary));
-    }
-    const critical = violationsSummary.filter((v) => v.impact === 'critical');
-    const seriousContrast = violationsSummary.filter((v) => v.impact === 'serious' && v.id === 'color-contrast');
-    expect(critical, `Critical WCAG violations: ${JSON.stringify(critical)}`).toEqual([]);
-    expect(seriousContrast, `Serious WCAG color-contrast violations: ${JSON.stringify(seriousContrast)}`).toEqual([]);
-  });
+      if (violationsSummary.length > 0) {
+        console.info('AXE_VIOLATIONS_JSON=' + JSON.stringify(violationsSummary));
+      }
+      const critical = violationsSummary.filter((v) => v.impact === 'critical');
+      const seriousContrast = violationsSummary.filter((v) => v.impact === 'serious' && v.id === 'color-contrast');
+      expect(critical, `Critical WCAG violations: ${JSON.stringify(critical)}`).toEqual([]);
+      expect(seriousContrast, `Serious WCAG color-contrast violations: ${JSON.stringify(seriousContrast)}`).toEqual([]);
+    });
+  }
 });

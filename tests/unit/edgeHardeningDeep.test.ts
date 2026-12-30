@@ -295,4 +295,133 @@ describe('Deepened Cloudflare Edge Worker endpoints', () => {
     expect(staleRes.status).toBe(200);
     expect(staleRes.headers.get('x-glacier-stale')).toBe('1');
   });
+
+  it('charges only the dedicated ai rate-limit bucket once and enables live Mysten blocklist on /api/edge/v1/agent-check', async () => {
+    _resetEdgeRateLimiterForTests();
+    const doCalls: string[] = [];
+    const env: Env = {
+      ...makeEnv(),
+      RATE_LIMITER_DO: {
+        idFromName: () => ({} as DurableObjectId),
+        get: () => ({
+          fetch: async (input: RequestInfo | URL) => {
+            doCalls.push(String(input));
+            return new Response(JSON.stringify({ allowed: true, retryAfterSec: 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
+        }),
+      } as unknown as DurableObjectNamespace,
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const u = String(input);
+      if (u.includes('/blocklists/domain-list.json')) {
+        return new Response(JSON.stringify(['blocked-agent-check-phish.example']), { status: 200 });
+      }
+      if (u.includes('/allowlists/domain-list.json')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (u.startsWith('https://rdap.org/domain/')) return new Response('{}', { status: 404 });
+      if (u.startsWith('https://crt.sh/')) return new Response('[]', { status: 200 });
+      return new Response('{}', { status: 200 });
+    });
+
+    const res = await worker.fetch(
+      new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/v1/agent-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.10' },
+        body: JSON.stringify({ target: 'https://blocked-agent-check-phish.example' }),
+      }),
+      env,
+    );
+    fetchMock.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(doCalls.length).toBe(1);
+    expect(doCalls[0]).toContain('max=12');
+    const json = (await res.json()) as {
+      verdict: string;
+      safeToProceed: boolean;
+      mystenBlocklist: string;
+    };
+    expect(json.mystenBlocklist).toBe('LIVE_HIT');
+    expect(json.verdict).toBe('PHISHING_RISK');
+    expect(json.safeToProceed).toBe(false);
+  });
+
+  it('passes rawCoinTypesHint & coinMetadata decimals query on /api/edge/market/pool-trades when GeckoTerminal 429s', async () => {
+    _resetEdgeRateLimiterForTests();
+    const MMT_POOL = '0xc7993ebf7a1e629a942f69e9b3a8dccc3a96db0df3991812578815a0dda08a91';
+    const MMT_CT = '0x35169bc93e1fddfcf3a82a9eae726d349689ed59e4b065369af8789fe59f8608::mmt::MMT';
+    const USDC_CT = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+    const poolType = `0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::pool::Pool<${MMT_CT},${USDC_CT}>`;
+    const gqlBodies: string[] = [];
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const u = String(input);
+      if (u.includes('geckoterminal.com')) {
+        return new Response('rate limited', { status: 429, headers: { 'Retry-After': '30' } });
+      }
+      if (u.includes('coins.llama.fi')) {
+        return new Response(JSON.stringify({ coins: { [`sui:${USDC_CT}`]: { price: 1.0 } } }), { status: 200 });
+      }
+      if (u.includes('graphql.mainnet.sui.io')) {
+        const body = String(init?.body ?? '');
+        gqlBodies.push(body);
+        if (body.includes('p0: object')) {
+          return new Response(
+            JSON.stringify({ data: { p0: { asMoveObject: { contents: { type: { repr: poolType } } } } } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              poolObj: { asMoveObject: { contents: { type: { repr: poolType } } } },
+              m0: { decimals: 9 },
+              m1: { decimals: 6 },
+              transactions: {
+                nodes: [
+                  {
+                    digest: 'DigestPoolTradesFallback',
+                    effects: {
+                      status: 'SUCCESS',
+                      timestamp: '2026-12-30T11:55:00.000Z',
+                      events: {
+                        nodes: [
+                          {
+                            contents: {
+                              type: { repr: '0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::trade::SwapEvent' },
+                              json: { pool_id: MMT_POOL, x_for_y: false, amount_x: '142857143000', amount_y: '21534479' },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const res = await worker.fetch(
+      new Request(`https://loficitadel.tgbakash64.workers.dev/api/edge/market/pool-trades?poolAddress=${MMT_POOL}`),
+      makeEnv(),
+    );
+    fetchMock.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(gqlBodies.some((b) => b.includes('coinMetadata') && b.includes(MMT_CT))).toBe(true);
+    const json = (await res.json()) as { source: string; data: unknown[]; buyVolumeUsd: number };
+    expect(json.source).toBe('sui_graphql_onchain');
+    expect(json.data).toHaveLength(1);
+    expect(json.buyVolumeUsd).toBeCloseTo(21.53, 2);
+  });
 });

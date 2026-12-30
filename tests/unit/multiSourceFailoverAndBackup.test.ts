@@ -104,6 +104,112 @@ describe('Multi-source failover, Tier-0 anti-copycat & global Durable Object rat
     expect(candles[0]![5]).toBeCloseTo(14.0, 2);
   });
 
+  it('uses quote decimals for Momentum/DeepBook is_buy=true even when quote is coinA (USDC/SUI 6 vs 9 dec)', () => {
+    const USDC_CT = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+    const USDC_NORM = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc';
+    const poolType = `0x0c6b6b0ec858d76381f7f5f787eb8cd6479d65df24ca6f726e9ae246d4ace339::pool::Pool<${USDC_CT}, 0x2::sui::SUI>`;
+    const parsed = parseOnChainPoolSwapTransactions(
+      LOFI_POOL,
+      poolType,
+      [
+        {
+          digest: 'DigestMomentumBuy',
+          effects: {
+            status: 'SUCCESS',
+            timestamp: '2026-12-30T10:10:00.000Z',
+            events: {
+              nodes: [
+                {
+                  contents: {
+                    type: {
+                      repr: `0x0c6b6b0ec858d76381f7f5f787eb8cd6479d65df24ca6f726e9ae246d4ace339::pool::SwapExecutedV2<${USDC_CT}, 0x2::sui::SUI>`,
+                    },
+                    // 15 USDC (6 dec) -> 25 SUI (9 dec)
+                    json: { pool_id: LOFI_POOL, is_buy: true, amount_in: '15000000', amount_out: '25000000000' },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      new Map([[USDC_NORM, 1.0]]),
+    );
+    expect(parsed.totalTradesSampled).toBe(1);
+    expect(parsed.buyVolumeUsd).toBeCloseTo(15.0, 2);
+    expect(parsed.swaps[0]!.priceUsd).toBeCloseTo(0.6, 4);
+  });
+
+  it('decodes live-captured Momentum mmt_v3 SwapEvent (x_for_y, amount_x, amount_y)', () => {
+    const MMT_POOL = '0xc7993ebf7a1e629a942f69e9b3a8dccc3a96db0df3991812578815a0dda08a91';
+    const MMT_CT = '0x35169bc93e1fddfcf3a82a9eae726d349689ed59e4b065369af8789fe59f8608::mmt::MMT';
+    const MMT_NORM = '0x35169bc93e1fddfcf3a82a9eae726d349689ed59e4b065369af8789fe59f8608::mmt::mmt';
+    const USDC_CT = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+    const USDC_NORM = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc';
+    const poolType = `0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::pool::Pool<${MMT_CT},${USDC_CT}>`;
+    const evType = '0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::trade::SwapEvent';
+    const parsed = parseOnChainPoolSwapTransactions(
+      MMT_POOL,
+      poolType,
+      [
+        {
+          digest: 'DigestMmtBuy',
+          effects: {
+            status: 'SUCCESS',
+            timestamp: '2026-12-30T11:53:00.000Z',
+            events: {
+              nodes: [
+                {
+                  contents: {
+                    type: { repr: evType },
+                    // Captured live: reserve_x dropped by amount_x, reserve_y grew by amount_y
+                    json: {
+                      pool_id: MMT_POOL,
+                      x_for_y: false,
+                      amount_x: '142857143000',
+                      amount_y: '21534479',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        {
+          digest: 'DigestMmtSell',
+          effects: {
+            status: 'SUCCESS',
+            timestamp: '2026-12-30T11:53:10.000Z',
+            events: {
+              nodes: [
+                {
+                  contents: {
+                    type: { repr: evType },
+                    json: {
+                      pool_id: MMT_POOL,
+                      x_for_y: true,
+                      amount_x: '100000000000',
+                      amount_y: '15000000',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      new Map([[USDC_NORM, 1.0]]),
+      new Map([[MMT_NORM, 9], [USDC_NORM, 6]]),
+    );
+    expect(parsed.totalTradesSampled).toBe(2);
+    expect(parsed.buyVolumeUsd).toBeCloseTo(21.53, 2);
+    expect(parsed.sellVolumeUsd).toBeCloseTo(15.0, 2);
+    expect(parsed.swaps[0]!.venueHint).toBe('momentum');
+    expect(parsed.swaps[0]!.side).toBe('sell');
+    expect(parsed.swaps[1]!.side).toBe('buy');
+    expect(parsed.swaps[1]!.priceUsd).toBeCloseTo(21.534479 / 142.857143, 5);
+  });
+
   it('rejects fabricated copycat pool in Tier-0 GraphQL check even when GeckoTerminal is 429', async () => {
     _resetEdgeRateLimiterForTests();
     _resetEdgeCircuitBreakersForTests();
