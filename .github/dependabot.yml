@@ -9,6 +9,9 @@ updates:
     groups:
       security-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: '/'
@@ -16,6 +19,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 4
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: pip
     directory: '/services/ai-orchestrator'

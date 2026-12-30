@@ -20,12 +20,26 @@
   ],
   "triggers": {
     "crons": ["*/15 * * * *"]
-  }
-  // Abuse protection (F-09):
+  },
+  // $0 Workers Free Plan global atomic rate limiter (SQLite-backed Durable Object)
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RATE_LIMITER_DO",
+        "class_name": "GlacierRateLimiterDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GlacierRateLimiterDO"]
+    }
+  ]
+  // Optional extra defense-in-depth (F-09):
   //   1. In Cloudflare Dashboard -> Security -> WAF -> Rate limiting rules, add a rule matching
-  //      `/api/edge/ai/*` (e.g., 12 req / 60s per IP across all edge POPs, replacing isolate-local limits).
+  //      `/api/edge/ai/*` (e.g., 12 req / 60s per IP across all edge POPs).
   //   2. Optionally set secret `TURNSTILE_SECRET_KEY` (and/or `AI_SESSION_TOKEN`) via `wrangler secret put`
   //      to enforce Turnstile / session gating before invoking `env.AI` neurons.
-  //   3. For durable global replay/rate-limit counters, bind D1 or a Durable Object namespace.
   // Optional: set `BUILD_VERSION` in Cloudflare dashboard (otherwise `/api/edge/health` reads `/build-manifest.json`).
 }

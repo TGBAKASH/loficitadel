@@ -283,6 +283,79 @@ export async function fetchLiveSuiUsdPrice(): Promise<{ price: number; live: boo
   return { price: 0, live: false };
 }
 
+/**
+ * Fetches live USD marks keyed by canonical normalized 64-hex coinType for
+ * `resolveQuoteUsdPriceHint` (so depegged stablecoins like suiUSDe/BUCK/AUSD use
+ * live market marks instead of a $1.00 par fallback).
+ */
+export async function fetchLiveCoinUsdPrices(
+  coinTypes: readonly string[],
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const clean = Array.from(
+    new Set(
+      coinTypes
+        .map((c) => c.trim())
+        .filter((c) => /^0[xX][0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(c)),
+    ),
+  ).slice(0, 30);
+  if (clean.length === 0) return {};
+
+  const normKey = (ct: string): string => {
+    const parts = ct.trim().split('::');
+    if (parts.length !== 3) return '';
+    const hex = parts[0]!.replace(/^0[xX]/, '').toLowerCase().padStart(64, '0');
+    return `0x${hex}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      const qs = encodeURIComponent(clean.join(',')).replace(/%2C/g, ',');
+      const res = await fetch(`/api/edge/market/prices?coins=${qs}`, {
+        signal: signal ?? AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const j = (await res.json()) as {
+          prices?: Record<string, { priceUsd?: number }>;
+        };
+        const out: Record<string, number> = {};
+        for (const [k, v] of Object.entries(j.prices ?? {})) {
+          const nk = normKey(k);
+          const px = Number(v?.priceUsd ?? 0);
+          if (nk && Number.isFinite(px) && px > 0) out[nk] = px;
+        }
+        if (Object.keys(out).length > 0) return out;
+      }
+    } catch {
+      // Static preview / Edge unreachable -> direct DefiLlama fallback below
+    }
+  }
+
+  try {
+    const keys = clean.map((c) => `sui:${c}`).join(',');
+    const res = await fetch(`https://coins.llama.fi/prices/current/${keys}`, {
+      signal: signal ?? AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const j = (await res.json()) as { coins?: Record<string, { price?: number; timestamp?: number }> };
+      const nowSec = Math.floor(Date.now() / 1000);
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(j.coins ?? {})) {
+        const px = Number(v?.price ?? 0);
+        const ts = Number(v?.timestamp ?? 0);
+        if (Number.isFinite(px) && px > 0 && ts > 0 && nowSec - ts <= 14_400) {
+          const nk = normKey(k.replace(/^sui:/i, ''));
+          if (nk) out[nk] = px;
+        }
+      }
+      return out;
+    }
+  } catch {
+    // Return empty map honestly (never invent $1.00!)
+  }
+  return {};
+}
+
 export async function fetchMultiDexDirect(params: {
   from: DexTokenSpec;
   to: DexTokenSpec;

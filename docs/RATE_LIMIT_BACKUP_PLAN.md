@@ -75,6 +75,11 @@ A live read-only probe of `POST /api/edge/market/inflow-batch` on `loficitadel.t
 | `glacier:metrics:v1` | Aggregate zero-PII counters | Persistent | `5 min` | `<= 288` |
 | **Total** | | | | **`<= 672 / 1,000`** |
 
+| **Tier 0..5 Net Flow & Pool Tape** | Added `2026-12-30`: **Tier-0** batched Sui Mainnet GraphQL pool + generic `coinType` spoof verification (`copycatRejected: true` even when Gecko `429`s), **Tier-3b** direct Sui GraphQL `affectedObject` AMM swap parser (`Cetus`, `Momentum`, `FlowX`, `Turbos` → `venueSource: 'sui_graphql_onchain'`), and Cron `*/15` pre-warm reusing `glacier:inflow:v1:all`. |
+| **4-Tier OHLCV Candles** | Added `2026-12-30`: GeckoTerminal → DexScreener pool resolver (`300 req/min`) → DefiLlama `coins.llama.fi/chart/sui:{CA}` → Gate.io exact-CA spot candles (`SUI`, `LOFI`, `CETUS`, `DEEP`, `WAL`, `BLUE`, `NS`) → Sui GraphQL on-chain swap synthesis. |
+| **5-Source Stablecoin & Spot Oracles** | Added `2026-12-30`: `/api/edge/market/prices` merges **DefiLlama** (`<= 30 m` fresh, `30 m–4 h` stale-tagged), **DexScreener** (`liq >= $5k`), **DeepBook v3 `*_USDC`**, **Kraken** (`SUIUSD`, `USDCUSD`, `USDTZUSD`), **Coinbase**, and **Gate.io** exact-CA backup (`>15%` disagreement = fail-closed omission). Wired live into `YieldAndLpPanel.tsx`. |
+| **3-Tier Sui Read Failover & Global DO Rate Limiter** | Added `2026-12-30`: `SuiTransportPool.fetchBalanceWithFailover` falls over `GraphQL -> gRPC-Web -> https://mainnet.suiet.app` (`suix_getBalance`). `GlacierRateLimiterDO` (SQLite Durable Object, `$0` Workers Free plan) enforces global atomic caps for `url-audit` (`20/60s`) & `ai/*` (`12/60s`). |
+
 > **Never poison cache/KV:** Transient `RATE_LIMITED`, `UPSTREAM_ERROR`, and `stale: true` responses are **never** written over healthy Cache API or packed KV entries.
 
 ---

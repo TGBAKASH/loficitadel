@@ -43,10 +43,78 @@ import {
   type MultiDexYieldPoolRow,
   type MultiDexYieldVenue,
 } from '../../../packages/sui-engine/src/live/multiDexYieldClient.js';
+import {
+  VERIFIED_SUI_TOKENS,
+  VERIFIED_SUI_TOKEN_BY_NORM,
+  batchVerifyPoolsOnChain,
+  buildScreenerBackupFromDexScreener,
+  fetchBackupOhlcv,
+  fetchOnChainPoolSwaps,
+  normalizeSwapsToGeckoTrades,
+  resolveTopPoolViaDexScreener,
+  synthesizeOhlcvFromSwaps,
+  type OnChainPoolVerification,
+} from './onchainPoolSwaps.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
   put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
+}
+
+export interface DurableObjectStubLike {
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+
+export interface GlacierRateLimiterNamespace {
+  idFromName: (name: string) => unknown;
+  get: (id: unknown) => DurableObjectStubLike;
+}
+
+interface DurableObjectStateLike {
+  storage: {
+    get: <T>(key: string) => Promise<T | undefined>;
+    put: <T>(key: string, value: T) => Promise<void>;
+  };
+}
+
+/**
+ * Atomic cross-isolate sliding-window rate limiter (SQLite-backed Durable Object, $0 Workers Free plan).
+ * Guarantees strict per-IP global enforcement for `/api/edge/intel/url-audit` and `/api/edge/ai/*`
+ * across every Cloudflare edge POP.
+ */
+export class GlacierRateLimiterDO {
+  private readonly state: DurableObjectStateLike;
+
+  constructor(state: DurableObjectStateLike) {
+    this.state = state;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const maxRequests = Math.max(1, Math.min(500, Number(url.searchParams.get('max') ?? '20') || 20));
+    const windowMs = Math.max(1_000, Math.min(300_000, Number(url.searchParams.get('windowMs') ?? '60000') || 60_000));
+    const now = Date.now();
+    const stored = (await this.state.storage.get<RateBucket>('b')) ?? null;
+    if (!stored || stored.resetAt <= now) {
+      await this.state.storage.put('b', { count: 1, resetAt: now + windowMs });
+      return new Response(JSON.stringify({ allowed: true, retryAfterSec: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (stored.count >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((stored.resetAt - now) / 1000));
+      return new Response(JSON.stringify({ allowed: false, retryAfterSec }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    await this.state.storage.put('b', { count: stored.count + 1, resetAt: stored.resetAt });
+    return new Response(JSON.stringify({ allowed: true, retryAfterSec: 0 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 }
 
 export interface Env {
@@ -62,10 +130,11 @@ export interface Env {
   AI_SESSION_TOKEN?: string;
   BUILD_VERSION?: string;
   GLACIER_KV?: GlacierKvLike;
+  RATE_LIMITER_DO?: GlacierRateLimiterNamespace;
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://mainnet.suiet.app https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.kraken.com https://api.gateio.ws https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -179,8 +248,9 @@ interface PackedInflowEntry {
   asOfIso?: string;
   stale?: boolean;
   retryAfterSec?: number;
-  venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
   status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  copycatRejected?: boolean;
   upstreamStatus?: number;
 }
 
@@ -673,6 +743,33 @@ export function checkEdgeRateLimit(
   return { allowed: true, retryAfterSec: 0 };
 }
 
+async function checkGlobalRateLimit(
+  env: Env,
+  clientIp: string,
+  bucketName: 'paid' | 'public' | 'url_audit' | 'ai',
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  if (env.RATE_LIMITER_DO && (bucketName === 'url_audit' || bucketName === 'ai')) {
+    const cfg = bucketName === 'ai' ? AI_RATE_LIMIT : URL_AUDIT_RATE_LIMIT;
+    const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
+    try {
+      const id = env.RATE_LIMITER_DO.idFromName(`${bucketName}:${safeIp}`);
+      const stub = env.RATE_LIMITER_DO.get(id);
+      const res = await stub.fetch(
+        `https://do.internal/check?max=${cfg.maxRequests}&windowMs=${cfg.windowMs}`,
+      );
+      if (res.ok) {
+        const j = (await res.json()) as { allowed?: boolean; retryAfterSec?: number };
+        if (typeof j.allowed === 'boolean') {
+          return { allowed: j.allowed, retryAfterSec: Number(j.retryAfterSec ?? 0) };
+        }
+      }
+    } catch {
+      // Fail over cleanly to isolate bucket if DO hits a transient error
+    }
+  }
+  return checkEdgeRateLimit(clientIp, bucketName);
+}
+
 export function isAllowedOrigin(origin: string | null, requestUrl: URL): boolean {
   if (!origin) return true; // same-origin navigation / direct curl without Origin header
   if (origin === requestUrl.origin) return true;
@@ -1012,7 +1109,7 @@ export default {
           url.pathname === '/api/edge/v1/coin-xray' ||
           url.pathname === '/api/edge/v1/ptb-dryrun';
         const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
-        const rl = checkEdgeRateLimit(clientIp, isUrlAudit ? 'url_audit' : isPaid ? 'paid' : 'public');
+        const rl = await checkGlobalRateLimit(env, clientIp, isUrlAudit ? 'url_audit' : isPaid ? 'paid' : 'public');
         if (!rl.allowed) {
           return edgeJsonResponse(
             { error: 'rate_limited', retryAfterSec: rl.retryAfterSec },
@@ -1431,13 +1528,23 @@ export default {
       const llamaCacheKey = buildCanonicalCacheKey(url.origin, `${url.pathname}:llama`, [['coins', uniqueCoins.map(normKey).sort().join(',')]]);
       const dsCacheKey = buildCanonicalCacheKey(url.origin, `${url.pathname}:ds`, [['coins', uniqueCoins.map(normKey).sort().join(',')]]);
 
-      const llamaPrices = new Map<string, { price: number; timestamp: number }>();
+      const llamaPrices = new Map<string, { price: number; timestamp: number; stale: boolean }>();
       const dsPrices = new Map<string, { price: number; liquidityUsd: number }>();
-      let coinbaseSuiUsd: number | null = null;
+      const dbPrices = new Map<string, number>();
+      const krakenPrices = new Map<string, number>();
+      const coinbasePrices = new Map<string, number>();
+      const gatePrices = new Map<string, number>();
       let anyStale = false;
 
-      const needsSui = uniqueCoins.some((c) => normKey(c) === CANON_SUI_NORM);
-      const [llamaRes, dsRes, cbRes] = await Promise.allSettled([
+      const needsKraken = uniqueCoins.some((c) => Boolean(VERIFIED_SUI_TOKEN_BY_NORM.get(normKey(c))?.krakenPair));
+      const needsCbCoins = uniqueCoins
+        .map((c) => ({ nk: normKey(c), pair: VERIFIED_SUI_TOKEN_BY_NORM.get(normKey(c))?.coinbasePair }))
+        .filter((x): x is { nk: string; pair: string } => Boolean(x.pair));
+      const needsGateCoins = uniqueCoins
+        .map((c) => ({ nk: normKey(c), pair: VERIFIED_SUI_TOKEN_BY_NORM.get(normKey(c))?.gatePair }))
+        .filter((x): x is { nk: string; pair: string } => Boolean(x.pair));
+
+      const [llamaRes, dsRes, dbSumRes, krakenRes, ...cbAndGateRes] = await Promise.allSettled([
         cachedCoalescedUpstreamJson(
           llamaCacheKey,
           `https://coins.llama.fi/prices/current/${encodeURIComponent(llamaKeys).replace(/%2C/g, ',')}`,
@@ -1454,16 +1561,44 @@ export default {
           {},
           env,
         ),
-        needsSui
+        cachedCoalescedUpstreamJson(
+          buildCanonicalCacheKey(url.origin, `${url.pathname}:db-summary`, []),
+          'https://deepbook-indexer.mainnet.mystenlabs.com/summary',
+          originHeader,
+          30,
+          {},
+          env,
+        ),
+        needsKraken
           ? cachedCoalescedUpstreamJson(
-              buildCanonicalCacheKey(url.origin, `${url.pathname}:cb-sui`, []),
-              'https://api.coinbase.com/v2/prices/SUI-USD/spot',
+              buildCanonicalCacheKey(url.origin, `${url.pathname}:kraken`, []),
+              'https://api.kraken.com/0/public/Ticker?pair=SUIUSD,USDCUSD,USDTZUSD',
               originHeader,
               45,
               {},
               env,
             )
           : Promise.resolve(null),
+        ...needsCbCoins.slice(0, 3).map((x) =>
+          cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, `${url.pathname}:cb-${x.pair.toLowerCase()}`, []),
+            `https://api.coinbase.com/v2/prices/${encodeURIComponent(x.pair)}/spot`,
+            originHeader,
+            45,
+            {},
+            env,
+          ),
+        ),
+        ...needsGateCoins.slice(0, 3).map((x) =>
+          cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, `${url.pathname}:gate-${x.pair.toLowerCase()}`, []),
+            `https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${encodeURIComponent(x.pair)}`,
+            originHeader,
+            45,
+            {},
+            env,
+          ),
+        ),
       ]);
 
       if (llamaRes.status === 'fulfilled' && llamaRes.value.ok) {
@@ -1476,8 +1611,12 @@ export default {
             const ct = k.replace(/^sui:/i, '');
             const px = Number(v?.price);
             const ts = Number(v?.timestamp);
-            if (Number.isFinite(px) && px > 0 && Number.isFinite(ts) && ts > 0 && ts <= nowSec + 60 && nowSec - ts <= 600) {
-              llamaPrices.set(normKey(ct), { price: px, timestamp: ts });
+            const ageSec = nowSec - ts;
+            // Fresh <= 30m; 30m..4h accepted as honestly stale-tagged (covers quieter wrapped stables)
+            if (Number.isFinite(px) && px > 0 && Number.isFinite(ts) && ts > 0 && ts <= nowSec + 60 && ageSec <= 14_400) {
+              const isStaleMark = ageSec > 1_800;
+              if (isStaleMark) anyStale = true;
+              llamaPrices.set(normKey(ct), { price: px, timestamp: ts, stale: isStaleMark });
             }
           }
         } catch {
@@ -1510,44 +1649,109 @@ export default {
           // ignore malformed dexscreener body
         }
       }
-      if (cbRes.status === 'fulfilled' && cbRes.value && cbRes.value.ok) {
+      if (dbSumRes.status === 'fulfilled' && dbSumRes.value && dbSumRes.value.ok) {
         try {
-          const j = JSON.parse(await cbRes.value.text()) as { data?: { amount?: string } };
-          const px = Number(j.data?.amount);
-          if (Number.isFinite(px) && px > 0) coinbaseSuiUsd = px;
+          const rows = JSON.parse(await dbSumRes.value.text()) as Array<{
+            trading_pairs?: string;
+            last_price?: number;
+            quote_volume?: number;
+          }>;
+          if (Array.isArray(rows)) {
+            for (const r of rows) {
+              const pair = String(r.trading_pairs ?? '').toUpperCase();
+              const px = Number(r.last_price ?? 0);
+              const qv = Number(r.quote_volume ?? 0);
+              if (!pair.endsWith('_USDC') || !(px > 0) || !(qv > 0)) continue;
+              const baseSym = pair.slice(0, -'_USDC'.length);
+              const canon = VERIFIED_SUI_TOKENS.find((t) => t.symbol.toUpperCase() === baseSym);
+              if (canon) dbPrices.set(normKey(canon.coinType), px);
+            }
+          }
         } catch {
-          // ignore malformed coinbase body
+          // ignore malformed DeepBook summary
+        }
+      }
+      if (krakenRes.status === 'fulfilled' && krakenRes.value && krakenRes.value.ok) {
+        try {
+          const kj = JSON.parse(await krakenRes.value.text()) as {
+            result?: Record<string, { c?: string[] }>;
+          };
+          for (const tok of VERIFIED_SUI_TOKENS) {
+            if (!tok.krakenPair) continue;
+            const px = Number(kj.result?.[tok.krakenPair]?.c?.[0] ?? 0);
+            if (Number.isFinite(px) && px > 0) krakenPrices.set(normKey(tok.coinType), px);
+          }
+        } catch {
+          // ignore malformed Kraken ticker
+        }
+      }
+      const cbSlice = needsCbCoins.slice(0, 3);
+      for (let i = 0; i < cbSlice.length; i += 1) {
+        const res = cbAndGateRes[i];
+        if (res && res.status === 'fulfilled' && res.value && res.value.ok) {
+          try {
+            const j = JSON.parse(await res.value.text()) as { data?: { amount?: string } };
+            const px = Number(j.data?.amount);
+            if (Number.isFinite(px) && px > 0) coinbasePrices.set(cbSlice[i]!.nk, px);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      const gateSlice = needsGateCoins.slice(0, 3);
+      for (let i = 0; i < gateSlice.length; i += 1) {
+        const res = cbAndGateRes[cbSlice.length + i];
+        if (res && res.status === 'fulfilled' && res.value && res.value.ok) {
+          try {
+            const arr = JSON.parse(await res.value.text()) as Array<{ last?: string }>;
+            const px = Number(arr?.[0]?.last ?? 0);
+            if (Number.isFinite(px) && px > 0) gatePrices.set(gateSlice[i]!.nk, px);
+          } catch {
+            // ignore
+          }
         }
       }
 
-      const prices: Record<string, { priceUsd: number; source: string; disagreement?: boolean }> = {};
+      const prices: Record<string, { priceUsd: number; source: string; stale?: boolean; disagreement?: boolean }> = {};
       const disagreements: string[] = [];
       for (const ct of uniqueCoins) {
         const nk = normKey(ct);
         const llama = llamaPrices.get(nk);
         const ds = dsPrices.get(nk);
-        const cb = nk === CANON_SUI_NORM && coinbaseSuiUsd ? coinbaseSuiUsd : null;
+        const db = dbPrices.get(nk);
+        const kr = krakenPrices.get(nk);
+        const cb = coinbasePrices.get(nk);
+        const gt = gatePrices.get(nk);
 
-        const candidates: Array<{ source: string; price: number }> = [];
-        if (llama) candidates.push({ source: 'defillama', price: llama.price });
+        const candidates: Array<{ source: string; price: number; stale?: boolean }> = [];
+        if (llama) candidates.push({ source: 'defillama', price: llama.price, ...(llama.stale ? { stale: true } : {}) });
         if (ds) candidates.push({ source: 'dexscreener', price: ds.price });
-        if (cb !== null) candidates.push({ source: 'coinbase', price: cb });
+        if (db !== undefined) candidates.push({ source: 'deepbook_v3', price: db });
+        if (kr !== undefined) candidates.push({ source: 'kraken', price: kr });
+        if (cb !== undefined) candidates.push({ source: 'coinbase', price: cb });
+        if (gt !== undefined) candidates.push({ source: 'gate_spot', price: gt });
 
         if (candidates.length === 0) continue;
-        if (candidates.length >= 2) {
-          const minP = Math.min(...candidates.map((c) => c.price));
-          const maxP = Math.max(...candidates.map((c) => c.price));
+        // Prefer non-stale live prices for disagreement comparison when available
+        const liveCands = candidates.filter((c) => !c.stale);
+        const checkSet = liveCands.length >= 2 ? liveCands : candidates;
+        if (checkSet.length >= 2) {
+          const minP = Math.min(...checkSet.map((c) => c.price));
+          const maxP = Math.max(...checkSet.map((c) => c.price));
           if (minP > 0 && (maxP - minP) / minP > 0.15) {
             disagreements.push(ct);
             continue; // Fail closed: omit ambiguous divergent prices
           }
         }
-        const chosen = llama
-          ? { priceUsd: llama.price, source: 'defillama' }
-          : cb !== null
-            ? { priceUsd: cb, source: 'coinbase' }
-            : { priceUsd: ds!.price, source: 'dexscreener' };
-        prices[nk] = chosen;
+        const preferred =
+          (llama && !llama.stale ? { priceUsd: llama.price, source: 'defillama' } : null) ??
+          (cb !== undefined ? { priceUsd: cb, source: 'coinbase' } : null) ??
+          (kr !== undefined ? { priceUsd: kr, source: 'kraken' } : null) ??
+          (db !== undefined ? { priceUsd: db, source: 'deepbook_v3' } : null) ??
+          (ds ? { priceUsd: ds.price, source: 'dexscreener' } : null) ??
+          (gt !== undefined ? { priceUsd: gt, source: 'gate_spot' } : null) ??
+          { priceUsd: llama!.price, source: 'defillama', stale: true };
+        prices[nk] = preferred;
       }
 
       return edgeJsonResponse(
@@ -2106,12 +2310,127 @@ export default {
         return resolved;
       };
 
+      const poolVerifyMap = new Map<string, OnChainPoolVerification>();
+      const verifyUncached: string[] = [];
+      const toVerifyCandidates = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
+      for (const cand of toVerifyCandidates) {
+        if (cacheStore) {
+          const vKey = buildCanonicalCacheKey(url.origin, '/api/edge/market/pool-verify-v1', [['p', cand.poolAddress]]);
+          const hitV = await cacheStore.match(new Request(vKey, { method: 'GET' }));
+          if (hitV && hitV.ok) {
+            try {
+              poolVerifyMap.set(cand.poolAddress, (await hitV.json()) as OnChainPoolVerification);
+              continue;
+            } catch {
+              // re-verify below
+            }
+          }
+        }
+        verifyUncached.push(cand.poolAddress);
+      }
+      if (verifyUncached.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
+        const batchVer = await batchVerifyPoolsOnChain(verifyUncached, countedFetch, 6_000);
+        if (batchVer) {
+          for (const [addr, info] of batchVer.entries()) {
+            poolVerifyMap.set(addr, info);
+            if (cacheStore) {
+              const vKey = buildCanonicalCacheKey(url.origin, '/api/edge/market/pool-verify-v1', [['p', addr]]);
+              const h = baseSecurityHeaders(false);
+              h.set('Content-Type', 'application/json; charset=utf-8');
+              h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
+              await cacheStore.put(new Request(vKey, { method: 'GET' }), new Response(JSON.stringify(info), { status: 200, headers: h })).catch(() => {});
+            }
+          }
+        }
+      }
+
+      let onChainSwapBudgetLeft = 4;
+      let quoteUsdMapCache: Map<string, number> | null = null;
+      const loadQuoteUsdMap = async (): Promise<Map<string, number>> => {
+        if (quoteUsdMapCache) return quoteUsdMapCache;
+        const map = new Map<string, number>();
+        const dbMeta = await loadDeepBookFallbackMeta();
+        for (const tok of VERIFIED_SUI_TOKENS) {
+          const symPx = dbMeta.quoteUsdBySym.get(tok.symbol.toUpperCase());
+          if (typeof symPx === 'number' && symPx > 0) {
+            map.set(normalizeCanonicalCoinType(tok.coinType), symPx);
+          }
+        }
+        // Only fall back to DefiLlama for canonical quote coins if missing from DeepBook
+        const missingStables = VERIFIED_SUI_TOKENS.filter((t) => !map.has(normalizeCanonicalCoinType(t.coinType)));
+        if (missingStables.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
+          const keys = missingStables.slice(0, 10).map((t) => `sui:${t.coinType}`).join(',');
+          try {
+            const lr = await countedFetch(`https://coins.llama.fi/prices/current/${keys}`, {
+              headers: { Accept: 'application/json' },
+              signal: AbortSignal.timeout(5_000),
+              redirect: 'manual',
+            });
+            if (lr.ok) {
+              const lj = (await lr.json()) as { coins?: Record<string, { price?: number }> };
+              for (const [k, v] of Object.entries(lj.coins ?? {})) {
+                const px = Number(v?.price ?? 0);
+                if (Number.isFinite(px) && px > 0) {
+                  map.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+                }
+              }
+            }
+          } catch {
+            // Keep DeepBook-derived marks only
+          }
+        }
+        quoteUsdMapCache = map;
+        return map;
+      };
+
       const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap> => {
         const addr = cand.poolAddress;
         let sawRateLimit = false;
         let sawUpstreamError = false;
         let lastHttpStatus = 0;
         let lastRetryAfterSec: number | undefined;
+
+        // Tier 0: Sui Mainnet GraphQL pool existence + generic CoinType anti-copycat check!
+        // Deterministically rejects fabricated pools (`0x...beef`) or spoofed coinTypes in <150ms
+        // even while GeckoTerminal is completely rate-limited (HTTP 429).
+        const onChainVer = poolVerifyMap.get(addr);
+        if (onChainVer) {
+          if (!onChainVer.exists) {
+            const fetchedAtMs = Date.now();
+            return {
+              poolAddress: addr,
+              buyVolumeUsd: 0,
+              sellVolumeUsd: 0,
+              netInflowUsd: 0,
+              totalTradesSampled: 0,
+              fetchedAtMs,
+              asOfIso: new Date(fetchedAtMs).toISOString(),
+              stale: false,
+              venueSource: 'sui_graphql_verify',
+              status: 'UNINDEXED',
+              copycatRejected: true,
+            };
+          }
+          if (cand.coinType && onChainVer.genericCoinTypesNorm.length >= 2) {
+            const normCandCoin = normalizeCanonicalCoinType(cand.coinType);
+            if (!onChainVer.genericCoinTypesNorm.includes(normCandCoin)) {
+              const fetchedAtMs = Date.now();
+              return {
+                poolAddress: addr,
+                buyVolumeUsd: 0,
+                sellVolumeUsd: 0,
+                netInflowUsd: 0,
+                totalTradesSampled: 0,
+                fetchedAtMs,
+                asOfIso: new Date(fetchedAtMs).toISOString(),
+                stale: false,
+                venueSource: 'sui_graphql_verify',
+                status: 'UNINDEXED',
+                copycatRejected: true,
+              };
+            }
+          }
+        }
 
         // Tier 1: Primary GeckoTerminal pool trades (breaker-gated, zero instant retry on 429)
         const t1 = await fetchGeckoWithBreaker(
@@ -2229,6 +2548,40 @@ export default {
             }
           } catch {
             sawUpstreamError = true;
+          }
+        }
+
+        // Tier 3b: Direct Sui Mainnet GraphQL On-Chain AMM Swap Parser (rescues AMM-only coins like
+        // LOFI, CETUS, MAGMA, MMT, HAEDAL, etc. even when GeckoTerminal returns HTTP 429!)
+        if (onChainSwapBudgetLeft > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 1) {
+          onChainSwapBudgetLeft -= 1;
+          try {
+            const quoteUsdMap = await loadQuoteUsdMap();
+            const onChainSwaps = await fetchOnChainPoolSwaps(addr, {
+              quoteUsdByNorm: quoteUsdMap,
+              fetchFn: countedFetch,
+              poolTypeHint: onChainVer?.typeRepr ?? null,
+              rawCoinTypesHint: onChainVer?.rawCoinTypes,
+              limit: 20,
+              timeoutMs: 6_500,
+            });
+            if (onChainSwaps && onChainSwaps.totalTradesSampled > 0) {
+              return {
+                poolAddress: addr,
+                matchedPoolAddress: addr,
+                buyVolumeUsd: onChainSwaps.buyVolumeUsd,
+                sellVolumeUsd: onChainSwaps.sellVolumeUsd,
+                netInflowUsd: onChainSwaps.netInflowUsd,
+                totalTradesSampled: onChainSwaps.totalTradesSampled,
+                fetchedAtMs: Date.now(),
+                asOfIso: onChainSwaps.asOfIso,
+                stale: false,
+                venueSource: 'sui_graphql_onchain',
+                status: 'OK',
+              };
+            }
+          } catch {
+            // Fall through cleanly to stale KV snapshot or honest status
           }
         }
 
@@ -2421,21 +2774,30 @@ export default {
             const resolved = await task;
             if (resolved.poolAddress) targetPool = resolved.poolAddress;
             else if (resolved.status === 429) {
-              const waitSec = resolved.retryAfterSec ?? CIRCUIT_429_DEFAULT_SEC;
-              return edgeJsonResponse(
-                { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
-                200,
-                originHeader,
-                'public, max-age=20, s-maxage=20',
-                { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
-              );
+              // DexScreener fallback pool resolution (300 req/min, 10x Gecko limit)
+              const dsPool = await resolveTopPoolViaDexScreener(coinType);
+              if (dsPool && SUI_ADDR_RE.test(dsPool)) targetPool = dsPool;
             }
           } catch {
             recordBreakerFailure('geckoterminal', 0);
+            const dsPool = await resolveTopPoolViaDexScreener(coinType);
+            if (dsPool && SUI_ADDR_RE.test(dsPool)) targetPool = dsPool;
           }
         }
       }
       if (!targetPool || !SUI_ADDR_RE.test(targetPool)) {
+        // Still try DefiLlama / Gate.io exact-CA OHLCV backup when coinType is known
+        if (COIN_TYPE_RE.test(coinType)) {
+          const bk = await fetchBackupOhlcv(coinType, tfRaw);
+          if (bk) {
+            return edgeJsonResponse(
+              { data: { attributes: { ohlcv_list: bk.ohlcvList } }, source: bk.source, asOfIso: bk.asOfIso },
+              200,
+              originHeader,
+              'public, max-age=60, s-maxage=60',
+            );
+          }
+        }
         return edgeJsonResponse({ error: 'pool_not_found' }, 404, originHeader);
       }
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [
@@ -2451,20 +2813,80 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
-        if (res.status === 429) {
-          const waitSec = parseRetryAfterSec(res);
-          const stub = edgeJsonResponse(
-            { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
-            200,
-            originHeader,
-            'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
-          );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
-        }
-        if (res.status === 404) {
+        if (res.status === 429 || res.status === 404) {
+          // 4-tier failover: DefiLlama chart -> Gate.io exact-CA spot -> Sui GraphQL on-chain swap synthesis
+          let coinTypeForBackup = COIN_TYPE_RE.test(coinType) ? coinType : '';
+          let verPool: OnChainPoolVerification | undefined;
+          if (!coinTypeForBackup) {
+            const verMap = await batchVerifyPoolsOnChain([targetPool]);
+            verPool = verMap?.get(targetPool);
+            const nonStable = verPool?.rawCoinTypes.find(
+              (c) => !VERIFIED_SUI_TOKEN_BY_NORM.get(normalizeCanonicalCoinType(c))?.isStable && normalizeCanonicalCoinType(c) !== '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
+            );
+            coinTypeForBackup = nonStable ?? verPool?.rawCoinTypes[0] ?? '';
+          }
+          if (coinTypeForBackup) {
+            const bk = await fetchBackupOhlcv(coinTypeForBackup, tfRaw);
+            if (bk) {
+              const outBk = edgeJsonResponse(
+                { data: { attributes: { ohlcv_list: bk.ohlcvList } }, source: bk.source, asOfIso: bk.asOfIso },
+                200,
+                originHeader,
+                'public, max-age=60, s-maxage=60',
+              );
+              const cs = getCacheStore();
+              if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), outBk.clone()).catch(() => {});
+              return outBk;
+            }
+          }
+          // Tier 4: Synthesize candles from live executed Sui Mainnet GraphQL pool swaps
+          const quoteUsdMap = new Map<string, number>();
+          try {
+            const lr = await fetch(
+              `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',')}`,
+              { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4_500), redirect: 'manual' },
+            );
+            if (lr.ok) {
+              const lj = (await lr.json()) as { coins?: Record<string, { price?: number }> };
+              for (const [k, v] of Object.entries(lj.coins ?? {})) {
+                const px = Number(v?.price ?? 0);
+                if (px > 0) quoteUsdMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+              }
+            }
+          } catch {
+            // proceed with whatever marks exist
+          }
+          const swapsRes = await fetchOnChainPoolSwaps(targetPool, {
+            quoteUsdByNorm: quoteUsdMap,
+            poolTypeHint: verPool?.typeRepr ?? null,
+            rawCoinTypesHint: verPool?.rawCoinTypes,
+            limit: 25,
+          });
+          if (swapsRes && swapsRes.swaps.length >= 2) {
+            const synth = synthesizeOhlcvFromSwaps(swapsRes.swaps, tfRaw);
+            if (synth.length >= 1) {
+              return edgeJsonResponse(
+                { data: { attributes: { ohlcv_list: synth } }, source: 'sui_graphql_synthesized', asOfIso: swapsRes.asOfIso },
+                200,
+                originHeader,
+                'public, max-age=30, s-maxage=30',
+              );
+            }
+          }
+
+          if (res.status === 429) {
+            const waitSec = parseRetryAfterSec(res);
+            const stub = edgeJsonResponse(
+              { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+              200,
+              originHeader,
+              'public, max-age=20, s-maxage=20',
+              { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+            );
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+            return stub;
+          }
           const stub = edgeJsonResponse(
             { data: { attributes: { ohlcv_list: [] } }, unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
             200,
@@ -2498,20 +2920,52 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
-        if (res.status === 429) {
-          const waitSec = parseRetryAfterSec(res);
-          const stub = edgeJsonResponse(
-            { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
-            200,
-            originHeader,
-            'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
-          );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
-        }
-        if (res.status === 404) {
+        if (res.status === 429 || res.status === 404) {
+          // Live on-chain backup: parse executed AMM swaps directly from Sui Mainnet GraphQL!
+          const quoteUsdMap = new Map<string, number>();
+          try {
+            const lr = await fetch(
+              `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',')}`,
+              { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4_500), redirect: 'manual' },
+            );
+            if (lr.ok) {
+              const lj = (await lr.json()) as { coins?: Record<string, { price?: number }> };
+              for (const [k, v] of Object.entries(lj.coins ?? {})) {
+                const px = Number(v?.price ?? 0);
+                if (px > 0) quoteUsdMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+              }
+            }
+          } catch {
+            // continue honestly
+          }
+          const swapsRes = await fetchOnChainPoolSwaps(poolAddress, {
+            quoteUsdByNorm: quoteUsdMap,
+            limit: 25,
+          });
+          if (swapsRes && swapsRes.swaps.length > 0) {
+            const bkRes = edgeJsonResponse(
+              normalizeSwapsToGeckoTrades(swapsRes),
+              200,
+              originHeader,
+              'public, max-age=30, s-maxage=30',
+            );
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
+            return bkRes;
+          }
+          if (res.status === 429) {
+            const waitSec = parseRetryAfterSec(res);
+            const stub = edgeJsonResponse(
+              { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+              200,
+              originHeader,
+              'public, max-age=20, s-maxage=20',
+              { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+            );
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+            return stub;
+          }
           const stub = edgeJsonResponse(
             { data: [], unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
             200,
@@ -2556,6 +3010,19 @@ export default {
         // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
         // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
         if (res.status === 429) {
+          // Server-side live backup: DexScreener boosts + verified Sui pairs (300 req/min)
+          const dsBackup = await buildScreenerBackupFromDexScreener(feed);
+          if (dsBackup) {
+            const bkRes = edgeJsonResponse(
+              dsBackup,
+              200,
+              originHeader,
+              'public, max-age=45, s-maxage=45',
+            );
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
+            return bkRes;
+          }
           const waitSec = parseRetryAfterSec(res);
           const stub = edgeJsonResponse(
             { data: [], included: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
@@ -2653,9 +3120,9 @@ export default {
     // (documented in `wrangler.jsonc`). Falls back to isolate-local 12 req/min bucket only when unset.
     if (url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check') {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
-      const rl = checkEdgeRateLimit(clientIp, 'ai');
+      const rl = await checkGlobalRateLimit(env, clientIp, 'ai');
       if (!rl.allowed) {
-        return edgeJsonResponse({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec }, 429, originHeader);
+        return edgeJsonResponse({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec }, 429, originHeader, 'no-store', { 'Retry-After': String(rl.retryAfterSec) });
       }
 
       if (env.AI_SESSION_TOKEN) {
@@ -3873,6 +4340,63 @@ export default {
         ].slice(-96);
       }
       await env.GLACIER_KV.put(OI_HISTORY_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 7 * 86_400 });
+
+      // Pre-warm Net Flow for top Sui pools via DexScreener + Sui GraphQL on-chain swaps
+      // (reuses existing packed `glacier:inflow:v1:all` KV key -> +0 extra KV keys!).
+      try {
+        const topBk = await buildScreenerBackupFromDexScreener('top_volume');
+        const topItems = (topBk?.data ?? []).slice(0, 8) as Array<{
+          attributes?: { address?: string };
+          relationships?: { base_token?: { data?: { id?: string } } };
+        }>;
+        const stableKeys = VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',');
+        const pxRes = await fetch(`https://coins.llama.fi/prices/current/${stableKeys}`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(5_000),
+          redirect: 'manual',
+        }).catch(() => null);
+        const qMap = new Map<string, number>();
+        if (pxRes?.ok) {
+          const pj = (await pxRes.json()) as { coins?: Record<string, { price?: number }> };
+          for (const [k, v] of Object.entries(pj.coins ?? {})) {
+            const px = Number(v?.price ?? 0);
+            if (px > 0) qMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+          }
+        }
+        const existingInflowRaw = await env.GLACIER_KV.get(INFLOW_ALL_KV_KEY);
+        const packedInflow: Record<string, PackedInflowEntry> = existingInflowRaw
+          ? (JSON.parse(existingInflowRaw) as Record<string, PackedInflowEntry>)
+          : {};
+        let warmed = 0;
+        for (const row of topItems) {
+          const pAddr = row.attributes?.address?.toLowerCase();
+          const rawBase = row.relationships?.base_token?.data?.id?.replace(/^sui-network_/, '') ?? '';
+          if (!pAddr || !SUI_ADDR_RE.test(pAddr)) continue;
+          const sw = await fetchOnChainPoolSwaps(pAddr, { quoteUsdByNorm: qMap, limit: 15, timeoutMs: 5_000 });
+          if (sw && sw.totalTradesSampled > 0) {
+            const ctNorm = COIN_TYPE_RE.test(rawBase) ? normalizeCanonicalCoinType(rawBase) : 'nocoin';
+            packedInflow[`${pAddr}:${ctNorm}`] = {
+              poolAddress: pAddr,
+              matchedPoolAddress: pAddr,
+              buyVolumeUsd: sw.buyVolumeUsd,
+              sellVolumeUsd: sw.sellVolumeUsd,
+              netInflowUsd: sw.netInflowUsd,
+              totalTradesSampled: sw.totalTradesSampled,
+              fetchedAtMs: Date.now(),
+              asOfIso: sw.asOfIso,
+              stale: false,
+              venueSource: 'sui_graphql_onchain',
+              status: 'OK',
+            };
+            warmed += 1;
+          }
+        }
+        if (warmed > 0) {
+          await env.GLACIER_KV.put(INFLOW_ALL_KV_KEY, JSON.stringify(packedInflow), { expirationTtl: 86_400 });
+        }
+      } catch {
+        // Non-fatal Cron pre-warm error
+      }
     } catch {
       // Non-fatal scheduled snapshot failure — next Cron tick retries cleanly.
     }

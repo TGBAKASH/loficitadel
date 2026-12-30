@@ -13,7 +13,7 @@ import {
   type MultiDexYieldSnapshot,
   type MultiDexYieldVenue,
 } from '@lofi-citadel/sui-engine';
-import { fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
+import { fetchLiveCoinUsdPrices, fetchLiveSuiUsdPrice } from '../../lib/liveDataClient';
 import { verifyCetusPoolIndependently, type CetusPoolDirectCheckResult } from '../../lib/independentVerifier';
 
 /**
@@ -68,6 +68,7 @@ export const YieldAndLpPanel: React.FC = () => {
   const [snapshot, setSnapshot] = React.useState<CetusYieldSnapshot | null>(null);
   const [multiSnap, setMultiSnap] = React.useState<MultiDexYieldSnapshot | null>(null);
   const [suiUsd, setSuiUsd] = React.useState<number | null>(null);
+  const [externalUsdByCoinType, setExternalUsdByCoinType] = React.useState<Record<string, number>>({});
   const [selectedAddr, setSelectedAddr] = React.useState<string | null>(null);
   const [poolDirectCheck, setPoolDirectCheck] = React.useState<{ poolAddress: string; res: CetusPoolDirectCheckResult } | null>(null);
 
@@ -204,6 +205,21 @@ export const YieldAndLpPanel: React.FC = () => {
         setPoolDirectCheck({ poolAddress: selectedPool.poolAddress, res });
       }
     });
+    void fetchLiveCoinUsdPrices([
+      selectedPool.coinA.address,
+      selectedPool.coinB.address,
+      '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI',
+      '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC',
+      '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI',
+      '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::SUI_USDE',
+      '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::AUSD',
+      '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BUCK',
+      '0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT',
+    ], ac.signal).then((marks) => {
+      if (!ac.signal.aborted && Object.keys(marks).length > 0) {
+        setExternalUsdByCoinType((prev) => ({ ...prev, ...marks }));
+      }
+    });
     return () => ac.abort();
   }, [selectedPool?.poolAddress, selectedPool?.price]);
 
@@ -216,7 +232,7 @@ export const YieldAndLpPanel: React.FC = () => {
     const lowerPrice = p0 * (1 - halfPct / 100);
     const upperPrice = p0 * (1 + halfPct / 100);
     const targetPrice = p0 * (1 + targetMovePct / 100);
-    const quoteResolution = resolveQuoteUsdPriceHint(selectedPool, suiUsd);
+    const quoteResolution = resolveQuoteUsdPriceHint(selectedPool, suiUsd, externalUsdByCoinType);
     return {
       lowerPrice,
       upperPrice,
@@ -241,7 +257,7 @@ export const YieldAndLpPanel: React.FC = () => {
         priceSource: quoteResolution.priceSource,
       }),
     };
-  }, [selectedPool, halfPct, depositUsd, targetMovePct, days, suiUsd]);
+  }, [selectedPool, halfPct, depositUsd, targetMovePct, days, suiUsd, externalUsdByCoinType]);
 
   const fmtApr = (v: number | null) => {
     if (v === null) return '—';

@@ -459,6 +459,77 @@ export class SuiTransportPool {
     return { status: 'PENDING', checkpoint: null };
   }
 
+  /**
+   * 3-tier Mainnet balance read failover:
+   *   1. Sui GraphQL (`graphql.mainnet.sui.io/graphql`)
+   *   2. Binary gRPC-Web (`fullnode.mainnet.sui.io:443`)
+   *   3. Emergency Suiet Mainnet RPC (`https://mainnet.suiet.app`, live-verified HTTP 200 CORS=*)
+   */
+  async fetchBalanceWithFailover(
+    network: SuiNetwork,
+    owner: string,
+    coinType: string,
+  ): Promise<{ totalBalance: string; coinBalance: string; addressBalance: string; source: 'graphql' | 'grpc' | 'suiet_backup' }> {
+    try {
+      const q = `query Bal($owner: SuiAddress!, $ct: String!) {
+        address(address: $owner) {
+          balance(coinType: $ct) { totalBalance coinBalance addressBalance }
+        }
+      }`;
+      const res = await this.graphql<{
+        address?: { balance?: { totalBalance?: string; coinBalance?: string; addressBalance?: string } | null } | null;
+      }>(network, q, { owner, ct: coinType }, { timeoutMs: 6000, maxRetries: 1 });
+      const b = res.data?.address?.balance;
+      if (b && typeof b.totalBalance === 'string') {
+        const total = b.totalBalance;
+        const addr = typeof b.addressBalance === 'string' ? b.addressBalance : '0';
+        const coin = typeof b.coinBalance === 'string' ? b.coinBalance : (BigInt(total) >= BigInt(addr) ? (BigInt(total) - BigInt(addr)).toString() : total);
+        return { totalBalance: total, coinBalance: coin, addressBalance: addr, source: 'graphql' };
+      }
+    } catch {
+      // Fail over to binary gRPC-Web below
+    }
+
+    try {
+      const grpc = this.getGrpcClient(network);
+      const list = await grpc.listBalances({ owner });
+      const target = coinType.toLowerCase();
+      const hit = (list.balances ?? []).find((b) => String(b.coinType).toLowerCase() === target || (target.endsWith('::sui::sui') && String(b.coinType).toLowerCase().endsWith('::sui::sui')));
+      if (hit) {
+        return {
+          totalBalance: String(hit.balance ?? '0'),
+          coinBalance: String(hit.coinBalance ?? '0'),
+          addressBalance: String(hit.addressBalance ?? '0'),
+          source: 'grpc',
+        };
+      }
+      return { totalBalance: '0', coinBalance: '0', addressBalance: '0', source: 'grpc' };
+    } catch {
+      // Fail over to Suiet Mainnet emergency backup below
+    }
+
+    if (network === 'mainnet') {
+      const res = await fetch('https://mainnet.suiet.app', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'suix_getBalance', params: [owner, coinType] }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (res.ok) {
+        const j = (await res.json()) as {
+          result?: { totalBalance?: string; fundsInAddressBalance?: string };
+        };
+        if (j.result && typeof j.result.totalBalance === 'string') {
+          const total = j.result.totalBalance;
+          const addr = typeof j.result.fundsInAddressBalance === 'string' ? j.result.fundsInAddressBalance : '0';
+          const coin = BigInt(total) >= BigInt(addr) ? (BigInt(total) - BigInt(addr)).toString() : total;
+          return { totalBalance: total, coinBalance: coin, addressBalance: addr, source: 'suiet_backup' };
+        }
+      }
+    }
+    throw new Error(`All balance transports failed for ${network}`);
+  }
+
   getHealthSnapshot(): TransportNodeHealth[] {
     const now = Date.now();
     return this.nodes.map((n) => ({

@@ -182,9 +182,17 @@ export const AmmCoinDepthPanel: React.FC<{
       const age = formatAgeShort(rawJson.asOfIso);
       setCandleStatus('stale');
       setCandleSource(`Stale${age ? ` (cached ${age})` : ''} · AMM Candles (${tf})`);
-    } else if (usedBackupDirect || rawJson?.source === 'backup') {
+    } else if (usedBackupDirect || rawJson?.source === 'backup' || rawJson?.source === 'defillama_chart' || rawJson?.source === 'gate_spot_backup' || rawJson?.source === 'sui_graphql_synthesized') {
       setCandleStatus('backup');
-      setCandleSource(`Backup source active · AMM Candles (${tf})`);
+      const bkLabel =
+        rawJson?.source === 'defillama_chart'
+          ? 'DefiLlama Chart Backup'
+          : rawJson?.source === 'gate_spot_backup'
+            ? 'Gate.io Spot Backup'
+            : rawJson?.source === 'sui_graphql_synthesized'
+              ? 'Sui On-Chain Swaps Backup'
+              : 'Backup source active';
+      setCandleSource(`${bkLabel} · AMM Candles (${tf})`);
     } else {
       setCandleStatus('ok');
       setCandleSource(`Live AMM Candles (${tf} · Edge cached)`);
@@ -312,6 +320,7 @@ export const AmmCoinDepthPanel: React.FC<{
             status?: string;
             rateLimited?: boolean;
             stale?: boolean;
+            source?: string;
             asOfIso?: string | null;
             data?: Array<{
               attributes?: {
@@ -407,7 +416,7 @@ export const AmmCoinDepthPanel: React.FC<{
               });
             }
             if (hdrStale || j.stale) setTradesStatus('stale');
-            else if (usedBackupDirect) setTradesStatus('backup');
+            else if (usedBackupDirect || j.source === 'sui_graphql_onchain') setTradesStatus('backup');
             else setTradesStatus('ok');
           }
         };

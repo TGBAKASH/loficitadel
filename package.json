@@ -24,6 +24,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,md}\"",
     "test": "vitest run",
+    "test:enclave": "node scripts/run-enclave-tests.mjs",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify:env": "node scripts/verify-env.mjs",

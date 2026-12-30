@@ -86,16 +86,30 @@ async function main() {
 
   results.push(
     await assertCase('url-audit enforces 20 req/60s rate limit with 429 Retry-After', async () => {
+      // Run bounded burst (concurrency 6) so all 24 probes finish inside the 60s window
+      // even against a distributed remote Cloudflare Worker.
       let saw429 = false;
-      for (let i = 0; i < 24; i += 1) {
-        const r = await fetch(`${BASE}/api/edge/intel/url-audit?url=${encodeURIComponent(`https://example${i}.test`)}`);
-        if (r.status === 429) {
-          assert(Number(r.headers.get('retry-after') || '0') > 0, 'Missing Retry-After header on 429');
-          saw429 = true;
-          break;
+      let missingRetryHeader = false;
+      const total = 24;
+      const batchSize = 6;
+      for (let start = 0; start < total && !saw429; start += batchSize) {
+        const batch = Array.from({ length: Math.min(batchSize, total - start) }, (_, offset) => {
+          const i = start + offset;
+          return fetch(`${BASE}/api/edge/intel/url-audit?url=${encodeURIComponent(`https://example${i}.test`)}`);
+        });
+        const responses = await Promise.all(batch);
+        for (const r of responses) {
+          if (r.status === 429) {
+            if (!(Number(r.headers.get('retry-after') || '0') > 0)) {
+              missingRetryHeader = true;
+            }
+            saw429 = true;
+            break;
+          }
         }
       }
-      assert(saw429, 'Expected HTTP 429 within 24 requests to /api/edge/intel/url-audit');
+      assert(saw429, 'Expected HTTP 429 within 24 burst requests to /api/edge/intel/url-audit');
+      assert(!missingRetryHeader, 'Missing Retry-After header on 429');
     }),
   );
 

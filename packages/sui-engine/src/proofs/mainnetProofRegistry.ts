@@ -11,7 +11,7 @@ export interface MainnetProofEntry {
   readonly id: 'rent_reclaim' | 'round_trip_swap' | 'glacier_guard_publish';
   readonly title: string;
   readonly network: 'mainnet';
-  readonly status: 'PENDING_MAINNET_EXECUTION' | 'VERIFIED_ON_CHAIN';
+  readonly status: 'PENDING_MAINNET_EXECUTION' | 'VERIFIED_ON_CHAIN' | 'DEFERRED_AUDIT_MULTISIG';
   readonly txDigest: string | null;
   readonly suiscanUrl: string | null;
   readonly description: string;
@@ -45,7 +45,7 @@ export const MAINNET_PROOF_REGISTRY: readonly MainnetProofEntry[] = [
     id: 'glacier_guard_publish',
     title: 'glacier_guard Mainnet Multisig Publish',
     network: 'mainnet',
-    status: 'PENDING_MAINNET_EXECUTION',
+    status: 'DEFERRED_AUDIT_MULTISIG',
     txDigest: null,
     suiscanUrl: null,
     description:

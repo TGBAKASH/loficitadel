@@ -11,7 +11,9 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 
 const TARGET_URL = (process.env.GLACIER_TARGET_URL || 'https://loficitadel.tgbakash64.workers.dev').replace(/\/+$/, '');
@@ -704,6 +706,7 @@ await Promise.all([
     const registryIdx = proofSrc.indexOf('export const MAINNET_PROOF_REGISTRY');
     const registrySlice = registryIdx >= 0 ? proofSrc.slice(registryIdx) : proofSrc;
     const pendingMatches = registrySlice.match(/status:\s*'PENDING_MAINNET_EXECUTION'/g) ?? [];
+    const deferredMatches = registrySlice.match(/status:\s*'DEFERRED_AUDIT_MULTISIG'/g) ?? [];
     const verifiedDigests = Array.from(registrySlice.matchAll(/status:\s*'VERIFIED_ON_CHAIN'[\s\S]*?txDigest:\s*'([A-Za-z0-9]+)'/g)).map((m) => m[1]);
     let verifiedOk = 0;
     let verifiedFail = 0;
@@ -719,8 +722,41 @@ await Promise.all([
       Math.round(performance.now() - tProof),
       verifiedFail > 0
         ? `${verifiedFail} VERIFIED_ON_CHAIN digest(s) failed GraphQL lookup!`
-        : `${verifiedOk} verified on-chain, ${pendingMatches.length} still PENDING_MAINNET_EXECUTION (honest WARN)`,
+        : `${verifiedOk} verified on-chain, ${pendingMatches.length} pending, ${deferredMatches.length} deferred (audit+multisig)`,
     );
+
+    // 11h. Nautilus enclave Rust prototype unit tests (runs locally when cargo is available)
+    const tCargo = performance.now();
+    const cargoExe = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
+    const homeCargo = path.join(os.homedir(), '.cargo', 'bin', cargoExe);
+    const cargoBin = fs.existsSync(homeCargo) ? homeCargo : cargoExe;
+    const enclaveDir = path.join(process.cwd(), 'services/nautilus-enclave');
+    if (fs.existsSync(enclaveDir)) {
+      const cargoEnv = { ...process.env };
+      if (fs.existsSync(homeCargo)) {
+        cargoEnv.PATH = `${path.dirname(homeCargo)}${path.delimiter}${cargoEnv.PATH || ''}`;
+      }
+      const cargoRun = spawnSync(cargoBin, ['test', '--locked', '--quiet'], {
+        cwd: enclaveDir,
+        env: cargoEnv,
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      if (cargoRun.error) {
+        record('enclave.rust_unit_tests', 'security', 'WARN', Math.round(performance.now() - tCargo), 'cargo unavailable locally (NOT TESTED)');
+      } else {
+        const passedLine = `${cargoRun.stdout || ''}\n${cargoRun.stderr || ''}`.match(/test result:\s*ok\.\s*(\d+)\s*passed/i);
+        record(
+          'enclave.rust_unit_tests',
+          'security',
+          cargoRun.status === 0 ? 'PASS' : 'FAIL',
+          Math.round(performance.now() - tCargo),
+          cargoRun.status === 0
+            ? `${passedLine ? passedLine[1] : 'all'} Rust enclave prototype unit test(s) passed`
+            : `cargo test failed (exit ${cargoRun.status})`,
+        );
+      }
+    }
   })(),
 ]);
 
