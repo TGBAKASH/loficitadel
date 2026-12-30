@@ -108,7 +108,7 @@ function appendOptInWaterSplit(
 const FORBIDDEN_ROUTER_CMD_RE =
   /(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|transfer_cap|make_immutable)/i;
 
-function verifyAftermathTxCommandsAndMinOut(params: {
+function verifySwapTxCommandsAndMinOut(params: {
   tx: Transaction;
   senderAddress: string;
   toCoinType: string;
@@ -128,19 +128,20 @@ function verifyAftermathTxCommandsAndMinOut(params: {
   if (!params.sim.success) {
     return null; // handled by caller via sim.error
   }
-  if (params.minOutRaw > 0n) {
-    const senderNorm = params.senderAddress.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
-    const toNorm = normalizeCoinTypeLookupKey(params.toCoinType);
-    const outDeltaRaw = params.sim.balanceChanges
-      .filter((bc) => {
-        const ownerNorm = bc.owner.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
-        return ownerNorm === senderNorm && normalizeCoinTypeLookupKey(bc.coinType) === toNorm;
-      })
-      .reduce((acc, bc) => (/^-?\d+$/.test(bc.amount.trim()) ? acc + BigInt(bc.amount.trim()) : acc), 0n);
-    // Strict BigInt minOut check (zero +1% slack, zero micro-decimal .toFixed(6) truncation!)
-    if (outDeltaRaw <= 0n || outDeltaRaw < params.minOutRaw) {
-      return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${fromRawUnits(params.minOutRaw, params.toDecimals)}).`;
-    }
+  if (params.minOutRaw <= 0n) {
+    return 'Refusing swap with zero minimum acceptable output (minOutRaw=0).';
+  }
+  const senderNorm = params.senderAddress.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const toNorm = normalizeCoinTypeLookupKey(params.toCoinType);
+  const outDeltaRaw = params.sim.balanceChanges
+    .filter((bc) => {
+      const ownerNorm = bc.owner.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
+      return ownerNorm === senderNorm && normalizeCoinTypeLookupKey(bc.coinType) === toNorm;
+    })
+    .reduce((acc, bc) => (/^-?\d+$/.test(bc.amount.trim()) ? acc + BigInt(bc.amount.trim()) : acc), 0n);
+  // Strict BigInt minOut check (zero +1% slack, zero micro-decimal .toFixed(6) truncation, rejects 0-fill!)
+  if (outDeltaRaw <= 0n || outDeltaRaw < params.minOutRaw) {
+    return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${fromRawUnits(params.minOutRaw, params.toDecimals)}).`;
   }
   return null;
 }
@@ -284,10 +285,10 @@ export async function compileAndSimulateSwapPtb(
 
   const wantDirectDeepBook =
     req.preferredQuote?.venueId === 'deepbook' ||
-    findMatchingMainnetDeepBookPool(req.from.coinType, req.to.coinType) !== null &&
-    req.preferredQuote?.source === 'cetus_v3' &&
-    req.preferredQuote.protocolsUsed.length === 1 &&
-    req.preferredQuote.protocolsUsed[0] === 'DEEPBOOKV3';
+    (findMatchingMainnetDeepBookPool(req.from.coinType, req.to.coinType) !== null &&
+      req.preferredQuote?.source === 'cetus_v3' &&
+      req.preferredQuote.protocolsUsed.length === 1 &&
+      req.preferredQuote.protocolsUsed[0] === 'DEEPBOOKV3');
 
   const dbPoolMatch = wantDirectDeepBook
     ? findMatchingMainnetDeepBookPool(req.from.coinType, req.to.coinType)
@@ -302,89 +303,133 @@ export async function compileAndSimulateSwapPtb(
     let expectedOut = req.preferredQuote?.amountOut ?? 0;
 
     if (dbPoolMatch) {
-      builderKind = 'deepbook_v3_direct';
-      venueUsed = `DeepBook v3 Direct (${dbPoolMatch.poolKey.replace('_', '/')})`;
-      tx = new Transaction();
-      tx.setSender(cleanAddr);
-
       const dbClient = new DeepBookClient({
         client,
         address: cleanAddr,
         network: 'mainnet',
       });
-      const waterSui = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
-      const effectiveAmount =
-        waterSui > 0 && normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)
-          ? Math.max(0.0001, req.amountIn - waterSui)
-          : req.amountIn;
+      // Verify on-chain whitelist status before hardcoding deepAmount=0:
+      // non-whitelisted pools charge DEEP taker fees and can abort or 0-fill without DEEP.
+      let isWhitelisted = false;
+      try {
+        isWhitelisted = await dbClient.whitelisted(dbPoolMatch.poolKey);
+      } catch {
+        isWhitelisted = false;
+      }
 
-      // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
-      // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.
-      const ratio = req.amountIn > 0 ? effectiveAmount / req.amountIn : 0;
-      const adjustedExpectedOut = expectedOut * ratio;
-      const minOutFloat = adjustedExpectedOut > 0 ? adjustedExpectedOut * (1 - slippageDecimal) : 0;
-      if (minOutFloat <= 0) {
+      if (!isWhitelisted) {
+        if (req.preferredQuote?.venueId === 'deepbook') {
+          return {
+            ok: false,
+            venueUsed: `DeepBook v3 Direct (${dbPoolMatch.poolKey.replace('_', '/')})`,
+            builderKind: 'deepbook_v3_direct',
+            txBytesB64: '',
+            expectedOut: 0,
+            minOut: 0,
+            slippageBps: safeSlippageBps,
+            waterSplitBps,
+            waterDonationSui: 0,
+            simulatedSuccess: false,
+            computationCostMist: '0',
+            storageCostMist: '0',
+            storageRebateMist: '0',
+            netGasMist: '0',
+            balanceChanges: [],
+            error: `DeepBook v3 pool ${dbPoolMatch.poolKey.replace('_', '/')} is not whitelisted (or whitelist check failed) and requires DEEP taker fees — refusing to submit deepAmount=0. Use Aftermath Smart-Order Router instead.`,
+          };
+        }
+        // Auto-selected single-hop Cetus->DEEPBOOKV3 quote on a non-whitelisted pool:
+        // fall through cleanly to Aftermath v1 below instead of sending deepAmount=0.
+      } else {
+        builderKind = 'deepbook_v3_direct';
+        venueUsed = `DeepBook v3 Direct (${dbPoolMatch.poolKey.replace('_', '/')})`;
+        tx = new Transaction();
+        tx.setSender(cleanAddr);
+
+        const waterSui = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
+        const effectiveAmount =
+          waterSui > 0 && normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)
+            ? Math.max(0.0001, req.amountIn - waterSui)
+            : req.amountIn;
+
+        // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
+        // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.
+        const ratio = req.amountIn > 0 ? effectiveAmount / req.amountIn : 0;
+        const adjustedExpectedOut = expectedOut * ratio;
+        const minOutFloat = adjustedExpectedOut > 0 ? adjustedExpectedOut * (1 - slippageDecimal) : 0;
+        const minOutRaw = toRawUnits(minOutFloat, req.to.decimals);
+        if (minOutFloat <= 0 || minOutRaw <= 0n) {
+          return {
+            ok: false,
+            venueUsed,
+            builderKind,
+            txBytesB64: '',
+            expectedOut: 0,
+            minOut: 0,
+            slippageBps: safeSlippageBps,
+            waterSplitBps,
+            waterDonationSui: waterSui,
+            simulatedSuccess: false,
+            computationCostMist: '0',
+            storageCostMist: '0',
+            storageRebateMist: '0',
+            netGasMist: '0',
+            balanceChanges: [],
+            error: 'Missing live quote — refusing to compile a swap with zero slippage protection (minOut=0).',
+          };
+        }
+        const [baseOut, quoteOut, deepOut] = dbPoolMatch.isBaseToQuote
+          ? tx.add(
+              dbClient.deepBook.swapExactBaseForQuote({
+                poolKey: dbPoolMatch.poolKey,
+                amount: effectiveAmount,
+                deepAmount: 0,
+                minOut: minOutFloat,
+              }),
+            )
+          : tx.add(
+              dbClient.deepBook.swapExactQuoteForBase({
+                poolKey: dbPoolMatch.poolKey,
+                amount: effectiveAmount,
+                deepAmount: 0,
+                minOut: minOutFloat,
+              }),
+            );
+        tx.transferObjects([baseOut, quoteOut, deepOut], cleanAddr);
+
+        const minOut = Number(fromRawUnits(minOutRaw, req.to.decimals).toFixed(Math.min(req.to.decimals, 9)));
+        const builtBytes = await tx.build({ client });
+        const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
+        const guardError = verifySwapTxCommandsAndMinOut({
+          tx,
+          senderAddress: cleanAddr,
+          toCoinType: req.to.coinType,
+          toDecimals: req.to.decimals,
+          minOutRaw,
+          sim,
+        });
+        const ok = sim.success && !guardError;
         return {
-          ok: false,
+          ok,
           venueUsed,
           builderKind,
-          txBytesB64: '',
-          expectedOut: 0,
-          minOut: 0,
+          tx: ok ? tx : undefined,
+          txBytesB64: toBase64(builtBytes),
+          expectedOut: Number(adjustedExpectedOut.toFixed(6)),
+          minOut,
           slippageBps: safeSlippageBps,
           waterSplitBps,
           waterDonationSui: waterSui,
-          simulatedSuccess: false,
-          computationCostMist: '0',
-          storageCostMist: '0',
-          storageRebateMist: '0',
-          netGasMist: '0',
-          balanceChanges: [],
-          error: 'Missing live quote — refusing to compile a swap with zero slippage protection (minOut=0).',
+          simulatedSuccess: sim.success,
+          computationCostMist: sim.gasComputationMist,
+          storageCostMist: sim.gasStorageMist,
+          storageRebateMist: sim.gasRebateMist,
+          netGasMist: sim.netGasMist,
+          balanceChanges: sim.balanceChanges,
+          simulationError: guardError ?? sim.error,
+          error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
         };
       }
-      const [baseOut, quoteOut, deepOut] = dbPoolMatch.isBaseToQuote
-        ? tx.add(
-            dbClient.deepBook.swapExactBaseForQuote({
-              poolKey: dbPoolMatch.poolKey,
-              amount: effectiveAmount,
-              deepAmount: 0,
-              minOut: minOutFloat,
-            }),
-          )
-        : tx.add(
-            dbClient.deepBook.swapExactQuoteForBase({
-              poolKey: dbPoolMatch.poolKey,
-              amount: effectiveAmount,
-              deepAmount: 0,
-              minOut: minOutFloat,
-            }),
-          );
-      tx.transferObjects([baseOut, quoteOut, deepOut], cleanAddr);
-
-      const minOut = Number(minOutFloat.toFixed(6));
-      const builtBytes = await tx.build({ client });
-      const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
-      return {
-        ok: sim.success,
-        venueUsed,
-        builderKind,
-        tx: sim.success ? tx : undefined,
-        txBytesB64: toBase64(builtBytes),
-        expectedOut: Number(adjustedExpectedOut.toFixed(6)),
-        minOut,
-        slippageBps: safeSlippageBps,
-        waterSplitBps,
-        waterDonationSui: waterSui,
-        simulatedSuccess: sim.success,
-        computationCostMist: sim.gasComputationMist,
-        storageCostMist: sim.gasStorageMist,
-        storageRebateMist: sim.gasRebateMist,
-        netGasMist: sim.netGasMist,
-        balanceChanges: sim.balanceChanges,
-        simulationError: sim.error,
-        error: sim.success ? undefined : (sim.error ?? 'Swap simulation failed.'),
-      };
     }
 
     // Default executable path: Aftermath v1 unbound txKind (covers all Mainnet DEX pairs + memecoins)
@@ -417,7 +462,7 @@ export async function compileAndSimulateSwapPtb(
 
     const builtBytes = await tx.build({ client });
     const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
-    const guardError = verifyAftermathTxCommandsAndMinOut({
+    const guardError = verifySwapTxCommandsAndMinOut({
       tx,
       senderAddress: cleanAddr,
       toCoinType: req.to.coinType,

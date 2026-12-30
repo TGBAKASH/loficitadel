@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Transaction } from '@mysten/sui/transactions';
 import {
   DEEP_MAINNET_TYPE,
   LOFI_COIN_TYPE,
@@ -22,7 +23,9 @@ import {
   normalizeCoinTypeLookupKey,
   resolveAddressOrSuins,
   selectCoinsForAmount,
+  sharedSuiTransport,
   type DeepBookTradeFill,
+  type LiveDexQuote,
   type WalletCoinInventory,
 } from '@lofi-citadel/sui-engine';
 
@@ -124,6 +127,172 @@ describe('Phase 1 & 2 — Sui Transport, Metadata, Coin Selection & Execution Ad
     });
     expect(advisory.executionStyle).toBe('split_tranches');
     expect(advisory.recommendedSlippageBps).toBeGreaterThanOrEqual(200);
+  });
+});
+
+describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
+  const wallet = '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff';
+  const suiToken = SUPPORTED_SWAP_TOKENS.find((t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE))!;
+  const usdcToken = SUPPORTED_SWAP_TOKENS.find((t) => normalizeCoinTypeLookupKey(t.coinType) === normalizeCoinTypeLookupKey(USDC_MAINNET_TYPE))!;
+
+  const deepBookQuote: LiveDexQuote = {
+    venueId: 'deepbook',
+    venueLabel: 'DeepBook v3',
+    source: 'deepbook_indexer',
+    amountOut: 2.0,
+    amountOutRaw: '2000000',
+    effectivePrice: 2.0,
+    feeBps: 0,
+    priceImpactPct: 0.1,
+    protocolsUsed: ['DEEPBOOKV3'],
+    hops: 1,
+    latencyMs: 12,
+  };
+
+  const mockWhitelistClient = (isWhitelisted: boolean) => {
+    const fakeClient = {
+      core: {
+        simulateTransaction: vi.fn().mockResolvedValue({
+          commandResults: [
+            {
+              returnValues: [
+                {
+                  bcs: new Uint8Array([isWhitelisted ? 1 : 0]),
+                },
+              ],
+            },
+          ],
+        }),
+      },
+    };
+    return vi
+      .spyOn(sharedSuiTransport, 'getGraphQLClient')
+      .mockReturnValue(fakeClient as unknown as ReturnType<typeof sharedSuiTransport.getGraphQLClient>);
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('fails closed when an explicit deepbook pool is not whitelisted (refuses deepAmount=0)', async () => {
+    mockWhitelistClient(false);
+    const buildSpy = vi.spyOn(Transaction.prototype, 'build');
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 1,
+      slippageBps: 100,
+      preferredQuote: deepBookQuote,
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.builderKind).toBe('deepbook_v3_direct');
+    expect(res.error).toMatch(/not whitelisted/i);
+    expect(res.error).toMatch(/DEEP/i);
+    expect(buildSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects a whitelisted deepbook_v3_direct swap on 0-fill even if simulateTransaction succeeds', async () => {
+    mockWhitelistClient(true);
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
+      success: true,
+      gasComputationMist: '1000',
+      gasStorageMist: '0',
+      gasRebateMist: '0',
+      netGasMist: '1000',
+      balanceChanges: [],
+    });
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 1,
+      slippageBps: 100,
+      preferredQuote: deepBookQuote,
+    });
+
+    expect(res.simulatedSuccess).toBe(true);
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/below minimum acceptable output/i);
+  });
+
+  it('rejects a whitelisted deepbook_v3_direct swap when output delta is below minOutRaw', async () => {
+    mockWhitelistClient(true);
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
+      success: true,
+      gasComputationMist: '1000',
+      gasStorageMist: '0',
+      gasRebateMist: '0',
+      netGasMist: '1000',
+      balanceChanges: [{ owner: wallet, coinType: USDC_MAINNET_TYPE, amount: '1970000' }], // minOut is 1_980_000
+    });
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 1,
+      slippageBps: 100,
+      preferredQuote: deepBookQuote,
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/below minimum acceptable output/i);
+  });
+
+  it('accepts a whitelisted deepbook_v3_direct swap when output delta meets minOutRaw', async () => {
+    mockWhitelistClient(true);
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
+      success: true,
+      gasComputationMist: '1000',
+      gasStorageMist: '0',
+      gasRebateMist: '0',
+      netGasMist: '1000',
+      balanceChanges: [{ owner: wallet, coinType: USDC_MAINNET_TYPE, amount: '1995000' }],
+    });
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 1,
+      slippageBps: 100,
+      preferredQuote: deepBookQuote,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.builderKind).toBe('deepbook_v3_direct');
+    expect(res.tx).toBeDefined();
+  });
+
+  it('falls through from auto-selected cetus_v3 DEEPBOOKV3 quote to Aftermath v1 when pool is not whitelisted', async () => {
+    mockWhitelistClient(false);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('aftermath offline'));
+
+    const res = await compileAndSimulateSwapPtb({
+      walletAddress: wallet,
+      from: suiToken,
+      to: usdcToken,
+      amountIn: 1,
+      slippageBps: 100,
+      preferredQuote: {
+        ...deepBookQuote,
+        venueId: 'cetus_v3',
+        source: 'cetus_v3',
+        protocolsUsed: ['DEEPBOOKV3'],
+      },
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(res.ok).toBe(false);
+    expect(res.builderKind).toBe('aftermath_v1');
+    expect(res.error).toMatch(/aftermath offline/i);
   });
 });
 
