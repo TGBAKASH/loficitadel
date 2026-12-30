@@ -95,6 +95,14 @@ jobs:
           done
           test "$found" -eq 1
 
+  rust-enclave-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run Nautilus enclave prototype Rust unit tests
+        working-directory: services/nautilus-enclave
+        run: cargo test --locked
+
   playwright-e2e:
     runs-on: ubuntu-latest
     needs: [node-build-and-test]

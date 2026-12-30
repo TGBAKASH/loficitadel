@@ -57,6 +57,8 @@ export interface Env {
   GROQ_API_KEY?: string;
   TIDE_API_KEY?: string;
   INODRA_API_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  AI_SESSION_TOKEN?: string;
   BUILD_VERSION?: string;
   GLACIER_KV?: GlacierKvLike;
 }
@@ -75,7 +77,9 @@ const URL_AUDIT_RATE_LIMIT = { maxRequests: 20, windowMs: 60_000 };
 const AI_RATE_LIMIT = { maxRequests: 12, windowMs: 60_000 };
 const PUBLIC_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 };
 const MAX_RATE_BUCKETS = 2_048;
-const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((64 * 1024 * 4) / 3) + 16;
+// Aligned 1:1 with `@lofi-citadel/ptb-checker` PTB_MAX_BYTES (128 KiB raw bytes).
+const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((128 * 1024 * 4) / 3) + 16;
+const SENSITIVE_CAP_TYPE_RE = /(TreasuryCap|UpgradeCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher)/i;
 
 // Privacy-first aggregate counters (zero wallet addresses, zero IPs, zero URLs stored!)
 // Note: Cloudflare Workers freeze `Date.now()` / `new Date()` to epoch 0 at global module eval time,
@@ -97,11 +101,16 @@ function ensureMetricsSinceIso(): string {
 
 const METRICS_KV_KEY = 'glacier:metrics:v1';
 const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
+const OI_HISTORY_ALL_KV_KEY = 'glacier:oi:v1:all';
+const STALE_KV_WRITE_MIN_MS = 10 * 60_000;
+const METRICS_KV_WRITE_MIN_MS = 60_000;
 
 // Isolate-level in-flight coalescing + last-good stale fallback for rate-limited public APIs
 const inflightUpstream = new Map<string, Promise<{ status: number; body: string; contentType: string; asOfIso: string }>>();
 const lastGoodUpstream = new Map<string, { body: string; contentType: string; asOfIso: string }>();
+const lastStaleKvWriteAt = new Map<string, number>();
 const inflightTokPool = new Map<string, Promise<{ poolAddress: string | null; status: number }>>();
+let lastMetricsKvWriteAt = 0;
 let cachedManifestCommit: string | null = null;
 
 function createWorkerSemaphore(maxConcurrency: number) {
@@ -130,6 +139,9 @@ async function bumpAggregateMetric(
   const sinceIso = ensureMetricsSinceIso();
   aggregateMetrics[field] += 1;
   if (!env.GLACIER_KV) return;
+  const now = Date.now();
+  if (now - lastMetricsKvWriteAt < METRICS_KV_WRITE_MIN_MS) return;
+  lastMetricsKvWriteAt = now;
   try {
     const raw = await env.GLACIER_KV.get(METRICS_KV_KEY);
     const base = raw
@@ -215,9 +227,18 @@ async function cachedCoalescedUpstreamJson(
       asOfIso: fetched.asOfIso,
     });
     if (env?.GLACIER_KV) {
-      void env.GLACIER_KV
-        .put(`stale:${cacheKeyUrl}`, JSON.stringify({ body: fetched.body, asOfIso: fetched.asOfIso }), { expirationTtl: 3600 })
-        .catch(() => {});
+      const now = Date.now();
+      const prevWrite = lastStaleKvWriteAt.get(cacheKeyUrl) ?? 0;
+      if (now - prevWrite >= STALE_KV_WRITE_MIN_MS) {
+        lastStaleKvWriteAt.set(cacheKeyUrl, now);
+        if (lastStaleKvWriteAt.size > 512) {
+          const oldest = lastStaleKvWriteAt.keys().next().value;
+          if (oldest) lastStaleKvWriteAt.delete(oldest);
+        }
+        void env.GLACIER_KV
+          .put(`stale:${cacheKeyUrl}`, JSON.stringify({ body: fetched.body, asOfIso: fetched.asOfIso }), { expirationTtl: 3600 })
+          .catch(() => {});
+      }
     }
     const headers = baseSecurityHeaders(false);
     headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -564,13 +585,56 @@ function tideHeaders(env: Env): Record<string, string> {
   return key ? { 'x-api-key': key } : {};
 }
 
-async function readJsonBounded<T>(request: Request, maxBytes = 16_384): Promise<{ ok: true; data: T } | { ok: false; status: number; code: string }> {
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+async function readBoundedRequestText(request: Request, maxBytes: number): Promise<string | null> {
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > maxBytes) {
-    return { ok: false, status: 413, code: 'payload_too_large' };
+    return null;
   }
-  const text = await request.text();
-  if (text.length > maxBytes) {
+  if (!request.body) {
+    const text = await request.text();
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+async function readJsonBounded<T>(request: Request, maxBytes = 16_384): Promise<{ ok: true; data: T } | { ok: false; status: number; code: string }> {
+  const text = await readBoundedRequestText(request, maxBytes);
+  if (text === null) {
     return { ok: false, status: 413, code: 'payload_too_large' };
   }
   try {
@@ -595,7 +659,7 @@ export default {
         const headers = baseSecurityHeaders(false);
         headers.set('Vary', 'Origin');
         headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        headers.set('Access-Control-Allow-Headers', 'Content-Type');
+        headers.set('Access-Control-Allow-Headers', 'Content-Type, X-Glacier-Session, X-Turnstile-Token, CF-Turnstile-Response');
         headers.set('Access-Control-Max-Age', '600');
         if (originHeader) headers.set('Access-Control-Allow-Origin', originHeader);
         return new Response(null, { status: 204, headers });
@@ -693,10 +757,19 @@ export default {
         );
       }
       try {
-        const raw = await env.GLACIER_KV.get(`${OI_HISTORY_KV_PREFIX}${pair}`);
-        const points = raw ? (JSON.parse(raw) as unknown[]) : [];
+        let points: unknown[] = [];
+        const packedRaw = await env.GLACIER_KV.get(OI_HISTORY_ALL_KV_KEY);
+        if (packedRaw) {
+          const packed = JSON.parse(packedRaw) as Record<string, unknown>;
+          if (Array.isArray(packed[pair])) points = packed[pair];
+        }
+        if (points.length === 0) {
+          const raw = await env.GLACIER_KV.get(`${OI_HISTORY_KV_PREFIX}${pair}`);
+          const legacy = raw ? (JSON.parse(raw) as unknown[]) : [];
+          if (Array.isArray(legacy)) points = legacy;
+        }
         return edgeJsonResponse(
-          { ok: true, pair, storage: 'kv_backed', points: Array.isArray(points) ? points : [] },
+          { ok: true, pair, storage: 'kv_backed', points },
           200,
           originHeader,
           'public, max-age=60',
@@ -741,8 +814,8 @@ export default {
 
     if (url.pathname === '/api/edge/intel/forensics-score' && request.method === 'POST') {
       try {
-        const bodyText = await request.text();
-        if (bodyText.length > 4096) {
+        const bodyText = await readBoundedRequestText(request, 4096);
+        if (bodyText === null) {
           return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
         }
         const parsed = JSON.parse(bodyText) as Partial<ForensicsScoreInput>;
@@ -772,8 +845,8 @@ export default {
 
     if (url.pathname === '/api/edge/v1/ptb-dryrun' && request.method === 'POST') {
       try {
-        const bodyText = await request.text();
-        if (bodyText.length > MAX_PTB_DRYRUN_B64_CHARS + 512) {
+        const bodyText = await readBoundedRequestText(request, MAX_PTB_DRYRUN_B64_CHARS + 512);
+        if (bodyText === null) {
           return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
         }
         const parsed = JSON.parse(bodyText) as { txBytesBase64?: unknown; network?: unknown };
@@ -798,6 +871,9 @@ export default {
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
           redirect: 'manual',
         });
+        if (rpcRes.status >= 300 && rpcRes.status < 400) {
+          return edgeJsonResponse({ error: 'upstream_redirect_blocked' }, 502, originHeader);
+        }
         const text = await readBoundedResponseText(rpcRes, MAX_UPSTREAM_BYTES);
         await bumpAggregateMetric(env, 'ptbsDryRun');
         let parsedRpc: {
@@ -812,11 +888,17 @@ export default {
               };
             };
             balanceChanges?: Array<{
-              owner?: { AddressOwner?: string; ObjectOwner?: string; Shared?: unknown };
+              owner?: {
+                AddressOwner?: string;
+                ObjectOwner?: string;
+                ConsensusAddressOwner?: { owner?: string };
+                Immutable?: boolean;
+                Shared?: unknown;
+              };
               coinType?: string;
               amount?: string;
             }>;
-            objectChanges?: Array<{ type?: string; objectType?: string }>;
+            objectChanges?: Array<{ type?: string; objectType?: string; packageId?: string }>;
           };
           error?: { message?: string };
         } | null = null;
@@ -832,7 +914,11 @@ export default {
         const rebateMist = BigInt(/^\d+$/.test(gasUsed?.storageRebate ?? '') ? gasUsed!.storageRebate! : '0');
         const netGasMist = compMist + storeMist - rebateMist;
         const bChanges = (parsedRpc?.result?.balanceChanges ?? []).map((bc) => ({
-          owner: bc.owner?.AddressOwner ?? bc.owner?.ObjectOwner ?? (bc.owner?.Shared ? 'shared' : 'unknown'),
+          owner:
+            bc.owner?.AddressOwner ??
+            bc.owner?.ObjectOwner ??
+            bc.owner?.ConsensusAddressOwner?.owner ??
+            (bc.owner?.Immutable ? 'immutable' : bc.owner?.Shared ? 'shared' : 'unknown'),
           coinType: bc.coinType ?? '',
           amountRaw: bc.amount ?? '0',
         }));
@@ -840,14 +926,18 @@ export default {
         const createdCount = objChanges.filter((o) => o.type === 'created').length;
         const mutatedCount = objChanges.filter((o) => o.type === 'mutated').length;
         const deletedCount = objChanges.filter((o) => o.type === 'deleted').length;
+        const transferredCount = objChanges.filter((o) => o.type === 'transferred').length;
         const riskFlags: string[] = [];
         for (const o of objChanges) {
-          if (o.type === 'deleted' && o.objectType && /(TreasuryCap|UpgradeCap|DenyCap)/i.test(o.objectType)) {
-            riskFlags.push(`Deletes sensitive capability: ${o.objectType}`);
+          if (o.type === 'published') {
+            riskFlags.push(`Publishes new Move package bytecode${o.packageId ? `: ${o.packageId}` : ''}`);
+            continue;
           }
-          if (o.type === 'mutated' && o.objectType && /(UpgradeCap|TreasuryCap|DenyCap)/i.test(o.objectType)) {
-            riskFlags.push(`Mutates sensitive capability: ${o.objectType}`);
-          }
+          if (!o.objectType || !SENSITIVE_CAP_TYPE_RE.test(o.objectType)) continue;
+          if (o.type === 'deleted') riskFlags.push(`Deletes sensitive capability: ${o.objectType}`);
+          else if (o.type === 'mutated') riskFlags.push(`Mutates sensitive capability: ${o.objectType}`);
+          else if (o.type === 'transferred') riskFlags.push(`Transfers sensitive capability: ${o.objectType}`);
+          else if (o.type === 'created') riskFlags.push(`Creates sensitive capability: ${o.objectType}`);
         }
         const txStatus = fx?.status?.status ?? (parsedRpc?.error ? 'error' : 'unknown');
         if (riskFlags.length > 0) await bumpAggregateMetric(env, 'threatsFlagged');
@@ -856,6 +946,13 @@ export default {
             ok: rpcRes.ok && txStatus === 'success',
             network: net,
             status: txStatus,
+            // Edge Worker uses lightweight JSON-RPC `sui_dryRunTransactionBlock` to avoid pulling
+            // full gRPC/GraphQL SDKs into Worker isolates. It does NOT run canonical BCS framing
+            // or 0xac coin-reservation trailer checks — callers MUST verify raw bytes locally via
+            // `@lofi-citadel/ptb-checker` before clear-signing.
+            simulationTransport: 'jsonrpc_legacy_sui_dryRunTransactionBlock',
+            bcsCanonicalChecked: false,
+            maxPayloadBytes: 128 * 1024,
             error: fx?.status?.error ?? parsedRpc?.error?.message ?? null,
             gasSummary: {
               computationCostMist: compMist.toString(),
@@ -865,7 +962,7 @@ export default {
               netGasSui: Number((Number(netGasMist) / 1e9).toFixed(6)),
             },
             balanceChanges: bChanges,
-            objectSummary: { created: createdCount, mutated: mutatedCount, deleted: deletedCount },
+            objectSummary: { created: createdCount, mutated: mutatedCount, deleted: deletedCount, transferred: transferredCount },
             riskFlags,
             summary:
               txStatus === 'success'
@@ -1428,10 +1525,11 @@ export default {
         };
       };
 
-      // Pass 2: Fetch up to 20 uncached candidates in parallel waves of 8
-      const toFetch = uncached.slice(0, 20);
-      for (let i = 0; i < toFetch.length; i += 8) {
-        const chunk = toFetch.slice(i, i + 8);
+      // Pass 2: Fetch up to 12 uncached candidates in parallel waves of 4
+      // (stays safely under Cloudflare Free Tier's 50 subrequests/invocation cap and GeckoTerminal's 30/min burst limit).
+      const toFetch = uncached.slice(0, 12);
+      for (let i = 0; i < toFetch.length; i += 4) {
+        const chunk = toFetch.slice(i, i + 4);
         await Promise.all(
           chunk.map(async (cand) => {
             const snap = await fetchAndResolveCandidate(cand);
@@ -1451,13 +1549,13 @@ export default {
               h.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
               await cacheStore.put(new Request(cacheUrl, { method: 'GET' }), new Response(JSON.stringify(snap), { status: 200, headers: h }));
             }
-            if (env.GLACIER_KV) {
+            if (env.GLACIER_KV && snap.status === 'OK') {
               void env.GLACIER_KV.put(kvKey, JSON.stringify(snap), { expirationTtl: ttl }).catch(() => {});
             }
           }),
         );
       }
-      for (const skipped of uncached.slice(20)) {
+      for (const skipped of uncached.slice(12)) {
         results[skipped.poolAddress] = null;
       }
       return edgeJsonResponse({ ok: true, results, timestampIso: new Date().toISOString() }, 200, originHeader, 'public, max-age=45');
@@ -1705,11 +1803,41 @@ export default {
     }
 
     // Pillar 1, 2, 3, 4 & Viral Roast Card — Cloudflare Workers AI ($0 binding)
+    // Abuse protection (F-09): supports optional Cloudflare Turnstile (`TURNSTILE_SECRET_KEY`)
+    // and signed/shared session token (`AI_SESSION_TOKEN`) alongside WAF rate-limiting rules
+    // (documented in `wrangler.jsonc`). Falls back to isolate-local 12 req/min bucket only when unset.
     if (url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check') {
       const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
       const rl = checkEdgeRateLimit(clientIp, 'ai');
       if (!rl.allowed) {
         return edgeJsonResponse({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec }, 429, originHeader);
+      }
+
+      if (env.AI_SESSION_TOKEN) {
+        const providedSession = request.headers.get('X-Glacier-Session') ?? '';
+        if (!providedSession || !timingSafeEqualStr(providedSession, env.AI_SESSION_TOKEN)) {
+          return edgeJsonResponse({ error: 'session_required' }, 401, originHeader);
+        }
+      }
+      if (env.TURNSTILE_SECRET_KEY) {
+        const token = request.headers.get('CF-Turnstile-Response') ?? request.headers.get('X-Turnstile-Token') ?? '';
+        if (!token) {
+          return edgeJsonResponse({ error: 'turnstile_required' }, 403, originHeader);
+        }
+        try {
+          const form = new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: clientIp });
+          const tsRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            method: 'POST',
+            body: form,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(4_000),
+          });
+          if (!tsRes.ok) return edgeJsonResponse({ error: 'turnstile_unavailable' }, 503, originHeader);
+          const tsJson = (await tsRes.json()) as { success?: boolean };
+          if (!tsJson.success) return edgeJsonResponse({ error: 'turnstile_failed' }, 403, originHeader);
+        } catch {
+          return edgeJsonResponse({ error: 'turnstile_unavailable' }, 503, originHeader);
+        }
       }
 
       if (url.pathname === '/api/edge/ai/interrogate' && request.method === 'POST') {
@@ -2721,9 +2849,16 @@ export default {
       const ct = (spaRes.headers.get('content-type') ?? '').toLowerCase();
       if (spaRes.ok && ct.includes('text/html')) {
         const html = await spaRes.text();
-        const rawTarget = url.pathname.startsWith('/card/')
-          ? decodeURIComponent(url.pathname.slice('/card/'.length)).trim()
-          : (url.searchParams.get('q') ?? '').trim();
+        let rawTarget = '';
+        if (url.pathname.startsWith('/card/')) {
+          try {
+            rawTarget = decodeURIComponent(url.pathname.slice('/card/'.length)).trim();
+          } catch {
+            return new Response('Malformed card URL encoding', { status: 400, headers: baseSecurityHeaders(false) });
+          }
+        } else {
+          rawTarget = (url.searchParams.get('q') ?? '').trim();
+        }
         // eslint-disable-next-line no-control-regex
         const safeTarget = rawTarget.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 80);
         if (safeTarget) {
@@ -2747,7 +2882,7 @@ export default {
             `<meta name="twitter:description" content="${escAttr(desc)}" />`,
             `<meta name="twitter:image" content="${escAttr(ogImg)}" />`,
           ].join('\n    ');
-          const patched = html.replace(/<title>[\s\S]*?<\/title>/i, metaTags);
+          const patched = html.replace(/<title>[\s\S]*?<\/title>/i, () => metaTags);
           const out = applySecurityHeaders(
             new Response(patched, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
           );
@@ -2798,37 +2933,46 @@ export default {
       for (const s of states) {
         const pair = s.deepbook_pool_id ? nameById.get(s.deepbook_pool_id) : undefined;
         if (!pair) continue;
-        const bPx = Number(s.base_pyth_price ?? 0) / 10 ** Number(s.base_pyth_decimals ?? 8);
-        const qPx = Number(s.quote_pyth_price ?? 0) / 10 ** Number(s.quote_pyth_decimals ?? 8) || 1;
+        const rawBDec = s.base_pyth_decimals;
+        const rawQDec = s.quote_pyth_decimals;
+        const hasBDec = typeof rawBDec === 'number' && Number.isInteger(rawBDec) && rawBDec >= 0 && rawBDec <= 18;
+        const hasQDec = typeof rawQDec === 'number' && Number.isInteger(rawQDec) && rawQDec >= 0 && rawQDec <= 18;
+        const bPx = hasBDec ? Number(s.base_pyth_price ?? 0) / 10 ** rawBDec : 0;
+        const qPx = hasQDec ? Number(s.quote_pyth_price ?? 0) / 10 ** rawQDec : 0;
         const qDebt = Number(s.quote_debt ?? 0) || 0;
         const bDebt = Number(s.base_debt ?? 0) || 0;
+        const hasValidQuotePrice = Number.isFinite(qPx) && qPx > 0;
+        const hasValidBasePrice = Number.isFinite(bPx) && bPx > 0;
+        if ((qDebt > 0 && !hasValidQuotePrice) || (bDebt > 0 && !hasValidBasePrice)) {
+          continue;
+        }
         const cur = agg.get(pair) ?? { longDebtUsd: 0, shortDebtUsd: 0, positionCount: 0 };
         cur.positionCount += 1;
-        if (qDebt > 0) cur.longDebtUsd += qDebt * qPx;
-        if (bDebt > 0 && bPx > 0) cur.shortDebtUsd += bDebt * bPx;
+        if (qDebt > 0 && hasValidQuotePrice) cur.longDebtUsd += qDebt * qPx;
+        if (bDebt > 0 && hasValidBasePrice) cur.shortDebtUsd += bDebt * bPx;
         agg.set(pair, cur);
       }
       const tsIso = new Date().toISOString();
-      const kvSem = createWorkerSemaphore(6);
-      await Promise.allSettled(
-        Array.from(agg.entries()).map(([pair, val]) =>
-          kvSem(async () => {
-            const kvKey = `${OI_HISTORY_KV_PREFIX}${pair.toUpperCase()}`;
-            const existingRaw = await env.GLACIER_KV!.get(kvKey);
-            const existing = existingRaw ? (JSON.parse(existingRaw) as unknown[]) : [];
-            const next = [
-              ...(Array.isArray(existing) ? existing : []),
-              {
-                tsIso,
-                longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
-                shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
-                positionCount: val.positionCount,
-              },
-            ].slice(-96);
-            await env.GLACIER_KV!.put(kvKey, JSON.stringify(next), { expirationTtl: 7 * 86_400 });
-          }),
-        ),
-      );
+      // Pack all DeepBook OI snapshots into ONE KV key (96 writes/day instead of 1,000+/day across pools)
+      // to stay comfortably below Cloudflare Workers Free Tier's 1,000 KV writes/day cap.
+      const existingRaw = await env.GLACIER_KV.get(OI_HISTORY_ALL_KV_KEY);
+      const packed: Record<string, unknown[]> = existingRaw
+        ? (JSON.parse(existingRaw) as Record<string, unknown[]>)
+        : {};
+      for (const [pair, val] of agg.entries()) {
+        const key = pair.toUpperCase();
+        const prev = Array.isArray(packed[key]) ? packed[key] : [];
+        packed[key] = [
+          ...prev,
+          {
+            tsIso,
+            longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
+            shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
+            positionCount: val.positionCount,
+          },
+        ].slice(-96);
+      }
+      await env.GLACIER_KV.put(OI_HISTORY_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 7 * 86_400 });
     } catch {
       // Non-fatal scheduled snapshot failure — next Cron tick retries cleanly.
     }

@@ -5,17 +5,44 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
+const STRICT_ALL = process.argv.includes('--strict-all');
+
+function isGitIgnoredAndUntracked(relPath) {
+  if (STRICT_ALL) return false;
+  try {
+    // Never treat a tracked file as ignored even if it matches .gitignore.
+    const tracked = execFileSync('git', ['ls-files', '--error-unmatch', relPath], {
+      cwd: ROOT,
+      stdio: ['ignore', 'ignore', 'ignore'],
+    });
+    void tracked;
+    return false;
+  } catch {
+    // Not tracked — now check whether .gitignore excludes it cleanly.
+  }
+  try {
+    execFileSync('git', ['check-ignore', '-q', '--', relPath], {
+      cwd: ROOT,
+      stdio: ['ignore', 'ignore', 'ignore'],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
   'dist',
   'build',
+  'target',
   '.turbo',
   'coverage',
   'playwright-report',
@@ -81,6 +108,15 @@ const BINARY_EXTS = new Set([
 ]);
 
 const findings = [];
+const ignoredLocalFindings = [];
+
+function recordFinding(rel, line, rule) {
+  if (isGitIgnoredAndUntracked(rel)) {
+    ignoredLocalFindings.push({ file: rel, line, rule });
+  } else {
+    findings.push({ file: rel, line, rule });
+  }
+}
 
 function scanDir(dir) {
   if (!fs.existsSync(dir)) return;
@@ -97,7 +133,7 @@ function scanDir(dir) {
 
     for (const pattern of FORBIDDEN_FILENAMES) {
       if (pattern.test(entry.name)) {
-        findings.push({ file: rel, line: 0, rule: `Forbidden file name (${pattern})` });
+        recordFinding(rel, 0, `Forbidden file name (${pattern})`);
       }
     }
 
@@ -122,7 +158,7 @@ function scanDir(dir) {
       for (const { name, regex } of SECRET_PATTERNS) {
         regex.lastIndex = 0;
         if (regex.test(line)) {
-          findings.push({ file: rel, line: i + 1, rule: name });
+          recordFinding(rel, i + 1, name);
         }
       }
     }
@@ -132,11 +168,17 @@ function scanDir(dir) {
 scanDir(ROOT);
 
 if (findings.length > 0) {
-  console.error(`SECRET SCAN FAILED — ${findings.length} potential secret(s) detected:`);
+  console.error(`SECRET SCAN FAILED — ${findings.length} potential secret(s) detected in tracked/committable files:`);
   for (const f of findings) {
     console.error(`  - ${f.file}${f.line ? `:${f.line}` : ''} [${f.rule}]`);
   }
   process.exit(1);
 }
 
-console.log('SECRET SCAN PASSED — zero private keys, keystores, or API tokens found.');
+if (ignoredLocalFindings.length > 0) {
+  console.log(
+    `SECRET SCAN PASSED — 0 secrets in tracked/committable files (${ignoredLocalFindings.length} finding(s) strictly in gitignored local file(s): ${[...new Set(ignoredLocalFindings.map((f) => f.file))].join(', ')}).`,
+  );
+} else {
+  console.log('SECRET SCAN PASSED — zero private keys, keystores, or API tokens found.');
+}

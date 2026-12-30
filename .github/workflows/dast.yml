@@ -95,7 +95,24 @@ jobs:
       - run: npm run build
       - name: Run empirical webcrack decompiler leak test on dist chunks
         run: node scripts/verify-webcrack-clean.mjs
-      - name: Run Lighthouse-CI locally (filesystem only, zero uploads)
+      - name: Boot local Worker (port 8789) and run Lighthouse-CI locally (filesystem only, zero uploads)
         run: |
+          set -euo pipefail
+          setsid npx wrangler dev --local --port 8789 > /tmp/wrangler-lhci.log 2>&1 &
+          WPID=$!
+          trap 'kill -TERM -- -$WPID 2>/dev/null || kill $WPID 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8789/api/edge/health >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Local Worker on port 8789 failed to become ready within 30s."
+            cat /tmp/wrangler-lhci.log || true
+            exit 1
+          fi
           npm install --no-save @lhci/cli@0.14.0
           npx lhci autorun --config=./lighthouserc.json

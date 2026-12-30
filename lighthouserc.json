@@ -1,13 +1,14 @@
 {
   "ci": {
     "collect": {
-      "staticDistDir": "./apps/web/dist",
-      "isSinglePageApplication": true,
       "numberOfRuns": 1,
+      "settings": {
+        "chromeFlags": "--headless=new --no-sandbox --disable-dev-shm-usage"
+      },
       "url": [
-        "http://localhost/index.html",
-        "http://localhost/?district=shield&q=LOFI",
-        "http://localhost/?district=deepbook"
+        "http://127.0.0.1:8789/",
+        "http://127.0.0.1:8789/?district=shield&q=LOFI",
+        "http://127.0.0.1:8789/?district=deepbook"
       ]
     },
     "assert": {

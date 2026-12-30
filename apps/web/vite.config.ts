@@ -15,6 +15,8 @@ export default defineConfig({
       '@lofi-citadel/math-physics': path.resolve(__dirname, '../../packages/math-physics/src/index.ts'),
       '@lofi-citadel/pqc-core': path.resolve(__dirname, '../../packages/pqc-core/src/index.ts'),
       '@lofi-citadel/walrus-sdk': path.resolve(__dirname, '../../packages/walrus-sdk/src/index.ts'),
+      '@lofi-citadel/policy': path.resolve(__dirname, '../../packages/policy/src/index.ts'),
+      '@lofi-citadel/ptb-checker': path.resolve(__dirname, '../../packages/ptb-checker/src/index.ts'),
       '@lofi-citadel/sui-engine/move-analyzer': path.resolve(__dirname, '../../packages/sui-engine/src/forensics/moveBytecodePure.ts'),
       '@lofi-citadel/sui-engine': path.resolve(__dirname, '../../packages/sui-engine/src/index.ts'),
     },
@@ -35,6 +37,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    emptyOutDir: true,
     sourcemap: false,
     target: 'es2022',
     chunkSizeWarningLimit: 1200,

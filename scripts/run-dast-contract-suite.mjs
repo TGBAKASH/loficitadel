@@ -66,8 +66,8 @@ async function main() {
   );
 
   results.push(
-    await assertCase('Oversized ptb-dryrun body rejected with HTTP 413', async () => {
-      const huge = 'A'.repeat(100_000);
+    await assertCase('Oversized ptb-dryrun body (>128 KiB raw / ~175 KB b64) rejected with HTTP 413', async () => {
+      const huge = 'A'.repeat(180_000);
       const r = await fetch(`${BASE}/api/edge/v1/ptb-dryrun`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
