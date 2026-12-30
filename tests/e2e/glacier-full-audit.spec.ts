@@ -66,10 +66,10 @@ test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
 
   test('verifies /tribunal clears old BLOCKED suite banner when running Clean Authorized Proposal', async ({ page }) => {
     await page.goto('/tribunal', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /Run All 15 Attacks/i }).click();
-    await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();
-    await page.getByRole('button', { name: /Run Clean Authorized Proposal/i }).click();
-    await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toHaveCount(0);
+    await page.getByRole('button', { name: /Run All 15 Policy Checks/i }).click();
+    await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toBeVisible();
+    await page.getByRole('button', { name: /Run Authorized Proposal/i }).click();
+    await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toHaveCount(0);
   });
 
   test('verifies /ops does not claim fake 60 FPS in 2D mode', async ({ page }) => {
@@ -101,10 +101,11 @@ test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
     });
     await page.waitForTimeout(600);
     const colors = await page.evaluate(() => {
-      const tbl = document.querySelector('#elevation-table');
-      const cs = tbl ? getComputedStyle(tbl) : null;
-      return { color: cs?.color ?? '' };
+      const card = document.querySelector('#elevation-table .glacier-screener-card');
+      const cs = card ? getComputedStyle(card) : null;
+      return { color: cs?.color ?? '', bg: cs?.backgroundColor ?? '' };
     });
-    expect(colors.color).toBe('rgb(241, 245, 250)');
+    expect(colors.color).toBe('rgb(242, 246, 252)');
+    expect(colors.bg).toContain('8, 17, 30');
   });
 });

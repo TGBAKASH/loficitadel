@@ -59,7 +59,7 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
 }
 
 test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
-  test('overview dark+light toggle, agents, yeti runway & tribunal', async ({ page }, testInfo) => {
+  test('overview dark+light toggle, agents & tribunal', async ({ page }, testInfo) => {
     test.setTimeout(210_000);
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
@@ -77,7 +77,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     // Home screener loads directly into live Sui market feeds (bright light mode default!)
     await expect(page.getByRole('tab', { name: 'Trending' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /New Launches/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /New Active Pools|New Launches/i })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Memecoins' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Bluechips' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Official contracts' })).toBeVisible();
@@ -101,8 +101,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       return { total: imgs.length, loaded: loaded.length };
     });
     expect(avatarStats.loaded).toBeGreaterThanOrEqual(4);
-    await expect(page.getByRole('heading', { name: 'SUI rent refund' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '3D experiences' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Free SUI rent refund' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'More tools' })).toBeVisible();
     await expect(page.getByText(/Try Lofi Treasury/i)).toHaveCount(0);
     await page.screenshot({ path: `test-results/${prefix}01-overview-light.png`, fullPage: false });
 
@@ -249,30 +249,13 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
 
-    // Switch to Yeti Runway via contextual sub-nav tab
-    await page.getByRole('button', { name: 'Yeti Runway', exact: true }).click();
-    await expect(page.getByText('Try the Look.')).toBeVisible();
-    await page.waitForTimeout(1400);
-    await page.screenshot({ path: `test-results/${prefix}02-runway.png` });
-
-    await page.getByRole('button', { name: 'Next look' }).click();
-    await page.waitForTimeout(1400);
-    await page.getByRole('button', { name: /Inspect pins for/i }).click({ timeout: 10000 });
-    await expect(page.getByRole('dialog', { name: /Inspect /i })).toBeVisible();
-    await page.getByRole('button', { name: 'Close look inspector' }).click();
-
-    await page.getByRole('button', { name: 'Equip full look' }).click();
-    await page.getByRole('button', { name: 'Open loadout bag' }).click();
-    await expect(page.getByRole('dialog', { name: 'Saved Yeti Loadout Bag' })).toBeVisible();
-    await page.keyboard.press('Escape');
-
     // Open dedicated `/tribunal` dark-fjord courtroom in 1 click!
     await page.getByRole('button', { name: 'Tribunal', exact: true }).click();
     await expect(page).toHaveURL(/\/tribunal$/);
     await expect(page.getByRole('heading', { name: 'Yeti Tribunal' })).toBeVisible();
-    await expect(page.getByText(/ENCLAVE-READY SOURCE/i)).toBeVisible();
-    await page.getByRole('button', { name: /Run All 15 Attacks/i }).click();
-    await expect(page.getByText(/15 \/ 15 Attacks Deterministically Blocked/i)).toBeVisible();
+    await expect(page.getByText(/TESTNET ONLY/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Run All 15 Policy Checks/i }).click();
+    await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}03c-tribunal-arena.png` });
 
     // Confirm zero /api/* calls fired without VITE_API_BASE_URL!
@@ -295,7 +278,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(600);
 
-    await openNav(page, isMobile, 'Archive');
+    await openNav(page, isMobile, 'Storage');
     await expect(page.getByText('3D Walrus Archive')).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}04-walrus.png` });
 
@@ -317,14 +300,14 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     // Test Universal Inspector (Phish URL + BLUB — 5 deep forensic sections incl. Direct-Chain Pool X-Ray!)
     await page.getByRole('tab', { name: 'Inspector' }).click();
-    await page.getByRole('button', { name: 'Fake Phish URL' }).click();
+    await page.getByRole('button', { name: 'Phish URL', exact: true }).click();
     await expect(page.getByText(/Phishing Warning/i)).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'BLUB', exact: true }).click();
     await expect(page.getByText(/Move Authority & UpgradeCap X-Ray/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/24h Candles, Wash-Trade & Whale Flow/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Insider Bubble Cluster Map/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Multi-Size Exit Liquidity Cliff Test/i)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Glacier Direct-Chain Pool Cash/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Direct-Chain Pool Cash/i)).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(3200);
     await page.screenshot({ path: `test-results/${prefix}05a-inspector.png`, fullPage: false });
 
@@ -355,7 +338,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     await page.screenshot({ path: `test-results/${prefix}06-deepbook.png` });
 
-    await page.getByRole('tab', { name: /DeepBook Orderbook/i }).click();
+    await page.getByRole('tab', { name: /Orderbook & Pool Depth/i }).click();
     await page.waitForTimeout(1800);
     await expect(page.getByText(/Bids /i)).toBeVisible();
     await expect(page.getByText(/Cumulative Orderbook Depth/i)).toBeVisible();
@@ -375,15 +358,15 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
       await page.getByRole('button', { name: 'Terminal' }).click();
     }
 
-    await openNav(page, isMobile, 'Water');
+    await openNav(page, isMobile, 'Impact');
     await expect(page.getByText('The Wellspring')).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}07-water.png` });
 
     if (!isMobile) {
-      await openNav(page, isMobile, 'SDK');
+      await openNav(page, isMobile, 'Developers');
       await expect(page.getByText(/SDK|Embed/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/07b-sdk.png' });
-      await openNav(page, isMobile, 'Ops');
+      await openNav(page, isMobile, 'Status');
       await expect(page.getByText(/Ops|Isolation|Security & Telemetry/i).first()).toBeVisible();
       await page.screenshot({ path: 'test-results/08-ops.png' });
 

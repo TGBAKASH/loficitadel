@@ -474,7 +474,7 @@ export const App: React.FC = () => {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
-      if (e.key === '4') { pushAppRoute({ district: 'vault' }); setDistrict('vault'); return; }
+      if (e.key === '4') { setSquadSubTab('tribunal'); setSurfaceMode('terminal'); pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' }); setDistrict('squad'); return; }
       const navMatch = NAV_ITEMS.find((n) => n.shortcut === e.key);
       if (navMatch) { pushAppRoute({ district: navMatch.id }); setDistrict(navMatch.id); return; }
       if (lower === 'h') setCinemaMode(!cinemaMode);

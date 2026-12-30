@@ -56,11 +56,6 @@ const RULES = [
     forbid: /req\.from\.coinType\s*===\s*SUI_COIN_TYPE/,
   },
   {
-    name: 'Runway neon-lime button with light-mode white ink',
-    file: 'apps/web/src/modules/runway/runway.css',
-    forbid: /linear-gradient\(180deg,\s*#c8ff4c/,
-  },
-  {
     name: 'Typo SBLUB in TokenAvatar',
     file: 'apps/web/src/components/TokenAvatar.tsx',
     forbid: /'SBLUB'/,

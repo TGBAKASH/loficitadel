@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ARTIFACT_DIR =
-  'C:\\Users\\tgbak\\.gemini\\antigravity\\brain\\73614b12-0c69-49ea-ad87-41122e4080a5\\scratch';
+const ARTIFACT_DIR = path.resolve(process.cwd(), 'test-results/v2-verify');
 
 function parseRgb(str: string): [number, number, number, number] {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/.exec(str);
@@ -121,7 +120,7 @@ test.describe('GLACIER v2 — 8-Point Scroll Contrast, AMM Depth & Verdict Card 
       await page.waitForTimeout(900);
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'v2-card-x-16x9.png') });
       await page.getByRole('button', { name: /Yeti Roast/i }).click();
-      await page.getByRole('button', { name: /Instagram \(4:5\)/i }).click();
+      await page.getByRole('button', { name: /IG Feed \(4:5\)/i }).click();
       await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'v2-card-ig-4x5.png') });
     }
