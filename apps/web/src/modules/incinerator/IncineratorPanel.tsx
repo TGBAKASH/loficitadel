@@ -537,6 +537,30 @@ export const IncineratorPanel: React.FC = () => {
             </div>
           </div>
 
+          {/* Honest Sui Address Balance note when funds are not held as Coin objects */}
+          {report.totalObjectsSampled === 0 &&
+            /^\d+$/.test(report.suiAddressBalanceMist ?? '') &&
+            BigInt(report.suiAddressBalanceMist!) > 0n && (
+              <div
+                className="rounded-xl px-4 py-3 text-[12px]"
+                style={{
+                  background: 'var(--glass-inset)',
+                  border: '1px solid var(--accent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <p className="font-medium">
+                  Funds live in a Sui Address Balance ({mistToSui(report.suiAddressBalanceMist!).toFixed(4)} SUI)
+                </p>
+                <p className="mt-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  This wallet currently holds <strong>0 Coin objects</strong> (coin balance:{' '}
+                  {mistToSui(/^\d+$/.test(report.suiCoinBalanceMist ?? '') ? report.suiCoinBalanceMist! : '0').toFixed(4)} SUI).
+                  Because Sui Address Balances do not create separate Coin objects, there are no empty coins,
+                  duplicate splits, or storage rent deposits to reclaim.
+                </p>
+              </div>
+            )}
+
           {/* 1. Empty Coins (borderless rows) */}
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">

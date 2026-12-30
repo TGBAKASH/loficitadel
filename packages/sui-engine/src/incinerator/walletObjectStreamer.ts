@@ -7,6 +7,7 @@ import {
   type CoinMetaLite,
   type RawWalletObject,
   type WalletRebateReport,
+  type WalletSuiBalanceBreakdown,
 } from '../live/suiIncinerator.js';
 import { getManyCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
@@ -29,6 +30,7 @@ export interface WalletScanProgress {
 
 interface RebateStreamGqlResponse {
   address?: {
+    balance?: WalletSuiBalanceBreakdown | null;
     objects?: {
       pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
       nodes?: Array<{
@@ -62,6 +64,29 @@ export async function streamWalletRebatesLive(
   const cleanAddr = address.trim();
   const maxPages = Math.max(1, Math.min(50, options?.maxPages ?? 30));
 
+  const firstPageQuery = `query RebateStreamFirst($addr: SuiAddress!, $after: String) {
+    address(address: $addr) {
+      balance(coinType: "0x2::sui::SUI") {
+        totalBalance
+        coinBalance
+        addressBalance
+      }
+      objects(first: 50, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          address
+          version
+          digest
+          storageRebate
+          contents {
+            type { repr }
+            json
+          }
+        }
+      }
+    }
+  }`;
+
   const pageQuery = `query RebateStream($addr: SuiAddress!, $after: String) {
     address(address: $addr) {
       objects(first: 50, after: $after) {
@@ -82,6 +107,7 @@ export async function streamWalletRebatesLive(
 
   try {
     const rawObjects: RawWalletObject[] = [];
+    let suiBalance: WalletSuiBalanceBreakdown | null = null;
     let after: string | null = null;
     let hasMorePages = false;
 
@@ -91,10 +117,14 @@ export async function streamWalletRebatesLive(
       }
       const res: { data: RebateStreamGqlResponse } = await sharedSuiTransport.graphql<RebateStreamGqlResponse>(
         network,
-        pageQuery,
+        page === 0 ? firstPageQuery : pageQuery,
         { addr: cleanAddr, after },
         { timeoutMs: 8500, signal: options?.signal },
       );
+
+      if (page === 0 && res.data?.address?.balance) {
+        suiBalance = res.data.address.balance;
+      }
 
       const objs = res.data?.address?.objects;
       const nodes = objs?.nodes ?? [];
@@ -169,6 +199,7 @@ export async function streamWalletRebatesLive(
       objects: rawObjects,
       coinMetaMap,
       hasMorePages,
+      suiBalance,
       latencyMs: Math.max(1, Date.now() - started),
     });
   } catch (err) {

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOFI_FOUNDATION_TREASURY } from '@lofi-citadel/shared-types';
 import {
   classifyWalletObjectsForRebate,
+  scanWalletRebatesLive,
+  sharedSuiTransport,
+  streamWalletRebatesLive,
   type FragmentedCoinMember,
   type ZeroBalanceCoinItem,
 } from '@lofi-citadel/sui-engine';
@@ -119,6 +122,85 @@ describe('Phase 4 — Incinerator v2 Gas Solver & Multi-Batch PTB Chunker', () =
     const built = buildIncineratorPtb(batches[0]!);
     expect(built.ok).toBe(true);
     if (built.ok) expect(built.commandCount).toBe(2);
+  });
+});
+
+describe('Sui Address Balance awareness in Rent Reclaim scanners', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('exposes sui balance breakdown and reports honest address-balance summary when objects are empty', () => {
+    const rep = classifyWalletObjectsForRebate({
+      address: '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff',
+      network: 'mainnet',
+      objects: [],
+      suiBalance: {
+        totalBalance: '2000000000',
+        coinBalance: '0',
+        addressBalance: '2000000000',
+      },
+    });
+    expect(rep.totalObjectsSampled).toBe(0);
+    expect(rep.suiTotalBalanceMist).toBe('2000000000');
+    expect(rep.suiCoinBalanceMist).toBe('0');
+    expect(rep.suiAddressBalanceMist).toBe('2000000000');
+    expect(rep.summary).toMatch(/Address Balance/i);
+    expect(rep.summary).toMatch(/2\.0000 SUI/);
+  });
+
+  it('ignores malformed balance fields cleanly without throwing', () => {
+    const rep = classifyWalletObjectsForRebate({
+      address: '0x1234',
+      network: 'mainnet',
+      objects: [],
+      suiBalance: {
+        totalBalance: 'not-a-number',
+        coinBalance: null,
+        addressBalance: undefined,
+      },
+    });
+    expect(rep.suiTotalBalanceMist).toBeUndefined();
+    expect(rep.suiCoinBalanceMist).toBeUndefined();
+    expect(rep.suiAddressBalanceMist).toBeUndefined();
+    expect(rep.summary).toMatch(/Clean wallet/i);
+  });
+
+  it('fetches address.balance on page 0 in both streamWalletRebatesLive and scanWalletRebatesLive', async () => {
+    const gqlSpy = vi.spyOn(sharedSuiTransport, 'graphql').mockResolvedValue({
+      endpoint: 'https://graphql.mainnet.sui.io/graphql',
+      latencyMs: 12,
+      data: {
+        address: {
+          balance: {
+            totalBalance: '2000000000',
+            coinBalance: '0',
+            addressBalance: '2000000000',
+          },
+          objects: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [],
+          },
+        },
+      },
+    });
+
+    const streamed = await streamWalletRebatesLive(
+      '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff',
+      'mainnet',
+      { maxPages: 2 },
+    );
+    const scanned = await scanWalletRebatesLive(
+      '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff',
+      'mainnet',
+      { maxPages: 2 },
+    );
+
+    expect(gqlSpy).toHaveBeenCalledTimes(2);
+    expect(String(gqlSpy.mock.calls[0]?.[1])).toContain('addressBalance');
+    expect(String(gqlSpy.mock.calls[1]?.[1])).toContain('addressBalance');
+    expect(streamed.suiAddressBalanceMist).toBe('2000000000');
+    expect(scanned.suiAddressBalanceMist).toBe('2000000000');
   });
 });
 

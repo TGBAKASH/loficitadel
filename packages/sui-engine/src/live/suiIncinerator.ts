@@ -136,12 +136,21 @@ export interface OtherDisposableItem {
   readonly rebateOnQuarantineMist: '0';
 }
 
+export interface WalletSuiBalanceBreakdown {
+  readonly totalBalance?: string | number | null;
+  readonly coinBalance?: string | number | null;
+  readonly addressBalance?: string | number | null;
+}
+
 export interface WalletRebateReport {
   readonly live: boolean;
   readonly network: SuiNetwork;
   readonly address: string;
   readonly totalObjectsSampled: number;
   readonly hasMorePages: boolean;
+  readonly suiTotalBalanceMist?: string;
+  readonly suiCoinBalanceMist?: string;
+  readonly suiAddressBalanceMist?: string;
   readonly zeroBalanceCoins: ZeroBalanceCoinItem[];
   readonly fragmentedCoins: FragmentedCoinGroup[];
   readonly suspiciousJunk: SuspiciousJunkItem[];
@@ -212,6 +221,12 @@ function findProtectionReason(typeRepr: string): string | null {
   return null;
 }
 
+function normalizeMistField(v: string | number | null | undefined): string | undefined {
+  if (v === null || v === undefined) return undefined;
+  const s = String(v).trim();
+  return /^\d+$/.test(s) ? s : undefined;
+}
+
 /**
  * Pure deterministic classifier & exact BigInt MIST rebate calculator (unit-testable!).
  */
@@ -222,6 +237,7 @@ export function classifyWalletObjectsForRebate(input: {
   coinMetaMap?: Record<string, CoinMetaLite>;
   hasMorePages?: boolean;
   latencyMs?: number;
+  suiBalance?: WalletSuiBalanceBreakdown | null;
 }): WalletRebateReport {
   const metaMap = input.coinMetaMap ?? {};
   const zeroBalanceCoins: ZeroBalanceCoinItem[] = [];
@@ -413,9 +429,19 @@ export function classifyWalletObjectsForRebate(input: {
   const estimatedComputeGasMist = actionItems > 0 ? 1_200_000n : 0n;
   const netMist = reclaimableMist > estimatedComputeGasMist ? reclaimableMist - estimatedComputeGasMist : 0n;
 
+  const suiTotalBalanceMist = normalizeMistField(input.suiBalance?.totalBalance);
+  const suiCoinBalanceMist = normalizeMistField(input.suiBalance?.coinBalance);
+  const suiAddressBalanceMist = normalizeMistField(input.suiBalance?.addressBalance);
+  const hasAddressBalanceOnly =
+    input.objects.length === 0 &&
+    suiAddressBalanceMist !== undefined &&
+    BigInt(suiAddressBalanceMist) > 0n;
+
   const summary =
     actionItems === 0
-      ? `Clean wallet — 0 empty coins and 0 fragmented coins among ${input.objects.length} sampled objects.`
+      ? hasAddressBalanceOnly
+        ? `No Coin objects to reclaim — ${mistToSui(suiAddressBalanceMist).toFixed(4)} SUI lives in a Sui Address Balance (0 Coin objects, so no empty coins or storage rent deposits exist).`
+        : `Clean wallet — 0 empty coins and 0 fragmented coins among ${input.objects.length} sampled objects.`
       : `Found ${zeroBalanceCoins.length} empty coin(s) + ${fragmentedCoins.reduce((a, g) => a + g.mergeCount, 0)} extra fragment(s) across ${fragmentedCoins.length} coin type(s) worth ~${mistToSui(reclaimableMist).toFixed(5)} SUI gross rebate.`;
 
   return {
@@ -424,6 +450,9 @@ export function classifyWalletObjectsForRebate(input: {
     address: input.address,
     totalObjectsSampled: input.objects.length,
     hasMorePages: Boolean(input.hasMorePages),
+    ...(suiTotalBalanceMist !== undefined ? { suiTotalBalanceMist } : {}),
+    ...(suiCoinBalanceMist !== undefined ? { suiCoinBalanceMist } : {}),
+    ...(suiAddressBalanceMist !== undefined ? { suiAddressBalanceMist } : {}),
     zeroBalanceCoins,
     fragmentedCoins,
     suspiciousJunk,
@@ -469,6 +498,29 @@ export async function scanWalletRebatesLive(
   const cleanAddr = address.trim();
   const maxPages = Math.max(1, Math.min(8, options?.maxPages ?? 6));
 
+  const firstPageQuery = `query RebateScanFirst($addr: SuiAddress!, $after: String) {
+    address(address: $addr) {
+      balance(coinType: "0x2::sui::SUI") {
+        totalBalance
+        coinBalance
+        addressBalance
+      }
+      objects(first: 50, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          address
+          version
+          digest
+          storageRebate
+          contents {
+            type { repr }
+            json
+          }
+        }
+      }
+    }
+  }`;
+
   const pageQuery = `query RebateScan($addr: SuiAddress!, $after: String) {
     address(address: $addr) {
       objects(first: 50, after: $after) {
@@ -489,12 +541,14 @@ export async function scanWalletRebatesLive(
 
   try {
     const rawObjects: RawWalletObject[] = [];
+    let suiBalance: WalletSuiBalanceBreakdown | null = null;
     let after: string | null = null;
     let hasMorePages = false;
 
     for (let page = 0; page < maxPages; page += 1) {
       const data: {
         address?: {
+          balance?: WalletSuiBalanceBreakdown | null;
           objects?: {
             pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
             nodes?: Array<{
@@ -509,7 +563,11 @@ export async function scanWalletRebatesLive(
             }>;
           };
         };
-      } = await gql(network, pageQuery, { addr: cleanAddr, after });
+      } = await gql(network, page === 0 ? firstPageQuery : pageQuery, { addr: cleanAddr, after });
+
+      if (page === 0 && data?.address?.balance) {
+        suiBalance = data.address.balance;
+      }
 
       const objs = data?.address?.objects;
       const nodes = objs?.nodes ?? [];
@@ -574,6 +632,7 @@ export async function scanWalletRebatesLive(
       objects: rawObjects,
       coinMetaMap,
       hasMorePages,
+      suiBalance,
       latencyMs: Date.now() - started,
     });
   } catch (err) {
