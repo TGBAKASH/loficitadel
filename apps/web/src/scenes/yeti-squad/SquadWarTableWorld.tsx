@@ -9,6 +9,7 @@ import { GlbModel } from '../shared/GlbAsset';
 import { BurstParticles, FlowBeam, WorldAnchorCallout } from '../shared/VfxPrimitives';
 import { ArcticBackdrop } from '../sanctuary/SanctuaryWorld';
 import { handoffRibbon, pqcLatticeShield, warTableRunes } from '../../shaders';
+import { sharedQualityGovernor } from '../../engine/QualityGovernor';
 import {
   ASTRA_FILL_HEX,
   ASTRA_KEY_HEX,
@@ -73,6 +74,8 @@ preloadTribunalSpecialists();
  *  - Clamped head/neck look-at (damp 0.12s, ±55° yaw, ±25° pitch)
  *  - Secondary spring physics (stiffness 180, damping 22)
  */
+const _worldHeadTmp = new THREE.Vector3();
+
 const CanonicalYetiActor: React.FC<{
   agentId: SquadAgentId;
   activeAction: string;
@@ -81,8 +84,9 @@ const CanonicalYetiActor: React.FC<{
   isVeto: boolean;
   lookTarget: [number, number, number];
   scaleBase: number;
+  skipOutline?: boolean;
   hitStopUntilRef: React.MutableRefObject<number>;
-}> = ({ agentId, activeAction, isCombat, isActive, isVeto, lookTarget, scaleBase, hitStopUntilRef }) => {
+}> = ({ agentId, activeAction, isCombat, isActive, isVeto, lookTarget, scaleBase, skipOutline = false, hitStopUntilRef }) => {
   const [gltf, setGltf] = React.useState<GLTF | null>(null);
   const mixerRef = React.useRef<THREE.AnimationMixer | null>(null);
   const activeClipRef = React.useRef<THREE.AnimationAction | null>(null);
@@ -140,19 +144,21 @@ const CanonicalYetiActor: React.FC<{
       if (isEye) eyeMats.push(toon);
       mesh.material = toon;
 
-      // Clone inverted-hull ink outline sharing skinning skeleton for skinned meshes
-      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-        const sm = mesh as THREE.SkinnedMesh;
-        const hull = new THREE.SkinnedMesh(sm.geometry, outlineMat);
-        hull.bind(sm.skeleton, sm.bindMatrix);
-        hull.frustumCulled = false;
-        hullAddList.push({ parent: sm.parent ?? obj, hull });
-      } else {
-        const hull = new THREE.Mesh(mesh.geometry, outlineMat);
-        hull.position.copy(mesh.position);
-        hull.rotation.copy(mesh.rotation);
-        hull.scale.copy(mesh.scale);
-        hullAddList.push({ parent: mesh.parent ?? obj, hull });
+      // Clone inverted-hull ink outline sharing skinning skeleton for skinned meshes (skip on smooth/software GL)
+      if (!skipOutline) {
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+          const sm = mesh as THREE.SkinnedMesh;
+          const hull = new THREE.SkinnedMesh(sm.geometry, outlineMat);
+          hull.bind(sm.skeleton, sm.bindMatrix);
+          hull.frustumCulled = false;
+          hullAddList.push({ parent: sm.parent ?? obj, hull });
+        } else {
+          const hull = new THREE.Mesh(mesh.geometry, outlineMat);
+          hull.position.copy(mesh.position);
+          hull.rotation.copy(mesh.rotation);
+          hull.scale.copy(mesh.scale);
+          hullAddList.push({ parent: mesh.parent ?? obj, hull });
+        }
       }
     });
 
@@ -172,7 +178,7 @@ const CanonicalYetiActor: React.FC<{
       : { x: 0, y: 0 };
 
     return { obj, outlineMat, toonMats, eyeMats, headBone, headRestRot };
-  }, [gltf, agentId]);
+  }, [gltf, agentId, skipOutline]);
 
   React.useEffect(() => {
     if (!built) return;
@@ -240,11 +246,10 @@ const CanonicalYetiActor: React.FC<{
 
     // Clamped head look-at (damp 0.12s, ±55° yaw, ±25° pitch)
     if (headBoneRef.current && rootRef.current) {
-      const worldHead = new THREE.Vector3();
-      headBoneRef.current.getWorldPosition(worldHead);
-      const dx = lookTarget[0] - worldHead.x;
-      const dy = lookTarget[1] - worldHead.y;
-      const dz = lookTarget[2] - worldHead.z;
+      headBoneRef.current.getWorldPosition(_worldHeadTmp);
+      const dx = lookTarget[0] - _worldHeadTmp.x;
+      const dy = lookTarget[1] - _worldHeadTmp.y;
+      const dz = lookTarget[2] - _worldHeadTmp.z;
       const maxYaw = (55 * Math.PI) / 180;
       const maxPitch = (25 * Math.PI) / 180;
       const desiredYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz) * 0.15, -maxYaw, maxYaw);
@@ -353,7 +358,8 @@ const FlyingPacketOrb: React.FC<{
   to: [number, number, number];
   color: string;
   arcHeight?: number;
-}> = ({ from, to, color, arcHeight = 2.4 }) => {
+  simplified?: boolean;
+}> = ({ from, to, color, arcHeight = 2.4, simplified = false }) => {
   const orbRef = React.useRef<THREE.Mesh>(null);
   const haloRef = React.useRef<THREE.Mesh>(null);
   const tail1Ref = React.useRef<THREE.Mesh>(null);
@@ -397,17 +403,21 @@ const FlyingPacketOrb: React.FC<{
         <meshBasicMaterial color="#FFFFFF" />
       </mesh>
       <mesh ref={haloRef}>
-        <sphereGeometry args={[0.17, 12, 12]} />
+        <sphereGeometry args={[0.17, 10, 10]} />
         <meshBasicMaterial color={color} transparent opacity={0.34} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
-      <mesh ref={tail1Ref}>
-        <sphereGeometry args={[0.065, 10, 10]} />
-        <meshBasicMaterial color={color} transparent opacity={0.42} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
-      <mesh ref={tail2Ref}>
-        <sphereGeometry args={[0.04, 8, 8]} />
-        <meshBasicMaterial color={color} transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
+      {!simplified && (
+        <>
+          <mesh ref={tail1Ref}>
+            <sphereGeometry args={[0.065, 10, 10]} />
+            <meshBasicMaterial color={color} transparent opacity={0.42} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </mesh>
+          <mesh ref={tail2Ref}>
+            <sphereGeometry args={[0.04, 8, 8]} />
+            <meshBasicMaterial color={color} transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </mesh>
+        </>
+      )}
     </group>
   );
 };
@@ -613,6 +623,13 @@ export const SquadWarTableWorld: React.FC = () => {
   const swarm = useCitadelStore((s) => s.swarmInvestigation);
   const { camera } = useThree();
   const [visibleAgents, setVisibleAgents] = React.useState(1);
+  const [qTier, setQTier] = React.useState(() => sharedQualityGovernor.getConfig().resolvedTier);
+  React.useEffect(() => {
+    return sharedQualityGovernor.subscribe((cfg) => {
+      setQTier((prev) => (prev === cfg.resolvedTier ? prev : cfg.resolvedTier));
+    });
+  }, []);
+  const isSmooth = qTier === 'smooth' || qTier === '2d';
 
   // Stagger-mount the 5 specialist Yeti rigs 1 per animation frame so shader compile never stalls!
   React.useEffect(() => {
@@ -756,7 +773,7 @@ export const SquadWarTableWorld: React.FC = () => {
       else status[p.from] = { label: 'WORK', color: '#4D7EAF', action: 'strike_combo', combat: true };
     }
     return status;
-  }, [swarmActive, swarm.events, swarm.status, swarm.activeAgent, visiblePosts]);
+  }, [swarmActive, swarm.events, swarm.status, swarm.activeAgent, swarm.handoffs, swarm.activeHandoffIndex, swarm.handoffPlaying, activeHandoff, visiblePosts]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -918,7 +935,7 @@ export const SquadWarTableWorld: React.FC = () => {
         <planeGeometry args={[5.8, 5.8]} />
       </mesh>
 
-      <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={70} trigger={playbackIdx + swarm.events.length + (isVetoNow ? 50 : 1)} speed={4.2} />
+      <BurstParticles origin={[0, 1.95, 0]} color={coreColor} count={isSmooth ? 18 : 70} trigger={playbackIdx + swarm.events.length + (isVetoNow ? 50 : 1)} speed={4.2} />
 
       {/* Live 3D Animated Liquidity & Volume Pillars around War Table */}
       {poolPillars.map((pp, i) => (
@@ -963,11 +980,11 @@ export const SquadWarTableWorld: React.FC = () => {
       {beams.map((b) => (
         <React.Fragment key={b.key}>
           <FlowBeam from={b.from} to={b.to} arcHeight={1.65} color={b.color} radius={0.04} speed={2.2} opacity={0.85} />
-          <GlslHandoffTube from={b.from} to={b.to} color={b.color} isVeto={isVetoNow} />
+          {!isSmooth && <GlslHandoffTube from={b.from} to={b.to} color={b.color} isVeto={isVetoNow} />}
         </React.Fragment>
       ))}
       {packetOrbs.map((o) => (
-        <FlyingPacketOrb key={o.key} from={o.from} to={o.to} color={o.color} arcHeight={1.95} />
+        <FlyingPacketOrb key={o.key} from={o.from} to={o.to} color={o.color} arcHeight={1.95} simplified={isSmooth} />
       ))}
 
       {activeHandoff && (
@@ -1029,6 +1046,7 @@ export const SquadWarTableWorld: React.FC = () => {
               isVeto={isVetoNow && a.id === 'sentinel'}
               lookTarget={[0, 1.95, 0]}
               scaleBase={isActive ? 1.09 : 1.0}
+              skipOutline={isSmooth}
               hitStopUntilRef={hitStopUntilRef}
             />
             <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>

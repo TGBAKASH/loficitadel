@@ -868,7 +868,7 @@ export async function runLiveSquadMission(params: {
     if (riskHit) {
       vetoed = true;
       verdict = 'AVOID';
-      vetoReason = `AEGIS v2 flagged Grade ${d.grade} (${d.score}/100)${d.honeypot.verdict === 'HONEYPOT_RISK' ? ' + HONEYPOT risk' : ''}.`;
+      vetoReason = `Live scan flagged ${d.riskVerdict}${d.honeypot.verdict === 'HONEYPOT_RISK' ? ' + HONEYPOT risk' : ''}.`;
     } else if (d.score < 85) {
       verdict = 'CAUTION';
     }
@@ -880,8 +880,8 @@ export async function runLiveSquadMission(params: {
       kind: vetoed ? 'veto' : 'finding',
       status: vetoed ? 'veto' : 'verified',
       headline: vetoed
-        ? `LIVE VETO (v2) — Grade ${d.grade} (${d.score}/100)`
-        : `LIVE Deep Coin Scan v2 — Grade ${d.grade} (${d.score}/100)`,
+        ? `LIVE VETO (v2) — ${d.riskVerdict}`
+        : `LIVE Deep Coin Scan v2 — ${d.riskVerdict}`,
       summarySimple: `TreasuryCap=${tLabel}, DenyCap=${dLabel}, v${d.packageInfo.version}${d.honeypot.tested ? `, Round-trip exit=${d.honeypot.retentionPct}% (${d.honeypot.verdict})` : ''}.`,
       summaryPro: `modules=${d.packageInfo.moduleCount} ageDays=${d.packageInfo.deployAgeDays?.toFixed(1) ?? 'n/a'} traps=${d.packageInfo.packageEntryTraps.length} regulated=${d.isRegulated}`,
       toolName: 'aegis_v2_deep_coin_scan',
@@ -903,7 +903,7 @@ export async function runLiveSquadMission(params: {
     if (riskHit) {
       vetoed = true;
       verdict = 'AVOID';
-      vetoReason = `Live Move scan flagged Grade ${a.grade} (${a.overallScore}/100) with risky caps.`;
+      vetoReason = 'Live Move scan flagged high-risk capabilities.';
     } else if (a.overallScore < 85) {
       verdict = 'CAUTION';
     }

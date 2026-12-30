@@ -155,10 +155,10 @@ export const SwarmLiveConsole: React.FC<{
     <div
       className="pointer-events-auto flex max-h-[42dvh] w-full flex-col overflow-hidden rounded-xl shadow-2xl lg:max-h-[calc(100dvh-256px)]"
       style={{
-        background: 'rgba(9, 16, 28, 0.86)',
+        background: 'rgba(9, 16, 28, 0.90)',
         border: `1px solid ${verdictTone.border}`,
-        backdropFilter: 'blur(20px) saturate(145%)',
-        WebkitBackdropFilter: 'blur(20px) saturate(145%)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
         color: '#f1f5fa',
       }}
     >

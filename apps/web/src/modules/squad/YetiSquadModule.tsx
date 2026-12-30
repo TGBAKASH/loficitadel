@@ -410,7 +410,7 @@ export const YetiSquadPanel: React.FC<{
               className="btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[11px] font-medium"
             >
               <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--hearth-amber)' }} />
-              Open Tribunal
+              Open Policy Firewall
             </button>
           )}
         </div>
@@ -754,7 +754,7 @@ export const YetiSquadPanel: React.FC<{
                 return (
                   <div
                     className="swarm-transfer-enter mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px] shadow-md"
-                    style={{ background: 'rgba(9, 16, 28, 0.88)', border: '1px solid rgba(229, 154, 60, 0.5)', color: '#f1f5fa', backdropFilter: 'blur(14px)' }}
+                    style={{ background: 'rgba(9, 16, 28, 0.90)', border: '1px solid rgba(229, 154, 60, 0.5)', color: '#f1f5fa', backdropFilter: 'blur(8px)' }}
                   >
                     <div>
                       <p className="font-semibold">{sp.dexId.toUpperCase()} · {sp.pairLabel}</p>
@@ -823,11 +823,11 @@ export const YetiSquadPanel: React.FC<{
           }}
           className="pointer-events-auto absolute bottom-4 left-3 z-20 inline-flex h-9 items-center gap-1.5 border px-3 text-[11.5px] font-medium transition hover:brightness-110 sm:left-6 sm:px-3.5 sm:text-[12px] md:bottom-44 lg:bottom-28 xl:bottom-5"
           style={{
-            background: 'rgba(7, 16, 29, 0.86)',
+            background: 'rgba(7, 16, 29, 0.90)',
             borderColor: 'rgba(229, 154, 60, 0.42)',
             color: '#f2b461',
             borderRadius: '3px',
-            backdropFilter: 'blur(12px)',
+            backdropFilter: 'blur(8px)',
           }}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
@@ -842,9 +842,9 @@ export const YetiSquadPanel: React.FC<{
               : 'left-1/2 max-w-[660px]'
           }`}
           style={{
-            background: 'rgba(11, 17, 30, 0.88)',
+            background: 'rgba(11, 17, 30, 0.92)',
             border: '1px solid rgba(148, 163, 184, 0.25)',
-            backdropFilter: 'blur(12px)',
+            backdropFilter: 'blur(8px)',
           }}
         >
           {swarm.handoffs.length > 0 && (
