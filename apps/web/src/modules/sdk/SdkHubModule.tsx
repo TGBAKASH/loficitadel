@@ -210,7 +210,7 @@ const sim = await fetch('/api/edge/v1/ptb-dryrun', {
                   </a>
                 ) : (
                   <span className="tabular-mono rounded px-1.5 py-0.5" style={{ background: 'var(--surface-inset)', color: 'var(--warn)' }}>
-                    Pending Mainnet Execution
+                    {p.status === 'DEFERRED_AUDIT_MULTISIG' ? 'Deferred (Audit + Multisig)' : 'Pending Mainnet Execution'}
                   </span>
                 )}
               </div>
