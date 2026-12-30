@@ -162,12 +162,12 @@ interface NavEntry {
 const NAV_ITEMS: NavEntry[] = [
   { id: 'sanctuary', label: 'Home', desc: 'Live Sui tokens, memecoins & quick tools', icon: LayoutDashboard, group: 'Primary', shortcut: '1', primary: true },
   { id: 'squad', label: 'Squad', desc: 'Live multi-angle token & contract review', icon: Radio, group: 'Primary', shortcut: '2', primary: true, matchesDistricts: ['squad', 'vault'] },
-  { id: 'shield', label: 'Check', desc: 'Token checker & free rent refund', icon: Shield, group: 'Primary', shortcut: '6', primary: true },
-  { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & active DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '5', primary: true },
-  { id: 'walrus', label: 'Storage', desc: 'Saved audit proof files (Walrus)', icon: Database, group: 'Ecosystem', shortcut: '3' },
-  { id: 'wellspring', label: 'Impact', desc: 'Clean water donations ledger', icon: Globe, group: 'Ecosystem', shortcut: '7' },
-  { id: 'sdk', label: 'Developers', desc: 'Developer snippets & API tools', icon: Code2, group: 'Developer', shortcut: '0' },
-  { id: 'ops', label: 'Status', desc: 'System health & emergency controls', icon: Activity, group: 'Developer', shortcut: '-' },
+  { id: 'shield', label: 'Check', desc: 'Token checker & free rent refund', icon: Shield, group: 'Primary', shortcut: '3', primary: true },
+  { id: 'deepbook', label: 'Markets', desc: 'Live 8-DEX quotes & active DeepBook pools', icon: BarChart3, group: 'Ecosystem', shortcut: '4', primary: true },
+  { id: 'walrus', label: 'Storage', desc: 'Saved audit proof files (Walrus)', icon: Database, group: 'Ecosystem', shortcut: '5' },
+  { id: 'wellspring', label: 'Impact', desc: 'Clean water donations ledger', icon: Globe, group: 'Ecosystem', shortcut: '6' },
+  { id: 'sdk', label: 'Developers', desc: 'Developer snippets & API tools', icon: Code2, group: 'Developer', shortcut: '7' },
+  { id: 'ops', label: 'Status', desc: 'System health & emergency controls', icon: Activity, group: 'Developer', shortcut: '8' },
 ];
 
 const PRIMARY_NAV = NAV_ITEMS.filter((n) => n.primary);
@@ -378,6 +378,7 @@ export const App: React.FC = () => {
             : (tgt.includes('::') ? tgt.split('::')[2] : tgt) ?? tgt;
           setDeepLinkCard({
             kind: isWallet ? 'wallet' : 'coin',
+            network: parsed.network ?? 'mainnet',
             target: tgt,
             label,
           });
@@ -396,7 +397,14 @@ export const App: React.FC = () => {
                     ? {
                         ...cur,
                         liquidityUsd: j.evidenceSummary?.liquidityUsd ?? undefined,
-                        verdict: j.verdict === 'EXPLOIT_OR_RUG_VECTOR' ? 'AVOID' : j.verdict === 'PRIVILEGED_CAUTION' ? 'CAUTION' : 'CHECKED',
+                        verdict:
+                          j.verdict === 'EXPLOIT_OR_RUG_VECTOR'
+                            ? 'AVOID'
+                            : j.verdict === 'UNVERIFIED'
+                              ? 'UNVERIFIED'
+                              : j.verdict === 'PRIVILEGED_CAUTION'
+                                ? 'CAUTION'
+                                : 'CHECKED',
                         mystenBlocked: j.evidenceSummary?.mystenBlocked,
                         hasActiveDenyCap: j.evidenceSummary?.hasActiveDenyCap,
                         hasMutableTreasuryCap: j.evidenceSummary?.hasMutableTreasuryCap,

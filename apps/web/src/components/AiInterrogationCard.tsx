@@ -8,7 +8,7 @@ interface InterrogationResponse {
   model: string;
   target: string;
   packageId: string;
-  verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR';
+  verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR' | 'UNVERIFIED';
   injectionQuarantined: boolean;
   truncated?: boolean;
   plainSummary: string;
@@ -24,7 +24,7 @@ interface InterrogationResponse {
     mystenBlocked: boolean;
     hasActiveDenyCap: boolean;
     hasMutableTreasuryCap: boolean;
-    packageVersion: number;
+    packageVersion: number | null;
     liquidityUsd: number | null;
     abiFlagsCount: number;
     truncated?: boolean;
@@ -70,7 +70,7 @@ export const AiInterrogationCard: React.FC<{
                 network,
                 hasActiveDenyCap: json.evidenceSummary.hasActiveDenyCap,
                 hasMutableTreasuryCap: json.evidenceSummary.hasMutableTreasuryCap,
-                packageVersion: json.evidenceSummary.packageVersion,
+                packageVersion: json.evidenceSummary.packageVersion ?? undefined,
               },
               ac.signal,
             ).then((res) => {
@@ -93,7 +93,7 @@ export const AiInterrogationCard: React.FC<{
   const badgeTone =
     data?.verdict === 'EXPLOIT_OR_RUG_VECTOR'
       ? { bg: 'var(--danger-bg)', fg: 'var(--danger)' }
-      : data?.verdict === 'PRIVILEGED_CAUTION'
+      : data?.verdict === 'PRIVILEGED_CAUTION' || data?.verdict === 'UNVERIFIED'
         ? { bg: 'var(--warn-bg)', fg: 'var(--warn)' }
         : { bg: 'var(--ok-bg)', fg: 'var(--ok)' };
 

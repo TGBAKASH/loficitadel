@@ -21,8 +21,10 @@ export const OpsConsolePanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
   const fps = useCitadelStore((s) => s.fps);
   const p95Ms = useCitadelStore((s) => s.p95Ms);
+  const hasSampledGpuMetrics = useCitadelStore((s) => s.hasSampledGpuMetrics);
   const qualityPreset = useCitadelStore((s) => s.qualityPreset);
   const is2DMode = qualityPreset === '2d';
+  const showGpuMetrics = !is2DMode && hasSampledGpuMetrics && fps > 0;
   const backendMode = useCitadelStore((s) => s.backendMode);
   const backendLatencyMs = useCitadelStore((s) => s.backendLatencyMs);
   const setBackendStatus = useCitadelStore((s) => s.setBackendStatus);
@@ -114,28 +116,44 @@ export const OpsConsolePanel: React.FC = () => {
           <span
             className="tabular-mono inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[9px] font-medium"
             style={{
-              borderColor: backendMode === 'live_sqlite' ? 'var(--ok)' : 'var(--warn)',
-              color: backendMode === 'live_sqlite' ? 'var(--ok)' : 'var(--warn)',
+              borderColor:
+                backendMode === 'live_sqlite' || edgeMetrics
+                  ? 'var(--ok)'
+                  : IS_GATEWAY_CONFIGURED
+                    ? 'var(--warn)'
+                    : 'var(--line-strong)',
+              color:
+                backendMode === 'live_sqlite' || edgeMetrics
+                  ? 'var(--ok)'
+                  : IS_GATEWAY_CONFIGURED
+                    ? 'var(--warn)'
+                    : 'var(--text-secondary)',
             }}
           >
             <Radio className="h-2.5 w-2.5" />
-            {backendMode === 'live_sqlite' ? `LIVE ${backendLatencyMs}ms` : 'OFFLINE'}
+            {backendMode === 'live_sqlite'
+              ? `LIVE ${backendLatencyMs}ms`
+              : edgeMetrics
+                ? 'EDGE LIVE'
+                : IS_GATEWAY_CONFIGURED
+                  ? 'GATEWAY OFFLINE'
+                  : 'BROWSER-ONLY'}
           </span>
         }
       >
         <div className="grid grid-cols-2 gap-2">
           <TelemetryMetric
             label="Render FPS"
-            value={is2DMode ? '2D' : fps}
+            value={is2DMode ? '2D' : showGpuMetrics ? fps : '—'}
             accent="aqua"
-            caption={is2DMode ? 'WebGL off' : undefined}
+            caption={is2DMode ? 'WebGL off' : showGpuMetrics ? undefined : 'No 3D scene active'}
           />
           <TelemetryMetric
             label="p95 Frame"
-            value={is2DMode ? '—' : p95Ms}
-            unit={is2DMode ? undefined : 'ms'}
+            value={showGpuMetrics ? p95Ms : '—'}
+            unit={showGpuMetrics ? 'ms' : undefined}
             accent="ice"
-            caption={is2DMode ? 'No canvas' : undefined}
+            caption={is2DMode ? 'No canvas' : showGpuMetrics ? undefined : 'No 3D scene active'}
           />
           <TelemetryMetric label="Gateway" value={serverMem} accent="aqua" caption={IS_GATEWAY_CONFIGURED ? 'SQLite WAL' : 'Optional VITE_API_BASE_URL'} />
           <TelemetryMetric label="Posture" value={pqcPosture.toUpperCase()} accent="aqua" caption="Client crypto active" />
@@ -228,7 +246,7 @@ export const OpsConsolePanel: React.FC = () => {
               ...(edgeMetrics
                 ? [{
                     name: `Zero-PII Edge Counters (${edgeMetrics.storage === 'kv_backed' ? 'KV' : 'Mem'})`,
-                    status: `${edgeMetrics.coinsScanned}c · ${edgeMetrics.urlsAudited}u · ${edgeMetrics.ptbsDryRun}p`,
+                    status: `${edgeMetrics.coinsScanned} coins · ${edgeMetrics.urlsAudited} URLs · ${edgeMetrics.ptbsDryRun} PTBs`,
                     color: 'var(--accent)',
                   }]
                 : []),

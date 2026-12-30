@@ -3228,6 +3228,7 @@ export default {
         const parsed = await readJsonBounded<{
           mode?: 'roast' | 'flex';
           kind?: 'wallet' | 'coin';
+          network?: 'mainnet' | 'testnet';
           label?: string;
           reclaimableSui?: number;
           spamDodged?: number;
@@ -3241,6 +3242,7 @@ export default {
           const out = await runRoastOrFlexCard(env, {
             mode: body.mode === 'flex' ? 'flex' : 'roast',
             kind: body.kind === 'coin' ? 'coin' : 'wallet',
+            network: body.network === 'testnet' ? 'testnet' : 'mainnet',
             label: String(body.label ?? 'Sui Target'),
             reclaimableSui: Number(body.reclaimableSui ?? 0) || 0,
             spamDodged: Number(body.spamDodged ?? 0) || 0,

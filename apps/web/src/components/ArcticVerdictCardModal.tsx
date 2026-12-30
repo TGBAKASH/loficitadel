@@ -6,6 +6,7 @@ import { useCitadelStore } from '../stores/useCitadelStore';
 
 export interface VerdictCardInput {
   kind: 'wallet' | 'coin';
+  network?: 'mainnet' | 'testnet';
   target: string;
   label: string;
   reclaimableSui?: number;
@@ -49,10 +50,15 @@ function buildSafeCopy(cardInput: VerdictCardInput, mode: 'flex' | 'roast'): { a
     archetype:
       cardInput.verdict === 'AVOID'
         ? 'Thin Ice Warning'
-        : (cardInput.liquidityUsd ?? 0) >= 250_000
-          ? 'Deep Glacier Pool'
-          : 'Early-Trail Scout',
-    tagline: `${cardInput.label} checked live · ${cardInput.liquidityUsd ? `${formatUsdCompact(cardInput.liquidityUsd)} pool liquidity` : 'Liquidity unavailable'}.`,
+        : cardInput.verdict === 'UNVERIFIED'
+          ? 'Unverified Address'
+          : (cardInput.liquidityUsd ?? 0) >= 250_000
+            ? 'Deep Glacier Pool'
+            : 'Early-Trail Scout',
+    tagline:
+      cardInput.verdict === 'UNVERIFIED'
+        ? `Unable to verify ${cardInput.label} on Sui ${(cardInput.network ?? 'mainnet').toUpperCase()} — double-check the address.`
+        : `${cardInput.label} checked live · ${cardInput.liquidityUsd ? `${formatUsdCompact(cardInput.liquidityUsd)} pool liquidity` : 'Liquidity unavailable'}.`,
   };
 }
 
@@ -69,12 +75,19 @@ export const ArcticVerdictCardModal: React.FC<{
   const [showUsd, setShowUsd] = React.useState(false); // Privacy-first: OFF by default
   const [busy, setBusy] = React.useState(false);
   const [archetype, setArchetype] = React.useState('Diamond-Glacier Holder');
-  const [tagline, setTagline] = React.useState('Verified live on Sui Mainnet — zero guesswork.');
-  const [provenance, setProvenance] = React.useState<string>('VERIFIED STATS');
+  const [tagline, setTagline] = React.useState('Checking live Sui data…');
+  const [provenance, setProvenance] = React.useState<string>('CHECKING LIVE');
   const [copiedMsg, setCopiedMsg] = React.useState<string | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
+  const fetchSeqRef = React.useRef(0);
+
   const fetchCopy = React.useCallback(async (cardInput: VerdictCardInput, mode: 'flex' | 'roast') => {
+    const seq = ++fetchSeqRef.current;
+    const safe = buildSafeCopy(cardInput, mode);
+    setArchetype(safe.archetype);
+    setTagline(safe.tagline);
+    setProvenance(cardInput.verdict === 'UNVERIFIED' ? 'UNVERIFIED' : 'CHECKING LIVE');
     setBusy(true);
     try {
       const res = await fetch('/api/edge/ai/roast-card', {
@@ -83,6 +96,7 @@ export const ArcticVerdictCardModal: React.FC<{
         body: JSON.stringify({
           mode,
           kind: cardInput.kind,
+          network: cardInput.network ?? 'mainnet',
           label: cardInput.label,
           reclaimableSui: cardInput.reclaimableSui ?? 0,
           spamDodged: cardInput.spamDodged ?? 0,
@@ -91,24 +105,32 @@ export const ArcticVerdictCardModal: React.FC<{
           verdict: cardInput.verdict,
         }),
       });
+      if (seq !== fetchSeqRef.current) return;
       if (res.ok) {
         const j = (await res.json()) as { archetype?: string; tagline?: string; provenance?: string };
+        if (seq !== fetchSeqRef.current) return;
         if (j.archetype && j.tagline && !BANNED_INSULT_RE.test(j.archetype) && !BANNED_INSULT_RE.test(j.tagline)) {
           setArchetype(j.archetype);
           setTagline(j.tagline);
-          setProvenance(j.provenance === 'LIVE_WORKERS_AI' ? 'LIVE AI' : 'VERIFIED STATS');
+          setProvenance(
+            cardInput.verdict === 'UNVERIFIED'
+              ? 'UNVERIFIED'
+              : j.provenance === 'LIVE_WORKERS_AI'
+                ? 'LIVE AI'
+                : 'ON-CHAIN DATA',
+          );
           return;
         }
       }
     } catch {
       // Offline / Vite preview fallback grounded strictly in real stats
     } finally {
-      setBusy(false);
+      if (seq === fetchSeqRef.current) setBusy(false);
     }
-    const safe = buildSafeCopy(cardInput, mode);
+    if (seq !== fetchSeqRef.current) return;
     setArchetype(safe.archetype);
     setTagline(safe.tagline);
-    setProvenance('VERIFIED STATS');
+    setProvenance(cardInput.verdict === 'UNVERIFIED' ? 'UNVERIFIED' : 'ON-CHAIN DATA');
   }, []);
 
   React.useEffect(() => {
@@ -117,7 +139,8 @@ export const ArcticVerdictCardModal: React.FC<{
   }, [open, input, tone, fetchCopy]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://loficitadel.tgbakash64.workers.dev';
-  const shareUrl = input ? `${origin}/card/${encodeURIComponent(input.target)}` : origin;
+  const netQuery = input?.network === 'testnet' ? '?net=testnet' : '';
+  const shareUrl = input ? `${origin}/card/${encodeURIComponent(input.target)}${netQuery}` : origin;
   const displaySlug = input
     ? input.target.length > 26
       ? `${input.target.slice(0, 12)}…${input.target.slice(-8)}`
@@ -125,7 +148,7 @@ export const ArcticVerdictCardModal: React.FC<{
     : '';
   // Never silently truncate full coinType/address to a colliding ticker URL!
   // Use raw canonical `::` path form if it fits QR Version 6-L (134 bytes); otherwise skip QR honestly.
-  const canonicalPathUrl = input ? `${origin}/card/${input.target}` : origin;
+  const canonicalPathUrl = input ? `${origin}/card/${input.target}${netQuery}` : origin;
   const enc = new TextEncoder();
   const qrPayload =
     enc.encode(shareUrl).byteLength <= 134
@@ -186,7 +209,9 @@ export const ArcticVerdictCardModal: React.FC<{
 
     ctx.fillStyle = '#7cc4df';
     ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('GLACIER  ·  SUI MAINNET VERIFIED', padX, headerY);
+    const netLabel = (input.network ?? 'mainnet').toUpperCase();
+    const isFlagged = Boolean(input.mystenBlocked || input.verdict === 'AVOID');
+    ctx.fillText(`GLACIER  ·  SUI ${netLabel} ${isFlagged ? 'ALERT' : 'CHECK'}`, padX, headerY);
 
     ctx.fillStyle = tone === 'roast' ? '#f2b461' : '#5ec29f';
     ctx.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
@@ -237,16 +262,29 @@ export const ArcticVerdictCardModal: React.FC<{
             {
               label: 'SAFETY / MYSTEN STATUS',
               value: input.mystenBlocked ? 'BLOCKLISTED' : input.verdict ?? 'CHECKED',
-              accent: input.mystenBlocked || input.verdict === 'AVOID' ? '#f28397' : '#5ec29f',
+              accent:
+                input.mystenBlocked || input.verdict === 'AVOID'
+                  ? '#f28397'
+                  : input.verdict === 'CAUTION' || input.verdict === 'UNVERIFIED'
+                    ? '#f2b461'
+                    : '#5ec29f',
             },
             {
               label: 'MINT / FREEZE CAPS',
-              value: input.hasActiveDenyCap
-                ? 'FREEZE LIVE'
-                : input.hasMutableTreasuryCap
-                  ? 'MINTABLE'
-                  : 'NONE / LOCKED',
-              accent: input.hasActiveDenyCap ? '#f28397' : input.hasMutableTreasuryCap ? '#f2b461' : '#5ec29f',
+              value:
+                input.verdict === 'UNVERIFIED'
+                  ? 'UNVERIFIED'
+                  : input.hasActiveDenyCap
+                    ? 'FREEZE LIVE'
+                    : input.hasMutableTreasuryCap
+                      ? 'MINTABLE'
+                      : 'NONE / LOCKED',
+              accent:
+                input.hasActiveDenyCap
+                  ? '#f28397'
+                  : input.verdict === 'UNVERIFIED' || input.hasMutableTreasuryCap
+                    ? '#f2b461'
+                    : '#5ec29f',
             },
             {
               label: input.exitRetentionPct !== null && input.exitRetentionPct !== undefined ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',

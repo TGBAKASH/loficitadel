@@ -207,10 +207,11 @@ export const IglooHearthPortalCard: React.FC<{
     <div
       className="animate-citadel-in space-y-4 p-5 sm:p-6"
       style={{
-        background:
+        backgroundColor: 'rgba(7, 16, 29, 0.90)',
+        backgroundImage:
           'radial-gradient(520px circle at 50% 0%, rgba(229, 154, 60, 0.22), rgba(7, 16, 29, 0.92) 72%)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
         border: '1px solid rgba(229, 154, 60, 0.45)',
         borderRadius: '10px',
       }}

@@ -660,10 +660,18 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   : ' Caution: unlisted deployer hot wallet holds UpgradeCap and can alter contract logic.'
                 : '';
 
+            const ownerLabel =
+              tCap?.ownerKind === 'AddressOwner'
+                ? 'a personal wallet'
+                : tCap?.ownerKind === 'ObjectOwner'
+                  ? 'a contract/object'
+                  : tCap?.ownerKind === 'Shared'
+                    ? 'a shared object'
+                    : tCap?.ownerKind;
             explanation =
               rep.honeypot.verdict === 'HONEYPOT_RISK'
                 ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
-                : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${tCap?.ownerKind} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
+                : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${ownerLabel} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
 
             pills = [
               {
@@ -684,6 +692,26 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 tone: freezeNone ? 'ok' : 'risk',
               },
             ];
+
+            // Reconcile top VerdictSummaryCard with late-arriving edge forensics & validator dry-run
+            // so users never see green "TRADEABLE" directly above a red "HIGH_RISK" verdict banner.
+            if (vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED') {
+              tone = 'risk';
+              badge = 'High Risk — Dry-Run Blocked';
+              explanation += ` Validator dry-run failed: ${vmDryRun.note}`;
+            } else if (edgeVerdict?.category === 'HIGH_RISK' && tone !== 'risk') {
+              tone = 'risk';
+              badge = 'High Risk — Review Flags';
+              if (edgeVerdict.flags.length > 0) {
+                explanation += ` Risk flags: ${edgeVerdict.flags.join(' ')}`;
+              }
+            } else if (edgeVerdict?.category === 'CAUTION' && (tone === 'verified' || tone === 'tradeable')) {
+              tone = 'caution';
+              badge = 'Tradeable · Review Flags';
+              if (edgeVerdict.flags.length > 0) {
+                explanation += ` Caution flags: ${edgeVerdict.flags.join(' ')}`;
+              }
+            }
           } else if (result?.kind === 'wallet') {
             const reb = result.rebate;
             const hotCount = result.permissions?.hotCaps.length ?? 0;
@@ -916,6 +944,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     const hasMutableTreasuryCap = Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly);
                     setShareCardInput({
                       kind: 'coin',
+                      network: rep.network,
                       target: coinType,
                       label: sym,
                       liquidityUsd: mkt?.totalLiquidityUsd ?? totalDirectCash,
@@ -923,10 +952,14 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       hasMutableTreasuryCap,
                       exitRetentionPct: rep.honeypot.tested ? rep.honeypot.retentionPct : null,
                       verdict:
-                        hasActiveDenyCap || rep.honeypot.verdict === 'HONEYPOT_RISK'
+                        hasActiveDenyCap ||
+                        rep.honeypot.verdict === 'HONEYPOT_RISK' ||
+                        vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ||
+                        result.authenticity.status === 'impersonator_suspect' ||
+                        edgeVerdict?.category === 'HIGH_RISK'
                           ? 'AVOID'
-                          : edgeVerdict?.category === 'HIGH_RISK'
-                            ? 'AVOID'
+                          : rep.packageInfo.moduleCount === 0
+                            ? 'UNVERIFIED'
                             : edgeVerdict?.category === 'CAUTION'
                               ? 'CAUTION'
                               : 'CHECKED',
@@ -1576,6 +1609,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               onClick={() =>
                 setShareCardInput({
                   kind: 'wallet',
+                  network: result.rebate.network,
                   target: result.rebate.address,
                   label: `${result.rebate.address.slice(0, 6)}…${result.rebate.address.slice(-4)}`,
                   reclaimableSui: result.rebate.reclaimableRebateSui,

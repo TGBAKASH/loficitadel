@@ -178,7 +178,7 @@ export const IceVeinFirewallCanvas: React.FC<{
       ctx.textAlign = 'left';
       ctx.fillStyle = '#f1f5fa';
       ctx.fillText(
-        activeAttack ? activeAttack.title : `${blockedCount} / ${totalCount} attacks verified blocked`,
+        activeAttack ? activeAttack.title : `${blockedCount} / ${totalCount} simulated policy checks blocked`,
         18,
         h - 16,
       );

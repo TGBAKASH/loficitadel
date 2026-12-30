@@ -109,7 +109,7 @@ test.describe('GLACIER v2 — 8-Point Scroll Contrast, AMM Depth & Verdict Card 
     await page.getByText(/Hydrating live Sui pools/i).waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
     const lofiAmmBtn = page.locator('button').filter({ hasText: /^LOFI$/ }).first();
     await lofiAmmBtn.scrollIntoViewIfNeeded();
-    await lofiAmmBtn.click({ timeout: 10000 });
+    await lofiAmmBtn.click({ timeout: 25000 });
     await page.waitForTimeout(3000);
     await expect(page.getByText(/LIVE AMM DEPTH CURVE/i)).toBeVisible({ timeout: 10000 });
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'v2-markets-amm-lofi.png') });

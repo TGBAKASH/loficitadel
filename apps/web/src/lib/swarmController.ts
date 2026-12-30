@@ -430,13 +430,18 @@ export async function runSwarmInvestigation(
       status: preMarket?.found ? 'ok' : 'warn',
     });
 
+    const pkgUnverified = rep.packageInfo.moduleCount === 0;
     store.pushSwarmHandoff(runId, {
       from: 'archivist',
       to: 'ripple',
-      topic: `Contract v${rep.packageInfo.version} verified`,
-      detail: rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)} days live on Sui ${network}` : `Checked on Sui ${network}`,
-      badge: rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d OLD` : `v${rep.packageInfo.version}`,
-      status: 'ok',
+      topic: pkgUnverified ? 'Package unverified (0 modules)' : `Contract v${rep.packageInfo.version} verified`,
+      detail: pkgUnverified
+        ? `Could not read Move modules on Sui ${network} — double-check the address.`
+        : rep.packageInfo.deployAgeDays !== null
+          ? `${Math.floor(rep.packageInfo.deployAgeDays)} days live on Sui ${network}`
+          : `Checked on Sui ${network}`,
+      badge: pkgUnverified ? 'UNVERIFIED' : rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d OLD` : `v${rep.packageInfo.version}`,
+      status: pkgUnverified ? 'warn' : 'ok',
     });
 
     store.pushSwarmHandoff(runId, {
@@ -458,8 +463,10 @@ export async function runSwarmInvestigation(
     }
     store.pushSwarmEvent(runId, {
       agent: 'archivist',
-      status: 'ok',
-      line: `Package v${rep.packageInfo.version} · ${rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d on-chain` : 'age n/a'}`,
+      status: pkgUnverified ? 'warn' : 'ok',
+      line: pkgUnverified
+        ? `Package unverified on Sui ${network} (0 modules returned)`
+        : `Package v${rep.packageInfo.version} · ${rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d on-chain` : 'age n/a'}`,
     });
     store.pushSwarmEvent(runId, { agent: 'ripple', status: hasRisk ? 'risk' : 'ok', line: exitSummary });
 
@@ -467,7 +474,15 @@ export async function runSwarmInvestigation(
       status: 'done',
       activeAgent: hasRisk ? 'sentinel' : 'ripple',
       network,
-      verdict: hasRisk ? 'risk' : auth.status === 'verified_official' ? 'verified' : rep.honeypot.tested && rep.honeypot.sellable ? 'tradeable' : 'caution',
+      verdict: hasRisk
+        ? 'risk'
+        : pkgUnverified
+          ? 'caution'
+          : auth.status === 'verified_official'
+            ? 'verified'
+            : rep.honeypot.tested && rep.honeypot.sellable
+              ? 'tradeable'
+              : 'caution',
       title: coinLabel,
       summaryLines: [exitSummary, supplySummary, liqSummary],
       totalLiquidityUsd: preMarket?.totalLiquidityUsd ?? 0,

@@ -1427,13 +1427,17 @@ export const DeepBookPanel: React.FC = () => {
                           : liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })}{' '}
                         {toToken.symbol}
                       </div>
-                      <div className="tabular-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      <div className="tabular-mono flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                         <span>{advisor.headline}</span>
+                        <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>·</span>
                         <span>Use {(advisor.recommendedSlippageBps / 100).toFixed(2)}% slippage</span>
                         {savingsOut > 0 && (
-                          <span style={{ color: 'var(--ok)' }}>
-                            +{savingsOut < 0.01 ? savingsOut.toPrecision(4) : savingsOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol} vs worst quote
-                          </span>
+                          <>
+                            <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>·</span>
+                            <span style={{ color: 'var(--ok)' }}>
+                              +{savingsOut < 0.01 ? savingsOut.toPrecision(4) : savingsOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol} vs worst quote
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>

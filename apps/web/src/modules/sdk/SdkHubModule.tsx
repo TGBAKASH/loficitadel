@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Code2 } from 'lucide-react';
+import { LOFI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import { MAINNET_PROOF_REGISTRY } from '@lofi-citadel/sui-engine';
 import { mountWalrusCrystal, type CrystalWidgetHandle } from '@lofi-citadel/embed-walrus-3d';
 import { FrostPanel } from '../../design-system';
@@ -11,6 +12,7 @@ import { hmacSha256HexBrowser } from '../shared/securityHelpers';
 export const SdkHubPanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
   const activeBlobId = useCitadelStore((s) => s.activeBlobId);
+  const previewBlobId = activeBlobId.trim() || 'sample_walrus_preview';
   const crystalBoxRef = React.useRef<HTMLDivElement>(null);
   const widgetRef = React.useRef<CrystalWidgetHandle | null>(null);
   const [explode, setExplode] = React.useState(0.25);
@@ -28,12 +30,12 @@ export const SdkHubPanel: React.FC = () => {
   React.useEffect(() => {
     const el = crystalBoxRef.current;
     if (!el) return;
-    widgetRef.current = mountWalrusCrystal(el, { blobId: activeBlobId, size: 120, explode });
+    widgetRef.current = mountWalrusCrystal(el, { blobId: previewBlobId, size: 120, explode });
     return () => {
       widgetRef.current?.dispose();
       widgetRef.current = null;
     };
-  }, [activeBlobId]);
+  }, [previewBlobId]);
 
   React.useEffect(() => {
     widgetRef.current?.setExplode(explode);
@@ -48,7 +50,9 @@ export const SdkHubPanel: React.FC = () => {
             <p className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
               <Code2 className="h-3.5 w-3.5" style={{ color: 'var(--text-secondary)' }} /> Live Embed Widget
             </p>
-            <p className="tabular-mono mt-0.5 truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{activeBlobId}</p>
+            <p className="tabular-mono mt-0.5 truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              {activeBlobId ? activeBlobId : `${previewBlobId} (preview — upload in Storage for live Blob ID)`}
+            </p>
             <label className="mt-2 block text-[10px]" style={{ color: 'var(--text-secondary)' }}>
               Separate Data Shards ({Math.round(explode * 100)}%)
               <input type="range" min={0} max={1} step={0.05} value={explode} aria-label="SDK embed crystal explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="mt-0.5 w-full" style={{ accentColor: 'var(--accent)' }} />
@@ -65,7 +69,7 @@ export const SdkHubPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                const snippet = `import { mountWalrusCrystal } from '@lofi-citadel/embed-walrus-3d';\nmountWalrusCrystal(el, { blobId: '${activeBlobId}', size: 180 });`;
+                const snippet = `import { mountWalrusCrystal } from '@lofi-citadel/embed-walrus-3d';\nmountWalrusCrystal(el, { blobId: '${previewBlobId}', size: 180 });`;
                 void navigator.clipboard?.writeText(snippet).catch(() => {});
                 setHmacStatus('Copied embed snippet');
               }}
@@ -188,7 +192,7 @@ export const SdkHubPanel: React.FC = () => {
           <pre tabIndex={0} className="tabular-mono overflow-x-auto rounded-[4px] border p-2 text-[9.5px] leading-relaxed" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--text-primary)' }}>{`// 1. Unified Agent-to-Agent Check (coinType, Move package, or URL)
 const check = await fetch('/api/edge/v1/agent-check', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ target: '0xf22da9...::LOFI::LOFI', network: 'mainnet' }),
+  body: JSON.stringify({ target: '${LOFI_COIN_TYPE}', network: 'mainnet' }),
 }).then(r => r.json());
 if (!check.safeToProceed) throw new Error(check.summary);
 

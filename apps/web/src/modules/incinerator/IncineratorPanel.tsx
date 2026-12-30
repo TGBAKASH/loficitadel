@@ -515,6 +515,7 @@ export const IncineratorPanel: React.FC = () => {
                 onClick={() =>
                   setCardModalInput({
                     kind: 'wallet',
+                    network: report.network,
                     target: report.address,
                     label: `${report.address.slice(0, 6)}…${report.address.slice(-4)}`,
                     reclaimableSui: report.reclaimableRebateSui,

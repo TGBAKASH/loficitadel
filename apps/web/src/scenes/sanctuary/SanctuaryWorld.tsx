@@ -153,7 +153,7 @@ export const SanctuaryWorld: React.FC<{
     { id: 'walrus', label: 'Walrus', pos: [7.4 * xScale, isPortrait ? 2.5 : 1.9, 2.2], color: '#38BDF8' },
     { id: 'squad', label: 'Yeti Squad', pos: [isPortrait ? -7.2 * xScale : -4.2, isPortrait ? 2.5 : 2.15, isPortrait ? 2.2 : 3.2], color: '#38BDF8' },
     { id: 'deepbook', label: 'DeepBook', pos: [5.4 * xScale, isPortrait ? 3.2 : 1.9, -6.5], color: '#2DD4BF' },
-    { id: 'shield', label: 'Yeti Shield', pos: [-5.4 * xScale, isPortrait ? 3.2 : 1.9, -6.5], color: '#F59E0B' },
+    { id: 'shield', label: 'Glacier Check', pos: [-5.4 * xScale, isPortrait ? 3.2 : 1.9, -6.5], color: '#F59E0B' },
     { id: 'wellspring', label: 'Wellspring', pos: [0, isPortrait ? 4.3 : 3.35, -8.5], color: '#2DD4BF' },
   ];
 

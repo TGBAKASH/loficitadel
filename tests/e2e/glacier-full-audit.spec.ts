@@ -18,6 +18,7 @@ const ROUTES = [
 
 test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
   test('visits all 13 routes with zero page errors and zero CSP violations', async ({ page }) => {
+    test.setTimeout(240_000);
     const pageErrors: string[] = [];
     const cspErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));

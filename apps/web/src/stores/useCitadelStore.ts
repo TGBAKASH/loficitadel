@@ -161,6 +161,7 @@ export interface CitadelStoreState {
   resolvedQuality: string;
   fps: number;
   p95Ms: number;
+  hasSampledGpuMetrics: boolean;
   muted: boolean;
   audioChannels: { ambience: number; foley: number; alerts: number; arena: number };
   tourActive: boolean;
@@ -381,8 +382,9 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
   walletAddress: null,
   qualityPreset: 'auto',
   resolvedQuality: 'balanced',
-  fps: 60,
-  p95Ms: 16.4,
+  fps: 0,
+  p95Ms: 0,
+  hasSampledGpuMetrics: false,
   muted: acousticDirector.getMixer().masterMuted,
   audioChannels: { ambience: 0.14, foley: 0.52, alerts: 0.62, arena: 0.68 },
   tourActive: false,
@@ -522,7 +524,7 @@ export const useCitadelStore = create<CitadelStoreState>((set, get) => ({
     acousticDirector.playUiClick(cur ? 'soft' : 'confirm');
   },
   setQualityPreset: (qualityPreset) => set({ qualityPreset }),
-  updateGpuMetrics: (resolvedQuality, fps, p95Ms) => set({ resolvedQuality, fps, p95Ms }),
+  updateGpuMetrics: (resolvedQuality, fps, p95Ms) => set({ resolvedQuality, fps, p95Ms, hasSampledGpuMetrics: true }),
   setMuted: (muted) => {
     set({ muted });
     acousticDirector.setMuted(muted);

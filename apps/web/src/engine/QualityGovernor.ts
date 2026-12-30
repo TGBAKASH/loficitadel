@@ -76,6 +76,7 @@ export function detectInitialQualityTier(prefersReducedMotion = false): Resolved
     if (gl) {
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const rendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (/intel.*(uhd|hd\s|iris)|vega\s?[3-8]|swiftshader|llvmpipe|mesa|mali-/i.test(rendererName)) {
         return 'smooth';
       }
@@ -96,8 +97,8 @@ export class QualityGovernor {
   private sampleIndex = 0;
   private sampleCount = 0;
   private framesSinceEval = 0;
-  private p95FrameMs = 16.6;
-  private fpsEstimate = 60;
+  private p95FrameMs = 0;
+  private fpsEstimate = 0;
   private readonly listeners = new Set<QualityListener>();
 
   constructor(initialPreset: QualityPreset = 'auto', prefersReducedMotion = false) {

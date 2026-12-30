@@ -749,17 +749,21 @@ export const CopilotDock: React.FC = () => {
 
                 {entry.followUps.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
-                    {entry.followUps.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => void runPrompt(f)}
-                        className="tabular-mono rounded-[4px] border px-1.5 py-0.5 text-[10px] transition hover:bg-white/5"
-                        style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
-                      >
-                        {f}
-                      </button>
-                    ))}
+                    {entry.followUps.map((f) => {
+                      const chipLabel = f.replace(/(0x[0-9a-fA-F]{6})[0-9a-fA-F]{12,}([0-9a-fA-F]{4})/g, '$1…$2');
+                      return (
+                        <button
+                          key={f}
+                          type="button"
+                          title={f}
+                          onClick={() => void runPrompt(f)}
+                          className="tabular-mono max-w-full truncate rounded-[4px] border px-1.5 py-0.5 text-left text-[10px] transition hover:bg-white/5"
+                          style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}
+                        >
+                          {chipLabel}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </section>

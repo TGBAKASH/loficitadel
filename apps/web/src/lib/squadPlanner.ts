@@ -303,7 +303,7 @@ export function runLocalSquadMission(params: {
     });
 
     recommendedAction = {
-      label: vetoed ? 'Inspect Risk in Yeti Shield' : 'Open Safety Crystal in Walrus',
+      label: vetoed ? 'Inspect Risk in Glacier Check' : 'Open Safety Crystal in Walrus',
       district: vetoed ? 'shield' : 'walrus',
       kind: 'pin_walrus',
     };

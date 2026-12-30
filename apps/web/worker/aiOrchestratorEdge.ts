@@ -724,7 +724,7 @@ export interface InterrogationReport {
   model: string;
   target: string;
   packageId: string;
-  verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR';
+  verdict: 'CLEAN_IMMUTABLE' | 'PRIVILEGED_CAUTION' | 'EXPLOIT_OR_RUG_VECTOR' | 'UNVERIFIED';
   injectionQuarantined: boolean;
   truncated: boolean;
   plainSummary: string;
@@ -757,14 +757,16 @@ export function classifyEvidenceVerdict(ev: LiveCoinEvidence): InterrogationRepo
     ev.unauthedOracleMutatorFns.length > 0 ||
     ev.publicFlashWithoutReceiptFns.length > 0 ||
     ev.unauthedCoinDrainFns.length > 0;
+  if (isSevere) return 'EXPLOIT_OR_RUG_VECTOR';
+  // Fail closed whenever GraphQL returned 0 Move modules (mistyped CA, non-package object, or partial RPC failure)
+  if (ev.sampledModuleCount === 0) return 'UNVERIFIED';
   // Normal lending/vault functions (`vaultAccountingMutatorFns`: borrow/repay/liquidate/harvest/claim)
   // are informational audit surface and DO NOT degrade clean protocols to PRIVILEGED_CAUTION!
   const isCaution =
-    !isSevere &&
-    (ev.hasMutableTreasuryCap ||
-      ev.adminEmergencyWithdrawFns.length > 0 ||
-      ev.mutableGetterFns.length > 0);
-  return isSevere ? 'EXPLOIT_OR_RUG_VECTOR' : isCaution ? 'PRIVILEGED_CAUTION' : 'CLEAN_IMMUTABLE';
+    ev.hasMutableTreasuryCap ||
+    ev.adminEmergencyWithdrawFns.length > 0 ||
+    ev.mutableGetterFns.length > 0;
+  return isCaution ? 'PRIVILEGED_CAUTION' : 'CLEAN_IMMUTABLE';
 }
 
 export async function runContractInterrogation(
@@ -837,13 +839,16 @@ export async function runContractInterrogation(
         .replace(/\bCLEAN_IMMUTABLE\b/g, 'clean and immutable')
         .replace(/\bPRIVILEGED_CAUTION\b/g, 'privileged (use caution)')
         .replace(/\bEXPLOIT_OR_RUG_VECTOR\b/g, 'high-risk')
+        .replace(/\bUNVERIFIED\b/g, 'unverified')
         .trim()
     : '';
   const summaryEchoesDesc =
     ev.description.length > 20 &&
     rawSummary.toLowerCase().includes(sanitizeUntrustedOnchainText(ev.description, 40).toLowerCase().slice(0, 22));
   const plainSummary =
-    rawSummary.length > 10 && !summaryEchoesDesc && !BAD_CITATION_RE.test(rawSummary.slice(0, 8))
+    baseVerdict === 'UNVERIFIED'
+      ? `Unable to verify ${symSafe} on Sui ${network} (contract not found or 0 modules returned). Double-check the address before proceeding.`
+      : rawSummary.length > 10 && !summaryEchoesDesc && !BAD_CITATION_RE.test(rawSummary.slice(0, 8))
       ? rawSummary
       : ev.mystenBlocked
         ? `Blocked: Mysten Labs officially flags ${symSafe} on the Sui wallet blocklist.`
@@ -858,12 +863,17 @@ export async function runContractInterrogation(
   const mitigations =
     Array.isArray(parsed?.mitigations) && parsed.mitigations.length > 0
       ? parsed.mitigations.slice(0, 4).map((m) => sanitizeUntrustedOnchainText(String(m), 160))
-      : [
-          baseVerdict === 'EXPLOIT_OR_RUG_VECTOR'
-            ? 'Avoid buying or signing transactions touching this contract.'
-            : 'Keep slippage tight (<= 0.50%) and verify direct pool cash before buying.',
-          'Simulate every unsigned PTB in Check -> Pre-Sign before approving in your wallet.',
-        ];
+      : baseVerdict === 'UNVERIFIED'
+        ? [
+            `Double-check the contract address on SuiScan (${network}) before interacting.`,
+            'Retry in a moment if the Sui GraphQL endpoint was temporarily unavailable.',
+          ]
+        : [
+            baseVerdict === 'EXPLOIT_OR_RUG_VECTOR'
+              ? 'Avoid buying or signing transactions touching this contract.'
+              : 'Keep slippage tight (<= 0.50%) and verify direct pool cash before buying.',
+            'Simulate every unsigned PTB in Check -> Pre-Sign before approving in your wallet.',
+          ];
 
   return {
     ok: true,
@@ -1055,7 +1065,7 @@ export function createSquadDebateSseStream(
         const ledger = buildEvidenceLedger(ev);
         const verdictClass = classifyEvidenceVerdict(ev);
         const isVeto = verdictClass === 'EXPLOIT_OR_RUG_VECTOR';
-        const isCaution = verdictClass === 'PRIVILEGED_CAUTION';
+        const isCaution = verdictClass === 'PRIVILEGED_CAUTION' || verdictClass === 'UNVERIFIED';
         const verdict: 'SAFE' | 'CAUTION' | 'AVOID' = isVeto ? 'AVOID' : isCaution ? 'CAUTION' : 'SAFE';
 
         send(controller, 'tool', {
@@ -1072,7 +1082,9 @@ export function createSquadDebateSseStream(
         const tSentinel = Date.now();
         const sentinelDefault = isVeto
           ? `Prosecution: ${sym} triggers severe safety flags (Mysten blocklist=${ev.mystenBlocked}, active freeze=${ev.hasActiveDenyCap}, oracle/flash ABI flags=${ev.unauthedOracleMutatorFns.length + ev.publicFlashWithoutReceiptFns.length}). Recommending hard VETO.`
-          : isCaution
+          : verdictClass === 'UNVERIFIED'
+            ? `Prosecution: Unable to verify ${sym} on Sui ${network} (0 modules / no package version returned). Treat as unverified until confirmed on SuiScan.`
+            : isCaution
             ? `Prosecution: ${sym} retains privileged authority (mutable TreasuryCap=${ev.hasMutableTreasuryCap}, admin withdraw=${ev.adminEmergencyWithdrawFns.length}, mutable getters=${ev.mutableGetterFns.length}).`
             : `Prosecution: Zero active freeze/mint caps, zero Mysten blocklist hits, and zero critical Nemo/Typus ABI triggers across ${ev.sampledModuleCount} sampled module(s) of ${sym}.`;
 
@@ -1119,10 +1131,11 @@ export function createSquadDebateSseStream(
         // Stage 3: Liquidity & Router assessment
         const tRouter = Date.now();
         const liqLabel = ev.liquidityUsd !== null ? `$${Math.round(ev.liquidityUsd).toLocaleString()}` : 'unverified';
+        const netLabel = network === 'testnet' ? 'Sui Testnet' : 'Sui Mainnet';
         const routerDefault =
           ev.liquidityUsd !== null && ev.liquidityUsd < 25_000
             ? `Liquidity check: Reported DEX liquidity is thin (${liqLabel}). Large exits may face steep slippage.`
-            : `Liquidity check: ${sym} shows ${liqLabel} reported DEX liquidity on Sui Mainnet; confirm exact sell retention in Markets before sizing up.`;
+            : `Liquidity check: ${sym} shows ${liqLabel} reported DEX liquidity on ${netLabel}; confirm exact sell retention in Markets before sizing up.`;
         const routerPost = {
           id: `sse_router_${tRouter}`,
           stepIndex: 2,
@@ -1233,6 +1246,7 @@ export function createSquadDebateSseStream(
 function buildHighPrideFallbackCard(stats: {
   mode: 'roast' | 'flex';
   kind: 'wallet' | 'coin';
+  network?: 'mainnet' | 'testnet';
   label: string;
   reclaimableSui?: number;
   spamDodged?: number;
@@ -1240,6 +1254,7 @@ function buildHighPrideFallbackCard(stats: {
   verdict?: string;
 }): { archetype: string; tagline: string } {
   const safeLabel = sanitizeUntrustedOnchainText(stats.label, 32);
+  const netLabel = stats.network === 'testnet' ? 'Sui Testnet' : 'Sui Mainnet';
   if (stats.kind === 'wallet') {
     const rent = Number(stats.reclaimableSui ?? 0);
     const spam = Number(stats.spamDodged ?? 0);
@@ -1256,16 +1271,21 @@ function buildHighPrideFallbackCard(stats: {
     }
     return {
       archetype: spam > 0 ? 'Blizzard Survivor' : 'Diamond-Glacier Holder',
-      tagline: `Verified on Sui Mainnet · ${rent.toFixed(4)} SUI reclaimable · ${spam} risky object(s) flagged.`,
+      tagline: `Checked on ${netLabel} · ${rent.toFixed(4)} SUI reclaimable · ${spam} risky object(s) flagged.`,
     };
   }
   const liq = Number(stats.liquidityUsd ?? 0);
+  const isFlagged = stats.verdict === 'AVOID';
+  const isUnverified = stats.verdict === 'UNVERIFIED';
   return {
-    archetype: stats.verdict === 'AVOID' ? 'Thin Ice Warning' : liq >= 250_000 ? 'Deep Glacier Pool' : 'Early-Trail Scout',
-    tagline:
-      stats.mode === 'roast'
-        ? `${safeLabel} checked live: ${stats.verdict ?? 'CHECKED'} posture on $${Math.round(liq).toLocaleString()} pool cash.`
-        : `${safeLabel} live Sui safety & liquidity proof — verified on-chain.`,
+    archetype: isFlagged ? 'Thin Ice Warning' : isUnverified ? 'Unverified Address' : liq >= 250_000 ? 'Deep Glacier Pool' : 'Early-Trail Scout',
+    tagline: isUnverified
+      ? `Unable to verify ${safeLabel} on ${netLabel} — double-check the address before interacting.`
+      : isFlagged
+        ? `${safeLabel} flagged high risk on ${netLabel} ($${Math.round(liq).toLocaleString()} pool cash) — review before interacting.`
+        : stats.mode === 'roast'
+          ? `${safeLabel} checked live: ${stats.verdict ?? 'CHECKED'} posture on $${Math.round(liq).toLocaleString()} pool cash.`
+          : `${safeLabel} live ${netLabel} safety & liquidity check ($${Math.round(liq).toLocaleString()} pool cash).`,
   };
 }
 
@@ -1274,6 +1294,7 @@ export async function runRoastOrFlexCard(
   stats: {
     mode: 'roast' | 'flex';
     kind: 'wallet' | 'coin';
+    network?: 'mainnet' | 'testnet';
     label: string;
     reclaimableSui?: number;
     spamDodged?: number;
@@ -1282,6 +1303,16 @@ export async function runRoastOrFlexCard(
     verdict?: string;
   },
 ): Promise<{ ok: true; provenance: AiProvenance; archetype: string; tagline: string; filtered?: boolean; aiDiag?: string }> {
+  // Never ask the LLM to write a playful/proud "flex" card for a flagged scam or unverified contract address.
+  if (stats.kind === 'coin' && (stats.verdict === 'AVOID' || stats.verdict === 'UNVERIFIED')) {
+    const safe = buildHighPrideFallbackCard(stats);
+    return {
+      ok: true,
+      provenance: 'DETERMINISTIC_FALLBACK',
+      archetype: safe.archetype,
+      tagline: safe.tagline,
+    };
+  }
   const safeLabel = sanitizeUntrustedOnchainText(stats.label, 32);
   const llm = await runEdgeLlm(env, {
     system:

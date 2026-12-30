@@ -217,6 +217,7 @@ export const WellspringPanel: React.FC = () => {
             caption="Solar water wells funded across 5 regions — public treasury receipts on Sui."
             meta="5 ACTIVE REGIONS"
             aspectClass="aspect-[16/9]"
+            priority
             className="max-w-xl"
           />
         </div>

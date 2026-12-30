@@ -25,6 +25,7 @@ const IS_SOFTWARE_GL = (() => {
     if (!gl) return true;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /swiftshader|llvmpipe|mesa/i.test(name);
   } catch {
     return false;

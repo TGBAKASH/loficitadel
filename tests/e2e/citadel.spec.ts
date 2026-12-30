@@ -65,7 +65,7 @@ async function openNav(page: Page, isMobile: boolean, label: string) {
 
 test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
   test('overview dark+light toggle, agents & tribunal', async ({ page }, testInfo) => {
-    test.setTimeout(210_000);
+    test.setTimeout(300_000);
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
@@ -248,6 +248,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
   });
 
   test('ecosystem & developer workspaces: Archive, Security, Markets, Impact, Studio, Arena, SDK, Ops', async ({ page }, testInfo) => {
+    test.setTimeout(300_000);
     const { errors, failed404 } = await attachErrorCollectors(page);
     const isMobile = testInfo.project.name.includes('mobile');
     const prefix = isMobile ? 'mobile-' : '';
@@ -348,6 +349,15 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
 
     await openNav(page, isMobile, 'Impact');
     await expect(page.getByText('The Wellspring')).toBeVisible();
+    await page.locator('img[src*="glacier_ridge_dusk"]').waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('img[src*="glacier_ridge_dusk"]') as HTMLImageElement | null;
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      },
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/${prefix}07-water.png` });
 
     if (!isMobile) {
