@@ -11,7 +11,7 @@
  *   node move/scripts/publish-mainnet.mjs --publish    # Publishes sequentially to active Sui env & writes deployments.json
  */
 
-import { execSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,36 +49,42 @@ function runCmd(args, cwd = REPO_ROOT) {
   return res;
 }
 
+function toSafeMistBigInt(value) {
+  if (value === null || value === undefined) return 0n;
+  const s = String(value).trim();
+  return /^\d+$/.test(s) ? BigInt(s) : 0n;
+}
+
 function parseGasJsonTotalMist(parsed) {
   if (Array.isArray(parsed)) {
-    return parsed.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n);
+    return parsed.reduce((acc, c) => acc + toSafeMistBigInt(c?.mistBalance ?? c?.balance), 0n);
   }
   if (parsed && typeof parsed === 'object') {
-    if (parsed.addressMistBalance !== undefined && parsed.addressMistBalance !== null) {
-      const addrMist = BigInt(parsed.addressMistBalance);
-      const coinMist = Array.isArray(parsed.gasCoins)
-        ? parsed.gasCoins.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n)
-        : 0n;
-      return addrMist + coinMist;
-    }
-    if (Array.isArray(parsed.gasCoins)) {
-      return parsed.gasCoins.reduce((acc, c) => acc + BigInt(c?.mistBalance ?? c?.balance ?? 0), 0n);
-    }
+    const addrMist = toSafeMistBigInt(parsed.addressMistBalance);
+    const coinMist = Array.isArray(parsed.gasCoins)
+      ? parsed.gasCoins.reduce((acc, c) => acc + toSafeMistBigInt(c?.mistBalance ?? c?.balance), 0n)
+      : 0n;
+    return addrMist + coinMist;
   }
   return 0n;
 }
 
+function runTextOrThrow(args) {
+  const res = runCmd(args);
+  if (res.error) throw res.error;
+  if (res.status !== 0) throw new Error((res.stderr || res.stdout || `exit ${res.status}`).trim());
+  return (res.stdout ?? '').trim();
+}
+
 function getActiveEnvAndGas() {
   try {
-    const activeEnv = execSync(`"${SUI_BIN}" client active-env`, { encoding: 'utf8' }).trim();
-    const activeAddress = execSync(`"${SUI_BIN}" client active-address`, { encoding: 'utf8' }).trim();
-    const gasRaw = execSync(`"${SUI_BIN}" client gas --json`, { encoding: 'utf8' });
+    const activeEnv = runTextOrThrow(['client', 'active-env']);
+    const activeAddress = runTextOrThrow(['client', 'active-address']);
+    const gasRaw = runTextOrThrow(['client', 'gas', '--json']);
     const parsedGas = JSON.parse(gasRaw);
     const totalMist = parseGasJsonTotalMist(parsedGas);
     const addressMist =
-      parsedGas && !Array.isArray(parsedGas) && parsedGas.addressMistBalance !== undefined
-        ? BigInt(parsedGas.addressMistBalance)
-        : 0n;
+      parsedGas && !Array.isArray(parsedGas) ? toSafeMistBigInt(parsedGas.addressMistBalance) : 0n;
     const gasCoinCount = Array.isArray(parsedGas)
       ? parsedGas.length
       : Array.isArray(parsedGas?.gasCoins)
