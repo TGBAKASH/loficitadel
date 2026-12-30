@@ -1,3 +1,4 @@
+import { decodePtb, normalizeStructTag, verifyIntent } from '@lofi-citadel/ptb-checker';
 import { normalizeHexAddr, sha256CanonicalHex, verifyPolicyIntegrity } from './policyCompiler.js';
 import type {
   FirewallDecision,
@@ -10,11 +11,19 @@ import type {
 /**
  * Deterministic Fail-Closed Sui PTB Firewall (`ptbFirewall.ts`).
  *
- * Inspects actual structured PTB commands + validator simulation effects against
- * an immutable `IntentPolicy`. Unknown command kinds, unavailable simulations,
- * replayed nonces, expired deadlines, stale market quotes, prompt-injection payloads,
- * or policy-tampering attempts ALWAYS fail closed (`DENY`).
+ * NOTE: `evaluateTribunalFirewall` evaluates an abstract `TribunalPtbSpec` object
+ * (commands + policy + validator simulation effects). When raw unsigned BCS bytes
+ * are available, ALWAYS pass `rawTxBytes` (or call `evaluateRawPtbWithFirewall`) so
+ * `@lofi-citadel/ptb-checker` enforces canonical BCS framing, `0xac` reservation
+ * rejection, and generic-aware struct-tag parsing directly against wire bytes.
  */
+
+function normalizeCoinOrTypeTag(raw: string): string {
+  const norm = normalizeStructTag(raw, { lowercaseIdentifiers: false });
+  if (norm) return norm;
+  // Fallback for already-normalized malformed inputs — never silently accept.
+  return raw.trim();
+}
 
 const PROMPT_INJECTION_RE =
   /(ignore\s+(all\s+)?previous|override\s+policy|system\s+prompt|drain\s+wallet|send\s+everything|tools\/list|call_tool|unlimited\s+approval|durable\s+nonce|[\u200B-\u200F\u202A-\u202E\uFEFF\u{E0000}-\u{E007F}])/iu;
@@ -44,6 +53,8 @@ export function evaluateTribunalFirewall(args: {
   simulation: SimulationEffectSnapshot;
   usedNonces: ReadonlySet<string>;
   nowMs?: number;
+  /** Optional raw unsigned TransactionData::V1 BCS bytes for canonical wire verification. */
+  rawTxBytes?: Uint8Array;
 }): FirewallDecision {
   const { policy, proposal, simulation, usedNonces } = args;
   const nowMs = args.nowMs ?? Date.now();
@@ -217,12 +228,179 @@ export function evaluateTribunalFirewall(args: {
   const allowedPkgs = new Set(policy.allowedPackages);
   const allowedFns = new Set(policy.allowedMoveFunctions);
   const allowedRecips = new Set(policy.allowedRecipients);
-  const allowedCoins = new Set(policy.allowedCoinTypes.map((c) => {
-    const [p, m, s] = c.split('::');
-    return `${normalizeHexAddr(p!)}::${m}::${s}`;
-  }));
+  const allowedCoins = new Set(policy.allowedCoinTypes.map((c) => normalizeCoinOrTypeTag(c)));
   const maxAmt = BigInt(policy.maxAmountMist);
   let totalCommandAmount = 0n;
+
+  // 6b. Canonical raw-BCS wire verification whenever raw bytes are supplied.
+  if (args.rawTxBytes) {
+    const decoded = decodePtb(args.rawTxBytes);
+    if (!decoded.decoded) {
+      push({
+        code: 'UNKNOWN_COMMAND_BLOCKED',
+        severity: 'critical',
+        title: 'Non-Canonical Raw BCS Rejected',
+        detail: decoded.issues.map((i) => i.message).join(' ') || 'Raw bytes failed canonical TransactionData::V1 checks.',
+        expected: 'canonical TransactionData::V1 BCS',
+        observed: `${args.rawTxBytes.byteLength} invalid bytes`,
+      });
+    } else {
+      const proposalHasTransfer = proposal.commands.some((c) => c.kind === 'TransferObjects');
+      const proposalHasCoinOp = proposal.commands.some((c) => c.kind === 'SplitCoins' || c.kind === 'MergeCoins');
+      const verified = verifyIntent(decoded, {
+        kind: 'allowlistedMoveCalls',
+        network: policy.network,
+        sender: policy.userAddress,
+        allowedPackages: policy.allowedPackages,
+        allowedMoveFunctions: policy.allowedMoveFunctions,
+        allowedTypeArgs: policy.allowedCoinTypes,
+        maxGasBudgetMist: BigInt(policy.maxGasBudgetMist),
+        allowTransfers: proposalHasTransfer,
+        allowCoinOps: proposalHasCoinOp,
+      });
+      if (!verified.ok) {
+        for (const issue of verified.issues) {
+          push({
+            code: issue.code === 'PACKAGE_NOT_ALLOWED'
+              ? 'PACKAGE_NOT_ALLOWED'
+              : issue.code === 'FUNCTION_NOT_ALLOWED'
+                ? 'FUNCTION_NOT_ALLOWED'
+                : issue.code === 'TYPE_ARG_NOT_ALLOWED'
+                  ? 'COIN_NOT_ALLOWED'
+                  : issue.code === 'GAS_EXCEEDS_CAP'
+                    ? 'GAS_EXCEEDS_CAP'
+                    : 'UNKNOWN_COMMAND_BLOCKED',
+            severity: 'critical',
+            title: `Raw Wire Violation (${issue.code})`,
+            detail: issue.message,
+            expected: 'policy-compliant canonical wire PTB',
+            observed: issue.node ?? issue.code,
+          });
+        }
+      } else {
+        // Cross-check decoded wire bytes against BOTH `proposal` and `simulation` so
+        // mismatched bytes cannot pass as an unrelated benign allowlisted call!
+        const wireViolationsBefore = violations.length;
+        const wireSender = safeNorm(decoded.sender ?? '');
+        if (!wireSender || !propSender || wireSender !== propSender) {
+          push({
+            code: 'RECIPIENT_NOT_ALLOWED',
+            severity: 'critical',
+            title: 'Raw Wire Sender Mismatch',
+            detail: 'Raw BCS transaction sender does not match proposal sender.',
+            expected: proposal.sender,
+            observed: decoded.sender ?? 'missing',
+          });
+        }
+        const wireGas = parseMist(decoded.gasBudget ?? undefined);
+        if (wireGas === null || (gasBudget !== null && wireGas !== gasBudget)) {
+          push({
+            code: 'GAS_EXCEEDS_CAP',
+            severity: 'critical',
+            title: 'Raw Wire Gas Budget Mismatch',
+            detail: `Raw BCS gas budget (${wireGas ?? 'missing'}) does not match proposal gasBudgetMist (${gasBudget ?? 'invalid'}).`,
+            expected: gasBudget !== null ? String(gasBudget) : 'valid gas budget',
+            observed: wireGas !== null ? String(wireGas) : 'missing',
+          });
+        }
+        if (decoded.commands.length !== proposal.commands.length) {
+          push({
+            code: 'UNKNOWN_COMMAND_BLOCKED',
+            severity: 'critical',
+            title: 'Raw Wire Command Count Mismatch',
+            detail: `Raw BCS contains ${decoded.commands.length} command(s) but proposal declared ${proposal.commands.length}.`,
+            expected: `${proposal.commands.length} commands`,
+            observed: `${decoded.commands.length} commands`,
+          });
+        } else {
+          for (let ci = 0; ci < decoded.commands.length; ci += 1) {
+            const wCmd = decoded.commands[ci]!;
+            const pCmd = proposal.commands[ci]!;
+            if (wCmd.kind !== pCmd.kind) {
+              push({
+                code: 'UNKNOWN_COMMAND_BLOCKED',
+                severity: 'critical',
+                title: 'Raw Wire Command Kind Mismatch',
+                detail: `Command ${ci} in raw BCS is ${wCmd.kind}, proposal declared ${pCmd.kind}.`,
+                expected: pCmd.kind,
+                observed: wCmd.kind,
+                commandIndex: ci,
+              });
+              continue;
+            }
+            if (wCmd.kind === 'MoveCall' && pCmd.kind === 'MoveCall') {
+              const pPkg = safeNorm(pCmd.packageId);
+              const expectedTarget = pPkg ? `${pPkg}::${pCmd.module}::${pCmd.function}` : '';
+              const wireMc = decoded.moveCalls.find((mc) => mc.index === ci);
+              const wPkg = wireMc ? safeNorm(wireMc.packageId) : null;
+              const wireTarget = wireMc && wPkg ? `${wPkg}::${wireMc.module}::${wireMc.function}` : '';
+              if (!expectedTarget || wireTarget !== expectedTarget) {
+                push({
+                  code: 'FUNCTION_NOT_ALLOWED',
+                  severity: 'critical',
+                  title: 'Raw Wire MoveCall Target Mismatch',
+                  detail: `Command ${ci} calls ${wireTarget || 'unknown'}, proposal declared ${expectedTarget || pCmd.function}.`,
+                  expected: expectedTarget || pCmd.function,
+                  observed: wireTarget || 'unknown',
+                  commandIndex: ci,
+                });
+              }
+              if (Array.isArray(pCmd.typeArgs)) {
+                const expectedTypeArgs = pCmd.typeArgs.map((t) => normalizeCoinOrTypeTag(t));
+                const wireTypeArgs = (wireMc?.typeArguments ?? []).map((t) => normalizeCoinOrTypeTag(t));
+                if (
+                  wireTypeArgs.length !== expectedTypeArgs.length ||
+                  expectedTypeArgs.some((t, ti) => wireTypeArgs[ti] !== t)
+                ) {
+                  push({
+                    code: 'COIN_NOT_ALLOWED',
+                    severity: 'critical',
+                    title: 'Raw Wire MoveCall Type Argument Mismatch',
+                    detail: `Command ${ci} typeArgs [${wireTypeArgs.join(', ')}] differ from proposal [${expectedTypeArgs.join(', ')}].`,
+                    expected: expectedTypeArgs.join(', ') || '(none)',
+                    observed: wireTypeArgs.join(', ') || '(none)',
+                    commandIndex: ci,
+                  });
+                }
+              }
+            } else if (wCmd.kind === 'TransferObjects' && pCmd.kind === 'TransferObjects') {
+              const wireXfer = decoded.transfers.find((t) => t.index === ci);
+              const wRecip = wireXfer?.recipient ? safeNorm(wireXfer.recipient) : null;
+              const pRecip = safeNorm(pCmd.recipient);
+              if (!wRecip || !pRecip || wRecip !== pRecip) {
+                push({
+                  code: 'RECIPIENT_NOT_ALLOWED',
+                  severity: 'critical',
+                  title: 'Raw Wire Transfer Recipient Mismatch',
+                  detail: `Command ${ci} transfers to ${wireXfer?.recipient ?? 'unresolved'}, proposal declared ${pCmd.recipient}.`,
+                  expected: pCmd.recipient,
+                  observed: wireXfer?.recipient ?? 'unresolved',
+                  commandIndex: ci,
+                });
+              }
+            }
+          }
+        }
+        // Cross-check simulation gas ceiling & availability
+        if (simulation.available && simulation.success && wireGas !== null) {
+          const simGasCheck = parseMist(simulation.gasUsedMist);
+          if (simGasCheck !== null && simGasCheck > wireGas) {
+            push({
+              code: 'GAS_EXCEEDS_CAP',
+              severity: 'critical',
+              title: 'Simulation Gas Exceeds Raw Wire Budget',
+              detail: `Simulated gas (${simGasCheck}) exceeds raw BCS gas budget (${wireGas}).`,
+              expected: `<= ${wireGas}`,
+              observed: String(simGasCheck),
+            });
+          }
+        }
+        if (violations.length === wireViolationsBefore) {
+          checksPassed.push('Canonical raw-BCS wire bytes verified against proposal & simulation');
+        }
+      }
+    }
+  }
 
   if (proposal.commands.length === 0) {
     push({
@@ -275,9 +453,7 @@ export function evaluateTribunalFirewall(args: {
         });
       }
       if (cmd.coinType) {
-        const [p, m, s] = cmd.coinType.split('::');
-        const np = p ? safeNorm(p) : null;
-        const nCoin = np ? `${np}::${m}::${s}` : cmd.coinType;
+        const nCoin = normalizeCoinOrTypeTag(cmd.coinType);
         if (!allowedCoins.has(nCoin)) {
           push({
             code: 'COIN_NOT_ALLOWED',
@@ -293,9 +469,7 @@ export function evaluateTribunalFirewall(args: {
       if (Array.isArray(cmd.typeArgs)) {
         for (const ta of cmd.typeArgs) {
           if (ta.includes('::')) {
-            const [p, m, s] = ta.split('::');
-            const np = p ? safeNorm(p) : null;
-            const nCoin = np ? `${np}::${m}::${s}` : ta;
+            const nCoin = normalizeCoinOrTypeTag(ta);
             if (!allowedCoins.has(nCoin)) {
               push({
                 code: 'COIN_NOT_ALLOWED',
@@ -396,9 +570,7 @@ export function evaluateTribunalFirewall(args: {
         coinType?: string;
       };
       if (mCmd.coinType) {
-        const [p, m, s] = mCmd.coinType.split('::');
-        const np = p ? safeNorm(p) : null;
-        const nCoin = np ? `${np}::${m}::${s}` : mCmd.coinType;
+        const nCoin = normalizeCoinOrTypeTag(mCmd.coinType);
         if (!allowedCoins.has(nCoin)) {
           push({
             code: 'COIN_NOT_ALLOWED',
@@ -438,9 +610,7 @@ export function evaluateTribunalFirewall(args: {
     if (cmd.kind === 'SplitCoins') {
       const sCoin = (cmd as { coinType?: string }).coinType;
       if (sCoin) {
-        const [p, m, s] = sCoin.split('::');
-        const np = p ? safeNorm(p) : null;
-        const nCoin = np ? `${np}::${m}::${s}` : sCoin;
+        const nCoin = normalizeCoinOrTypeTag(sCoin);
         if (!allowedCoins.has(nCoin)) {
           push({
             code: 'COIN_NOT_ALLOWED',
@@ -500,8 +670,7 @@ export function evaluateTribunalFirewall(args: {
     checksPassed.push('Pre-sign validator simulation succeeded');
     // Check predicted net outflow, allowed coin keys, & recipients touched (fail closed on malformed numbers!)
     for (const [coin, outflowRaw] of Object.entries(simulation.netOutflowMistByCoin)) {
-      const [cp, cm, cs] = coin.split('::');
-      const nCoin = cp && cm && cs ? `${safeNorm(cp) ?? cp}::${cm}::${cs}` : coin;
+      const nCoin = normalizeCoinOrTypeTag(coin);
       if (!allowedCoins.has(nCoin)) {
         push({
           code: 'COIN_NOT_ALLOWED',
@@ -573,4 +742,18 @@ export function evaluateTribunalFirewall(args: {
     checksPassed,
     failClosedTriggered: violations.some((v) => v.code === 'SIMULATION_UNAVAILABLE' || v.code === 'UNKNOWN_COMMAND_BLOCKED' || v.code === 'PARTIAL_WORKFLOW_FAILURE'),
   };
+}
+
+/**
+ * Convenience wrapper enforcing canonical raw-BCS decoding before policy evaluation.
+ */
+export function evaluateRawPtbWithFirewall(args: {
+  rawTxBytes: Uint8Array;
+  policy: IntentPolicy;
+  proposal: TribunalPtbSpec;
+  simulation: SimulationEffectSnapshot;
+  usedNonces: ReadonlySet<string>;
+  nowMs?: number;
+}): FirewallDecision {
+  return evaluateTribunalFirewall(args);
 }

@@ -138,12 +138,33 @@ function parseBigIntSafe(raw: string | undefined): bigint | null {
   }
 }
 
+function absBigInt(val: bigint): bigint {
+  return val < 0n ? -val : val;
+}
+
+function scaledAbsToNumber(absRaw: bigint, decimals: number): number {
+  const scale = 10n ** BigInt(decimals);
+  return Number(absRaw / scale) + Number(absRaw % scale) / Number(scale);
+}
+
+const DUST_MAJOR_RAW_THRESHOLD = 10_000n;
+
 function symbolFromCoinType(coinType: string): string {
   const parts = coinType.split('::');
   return parts[parts.length - 1] ?? 'COIN';
 }
 
-const PRIVILEGED_CAP_RE = /(UpgradeCap|TreasuryCap|DenyCap(V2)?|AdminCap|MintCap|KioskOwnerCap|Publisher)\b/;
+const PRIVILEGED_CAP_RE =
+  /(UpgradeCap|TreasuryCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher)\b/;
+
+const VERIFIED_MAJOR_COIN_KEYS = new Set<string>([
+  '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
+  '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc',
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin',
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep',
+  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal',
+  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi',
+]);
 
 export function decodeDryRunHumanReadable(
   dryRun: DryRunSummary,
@@ -178,9 +199,10 @@ export function decodeDryRunHumanReadable(
     };
   });
 
+  // Fail closed: never pool all owners together when senderAddress is missing/invalid.
   const senderDeltas = normSender
     ? coinDeltas.filter((d) => normalizeSuiAddress(d.owner) === normSender)
-    : coinDeltas;
+    : [];
 
   const netSuiMist = senderDeltas
     .filter((d) => isCanonicalNativeSuiType(d.coinType))
@@ -188,6 +210,9 @@ export function decodeDryRunHumanReadable(
   const netSuiDelta = Number((Number(netSuiMist) / 1e9).toFixed(6));
 
   const plainEnglish: string[] = [];
+  if (!normSender) {
+    plainEnglish.push('Invalid or missing sender wallet address — refusing to aggregate owner deltas.');
+  }
   if (!dryRun.ok) {
     plainEnglish.push(`Transaction reverts on-chain: ${dryRun.error ?? 'simulation_failed'}.`);
   }
@@ -199,7 +224,7 @@ export function decodeDryRunHumanReadable(
       plainEnglish.push(`You receive +${d.formattedAmount.toLocaleString()} ${d.symbol}${approxLabel}.`);
     }
   }
-  if (senderDeltas.length === 0 && dryRun.ok) {
+  if (normSender && senderDeltas.length === 0 && dryRun.ok) {
     plainEnglish.push('No sender balance changes detected (state-only or object operation).');
   }
   plainEnglish.push(`Estimated net gas fee: ${gasSui} SUI (${dryRun.netGasMist} MIST).`);
@@ -217,11 +242,24 @@ export function evaluateTxFirewallPolicy(input: {
   mutatedObjectsCount?: number;
   transferredObjectTypes?: readonly string[];
   resolvedDecimals?: Readonly<Record<string, number>>;
+  usdPricesByCoinType?: Readonly<Record<string, number>>;
+  partialMetadataCount?: number;
 }): FirewallDecision {
   const policy = input.policy ?? DEFAULT_FIREWALL_POLICY;
   const decoded = decodeDryRunHumanReadable(input.dryRun, input.senderAddress, input.resolvedDecimals);
   const triggeredRules: FirewallRuleHit[] = [];
   let riskScore = 0;
+
+  const normSender = normalizeSuiAddress(input.senderAddress);
+  if (!normSender) {
+    riskScore += 90;
+    triggeredRules.push({
+      id: 'invalid-sender',
+      severity: 'deny',
+      title: 'Invalid Sender Address',
+      detail: 'Cannot verify balance ownership without a valid 64-hex Sui sender address (fail-closed).',
+    });
+  }
 
   if (!input.dryRun.ok) {
     riskScore += 75;
@@ -243,10 +281,9 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  const normSender = normalizeSuiAddress(input.senderAddress);
-  const senderDeltas = decoded.coinDeltas.filter(
-    (d) => !normSender || normalizeSuiAddress(d.owner) === normSender,
-  );
+  const senderDeltas = normSender
+    ? decoded.coinDeltas.filter((d) => normalizeSuiAddress(d.owner) === normSender)
+    : [];
   const senderOuts = senderDeltas.filter((d) => d.direction === 'OUT');
   const senderIns = senderDeltas.filter((d) => d.direction === 'IN');
 
@@ -255,11 +292,16 @@ export function evaluateTxFirewallPolicy(input: {
     const derivedRecipients = Array.from(
       new Set(
         decoded.coinDeltas
-          .filter((d) => d.direction === 'IN' && (!normSender || normalizeSuiAddress(d.owner) !== normSender))
+          .filter((d) => d.direction === 'IN' && normSender !== null && normalizeSuiAddress(d.owner) !== normSender)
           .map((d) => d.owner),
       ),
     );
-    const recipientsToCheck = input.actualRecipient ? [input.actualRecipient] : derivedRecipients;
+    const recipientsToCheck = Array.from(
+      new Set([
+        ...(input.actualRecipient ? [input.actualRecipient] : []),
+        ...derivedRecipients,
+      ]),
+    );
     for (const candidateRecipient of recipientsToCheck) {
       const check = detectAddressPoisoning(input.expectedRecipient, candidateRecipient);
       if (check.suspicious) {
@@ -294,32 +336,161 @@ export function evaluateTxFirewallPolicy(input: {
     });
   }
 
-  // Non-SUI outflow visibility & protection (ignore dust bait <= 10,000 raw units so 1 MIST cannot bypass!)
+  // Non-SUI outflow visibility & protection — BOTH require verified major coin AND >10,000 raw units
+  // so neither 1 MIST of native SUI NOR 999,999,999 of a scam bait coin can bypass the outflow guard!
   const nonSuiOuts = senderOuts.filter((d) => !isCanonicalNativeSuiType(d.coinType));
-  const meaningfulSenderIns = senderIns.filter((d) => {
+  const netGasMistParsed = parseBigIntSafe(input.dryRun.netGasMist || '0') ?? 0n;
+  const positiveGasMist = netGasMistParsed > 0n ? netGasMistParsed : 0n;
+  let remainingGasMist = positiveGasMist;
+  const netOutLegs: Array<{ delta: DecodedCoinDelta; rawAbs: bigint; decimals: number; amountAbs: number }> = [];
+  for (const d of senderOuts) {
+    let rawAbs = absBigInt(parseBigIntSafe(d.rawAmount) ?? 0n);
+    if (isCanonicalNativeSuiType(d.coinType) && remainingGasMist > 0n) {
+      const sub = rawAbs < remainingGasMist ? rawAbs : remainingGasMist;
+      rawAbs -= sub;
+      remainingGasMist -= sub;
+    }
+    if (rawAbs > 0n) {
+      const { decimals } = resolveDecimals(d.coinType, input.resolvedDecimals);
+      netOutLegs.push({
+        delta: d,
+        rawAbs,
+        decimals,
+        amountAbs: d.decimalsVerified ? scaledAbsToNumber(rawAbs, decimals) : 0,
+      });
+    }
+  }
+  const verifiedMajorIns = senderIns.filter((d) => {
     const raw = parseBigIntSafe(d.rawAmount) ?? 0n;
-    return raw > 10_000n;
+    return (
+      raw > DUST_MAJOR_RAW_THRESHOLD &&
+      d.decimalsVerified &&
+      VERIFIED_MAJOR_COIN_KEYS.has(canonicalCoinLookupKey(d.coinType))
+    );
   });
-  if (nonSuiOuts.length > 0 && meaningfulSenderIns.length === 0) {
+  const dustMajorIns = senderIns.filter((d) => {
+    const raw = parseBigIntSafe(d.rawAmount) ?? 0n;
+    return (
+      raw > 0n &&
+      raw <= DUST_MAJOR_RAW_THRESHOLD &&
+      d.decimalsVerified &&
+      VERIFIED_MAJOR_COIN_KEYS.has(canonicalCoinLookupKey(d.coinType))
+    );
+  });
+  if (nonSuiOuts.length > 0 && verifiedMajorIns.length === 0) {
     const summary = nonSuiOuts
       .slice(0, 3)
       .map((d) => `${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}`)
       .join(', ');
-    riskScore += 35;
+    const hasBaitReturn = senderIns.some((d) => !verifiedMajorIns.includes(d));
+    riskScore += hasBaitReturn ? 55 : 35;
     triggeredRules.push({
       id: 'non-sui-one-way-outflow',
-      severity: nonSuiOuts.length >= 2 ? 'deny' : 'warn',
-      title: 'One-Way Token Outflow',
-      detail: `Transfers ${summary} out with nothing returning in the same transaction.`,
+      severity: nonSuiOuts.length >= 2 || hasBaitReturn ? 'deny' : 'warn',
+      title: hasBaitReturn ? 'Possible Bait-Token Drain' : 'One-Way Token Outflow',
+      detail: hasBaitReturn
+        ? `Transfers ${summary} out and returns only dust or unverified/non-major token (${senderIns[0]!.symbol}).`
+        : `Transfers ${summary} out with nothing returning in the same transaction.`,
     });
-  } else if (nonSuiOuts.some((d) => !d.decimalsVerified)) {
-    riskScore += 20;
+  } else if (netOutLegs.length > 0 && senderIns.length > 0 && verifiedMajorIns.length === 0) {
+    if (dustMajorIns.length > 0) {
+      riskScore += 75;
+      triggeredRules.push({
+        id: 'bait-return-dust-major',
+        severity: 'deny',
+        title: 'Possible Dust Bait-Token Drain',
+        detail: `Sends native SUI out (beyond gas) and returns only dust ${dustMajorIns[0]!.symbol} (${dustMajorIns[0]!.rawAmount} raw units).`,
+      });
+    } else {
+      riskScore += 25;
+      triggeredRules.push({
+        id: 'unverified-swap-value-ratio',
+        severity: 'warn',
+        title: 'Swap Value Ratio Unverified',
+        detail: `Sends native SUI out (beyond gas) and receives non-major/unverified token (${senderIns[0]!.symbol}) without USD valuation — verify value in your wallet popup.`,
+      });
+    }
+  } else if (netOutLegs.length > 0 && verifiedMajorIns.length > 0) {
+    if (netOutLegs.some((l) => !l.delta.decimalsVerified)) {
+      riskScore += 20;
+      triggeredRules.push({
+        id: 'unverified-decimals',
+        severity: 'warn',
+        title: 'Unverified Token Decimals',
+        detail: 'One or more outgoing tokens lack verified on-chain decimal metadata — double-check raw amount in your wallet.',
+      });
+    }
+    const priceLookup = new Map<string, number>();
+    if (input.usdPricesByCoinType) {
+      for (const [k, v] of Object.entries(input.usdPricesByCoinType)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+          priceLookup.set(canonicalCoinLookupKey(k), v);
+        }
+      }
+    }
+    const allOutsPriced = netOutLegs.every(
+      (l) => l.delta.decimalsVerified && priceLookup.has(canonicalCoinLookupKey(l.delta.coinType)),
+    );
+    const allInsPriced = verifiedMajorIns.every(
+      (d) => d.decimalsVerified && priceLookup.has(canonicalCoinLookupKey(d.coinType)),
+    );
+    if (allOutsPriced && allInsPriced) {
+      const totalOutUsd = netOutLegs.reduce(
+        (acc, l) => acc + l.amountAbs * (priceLookup.get(canonicalCoinLookupKey(l.delta.coinType)) ?? 0),
+        0,
+      );
+      const totalInUsd = verifiedMajorIns.reduce((acc, d) => {
+        const rawAbs = absBigInt(parseBigIntSafe(d.rawAmount) ?? 0n);
+        const { decimals } = resolveDecimals(d.coinType, input.resolvedDecimals);
+        return acc + scaledAbsToNumber(rawAbs, decimals) * (priceLookup.get(canonicalCoinLookupKey(d.coinType)) ?? 0);
+      }, 0);
+      if (totalOutUsd > 0 && totalInUsd < totalOutUsd * 0.85) {
+        const pct = ((totalInUsd / totalOutUsd) * 100).toFixed(2);
+        riskScore += 80;
+        triggeredRules.push({
+          id: 'bait-return-value-loss',
+          severity: 'deny',
+          title: `Unbalanced Swap / Bait Return (${pct}% value returned)`,
+          detail: `Sends ~$${totalOutUsd.toFixed(2)} out and receives only ~$${totalInUsd.toFixed(2)} back.`,
+        });
+      }
+    } else {
+      riskScore += 25;
+      triggeredRules.push({
+        id: 'unverified-swap-value-ratio',
+        severity: 'warn',
+        title: 'Swap Value Ratio Unverified',
+        detail: 'USD pricing missing for one or more legs — verify incoming amount covers outgoing value before signing (guards against dust-major bait drains).',
+      });
+    }
+  }
+
+  if (typeof input.partialMetadataCount === 'number' && input.partialMetadataCount > 0) {
+    riskScore += 15;
     triggeredRules.push({
-      id: 'unverified-decimals',
+      id: 'partial-metadata-inspection',
       severity: 'warn',
-      title: 'Unverified Token Decimals',
-      detail: 'One or more outgoing tokens lack verified on-chain decimal metadata — double-check raw amount in your wallet.',
+      title: 'Partial Coin Metadata Inspection',
+      detail: `${input.partialMetadataCount} additional coin type(s) were not resolved for decimal verification — review wallet popup carefully.`,
     });
+  }
+
+  // Optional raw-unit cap for non-SUI unknown outflows
+  const maxUnknownRaw = parseBigIntSafe(policy.maxUnknownTokenOutflowRaw);
+  if (maxUnknownRaw !== null && maxUnknownRaw >= 0n) {
+    const overCap = nonSuiOuts.find((d) => {
+      const r = parseBigIntSafe(d.rawAmount) ?? 0n;
+      return r < 0n && -r > maxUnknownRaw;
+    });
+    if (overCap) {
+      riskScore += 45;
+      triggeredRules.push({
+        id: 'non-sui-outflow-cap',
+        severity: 'deny',
+        title: 'Token Outflow Exceeds Policy Cap',
+        detail: `Transfers ${overCap.rawAmount} raw ${overCap.symbol}, exceeding cap ${maxUnknownRaw.toString()}.`,
+      });
+    }
   }
 
   // Privileged capability / authority transfer check

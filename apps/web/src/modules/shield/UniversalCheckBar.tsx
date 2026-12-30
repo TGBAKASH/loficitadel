@@ -94,6 +94,7 @@ interface WalletHoldingRow {
   coinType: string;
   symbol: string;
   balanceFormatted: number;
+  decimalsVerified: boolean;
   priceUsd: number;
   valueUsd: number;
   iconUrl?: string;
@@ -260,16 +261,27 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         );
         const market = dexMap.get(lookup);
         const meta = curated ? null : batchMeta.get(lookup) ?? null;
-        const decimals = curated?.decimals ?? meta?.decimals ?? 9;
+        const verifiedDec =
+          curated?.decimals ??
+          (meta &&
+          (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
+          Number.isInteger(meta.decimals) &&
+          meta.decimals >= 0 &&
+          meta.decimals <= 18
+            ? meta.decimals
+            : null);
+        const decimalsVerified = verifiedDec !== null;
+        const decimals = verifiedDec ?? 9;
         const baseSymbol = curated?.symbol ?? market?.symbol ?? meta?.symbol ?? (coinType.split('::')[2] ?? 'COIN').slice(0, 12);
         const bal = Number(rawBal) / 10 ** decimals;
-        const priceUsd = market?.priceUsd ?? 0;
+        const priceUsd = decimalsVerified ? (market?.priceUsd ?? 0) : 0;
         return {
           coinType,
           symbol: baseSymbol,
           balanceFormatted: Number.isFinite(bal) ? bal : 0,
+          decimalsVerified,
           priceUsd,
-          valueUsd: Number.isFinite(bal * priceUsd) ? bal * priceUsd : 0,
+          valueUsd: decimalsVerified && Number.isFinite(bal * priceUsd) ? bal * priceUsd : 0,
           iconUrl: market?.iconUrl ?? meta?.iconUrl ?? undefined,
         };
       });
@@ -459,7 +471,14 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     const suiTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol === 'SUI')!;
     const targetCoinType = result.report.coinType;
     const sym = result.report.metadata?.symbol ?? result.market?.symbol ?? 'TOKEN';
-    const decimals = result.report.metadata?.decimals ?? 9;
+    const decimals = result.report.metadata?.decimals;
+    if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+      setVmDryRun({
+        status: 'VALIDATOR_DRYRUN_BLOCKED',
+        note: 'On-chain token decimals unavailable — refusing to simulate swap output with guessed 9 decimals.',
+      });
+      return;
+    }
     setVmDryRun({ status: 'RUNNING', note: 'Simulating 1 SUI swap PTB on Sui Mainnet validators (0 gas)…' });
     try {
       const compiled = await compileAndSimulateSwapPtb({
@@ -818,7 +837,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             ]
           : [];
         const totalTxns = (mkt?.buys24h ?? 0) + (mkt?.sells24h ?? 0);
-        const buyRatioPct = totalTxns > 0 ? Math.round(((mkt?.buys24h ?? 0) / totalTxns) * 100) : 50;
+        const buyRatioPct = totalTxns > 0 ? Math.round(((mkt?.buys24h ?? 0) / totalTxns) * 100) : null;
 
         const totalDirectCash = directPools?.totalRealQuoteUsd ?? 0;
         const totalDirectPaper = directPools?.totalPaperTokenUsd ?? 0;
@@ -960,9 +979,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   },
                   {
                     label: '24h Buy Pressure',
-                    value: `${buyRatioPct}%`,
-                    tone: buyRatioPct >= 50 ? 'ok' : 'danger',
-                    hint: `${mkt.buys24h} buys / ${mkt.sells24h} sells`,
+                    value: buyRatioPct !== null ? `${buyRatioPct}%` : '—',
+                    tone: buyRatioPct === null ? undefined : buyRatioPct >= 50 ? 'ok' : 'danger',
+                    hint: totalTxns > 0 ? `${mkt.buys24h} buys / ${mkt.sells24h} sells` : 'No 24h trades indexed',
                   },
                 ]}
               />
@@ -1591,11 +1610,18 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   </button>
                   <div className="tabular-mono text-right">
                     <p className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                      {h.decimalsVerified ? '' : '~'}
                       {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 4 })}
                     </p>
-                    {h.valueUsd > 0 && (
-                      <p className="text-[10.5px]" style={{ color: 'var(--ok)' }}>
-                        {formatUsdCompact(h.valueUsd)}
+                    {h.decimalsVerified ? (
+                      h.valueUsd > 0 && (
+                        <p className="text-[10.5px]" style={{ color: 'var(--ok)' }}>
+                          {formatUsdCompact(h.valueUsd)}
+                        </p>
+                      )
+                    ) : (
+                      <p className="text-[10px]" style={{ color: 'var(--warn)' }}>
+                        est. 9 dec · unverified
                       </p>
                     )}
                   </div>

@@ -11,6 +11,7 @@ import {
   analyzeSwapExecutionRisk,
   buildOfficialDexSwapUrl,
   buildOhlcvCandlesFromTrades,
+  compileAndSimulateSwapPtb,
   fetchDeepBookOhlcvLive,
   fetchDeepBookMarketSummariesLive,
   fetchDeepBookOrderUpdatesLive,
@@ -214,7 +215,13 @@ const TokenPickerModal: React.FC<{
     if (/^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(raw)) {
       const sym = (raw.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
       const meta = await getCoinMetadataLive(raw, 'mainnet').catch(() => null);
-      onSelect({ symbol: meta?.symbol ?? sym, coinType: raw, decimals: meta?.decimals ?? 9 });
+      const verified = meta !== null && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed');
+      onSelect({
+        symbol: verified ? (meta.symbol || sym) : sym,
+        coinType: raw,
+        decimals: meta?.decimals ?? 9,
+        ...(verified ? {} : { decimalsUnverified: true }),
+      });
       onClose();
     }
   };
@@ -300,10 +307,15 @@ const TokenPickerModal: React.FC<{
                           const meta = seeded
                             ? null
                             : await getCoinMetadataLive(row.coinType, 'mainnet').catch(() => null);
+                          const verified =
+                            seeded !== undefined ||
+                            row.decimals !== undefined ||
+                            (meta !== null && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed'));
                           onSelect({
-                            symbol: meta?.symbol ?? row.symbol,
+                            symbol: meta && meta.resolvedFrom !== 'fallback' ? (meta.symbol || row.symbol) : row.symbol,
                             coinType: row.coinType,
                             decimals: seeded?.decimals ?? row.decimals ?? meta?.decimals ?? 9,
+                            ...(verified ? {} : { decimalsUnverified: true }),
                           });
                           onClose();
                         })();
@@ -410,6 +422,7 @@ export const DeepBookPanel: React.FC = () => {
   const book = useCitadelStore((s) => s.bookSnapshot);
   const deepbookOrigin = useCitadelStore((s) => s.dataOriginMap.deepbook ?? 'LOCAL_SANDBOX');
   const setBookSnapshotDirect = useCitadelStore((s) => s.setBookSnapshotDirect);
+  const openTxProposal = useCitadelStore((s) => s.openTxProposal);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [tab, setTab] = React.useState<'router' | 'canyon' | 'liquidation' | 'yield'>('router');
@@ -695,8 +708,14 @@ export const DeepBookPanel: React.FC = () => {
         void getCoinMetadataLive(targetCoin, 'mainnet')
           .catch(() => null)
           .then((meta) => {
-            const sym = meta?.symbol ?? (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
-            const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
+            const verified = meta !== null && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed');
+            const sym = verified ? (meta.symbol || (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10)) : (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
+            const customTok: DexTokenSpec = {
+              symbol: sym,
+              coinType: targetCoin,
+              decimals: meta?.decimals ?? 9,
+              ...(verified ? {} : { decimalsUnverified: true }),
+            };
             setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
             setToToken(customTok);
             void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraftRef.current);
@@ -733,8 +752,14 @@ export const DeepBookPanel: React.FC = () => {
         void getCoinMetadataLive(targetCoin, 'mainnet')
           .catch(() => null)
           .then((meta) => {
-            const sym = meta?.symbol ?? (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
-            const customTok: DexTokenSpec = { symbol: sym, coinType: targetCoin, decimals: meta?.decimals ?? 9 };
+            const verified = meta !== null && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed');
+            const sym = verified ? (meta.symbol || (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10)) : (targetCoin.split('::')[2] ?? 'COIN').toUpperCase().slice(0, 10);
+            const customTok: DexTokenSpec = {
+              symbol: sym,
+              coinType: targetCoin,
+              decimals: meta?.decimals ?? 9,
+              ...(verified ? {} : { decimalsUnverified: true }),
+            };
             setFromToken(SUPPORTED_SWAP_TOKENS[0]!);
             setToToken(customTok);
             void runLiveMultiDex(SUPPORTED_SWAP_TOKENS[0]!, customTok, amountDraftRef.current);
@@ -903,7 +928,9 @@ export const DeepBookPanel: React.FC = () => {
               >
                 <span className="tabular-mono truncate text-sm font-medium" style={{ color: liveRoute?.bestAmountOut ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                   {liveRoute?.bestAmountOut
-                    ? liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })
+                    ? liveRoute.bestAmountOut < 0.01
+                      ? liveRoute.bestAmountOut.toPrecision(4)
+                      : liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })
                     : routingBusy ? 'Quoting…' : '—'}
                 </span>
                 <button
@@ -1073,27 +1100,122 @@ export const DeepBookPanel: React.FC = () => {
                         Best Live Quote · {bestQuote?.venueLabel ?? liveRoute.bestVenue}
                       </div>
                       <div className="tabular-mono text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {amountDraft} {fromToken.symbol} → {liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol}
+                        {amountDraft} {fromToken.symbol} →{' '}
+                        {liveRoute.bestAmountOut > 0 && liveRoute.bestAmountOut < 0.01
+                          ? liveRoute.bestAmountOut.toPrecision(4)
+                          : liveRoute.bestAmountOut.toLocaleString(undefined, { maximumFractionDigits: 4 })}{' '}
+                        {toToken.symbol}
                       </div>
                       <div className="tabular-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                         <span>{advisor.headline}</span>
                         <span>Use {(advisor.recommendedSlippageBps / 100).toFixed(2)}% slippage</span>
                         {savingsOut > 0 && (
                           <span style={{ color: 'var(--ok)' }}>
-                            +{savingsOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol} vs worst quote
+                            +{savingsOut < 0.01 ? savingsOut.toPrecision(4) : savingsOut.toLocaleString(undefined, { maximumFractionDigits: 4 })} {toToken.symbol} vs worst quote
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <a
-                      href={bestLink.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-4 text-[12px] font-semibold"
-                    >
-                      Trade on {bestLink.label} <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const amtNum = Number(amountDraft);
+                          if (!Number.isFinite(amtNum) || amtNum <= 0) {
+                            pushToast({ tone: 'warning', title: 'Invalid Amount', message: 'Enter a positive swap amount.' });
+                            return;
+                          }
+                          const isQuoteFresh = Date.now() - liveRoute.queriedAtMs <= 30_000;
+                          const freshPreferredQuote = bestQuote
+                            ? isQuoteFresh
+                              ? bestQuote
+                              : { ...bestQuote, rawAftermathRoute: undefined }
+                            : undefined;
+                          const formattedEstOut =
+                            liveRoute.bestAmountOut > 0 && liveRoute.bestAmountOut < 0.01
+                              ? liveRoute.bestAmountOut.toPrecision(4)
+                              : liveRoute.bestAmountOut.toFixed(4);
+                          openTxProposal({
+                            id: `swap_${fromToken.symbol}_${toToken.symbol}_${Date.now()}`,
+                            title: `Swap ${amountDraft} ${fromToken.symbol} → ${toToken.symbol}`,
+                            subtitle: `0% GLACIER fee · Hardened router PTB (${bestQuote?.venueLabel ?? liveRoute.bestVenue}) verified via canonical BCS + simulator`,
+                            kind: 'swap',
+                            network: 'mainnet',
+                            metadataSummary: {
+                              Input: `${amountDraft} ${fromToken.symbol}`,
+                              'Est. Out': `${formattedEstOut} ${toToken.symbol}`,
+                              'Max Slippage': `${(advisor.recommendedSlippageBps / 100).toFixed(2)}%`,
+                              'Platform Fee': '0% (default)',
+                            },
+                            buildTx: async (senderAddress) => {
+                              const compiled = await compileAndSimulateSwapPtb({
+                                walletAddress: senderAddress,
+                                from: fromToken,
+                                to: toToken,
+                                amountIn: amtNum,
+                                slippageBps: advisor.recommendedSlippageBps,
+                                preferredQuote: freshPreferredQuote,
+                                waterSplitBps: 0,
+                              });
+                              if (!compiled.ok || !compiled.tx) {
+                                throw new Error(
+                                  compiled.simulationError ??
+                                    compiled.error ??
+                                    'Swap PTB failed canonical verification or dry-run.',
+                                );
+                              }
+                              return compiled.tx;
+                            },
+                            buildTxWithDryRun: async (senderAddress) => {
+                              const compiled = await compileAndSimulateSwapPtb({
+                                walletAddress: senderAddress,
+                                from: fromToken,
+                                to: toToken,
+                                amountIn: amtNum,
+                                slippageBps: advisor.recommendedSlippageBps,
+                                preferredQuote: freshPreferredQuote,
+                                waterSplitBps: 0,
+                              });
+                              if (!compiled.ok || !compiled.tx) {
+                                throw new Error(
+                                  compiled.simulationError ??
+                                    compiled.error ??
+                                    'Swap PTB failed canonical verification or dry-run.',
+                                );
+                              }
+                              return {
+                                tx: compiled.tx,
+                                dryRun: {
+                                  ok: compiled.simulatedSuccess,
+                                  network: 'mainnet',
+                                  txBytesB64: compiled.txBytesB64,
+                                  txBytesSha256: '',
+                                  senderAddress,
+                                  gasComputationMist: compiled.computationCostMist,
+                                  gasStorageMist: compiled.storageCostMist,
+                                  netGasMist: compiled.netGasMist,
+                                  balanceChanges: compiled.balanceChanges,
+                                  ...(compiled.objectTypes ? { objectTypes: compiled.objectTypes } : {}),
+                                  error: compiled.simulationError,
+                                },
+                              };
+                            },
+                          });
+                        }}
+                        className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[12px] font-semibold"
+                      >
+                        Build &amp; Dry-Run Swap (0% fee)
+                      </button>
+                      <a
+                        href={bestLink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium"
+                      >
+                        Open {bestLink.label} <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">

@@ -66,11 +66,16 @@ export async function resolveSwapTokenSpec(spec: DexTokenSpec): Promise<DexToken
     return spec;
   }
   const meta = await getCoinMetadataLive(spec.coinType, 'mainnet');
+  const verified =
+    (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
+    Number.isInteger(meta.decimals) &&
+    meta.decimals >= 0 &&
+    meta.decimals <= 18;
   return {
     ...spec,
-    symbol: meta.symbol || spec.symbol,
+    symbol: verified ? (meta.symbol || spec.symbol) : spec.symbol,
     decimals: meta.decimals,
-    decimalsUnverified: false,
+    decimalsUnverified: !verified,
   };
 }
 
@@ -157,7 +162,7 @@ export interface LiveDexQuote {
 export interface MultiDexComparisonResult {
   readonly ok: boolean;
   readonly live: boolean;
-  readonly dataOrigin: 'LIVE_MAINNET' | 'LOCAL_SANDBOX';
+  readonly dataOrigin: 'LIVE_MAINNET' | 'UNAVAILABLE';
   readonly from: DexTokenSpec;
   readonly to: DexTokenSpec;
   readonly amountIn: number;
@@ -489,7 +494,7 @@ export function rankMultiDexQuotes(params: {
   return {
     ok: okQuotes.length > 0,
     live: okQuotes.length > 0,
-    dataOrigin: okQuotes.length > 0 ? 'LIVE_MAINNET' : 'LOCAL_SANDBOX',
+    dataOrigin: okQuotes.length > 0 ? 'LIVE_MAINNET' : 'UNAVAILABLE',
     from: params.from,
     to: params.to,
     amountIn: params.amountIn,
@@ -567,6 +572,8 @@ async function resolveDeepBookV3PoolForPair(
 const quoteCache = new Map<string, { at: number; result: MultiDexComparisonResult }>();
 const QUOTE_CACHE_TTL_MS = 15_000;
 
+const MAX_QUOTE_RESPONSE_BYTES = 2 * 1024 * 1024;
+
 async function fetchJsonTimeout(
   url: string,
   init: RequestInit,
@@ -581,9 +588,43 @@ async function fetchJsonTimeout(
     else userSignal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, redirect: 'error', signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const declaredLen = Number(res.headers.get('content-length') ?? '0');
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_QUOTE_RESPONSE_BYTES) {
+      throw new Error('Upstream quote payload exceeded safety cap.');
+    }
+    if (!res.body) {
+      const text = await res.text();
+      if (new TextEncoder().encode(text).byteLength > MAX_QUOTE_RESPONSE_BYTES) {
+        throw new Error('Upstream quote payload exceeded safety cap.');
+      }
+      return JSON.parse(text);
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_QUOTE_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new Error('Upstream quote payload exceeded safety cap.');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(merged));
   } catch (err) {
     if (controller.signal.aborted) {
       const reason = controller.signal.reason;
@@ -614,6 +655,15 @@ export async function fetchMultiDexRoutesLive(params: {
     resolveSwapTokenSpec(params.from),
     resolveSwapTokenSpec(params.to),
   ]);
+  if (resolvedFrom.decimalsUnverified || resolvedTo.decimalsUnverified) {
+    return rankMultiDexQuotes({
+      from: resolvedFrom,
+      to: resolvedTo,
+      amountIn: params.amountIn,
+      amountInRaw: 0n,
+      quotes: [],
+    });
+  }
   const amountInRaw = toRawUnits(params.amountIn, resolvedFrom.decimals);
   const timeoutMs = params.timeoutMs ?? 9000;
   const aftermathTimeoutMs = Math.min(timeoutMs, 4500);

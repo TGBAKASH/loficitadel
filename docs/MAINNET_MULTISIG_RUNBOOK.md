@@ -34,9 +34,12 @@ After publishing:
 4. Monitor `AuditReceiptAnchoredEvent`, `RegistryPauseEvent`, and `RegistryMigratedEvent` continuously.
 5. Update `MAINNET_PROOF_REGISTRY` inside `packages/sui-engine/src/proofs/mainnetProofRegistry.ts`.
 
-## 5. Incident Response & Emergency Pause
-- Either the `VaultOwner` **or** the separate `guardian` wallet can call `pause_vault()` or `revoke_vault()` immediately.
-- Global `GuardRegistry` pause requires 2-of-3 `AdminCap` multisig approval (`set_registry_paused`).
+## 5. Incident Response & Emergency Pause (v2 Capability Model)
+- Either the **`VaultOwnerCap`** holder (`pause_vault_by_owner` / `revoke_vault`) **or** the active epoch-matched **`GuardianCap`** holder (`pause_vault` / `revoke_vault_by_guardian`) can halt a vault immediately.
+- Note: `revoke_vault_by_guardian` is **permanent**; if a guardian is compromised or decommissioned, strip/rotate it immediately with `rotate_guardian` or `remove_guardian` (epoch bump invalidates old caps without possessing them).
+- Compromised scoped **`AgentCap`**s are revoked strictly by `ID` via `revoke_agent` (no need to possess the stolen cap).
+- `CustodyVault<T>::owner_emergency_withdraw` remains usable even when the linked `GuardVault` is paused, revoked, or on an older version.
+- Global `GuardRegistry` pause (`set_registry_paused`) and migration (`migrate_registry`, bounded to `<= CURRENT_VERSION`) require 2-of-3 `AdminCap` multisig approval.
 - Follow [SECURITY.md](../SECURITY.md) for coordinated advisories and HackenProof triage.
 
 ## 6. Optional Free-Tier Cloudflare KV + 15-Minute OI History Cron

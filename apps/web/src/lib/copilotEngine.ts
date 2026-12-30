@@ -3,6 +3,7 @@ import { sha256Hex } from '@lofi-citadel/math-physics';
 import {
   SUPPORTED_SWAP_TOKENS,
   formatUsdCompact,
+  getCoinMetadataLive,
   inspectMoveBytecodeLive,
   inspectUpgradeCapAndVersionsLive,
   isLikelyTxDigest,
@@ -479,6 +480,7 @@ async function resolveDexToken(symbolOrQuery: string, signal?: AbortSignal): Pro
     symbol: top.baseSymbol.toUpperCase(),
     coinType: top.baseAddress,
     decimals: 9,
+    decimalsUnverified: true,
   };
 }
 
@@ -1352,18 +1354,56 @@ export async function executeBotIntent(
     if (intent.kind === 'holders') {
       const t0 = startStep('holders', `Sample holders & LP (${intent.target})`);
       const tok = await resolveDexToken(intent.target, options?.signal);
-      const coinType = tok?.coinType ?? (intent.target.includes('::') ? intent.target : '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI');
+      const coinType = tok?.coinType ?? (intent.target.includes('::') ? intent.target : null);
+      if (!coinType) {
+        endStep('holders', t0, 'error', 'Not found');
+        return {
+          intent,
+          card: {
+            kind: 'text',
+            provenance: 'LIVE',
+            text: `No Sui coin found for "${intent.target}". Paste a full 0x...::module::COIN address instead of guessing.`,
+          },
+          steps,
+          followUps: ['/holders LOFI', '/check LOFI'],
+        };
+      }
+      const knownTok = findKnownToken(coinType);
+      const liveMeta = knownTok ? null : await getCoinMetadataLive(coinType, intent.network).catch(() => null);
+      const verifiedMeta =
+        liveMeta &&
+        (liveMeta.resolvedFrom === 'graphql_live' || liveMeta.resolvedFrom === 'seed') &&
+        Number.isInteger(liveMeta.decimals) &&
+        liveMeta.decimals >= 0 &&
+        liveMeta.decimals <= 18
+          ? liveMeta
+          : null;
+      const resolvedDecimals = knownTok?.decimals ?? verifiedMeta?.decimals ?? null;
+      if (resolvedDecimals === null) {
+        endStep('holders', t0, 'error', 'Metadata unavailable');
+        return {
+          intent,
+          card: {
+            kind: 'text',
+            provenance: 'LIVE',
+            text: `Live on-chain coin metadata (decimals) could not be verified for ${coinType} on ${intent.network}. Refusing to guess 9 decimals — retry when Sui GraphQL responds.`,
+          },
+          steps,
+          followUps: [`/check ${coinType}`, `/bytecode ${coinType}`],
+        };
+      }
+      const displaySymbol = knownTok?.symbol ?? verifiedMeta?.symbol ?? tok?.symbol ?? 'COIN';
       const report = await inspectHoldersAndLpDirect({
         coinType,
-        decimals: tok?.decimals ?? 9,
+        decimals: resolvedDecimals,
         network: intent.network,
       });
       endStep('holders', t0, report.live ? 'done' : 'error', `${report.sampledNonZeroHolders} sampled`);
       return {
         intent,
-        card: { kind: 'holders_report', provenance: report.live ? 'LIVE' : 'DEMO', symbol: tok?.symbol ?? 'COIN', report },
+        card: { kind: 'holders_report', provenance: report.live ? 'LIVE' : 'DEMO', symbol: displaySymbol, report },
         steps,
-        followUps: [`/check ${tok?.symbol ?? coinType}`, `/bytecode ${coinType}`],
+        followUps: [`/check ${knownTok?.symbol ?? coinType}`, `/bytecode ${coinType}`],
       };
     }
 
@@ -1569,9 +1609,11 @@ export async function executeBotIntent(
       ? 'Move package (no coin supply)'
       : !rep.capQueryOk
         ? 'Supply lock unverified'
-        : !tCap || tCap.ownerKind === 'Immutable'
-          ? 'Fixed supply (mint locked)'
-          : `Mintable (${tCap.ownerKind})`;
+        : !tCap
+          ? 'No top-level TreasuryCap (verify wrapped supply)'
+          : tCap.ownerKind === 'Immutable' || tCap.wrappedImmutableBurnOnly
+            ? 'Fixed supply (mint locked)'
+            : `Mintable (${tCap.ownerKind})`;
     const freezeLine = !dCap || dCap.ownerKind === 'Immutable' ? 'No freeze authority' : `Active ${dCap.capType}`;
     const exitLine = rep.honeypot.tested
       ? `${rep.honeypot.verdict === 'TRADEABLE' ? 'Tradeable' : rep.honeypot.verdict.replace('_', ' ')} · ${rep.honeypot.retentionPct}% exit`
@@ -1609,7 +1651,13 @@ export async function executeBotIntent(
   if (!options?.forceRefresh) inFlight.set(cacheKey, promised);
   try {
     const out = await promised;
-    resultCache.set(cacheKey, { at: Date.now(), result: out });
+    const shouldCache =
+      out.card.kind !== 'text' &&
+      out.card.provenance !== 'DEMO' &&
+      !out.steps.some((s) => s.state === 'error');
+    if (shouldCache) {
+      resultCache.set(cacheKey, { at: Date.now(), result: out });
+    }
     return out;
   } finally {
     inFlight.delete(cacheKey);

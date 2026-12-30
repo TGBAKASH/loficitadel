@@ -64,6 +64,7 @@ export const AmmCoinDepthPanel: React.FC<{
     poolCount: number;
     quoteCashUsd: number;
   } | null>(null);
+  const [directVaultStatus, setDirectVaultStatus] = React.useState<'checking' | 'ready' | 'unverified_decimals' | 'unavailable'>('checking');
   const seqRef = React.useRef(0);
 
   const loadOhlcv = React.useCallback(async (poolAddr: string, coinType: string, tf: CandleInterval, seq: number) => {
@@ -130,21 +131,34 @@ export const AmmCoinDepthPanel: React.FC<{
     setTiers([]);
     setTrades([]);
     setDirectVaultSummary(null);
+    setDirectVaultStatus('checking');
     try {
       const suiTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol === 'SUI')!;
       const usdcTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol === 'USDC')!;
       const isSui = coin.symbol.toUpperCase() === 'SUI';
       const quoteTok = isSui ? usdcTok : suiTok;
 
+      const needsMeta = !coin.decimals || Boolean(coin.decimalsUnverified);
       const [dexInfo, suiPxRes, meta] = await Promise.all([
         fetchDexScreenerTokenDirect(coin.coinType).catch(() => null),
         fetchLiveSuiUsdPrice().catch(() => ({ live: false, price: 0 })),
-        coin.decimals ? Promise.resolve(null) : getCoinMetadataLive(coin.coinType, 'mainnet').catch(() => null),
+        needsMeta ? getCoinMetadataLive(coin.coinType, 'mainnet').catch(() => null) : Promise.resolve(null),
       ]);
       if (seqRef.current !== seq) return;
 
-      const resolvedDecimals = coin.decimals ?? meta?.decimals ?? 9;
-      const baseTok: DexTokenSpec = { ...coin, decimals: resolvedDecimals };
+      const metaVerified =
+        meta !== null &&
+        (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
+        Number.isInteger(meta.decimals) &&
+        meta.decimals >= 0 &&
+        meta.decimals <= 18;
+      const decimalsVerified = !needsMeta || metaVerified;
+      const resolvedDecimals = !needsMeta ? coin.decimals : metaVerified ? meta.decimals : 9;
+      const baseTok: DexTokenSpec = {
+        ...coin,
+        decimals: resolvedDecimals,
+        ...(decimalsVerified ? {} : { decimalsUnverified: true }),
+      };
       const px = dexInfo?.priceUsd ?? 0;
       const quoteUsd = isSui ? 1 : suiPxRes.price > 0 ? suiPxRes.price : 0;
       const resolvedPool = poolAddressHint || dexInfo?.pools?.[0]?.pairAddress || '';
@@ -155,8 +169,10 @@ export const AmmCoinDepthPanel: React.FC<{
 
       void loadOhlcv(resolvedPool, coin.coinType, tf, seq);
 
-      // Direct Sui GraphQL Pool Vault X-Ray (real withdrawable quote cash!)
-      if (quoteUsd > 0) {
+      // Direct Sui GraphQL Pool Vault X-Ray (only when token decimals are verified)
+      if (!decimalsVerified) {
+        setDirectVaultStatus('unverified_decimals');
+      } else if (quoteUsd > 0) {
         void inspectDirectPoolsDirect({
           coinType: coin.coinType,
           decimals: resolvedDecimals,
@@ -164,13 +180,22 @@ export const AmmCoinDepthPanel: React.FC<{
           network: 'mainnet',
         })
           .then((rep) => {
-            if (seqRef.current !== seq || !rep || !rep.live) return;
+            if (seqRef.current !== seq) return;
+            if (!rep || !rep.live) {
+              setDirectVaultStatus('unavailable');
+              return;
+            }
             setDirectVaultSummary({
               poolCount: rep.pools.length,
               quoteCashUsd: rep.totalRealQuoteUsd,
             });
+            setDirectVaultStatus('ready');
           })
-          .catch(() => {});
+          .catch(() => {
+            if (seqRef.current === seq) setDirectVaultStatus('unavailable');
+          });
+      } else {
+        setDirectVaultStatus('unavailable');
       }
 
       // Worker-cached executed trade tape (with direct fallback)
@@ -329,7 +354,13 @@ export const AmmCoinDepthPanel: React.FC<{
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>
           <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Direct Quote Cash</span>
           <strong className="tabular-mono text-sm" style={{ color: 'var(--accent)' }}>
-            {directVaultSummary ? formatUsdCompact(directVaultSummary.quoteCashUsd) : 'Checking…'}
+            {directVaultSummary
+              ? formatUsdCompact(directVaultSummary.quoteCashUsd)
+              : directVaultStatus === 'unverified_decimals'
+                ? 'Unverified dec.'
+                : directVaultStatus === 'unavailable'
+                  ? '—'
+                  : 'Checking…'}
           </strong>
         </div>
         <div className="rounded-lg p-3" style={{ background: 'var(--bg)', border: '1px solid var(--line)' }}>

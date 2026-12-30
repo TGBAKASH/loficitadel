@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bcs } from '@mysten/sui/bcs';
 import { Transaction } from '@mysten/sui/transactions';
+import { toBase58 } from '@mysten/sui/utils';
 import {
   DEEP_MAINNET_TYPE,
   LOFI_COIN_TYPE,
@@ -194,9 +196,41 @@ describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
     expect(buildSpy).not.toHaveBeenCalled();
   });
 
+  const buildCanonicalMockSwapBytes = () => {
+    const digest = toBase58(new Uint8Array(32).fill(5));
+    return bcs.TransactionData.serialize({
+      V1: {
+        sender: wallet,
+        expiration: { Epoch: 500 },
+        gasData: {
+          owner: wallet,
+          payment: [{ objectId: '0x' + '44'.repeat(32), version: '1', digest }],
+          price: '1000',
+          budget: '10000000',
+        },
+        kind: {
+          ProgrammableTransaction: {
+            inputs: [],
+            commands: [
+              {
+                MoveCall: {
+                  package: '0x' + '55'.repeat(32),
+                  module: 'pool',
+                  function: 'swap_exact_base_for_quote',
+                  typeArguments: [suiToken.coinType, usdcToken.coinType],
+                  arguments: [],
+                },
+              },
+            ],
+          },
+        },
+      },
+    }).toBytes();
+  };
+
   it('rejects a whitelisted deepbook_v3_direct swap on 0-fill even if simulateTransaction succeeds', async () => {
     mockWhitelistClient(true);
-    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(buildCanonicalMockSwapBytes());
     vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
       success: true,
       gasComputationMist: '1000',
@@ -217,12 +251,12 @@ describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
 
     expect(res.simulatedSuccess).toBe(true);
     expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/below minimum acceptable output/i);
+    expect(res.error).toMatch(/below minimum acceptable/i);
   });
 
   it('rejects a whitelisted deepbook_v3_direct swap when output delta is below minOutRaw', async () => {
     mockWhitelistClient(true);
-    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(buildCanonicalMockSwapBytes());
     vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
       success: true,
       gasComputationMist: '1000',
@@ -242,12 +276,12 @@ describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
     });
 
     expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/below minimum acceptable output/i);
+    expect(res.error).toMatch(/below minimum acceptable/i);
   });
 
   it('accepts a whitelisted deepbook_v3_direct swap when output delta meets minOutRaw', async () => {
     mockWhitelistClient(true);
-    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(buildCanonicalMockSwapBytes());
     vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
       success: true,
       gasComputationMist: '1000',
@@ -297,7 +331,7 @@ describe('deepbook_v3_direct whitelist & non-zero fill guards', () => {
 
   it('never inflates effectiveAmount above amountIn on dust SUI swaps with waterSplitBps > 0', async () => {
     mockWhitelistClient(true);
-    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1, 2, 3]));
+    vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(buildCanonicalMockSwapBytes());
     vi.spyOn(sharedSuiTransport, 'simulateRawTransaction').mockResolvedValue({
       success: true,
       gasComputationMist: '1000',

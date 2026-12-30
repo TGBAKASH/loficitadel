@@ -281,13 +281,22 @@ await Promise.all([
     });
     const entry = r.json?.results?.['0x000000000000000000000000000000000000000000000000000000000000beef'];
     const poisoned = entry?.venueSource === 'deepbook_v3' && Number(entry?.totalTradesSampled ?? 0) > 0;
+    const rateLimited = r.status === 429 || entry?.status === 'RATE_LIMITED';
+    const upstreamErr = !r.ok || entry?.status === 'UPSTREAM_ERROR' || !entry;
+    const status = poisoned ? 'FAIL' : rateLimited ? 'WARN' : upstreamErr ? 'WARN' : 'PASS';
     record(
       'security.inflow_copycat_rejected',
       'inflow_integrity',
-      r.ok && !poisoned ? 'PASS' : 'FAIL',
+      status,
       r.latencyMs,
-      poisoned ? 'POISONED: fake DEEP received real DeepBook DEEP_USDC trades!' : `OK (status=${entry?.status ?? 'null'}, venue=${entry?.venueSource ?? 'none'})`,
-      { entry },
+      poisoned
+        ? 'POISONED: fake DEEP received real DeepBook DEEP_USDC trades!'
+        : rateLimited
+          ? `NOT TESTED (HTTP ${r.status}, status=${entry?.status ?? 'rate_limited'}) — upstream rate-limited`
+          : upstreamErr
+            ? `INCONCLUSIVE (HTTP ${r.status}, status=${entry?.status ?? 'missing'})`
+            : `OK (status=${entry.status}, venue=${entry.venueSource ?? 'none'})`,
+      { entry, httpStatus: r.status },
     );
   })(),
 

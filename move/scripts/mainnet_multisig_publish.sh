@@ -9,6 +9,10 @@ set -euo pipefail
 
 PKG_DIR="move/glacier_guard"
 : "${MULTISIG_ADDR:?Set MULTISIG_ADDR to your verified 2-of-3 hardware Sui multisig address}"
+if [[ ! "${MULTISIG_ADDR}" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
+  echo "ERROR: MULTISIG_ADDR must be a full 64-hex Sui address (0x followed by 64 hex chars), got '${MULTISIG_ADDR}'."
+  exit 1
+fi
 
 echo "1) Verifying pinned Sui CLI version & active environment..."
 sui --version

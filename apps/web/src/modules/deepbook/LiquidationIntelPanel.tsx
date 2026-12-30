@@ -58,8 +58,8 @@ export const LiquidationIntelPanel: React.FC = () => {
     symbol: string;
     indexPrice: number;
     openInterestUsd: number;
-    fundingPctHr: number;
-    fundingHours: number;
+    fundingPctHr: number | null;
+    fundingHours: number | null;
     maxLeverage: number;
     maintMarginPct: number;
   }>>([]);
@@ -275,13 +275,23 @@ export const LiquidationIntelPanel: React.FC = () => {
             const oiBase = Number(rawM.marketState?.openInterest ?? 0) || 0;
             const initMargin = Number(rawM.marketParams?.marginRatioInitial ?? 0) || 0;
             const maintMargin = Number(rawM.marketParams?.marginRatioMaintenance ?? 0) || 0;
-            const freqMs = Number(String(rawM.marketParams?.fundingFrequencyMs ?? '3600000').replace(/n$/i, '')) || 3_600_000;
-            const fundingHours = Math.max(0.25, freqMs / 3_600_000);
+            const rawFreq = rawM.marketParams?.fundingFrequencyMs;
+            const parsedFreqMs =
+              rawFreq !== undefined && rawFreq !== null
+                ? Number(String(rawFreq).replace(/n$/i, ''))
+                : Number.NaN;
+            const hasValidFreq = Number.isFinite(parsedFreqMs) && parsedFreqMs > 0;
+            const fundingHours = hasValidFreq ? Math.max(0.25, parsedFreqMs / 3_600_000) : null;
+            const estFunding = Number(rawM.estimatedFundingRate);
+            const fundingPctHr =
+              fundingHours !== null && Number.isFinite(estFunding)
+                ? (estFunding * 100) / fundingHours
+                : null;
             return {
               symbol: sym,
               indexPrice: px,
               openInterestUsd: oiBase * px,
-              fundingPctHr: ((Number(rawM.estimatedFundingRate ?? 0) || 0) * 100) / fundingHours,
+              fundingPctHr,
               fundingHours,
               maxLeverage: initMargin > 0 ? Math.round(1 / initMargin) : 0,
               maintMarginPct: maintMargin * 100,
@@ -376,15 +386,26 @@ export const LiquidationIntelPanel: React.FC = () => {
     [marginStates, activePoolId],
   );
 
+  const activeQuotePriceValid = Number.isFinite(activeQuotePriceUsd) && activeQuotePriceUsd > 0;
+
   const liqModel = React.useMemo(
     () =>
-      computeMarginLiquidationLevels(pairStates, {
-        liquidationRiskRatio: rLiq,
-        quotePriceUsd: activeQuotePriceUsd > 0 ? activeQuotePriceUsd : 1,
-        spotPriceUsd: activeSpot,
-        minNotionalUsd: 5,
-      }),
-    [pairStates, rLiq, activeSpot, activeQuotePriceUsd],
+      activeQuotePriceValid
+        ? computeMarginLiquidationLevels(pairStates, {
+            liquidationRiskRatio: rLiq,
+            quotePriceUsd: activeQuotePriceUsd,
+            spotPriceUsd: activeSpot,
+            minNotionalUsd: 5,
+          })
+        : {
+            points: [],
+            buckets: [],
+            longNotionalUsd: 0,
+            shortNotionalUsd: 0,
+            longCount: 0,
+            shortCount: 0,
+          },
+    [pairStates, rLiq, activeSpot, activeQuotePriceUsd, activeQuotePriceValid],
   );
 
   // Scope primary chart bars to ±85% of spot so extreme over-collateralized test positions (e.g. +2912%) don't squash real risk clusters
@@ -611,7 +632,11 @@ export const LiquidationIntelPanel: React.FC = () => {
           </div>
         </div>
 
-        {displayedBuckets.length === 0 ? (
+        {!activeQuotePriceValid ? (
+          <p className="py-4 text-xs" style={{ color: 'var(--warn)' }}>
+            Live USD price for quote asset ({activeQuoteSym}) is unavailable — USD liquidation levels are hidden instead of assuming $1.00.
+          </p>
+        ) : displayedBuckets.length === 0 ? (
           <p className="py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
             {busy
               ? 'Loading live DeepBook isolated-margin states…'
@@ -789,8 +814,8 @@ export const LiquidationIntelPanel: React.FC = () => {
                 <span className="text-right" style={{ color: 'var(--text-primary)' }}>
                   {m.openInterestUsd > 0 ? formatUsdCompact(m.openInterestUsd) : '—'}
                 </span>
-                <span className="text-right text-[10px]" style={{ color: m.fundingPctHr > 0 ? 'var(--ok)' : m.fundingPctHr < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
-                  {m.fundingPctHr >= 0 ? '+' : ''}{m.fundingPctHr.toFixed(4)}%
+                <span className="text-right text-[10px]" style={{ color: m.fundingPctHr === null ? 'var(--text-muted)' : m.fundingPctHr > 0 ? 'var(--ok)' : m.fundingPctHr < 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
+                  {m.fundingPctHr === null ? '—' : `${m.fundingPctHr >= 0 ? '+' : ''}${m.fundingPctHr.toFixed(4)}%`}
                 </span>
                 <span className="text-right text-[10px]" style={{ color: 'var(--text-muted)' }}>
                   {m.maxLeverage > 0 ? `${m.maxLeverage}x` : '—'} / {m.maintMarginPct.toFixed(1)}%

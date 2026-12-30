@@ -1,18 +1,30 @@
-import { Transaction } from '@mysten/sui/transactions';
+import {
+  CANONICAL_SUI_TYPE,
+  PTB_MAX_BYTES,
+  decodePtb,
+  isCanonicalNativeSuiTypeTag,
+  normalizeHexAddress64,
+  normalizeStructTag,
+} from '@lofi-citadel/ptb-checker';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 
+const CANONICAL_SUI_LOWER = normalizeStructTag(CANONICAL_SUI_TYPE, { lowercaseIdentifiers: true })!;
+const MAX_PRICE_RESPONSE_BYTES = 512 * 1024;
+const MAX_VALID_DECIMALS = 18;
+
 /**
  * Hardened Glacier Pre-Sign Transaction Blast-Radius Firewall (`presignFirewall.ts`).
  *
- * Accepts raw Base64 unsigned BCS transaction bytes (<= 256 KB) and dry-runs them
- * directly against official Sui validators via `sharedSuiTransport.simulateRawTransaction`.
- * Blocks:
- *   - Bait-token bypasses (returning `1` raw unit of junk token NEVER turns a drain into `SAFE`)
- *   - Spoofed `0xevil::sui::SUI` coin types
- *   - Incorrect decimals (`BLUB` 2-dec / `FUD` 5-dec / live on-chain CoinMetadata)
- *   - Privileged Cap / blind `TransferObjects` drains
+ * Accepts raw Base64 unsigned BCS transaction bytes (<= 128 KB, aligned with
+ * `@lofi-citadel/ptb-checker` & Worker `/api/edge/v1/ptb-dryrun`) and performs:
+ *   1. Bounded canonical BCS `TransactionData::V1` framing & round-trip decoding
+ *      (`0xac` coin-reservation trailer rejection + all 8 Cap/Publisher checks)
+ *   2. Direct validator simulation via `sharedSuiTransport.simulateRawTransaction`
+ *   3. Decimal-normalized, USD-proportional anti-bait check (fails closed when
+ *      USD pricing is missing/stale or incoming USD << outgoing USD — NEVER `SAFE`!)
+ *   4. Chunked CoinMetadata resolution with explicit `partialInspection` flag
  */
 
 export interface FirewallBalanceDelta {
@@ -22,6 +34,8 @@ export interface FirewallBalanceDelta {
   readonly amountRaw: string;
   readonly amountApprox: number;
   readonly decimalsVerified: boolean;
+  readonly usdPrice?: number;
+  readonly usdValueApprox?: number;
   readonly direction: 'IN' | 'OUT' | 'NET_ZERO';
 }
 
@@ -34,11 +48,18 @@ export interface PresignFirewallReport {
   readonly plainEnglish: string[];
   readonly netGasSui: number;
   readonly balanceDeltas: FirewallBalanceDelta[];
+  readonly partialInspection?: boolean;
+  readonly capHits?: string[];
+  readonly bcsIssues?: string[];
   readonly error?: string;
   readonly latencyMs: number;
 }
 
-const MAX_TX_BASE64_CHARS = Math.ceil((256 * 1024 * 4) / 3) + 16;
+const MAX_TX_BASE64_CHARS = Math.ceil((PTB_MAX_BYTES * 4) / 3) + 16;
+const MAX_COIN_METADATA_TYPES = 64;
+const METADATA_CHUNK_SIZE = 6;
+const MAX_USD_PRICE_AGE_SEC = 10 * 60;
+const MIN_FAIR_IN_TO_OUT_RATIO = 0.85;
 
 const VERIFIED_MAJOR_COINS = new Set<string>([
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
@@ -61,15 +82,11 @@ const KNOWN_DECIMALS: Readonly<Record<string, { symbol: string; decimals: number
 };
 
 function canonicalizeCoinType(coinType: string): string {
-  const parts = coinType.trim().split('::');
-  if (parts.length !== 3) return coinType.trim().toLowerCase();
-  const hex = parts[0]!.replace(/^0x/i, '').toLowerCase();
-  if (!/^[0-9a-f]{1,64}$/.test(hex)) return coinType.trim().toLowerCase();
-  return `0x${hex.padStart(64, '0')}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+  return normalizeStructTag(coinType, { lowercaseIdentifiers: true }) ?? coinType.trim().toLowerCase();
 }
 
 export function isCanonicalNativeSui(coinType: string): boolean {
-  return canonicalizeCoinType(coinType) === '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui';
+  return isCanonicalNativeSuiTypeTag(coinType);
 }
 
 function hasConfusableUnicode(text: string): boolean {
@@ -83,7 +100,9 @@ function hasConfusableUnicode(text: string): boolean {
       (cp >= 0x200b && cp <= 0x200f) ||
       (cp >= 0x202a && cp <= 0x202e) ||
       (cp >= 0x2060 && cp <= 0x206f) ||
-      cp === 0xfeff
+      (cp >= 0xfe00 && cp <= 0xfe0f) ||
+      cp === 0xfeff ||
+      (cp >= 0xe0000 && cp <= 0xe007f)
     ) {
       return true;
     }
@@ -107,34 +126,187 @@ function parseBigIntSafe(raw: string): bigint | null {
   return /^-?\d+$/.test(clean) ? BigInt(clean) : null;
 }
 
-function inspectDecodedCommandRisks(bytes: Uint8Array): { hasCapCall: boolean; transferCount: number; parseError: boolean } {
+function isValidCoinDecimals(decimals: number): boolean {
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= MAX_VALID_DECIMALS;
+}
+
+function scaledAmountToNumber(raw: bigint, decimals: number): number {
+  if (!isValidCoinDecimals(decimals)) return Number.NaN;
+  const negative = raw < 0n;
+  const abs = negative ? -raw : raw;
+  const scale = 10n ** BigInt(decimals);
+  const whole = abs / scale;
+  const frac = abs % scale;
+  const val = Number(whole) + Number(frac) / Number(scale);
+  return negative ? -val : val;
+}
+
+function inspectDecodedCommandRisks(bytes: Uint8Array): {
+  sender: string | null;
+  hasCapCall: boolean;
+  capHits: string[];
+  transferCount: number;
+  taintedObjectTransfers: number;
+  externalTransfers: number;
+  parseError: boolean;
+  bcsIssues: string[];
+  hasReservationTrailer: boolean;
+} {
+  const decoded = decodePtb(bytes);
+  if (!decoded.decoded) {
+    return {
+      sender: null,
+      hasCapCall: false,
+      capHits: [],
+      transferCount: 0,
+      taintedObjectTransfers: 0,
+      externalTransfers: 0,
+      parseError: true,
+      bcsIssues: decoded.issues.map((i) => `${i.code}: ${i.message}`),
+      hasReservationTrailer: false,
+    };
+  }
+  const senderNorm = decoded.sender ? normalizeHexAddress64(decoded.sender) : null;
+  const taintedCmdResults = new Set<number>();
+  const isTainted = (source: string): boolean => {
+    if (source.startsWith('input:')) return true;
+    if (source.startsWith('command:')) {
+      const idx = Number(source.slice('command:'.length));
+      return Number.isInteger(idx) && taintedCmdResults.has(idx);
+    }
+    return false;
+  };
+  for (const cmd of decoded.commands) {
+    if (cmd.kind === 'MakeMoveVec' && cmd.arguments.some((a) => a.role === 'element' && isTainted(a.source))) {
+      taintedCmdResults.add(cmd.index);
+    } else if (cmd.kind === 'SplitCoins' && cmd.arguments.some((a) => a.role === 'coin' && isTainted(a.source))) {
+      taintedCmdResults.add(cmd.index);
+    }
+  }
+  let taintedObjectTransfers = 0;
+  let externalTransfers = 0;
+  for (const xfer of decoded.transfers) {
+    const dest = xfer.recipient ? normalizeHexAddress64(xfer.recipient) : null;
+    if (!dest || !senderNorm || dest !== senderNorm) {
+      externalTransfers += 1;
+    }
+    if (xfer.objects.some((o) => isTainted(o.source))) {
+      taintedObjectTransfers += 1;
+    }
+  }
+  return {
+    sender: senderNorm,
+    hasCapCall: decoded.sensitiveCapHits.length > 0,
+    capHits: decoded.sensitiveCapHits,
+    transferCount: decoded.transfers.length,
+    taintedObjectTransfers,
+    externalTransfers,
+    parseError: false,
+    bcsIssues: decoded.issues.map((i) => `${i.code}: ${i.message}`),
+    hasReservationTrailer: decoded.hasReservationTrailer,
+  };
+}
+
+async function readBoundedPriceJson(res: Response, maxBytes: number): Promise<unknown> {
+  const len = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(len) && len > maxBytes) {
+    throw new Error('Price response exceeded safety cap.');
+  }
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error('Price response exceeded safety cap.');
+    }
+    return JSON.parse(text);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    const parsed = Transaction.from(bytes);
-    const data = parsed.getData();
-    let hasCapCall = false;
-    let transferCount = 0;
-    for (const cmd of data.commands) {
-      if (cmd.$kind === 'TransferObjects') {
-        transferCount += 1;
-      } else if (cmd.$kind === 'MoveCall') {
-        const mc = cmd.MoveCall;
-        const text = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
-        if (/(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|set_authorized|transfer_cap)/i.test(text)) {
-          hasCapCall = true;
-        }
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('Price response exceeded safety cap.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
+}
+
+export async function fetchUsdPricesBestEffort(
+  coinTypes: readonly string[],
+  network: SuiNetwork,
+  provided?: Readonly<Record<string, number>>,
+): Promise<Map<string, number>> {
+  const priceMap = new Map<string, number>();
+  if (provided) {
+    for (const [k, v] of Object.entries(provided)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        priceMap.set(canonicalizeCoinType(k), v);
       }
     }
-    return { hasCapCall, transferCount, parseError: false };
-  } catch {
-    // Fail closed if bytes cannot be parsed into structured PTB commands!
-    return { hasCapCall: false, transferCount: 0, parseError: true };
+    return priceMap;
   }
+  if (network !== 'mainnet' || coinTypes.length === 0) return priceMap;
+  const safeKeys = Array.from(new Set(coinTypes))
+    .map((ct) => normalizeStructTag(ct, { lowercaseIdentifiers: false }))
+    .filter((ct): ct is string => Boolean(ct))
+    .slice(0, 30)
+    .map((ct) => encodeURIComponent(`sui:${ct}`));
+  if (safeKeys.length === 0) return priceMap;
+  try {
+    const res = await fetch(`https://coins.llama.fi/prices/current/${safeKeys.join(',')}`, {
+      headers: { Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(4_000),
+    });
+    if (!res.ok) return priceMap;
+    const json = (await readBoundedPriceJson(res, MAX_PRICE_RESPONSE_BYTES)) as {
+      coins?: Record<string, { price?: number; timestamp?: number }>;
+    };
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const [k, entry] of Object.entries(json.coins ?? {})) {
+      const rawCt = k.replace(/^sui:/i, '');
+      const ts = Number(entry?.timestamp);
+      const px = Number(entry?.price);
+      // Fail closed: require finite positive timestamp within freshness window (max 60s future clock skew).
+      if (
+        Number.isFinite(px) &&
+        px > 0 &&
+        Number.isFinite(ts) &&
+        ts > 0 &&
+        ts <= nowSec + 60 &&
+        nowSec - ts <= MAX_USD_PRICE_AGE_SEC
+      ) {
+        priceMap.set(canonicalizeCoinType(rawCt), px);
+      }
+    }
+  } catch {
+    // Missing/stale prices intentionally fail closed to CAUTION (never SAFE).
+  }
+  return priceMap;
 }
 
 export async function analyzeUnsignedTxBlastRadius(params: {
   txBytesBase64: string;
   network?: SuiNetwork;
   expectedSender?: string | null;
+  /** Optional caller-supplied USD spot prices keyed by coinType (used for deterministic pricing checks). */
+  usdPricesByCoinType?: Readonly<Record<string, number>>;
+  /** Internal/testing flag: disable outbound price lookup when verifying missing-price fail-closed behavior. */
+  skipLivePriceFetch?: boolean;
 }): Promise<PresignFirewallReport> {
   const network = params.network ?? 'mainnet';
   const raw = params.txBytesBase64.trim();
@@ -160,8 +332,8 @@ export async function analyzeUnsignedTxBlastRadius(params: {
       network,
       simulationSuccess: false,
       verdict: 'FAILED',
-      headline: 'Transaction payload exceeds 256 KB safety cap.',
-      plainEnglish: ['Refused oversized payload to protect your browser memory.'],
+      headline: `Transaction payload exceeds ${Math.round(PTB_MAX_BYTES / 1024)} KB safety cap.`,
+      plainEnglish: ['Refused oversized payload to protect browser and edge memory.'],
       netGasSui: 0,
       balanceDeltas: [],
       error: 'payload_too_large',
@@ -187,83 +359,196 @@ export async function analyzeUnsignedTxBlastRadius(params: {
     };
   }
 
+  // Reject forged / non-canonical BCS framing BEFORE touching the RPC simulator.
   const cmdRisk = inspectDecodedCommandRisks(bytes);
+  if (cmdRisk.parseError || cmdRisk.hasReservationTrailer) {
+    return {
+      live: false,
+      network,
+      simulationSuccess: false,
+      verdict: 'HIGH_RISK',
+      headline: cmdRisk.hasReservationTrailer
+        ? 'Synthetic 0xac coin-reservation reference blocked'
+        : 'Non-canonical or malformed BCS transaction bytes rejected',
+      plainEnglish: cmdRisk.bcsIssues.length
+        ? cmdRisk.bcsIssues
+        : ['Raw bytes failed bounded canonical TransactionData::V1 verification (fail-closed).'],
+      netGasSui: 0,
+      balanceDeltas: [],
+      bcsIssues: cmdRisk.bcsIssues,
+      error: cmdRisk.hasReservationTrailer ? 'reservation_trailer_blocked' : 'non_canonical_bcs',
+      latencyMs: 0,
+    };
+  }
+
+  // Normalize expectedSender strictly to 64-hex lowercase; default to decoded wire sender when omitted.
+  // Fail closed if wire sender is missing, expectedSender is invalid, or they mismatch.
+  const rawExpected = params.expectedSender?.trim() ?? '';
+  const senderFilter = rawExpected ? normalizeHexAddress64(rawExpected) : cmdRisk.sender;
+  if (!cmdRisk.sender || !senderFilter) {
+    return {
+      live: false,
+      network,
+      simulationSuccess: false,
+      verdict: 'HIGH_RISK',
+      headline: rawExpected ? 'Invalid expected sender address' : 'Transaction sender address could not be verified',
+      plainEnglish: ['Fail-closed: refusing to evaluate balance deltas without a valid 64-hex Sui sender address.'],
+      netGasSui: 0,
+      balanceDeltas: [],
+      bcsIssues: cmdRisk.bcsIssues,
+      error: rawExpected ? 'invalid_expected_sender' : 'invalid_sender',
+      latencyMs: 0,
+    };
+  }
+  if (senderFilter !== cmdRisk.sender) {
+    return {
+      live: false,
+      network,
+      simulationSuccess: false,
+      verdict: 'HIGH_RISK',
+      headline: 'Transaction sender does not match expected wallet',
+      plainEnglish: [
+        `Decoded wire sender ${cmdRisk.sender.slice(0, 10)}… does not match expected wallet ${senderFilter.slice(0, 10)}….`,
+      ],
+      netGasSui: 0,
+      balanceDeltas: [],
+      bcsIssues: cmdRisk.bcsIssues,
+      error: 'sender_mismatch',
+      latencyMs: 0,
+    };
+  }
 
   try {
     const sim = await sharedSuiTransport.simulateRawTransaction(network, bytes);
     const netGasSui = Number(parseBigIntSafe(sim.netGasMist) ?? 0n) / 1e9;
 
-    // Fetch real on-chain decimals for unknown coins in parallel (best-effort; marks unverified if missing)
+    // Fetch real on-chain decimals in safe chunks of 6 (never silently drop after 12!).
     const uniqueTypes = Array.from(new Set(sim.balanceChanges.map((bc) => bc.coinType)));
-    const metaMap = new Map<string, { symbol: string; decimals: number; verified: boolean }>();
-    await Promise.all(
-      uniqueTypes.slice(0, 12).map(async (ct) => {
-        const canon = canonicalizeCoinType(ct);
-        const known = KNOWN_DECIMALS[canon];
-        if (known) {
-          metaMap.set(ct, { symbol: known.symbol, decimals: known.decimals, verified: true });
-          return;
-        }
-        try {
-          const liveMeta = await getCoinMetadataLive(ct, network);
-          if (liveMeta && Number.isInteger(liveMeta.decimals)) {
-            metaMap.set(ct, {
-              symbol: (liveMeta.symbol || ct.split('::')[2] || 'COIN').slice(0, 14),
-              decimals: liveMeta.decimals,
-              verified: true,
-            });
+    const partialInspection = uniqueTypes.length > MAX_COIN_METADATA_TYPES;
+    const toResolve = uniqueTypes.slice(0, MAX_COIN_METADATA_TYPES);
+    const metaMap = new Map<string, { symbol: string; decimals: number; verified: boolean; outOfRange?: boolean }>();
+
+    for (let i = 0; i < toResolve.length; i += METADATA_CHUNK_SIZE) {
+      const chunk = toResolve.slice(i, i + METADATA_CHUNK_SIZE);
+      await Promise.all(
+        chunk.map(async (ct) => {
+          const canon = canonicalizeCoinType(ct);
+          const known = KNOWN_DECIMALS[canon];
+          if (known) {
+            metaMap.set(ct, { symbol: known.symbol, decimals: known.decimals, verified: true });
             return;
           }
-        } catch {
-          // leave unverified
-        }
-        const parts = ct.split('::');
-        metaMap.set(ct, { symbol: (parts[2] ?? 'COIN').slice(0, 14), decimals: 9, verified: false });
-      }),
-    );
+          try {
+            const liveMeta = await getCoinMetadataLive(ct, network);
+            if (liveMeta && (liveMeta.resolvedFrom === 'graphql_live' || liveMeta.resolvedFrom === 'seed')) {
+              if (isValidCoinDecimals(liveMeta.decimals)) {
+                metaMap.set(ct, {
+                  symbol: (liveMeta.symbol || ct.split('::')[2] || 'COIN').slice(0, 14),
+                  decimals: liveMeta.decimals,
+                  verified: true,
+                });
+                return;
+              }
+              const parts = ct.split('::');
+              metaMap.set(ct, {
+                symbol: (liveMeta.symbol || parts[2] || 'COIN').slice(0, 14),
+                decimals: liveMeta.decimals,
+                verified: false,
+                outOfRange: true,
+              });
+              return;
+            }
+          } catch {
+            // leave unverified
+          }
+          const parts = ct.split('::');
+          metaMap.set(ct, { symbol: (parts[2] ?? 'COIN').slice(0, 14), decimals: 9, verified: false });
+        }),
+      );
+    }
 
+    const usdPrices = params.skipLivePriceFetch
+      ? await fetchUsdPricesBestEffort([], network, params.usdPricesByCoinType)
+      : await fetchUsdPricesBestEffort(toResolve, network, params.usdPricesByCoinType);
+
+    let invalidDecimalDelta = false;
+    let malformedBalanceDelta = false;
     const deltas: FirewallBalanceDelta[] = sim.balanceChanges.map((bc) => {
       const meta = metaMap.get(bc.coinType) ?? { symbol: 'COIN', decimals: 9, verified: false };
-      const rawBig = parseBigIntSafe(bc.amount) ?? 0n;
-      const val = Number(rawBig) / Math.pow(10, meta.decimals);
+      const parsedRaw = parseBigIntSafe(bc.amount);
+      if (parsedRaw === null) malformedBalanceDelta = true;
+      const rawBig = parsedRaw ?? 0n;
+      const decValid = !meta.outOfRange && isValidCoinDecimals(meta.decimals);
+      const decimalsOk = meta.verified && decValid;
+      if (meta.outOfRange || !decValid) invalidDecimalDelta = true;
+      const val = decValid ? scaledAmountToNumber(rawBig, meta.decimals) : Number.NaN;
+      const px = decimalsOk ? usdPrices.get(canonicalizeCoinType(bc.coinType)) : undefined;
       return {
         owner: bc.owner,
         coinType: bc.coinType,
         symbol: meta.symbol,
         amountRaw: bc.amount,
-        amountApprox: val,
-        decimalsVerified: meta.verified,
+        amountApprox: Number.isFinite(val) ? val : 0,
+        decimalsVerified: decimalsOk,
+        ...(px !== undefined && Number.isFinite(val) ? { usdPrice: px, usdValueApprox: Math.abs(val) * px } : {}),
         direction: rawBig > 0n ? 'IN' : rawBig < 0n ? 'OUT' : 'NET_ZERO',
       };
     });
 
-    const senderFilter = params.expectedSender?.trim().toLowerCase();
-    const relevantOuts = deltas.filter(
-      (d) => d.direction === 'OUT' && (!senderFilter || d.owner.toLowerCase() === senderFilter),
-    );
-    const relevantIns = deltas.filter(
-      (d) => d.direction === 'IN' && (!senderFilter || d.owner.toLowerCase() === senderFilter),
-    );
-    // Require meaningful incoming value (prevents 1-raw-unit major-coin bait flipping drain verdict to SAFE!).
-    const verifiedMajorIns = relevantIns.filter((d) => {
-      if (!VERIFIED_MAJOR_COINS.has(canonicalizeCoinType(d.coinType))) return false;
-      const raw = parseBigIntSafe(d.amountRaw) ?? 0n;
-      return raw >= 10_000n;
+    if (malformedBalanceDelta) {
+      return {
+        live: true,
+        network,
+        simulationSuccess: sim.success,
+        verdict: 'HIGH_RISK',
+        headline: 'Malformed simulation balance delta rejected',
+        plainEnglish: ['Simulator returned a non-integer balance change amount — refusing to mark transaction safe (fail-closed).'],
+        netGasSui,
+        balanceDeltas: deltas,
+        partialInspection,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+        error: 'malformed_balance_delta',
+        latencyMs: sim.latencyMs,
+      };
+    }
+
+    const relevantOuts = deltas.filter((d) => {
+      const o = normalizeHexAddress64(d.owner);
+      return d.direction === 'OUT' && o === senderFilter;
     });
-    const suspiciousBaitIns = relevantIns.filter(
-      (d) => (parseBigIntSafe(d.amountRaw) ?? 0n) > 0n && (parseBigIntSafe(d.amountRaw) ?? 0n) < 10_000n,
+    const relevantIns = deltas.filter((d) => {
+      const o = normalizeHexAddress64(d.owner);
+      return d.direction === 'IN' && o === senderFilter;
+    });
+    const verifiedMajorIns = relevantIns.filter(
+      (d) => d.decimalsVerified && VERIFIED_MAJOR_COINS.has(canonicalizeCoinType(d.coinType)),
     );
     const suiOut = relevantOuts
-      .filter((d) => isCanonicalNativeSui(d.coinType))
+      .filter((d) => canonicalizeCoinType(d.coinType) === CANONICAL_SUI_LOWER)
       .reduce((acc, d) => acc + Math.abs(d.amountApprox), 0);
-    const spoofedSui = deltas.some(
-      (d) => !isCanonicalNativeSui(d.coinType) && canonicalizeCoinType(d.coinType).endsWith('::sui::sui'),
-    );
+    // Compare canonical lowercased struct tags so `0x2::sui::sui` does not false-positive as a fake third-party package,
+    // while `0xevil::sui::SUI` and `0xevil::sui::sui` are BOTH caught as spoofed coins.
+    const spoofedSui = deltas.some((d) => {
+      const canon = canonicalizeCoinType(d.coinType);
+      return canon.endsWith('::sui::sui') && canon !== CANONICAL_SUI_LOWER;
+    });
     const confusable = deltas.some(
       (d) => hasConfusableUnicode(d.symbol) || hasConfusableUnicode(d.coinType),
     );
 
     const lines: string[] = [];
+    if (cmdRisk.bcsIssues.length > 0) {
+      lines.push(...cmdRisk.bcsIssues.map((issue) => `BCS notice: ${issue}`));
+    }
+    if (partialInspection) {
+      lines.push(
+        `Partial metadata inspection: resolved first ${MAX_COIN_METADATA_TYPES} of ${uniqueTypes.length} distinct coin types.`,
+      );
+    }
+    if (invalidDecimalDelta) {
+      lines.push('One or more coin types reported out-of-range decimals (>18 or negative) — value ratio cannot be trusted.');
+    }
+
     if (!sim.success) {
       lines.push(`Transaction failed during Sui validator dry-run: ${sim.error ?? 'unknown abort'}.`);
       lines.push('Do NOT force-sign this transaction — it will burn gas or fail on-chain.');
@@ -276,6 +561,8 @@ export async function analyzeUnsignedTxBlastRadius(params: {
         plainEnglish: lines,
         netGasSui,
         balanceDeltas: deltas,
+        partialInspection,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
         error: sim.error,
         latencyMs: sim.latencyMs,
       };
@@ -292,27 +579,16 @@ export async function analyzeUnsignedTxBlastRadius(params: {
         plainEnglish: lines,
         netGasSui,
         balanceDeltas: deltas,
-        latencyMs: sim.latencyMs,
-      };
-    }
-
-    if (cmdRisk.parseError) {
-      lines.push('Could not decode raw PTB commands locally for capability inspection — review every line carefully before signing.');
-      return {
-        live: true,
-        network,
-        simulationSuccess: true,
-        verdict: 'HIGH_RISK',
-        headline: 'Unparsed transaction commands (fail-closed)',
-        plainEnglish: lines,
-        netGasSui,
-        balanceDeltas: deltas,
+        partialInspection,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
         latencyMs: sim.latencyMs,
       };
     }
 
     if (cmdRisk.hasCapCall) {
-      lines.push('Transaction references an UpgradeCap, TreasuryCap, DenyCap, AdminCap, or KioskOwnerCap.');
+      lines.push(
+        `Transaction references privileged capability or package write (${cmdRisk.capHits.slice(0, 3).join(', ')}).`,
+      );
       lines.push('STOP unless you explicitly intend to transfer or modify contract/admin authority.');
       return {
         live: true,
@@ -323,6 +599,9 @@ export async function analyzeUnsignedTxBlastRadius(params: {
         plainEnglish: lines,
         netGasSui,
         balanceDeltas: deltas,
+        partialInspection,
+        capHits: cmdRisk.capHits,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
         latencyMs: sim.latencyMs,
       };
     }
@@ -330,33 +609,83 @@ export async function analyzeUnsignedTxBlastRadius(params: {
     if (relevantOuts.length > 0 && verifiedMajorIns.length === 0) {
       const outSummary = relevantOuts
         .slice(0, 3)
-        .map((d) => `${Math.abs(d.amountApprox).toFixed(4)} ${d.symbol}${d.decimalsVerified ? '' : ' (raw est.)'}`)
+        .map((d) => `${Math.abs(d.amountApprox).toFixed(4)} ${d.symbol}${d.decimalsVerified ? '' : ' (unverified dec.)'}`)
         .join(', ');
       lines.push(`One-way outflow detected: ${outSummary} leaves with no verified major coin returning.`);
-      if (suspiciousBaitIns.length > 0) {
-        lines.push(`Warning: returns tiny dust (${suspiciousBaitIns[0]!.amountRaw} raw units of ${suspiciousBaitIns[0]!.symbol}) — common bait-token drainer trick.`);
+      if (relevantIns.length > 0) {
+        lines.push(`Warning: returns unverified/non-major token (${relevantIns[0]!.symbol}) — possible bait-token drainer.`);
       }
       if (netGasSui > 0.15) lines.push(`Unusually high gas cost: ${netGasSui.toFixed(4)} SUI.`);
       lines.push('Verify every recipient address before clicking Approve in your wallet.');
-      const severe = suiOut >= 10 || relevantOuts.length >= 2 || suspiciousBaitIns.length > 0;
+      const severe = suiOut >= 10 || relevantOuts.length >= 2 || relevantIns.length > 0;
       return {
         live: true,
         network,
         simulationSuccess: true,
         verdict: severe ? 'HIGH_RISK' : 'CAUTION',
-        headline: suspiciousBaitIns.length > 0 ? 'Possible bait-token drain detected' : 'One-way outflow — review carefully',
+        headline: relevantIns.length > 0 ? 'Possible bait-token drain detected' : 'One-way outflow — review carefully',
         plainEnglish: lines,
         netGasSui,
         balanceDeltas: deltas,
+        partialInspection,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
         latencyMs: sim.latencyMs,
       };
     }
 
+    // Decimal-normalized USD-proportional anti-bait validation when both outflows and verified-major inflows exist.
     if (relevantOuts.length > 0 && verifiedMajorIns.length > 0) {
       const outSummary = relevantOuts.slice(0, 2).map((d) => `${Math.abs(d.amountApprox).toFixed(4)} ${d.symbol}`).join(', ');
       const inSummary = verifiedMajorIns.slice(0, 2).map((d) => `${d.amountApprox.toFixed(4)} ${d.symbol}`).join(', ');
-      lines.push(`Simulated swap/exchange: sends ${outSummary} and receives ${inSummary}.`);
-    } else if (cmdRisk.transferCount > 0 && deltas.length === 0) {
+      const allOutsPriced = relevantOuts.every((d) => d.usdValueApprox !== undefined);
+      const allInsPriced = verifiedMajorIns.every((d) => d.usdValueApprox !== undefined);
+
+      if (!allOutsPriced || !allInsPriced || invalidDecimalDelta) {
+        lines.push(`Simulated exchange: sends ${outSummary} and receives ${inSummary}.`);
+        lines.push('USD price or decimal metadata missing/stale for one or more swap legs — refusing to mark SAFE (fail-closed).');
+        return {
+          live: true,
+          network,
+          simulationSuccess: true,
+          verdict: 'CAUTION',
+          headline: 'Value ratio unknown (missing/stale USD price)',
+          plainEnglish: lines,
+          netGasSui,
+          balanceDeltas: deltas,
+          partialInspection,
+          ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+          latencyMs: sim.latencyMs,
+        };
+      }
+
+      const totalOutUsd = relevantOuts.reduce((acc, d) => acc + (d.usdValueApprox ?? 0), 0);
+      const totalInUsd = verifiedMajorIns.reduce((acc, d) => acc + (d.usdValueApprox ?? 0), 0);
+      lines.push(
+        `Simulated exchange: sends ${outSummary} (~$${totalOutUsd.toFixed(2)}) and receives ${inSummary} (~$${totalInUsd.toFixed(2)}).`,
+      );
+      if (totalOutUsd > 0 && totalInUsd < totalOutUsd * MIN_FAIR_IN_TO_OUT_RATIO) {
+        const pct = ((totalInUsd / totalOutUsd) * 100).toFixed(2);
+        lines.push(`SEVERE VALUE LOSS / BAIT RETURN: incoming value is only ${pct}% of outgoing value.`);
+        return {
+          live: true,
+          network,
+          simulationSuccess: true,
+          verdict: 'HIGH_RISK',
+          headline: `Unbalanced / bait-return drain (${pct}% value returned)`,
+          plainEnglish: lines,
+          netGasSui,
+          balanceDeltas: deltas,
+          partialInspection,
+          ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+          latencyMs: sim.latencyMs,
+        };
+      }
+      if (cmdRisk.taintedObjectTransfers > 0 || cmdRisk.externalTransfers > 0) {
+        lines.push(
+          `Bundled object transfer detected: ${cmdRisk.taintedObjectTransfers} raw-input object transfer(s) and ${cmdRisk.externalTransfers} external TransferObjects command(s) — verify every object ID in your wallet popup.`,
+        );
+      }
+    } else if (cmdRisk.transferCount > 0) {
       lines.push(`Transfers ${cmdRisk.transferCount} non-coin object(s)/NFT(s) out — verify the exact object IDs inside your wallet popup.`);
     } else if (netGasSui < 0) {
       lines.push(`Net storage refund! This transaction returns +${Math.abs(netGasSui).toFixed(5)} SUI back to the wallet.`);
@@ -365,20 +694,31 @@ export async function analyzeUnsignedTxBlastRadius(params: {
     }
     lines.push(`Estimated net gas: ${netGasSui.toFixed(5)} SUI · verified directly on Sui ${network}.`);
 
-    const caution = netGasSui > 0.25 || (cmdRisk.transferCount > 0 && deltas.length === 0);
+    const bundledRiskyTransfer =
+      cmdRisk.taintedObjectTransfers > 0 ||
+      cmdRisk.externalTransfers > 0 ||
+      (cmdRisk.transferCount > 0 && deltas.length === 0);
+    const hasBcsWarnings = cmdRisk.bcsIssues.length > 0;
+    const caution = partialInspection || invalidDecimalDelta || netGasSui > 0.25 || bundledRiskyTransfer || hasBcsWarnings;
     return {
       live: true,
       network,
       simulationSuccess: true,
       verdict: caution ? 'CAUTION' : 'SAFE',
-      headline: netGasSui > 0.25
-        ? 'High gas fee — review before signing'
-        : cmdRisk.transferCount > 0 && deltas.length === 0
-          ? 'Non-coin object transfer — inspect wallet popup'
-          : 'Dry-run passed on Sui validators',
+      headline: partialInspection
+        ? `Partial metadata inspection (${MAX_COIN_METADATA_TYPES}/${uniqueTypes.length} coins)`
+        : bundledRiskyTransfer
+          ? 'Bundled object transfer — inspect wallet popup'
+          : hasBcsWarnings
+            ? 'BCS warnings detected — review before signing'
+            : netGasSui > 0.25
+              ? 'High gas fee — review before signing'
+              : 'Dry-run passed on Sui validators',
       plainEnglish: lines,
       netGasSui,
       balanceDeltas: deltas,
+      partialInspection,
+      ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
       latencyMs: sim.latencyMs,
     };
   } catch (err) {

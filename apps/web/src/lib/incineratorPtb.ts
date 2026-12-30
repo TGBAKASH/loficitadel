@@ -1,5 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { SuiGraphQLClient } from '@mysten/sui/graphql';
+import { normalizeStructTag } from '@lofi-citadel/ptb-checker';
 import { LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import { bytesToBase64 } from '@lofi-citadel/pqc-core';
 import {
@@ -9,6 +10,7 @@ import {
   mistToSui,
   normalizeCoinTypeLookupKey,
   sharedSuiTransport,
+  verifyAftermathTxCommandsAndMinOut,
   type EmptyKioskItem,
   type FragmentedCoinGroup,
   type OwnedCoinObject,
@@ -655,10 +657,47 @@ export async function dryRunIncineratorWithIsolation(
   return { receipt: finalReceipt, skippedObjects };
 }
 
+async function readBoundedRouterJson(res: Response, maxBytes = 1024 * 1024): Promise<unknown> {
+  const len = Number(res.headers.get('content-length') ?? '0');
+  if (Number.isFinite(len) && len > maxBytes) {
+    throw new Error('Router payload exceeded safety cap.');
+  }
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error('Router payload exceeded safety cap.');
+    return JSON.parse(text);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('Router payload exceeded safety cap.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
+}
+
 /**
  * Atomic Dust-to-SUI Sweep PTB Builder (`buildDustSweepToSuiPtb`):
  * Quotes swapping a selected dust `Coin<T>` balance into native `SUI` via Aftermath v1
  * so users reclaim both token market value AND 99.99% storage rebate in a single PTB!
+ * Verified end-to-end via `verifyAftermathTxCommandsAndMinOut` (canonical BCS + intent checks).
  */
 export async function buildDustSweepToSuiPtb(params: {
   walletAddress: string;
@@ -676,26 +715,38 @@ export async function buildDustSweepToSuiPtb(params: {
   if (!cleanAddr) {
     return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'Invalid Sui address.' };
   }
+  const normCoinType = normalizeStructTag(params.coinType, { lowercaseIdentifiers: false });
+  if (!normCoinType) {
+    return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'Invalid coin type tag.' };
+  }
+  const cleanBalRaw = params.totalBalanceRaw.trim();
+  if (!/^[1-9]\d*$/.test(cleanBalRaw)) {
+    return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'Invalid dust balance amount.' };
+  }
   try {
     const routeRes = await fetch(AFTERMATH_ROUTER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        coinInType: params.coinType,
+        coinInType: normCoinType,
         coinOutType: SUI_COIN_TYPE,
-        coinInAmount: params.totalBalanceRaw,
+        coinInAmount: cleanBalRaw,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(7000),
     });
     if (!routeRes.ok) throw new Error(`Aftermath route HTTP ${routeRes.status}`);
-    const route = (await routeRes.json()) as { coinOut?: { amount?: string } };
+    const route = (await readBoundedRouterJson(routeRes)) as { coinOut?: { amount?: string } };
     const outClean = String(route.coinOut?.amount ?? '0').replace(/n$/i, '');
     const outMist = /^\d+$/.test(outClean) ? BigInt(outClean) : 0n;
     if (outMist <= 0n) {
       return { ok: false, txBytesB64: '', expectedSuiOut: 0, error: 'No liquid DEX route for this dust token.' };
     }
 
-    const safeSlippage = Math.max(0.005, Math.min(0.05, params.slippageDecimal ?? 0.02));
+    const rawSlip = typeof params.slippageDecimal === 'number' && Number.isFinite(params.slippageDecimal)
+      ? params.slippageDecimal
+      : 0.02;
+    const safeSlippage = Math.max(0.005, Math.min(0.05, rawSlip));
     const txRes = await fetch(AFTERMATH_TX_V1_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -705,29 +756,15 @@ export async function buildDustSweepToSuiPtb(params: {
         slippage: safeSlippage,
         isSponsoredTx: false,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(7500),
     });
     if (!txRes.ok) throw new Error(`Aftermath tx build HTTP ${txRes.status}`);
-    const txJson = (await txRes.json()) as { txKind?: string };
+    const txJson = (await readBoundedRouterJson(txRes)) as { txKind?: string };
     if (!txJson.txKind) throw new Error('Missing txKind');
 
     const tx = Transaction.fromKind(txJson.txKind);
     tx.setSender(cleanAddr);
-    // Inspect decoded router commands (fail closed on privileged cap calls)
-    for (const cmd of tx.getData().commands) {
-      if (cmd.$kind === 'MoveCall') {
-        const mc = cmd.MoveCall;
-        const sig = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
-        if (/(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|transfer_cap|make_immutable)/i.test(sig)) {
-          return {
-            ok: false,
-            txBytesB64: '',
-            expectedSuiOut: 0,
-            error: `Blocked suspicious dust-sweep command: ${mc.module}::${mc.function}`,
-          };
-        }
-      }
-    }
     const client = new SuiGraphQLClient({ url: getSuiGraphqlUrl('mainnet'), network: 'mainnet' });
     const bytes = await tx.build({ client });
     const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', bytes);
@@ -740,19 +777,24 @@ export async function buildDustSweepToSuiPtb(params: {
       };
     }
     const minOutMist = (outMist * BigInt(Math.round((1 - safeSlippage) * 10_000))) / 10_000n;
-    const suiDeltaMist = sim.balanceChanges
-      .filter((bc) => {
-        const ownerNorm = normalizeSuiAddress(bc.owner);
-        const isSui = /^0x0*2::sui::sui$/i.test(bc.coinType.trim());
-        return ownerNorm === cleanAddr && isSui && /^-?\d+$/.test(bc.amount.trim());
-      })
-      .reduce((acc, bc) => acc + BigInt(bc.amount.trim()), 0n);
-    if (suiDeltaMist <= 0n || suiDeltaMist < minOutMist) {
+    const guardError = verifyAftermathTxCommandsAndMinOut({
+      builtBytes: bytes,
+      tx,
+      senderAddress: cleanAddr,
+      fromCoinType: params.coinType,
+      toCoinType: SUI_COIN_TYPE,
+      toDecimals: 9,
+      minOutRaw: minOutMist,
+      maxFromSpendRaw: BigInt(cleanBalRaw),
+      allowWaterTreasury: false,
+      sim,
+    });
+    if (guardError) {
       return {
         ok: false,
         txBytesB64: '',
         expectedSuiOut: 0,
-        error: `Dust sweep simulation net SUI delta (${Number(suiDeltaMist) / 1e9}) is below minimum expected (${Number(minOutMist) / 1e9}).`,
+        error: guardError,
       };
     }
     return {

@@ -10,7 +10,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { getCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import { decodePtb } from '@lofi-citadel/ptb-checker';
+import { fetchUsdPricesBestEffort, getCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   clearSignAndSubmitBuiltTx,
   dryRunSuiTransaction,
@@ -25,6 +26,8 @@ import {
   connectSuiWallet,
   discoverSuiWallets,
   findConnectedWalletAccount,
+  normalizeSuiAddress,
+  sha256Hex,
   subscribeWalletEvents,
   type DiscoveredSuiWallet,
 } from '../lib/walletStandard';
@@ -60,6 +63,8 @@ export interface TxExecutionRequest {
     | 'custom_ptb';
   readonly network: 'mainnet' | 'testnet';
   readonly buildTx: (senderAddress: string) => Promise<Transaction>;
+  /** Optional builder returning both `tx` and an already-executed simulation to avoid redundant RPC dry-runs. */
+  readonly buildTxWithDryRun?: (senderAddress: string) => Promise<{ tx: Transaction; dryRun: DryRunSummary }>;
   readonly expectedRecipient?: string;
   readonly actualRecipient?: string;
   readonly targetHasDenyCap?: boolean;
@@ -145,48 +150,137 @@ export const TxExecutionModal: React.FC = () => {
     setDigest(null);
     setOverrideWarn(false);
 
-    // Never substitute a third-party treasury address as the simulation sender
-    const simSender = walletAddress?.trim() ?? '';
+    // Never substitute a third-party treasury address as the simulation sender; fail closed if malformed.
+    const simSender = normalizeSuiAddress(walletAddress?.trim() ?? '');
     if (!simSender) {
-      setErrMsg('Connect your Sui wallet to simulate exact coin inputs and balance changes.');
+      setErrMsg('Connect a valid Sui wallet address to simulate exact coin inputs and balance changes.');
       setStage('error');
       return;
     }
 
     try {
-      const tx = await proposal.buildTx(simSender);
-      if (seq !== runSeqRef.current) return;
-      setBuiltTx(tx);
-      setStage('simulating');
-
-      const sim = await dryRunSuiTransaction(tx, simSender, proposal.network);
-      if (seq !== runSeqRef.current) return;
-      setDryRun(sim);
+      let tx: Transaction;
+      let sim: DryRunSummary;
+      if (proposal.buildTxWithDryRun) {
+        const built = await proposal.buildTxWithDryRun(simSender);
+        if (seq !== runSeqRef.current) return;
+        tx = built.tx;
+        sim = built.dryRun;
+        setBuiltTx(tx);
+        setDryRun(sim);
+      } else {
+        tx = await proposal.buildTx(simSender);
+        if (seq !== runSeqRef.current) return;
+        setBuiltTx(tx);
+        setStage('simulating');
+        sim = await dryRunSuiTransaction(tx, simSender, proposal.network);
+        if (seq !== runSeqRef.current) return;
+        setDryRun(sim);
+      }
       setStage('firewall');
 
-      // Resolve authoritative on-chain decimals & inspect transferred object types so
-      // `privileged-cap-transfer` and decimal-accurate outflow rules are LIVE inside the modal!
-      const uniqueCoins = Array.from(new Set(sim.balanceChanges.map((b) => b.coinType))).slice(0, 12);
-      const resolvedDecimals: Record<string, number> = {};
-      await Promise.all(
-        uniqueCoins.map(async (ct) => {
-          try {
-            const meta = await getCoinMetadataLive(ct, proposal.network);
-            if (meta && Number.isInteger(meta.decimals)) resolvedDecimals[ct] = meta.decimals;
-          } catch {
-            // leaves unverified decimals warning active in txFirewall
-          }
-        }),
+      // Resolve authoritative on-chain decimals in chunks of 6 (prioritizing sender coin types first).
+      const senderBcs = sim.balanceChanges.filter((b) => normalizeSuiAddress(b.owner) === simSender);
+      const parseSignedInt = (raw: string): bigint | null => {
+        const clean = raw.trim();
+        return /^-?\d+$/.test(clean) ? BigInt(clean) : null;
+      };
+      const senderCoinTypes = Array.from(new Set(senderBcs.map((b) => b.coinType)));
+      const allUniqueCoins = Array.from(
+        new Set([...senderCoinTypes, ...sim.balanceChanges.map((b) => b.coinType)]),
       );
+      const uniqueCoins = allUniqueCoins.slice(0, 64);
+      const partialMetadataCount = Math.max(0, allUniqueCoins.length - uniqueCoins.length);
+      const resolvedDecimals: Record<string, number> = {};
+      const hasSenderSwapLegs =
+        senderBcs.some((b) => (parseSignedInt(b.amount) ?? 0n) < 0n) &&
+        senderBcs.some((b) => (parseSignedInt(b.amount) ?? 0n) > 0n);
+      const usdPricePromise = hasSenderSwapLegs
+        ? fetchUsdPricesBestEffort(senderCoinTypes, proposal.network)
+        : Promise.resolve(new Map<string, number>());
+      for (let i = 0; i < uniqueCoins.length; i += 6) {
+        const chunk = uniqueCoins.slice(i, i + 6);
+        await Promise.all(
+          chunk.map(async (ct) => {
+            try {
+              const meta = await getCoinMetadataLive(ct, proposal.network);
+              if (
+                meta &&
+                (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed') &&
+                Number.isInteger(meta.decimals) &&
+                meta.decimals >= 0 &&
+                meta.decimals <= 18
+              ) {
+                resolvedDecimals[ct] = meta.decimals;
+              }
+            } catch {
+              // leaves unverified decimals warning active in txFirewall
+            }
+          }),
+        );
+      }
+      const usdPriceMap = await usdPricePromise;
+      const usdPricesByCoinType: Record<string, number> = {};
+      for (const [k, v] of usdPriceMap.entries()) {
+        usdPricesByCoinType[k] = v;
+      }
       if (seq !== runSeqRef.current) return;
+
+      // Scan raw canonical BCS bytes via `decodePtb` AND simulation RPC `objectTypes`
+      // so direct `TransferObjects([UpgradeCap], attacker)` with zero MoveCalls is ALWAYS caught!
       const transferredObjectTypes: string[] = [];
+      if (sim.objectTypes) {
+        for (const objType of Object.values(sim.objectTypes)) {
+          if (typeof objType === 'string' && objType) transferredObjectTypes.push(objType);
+        }
+      }
+      if (sim.ok && (!sim.txBytesB64 || sim.txBytesB64.trim().length < 16)) {
+        setErrMsg('Refusing transaction with missing raw BCS bytes for firewall verification.');
+        setStage('error');
+        return;
+      }
+      let computedSha256 = '';
+      if (sim.txBytesB64 && sim.txBytesB64.trim().length >= 16) {
+        try {
+          const bin = atob(sim.txBytesB64.trim().replace(/\s+/g, ''));
+          const rawBytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) rawBytes[i] = bin.charCodeAt(i);
+          computedSha256 = sha256Hex(rawBytes);
+          const decoded = decodePtb(rawBytes);
+          if (!decoded.decoded) {
+            setErrMsg('Refusing non-canonical transaction bytes (BCS decode failed).');
+            setStage('error');
+            return;
+          }
+          if (decoded.hasReservationTrailer) {
+            setErrMsg('Refusing transaction carrying synthetic 0xac coin-reservation trailer.');
+            setStage('error');
+            return;
+          }
+          if (decoded.sensitiveCapHits.length > 0) {
+            transferredObjectTypes.push(...decoded.sensitiveCapHits);
+          }
+          for (const mc of decoded.moveCalls) {
+            if (mc.typeArguments.length) transferredObjectTypes.push(...mc.typeArguments);
+          }
+        } catch {
+          setErrMsg('Could not decode raw transaction bytes for firewall inspection.');
+          setStage('error');
+          return;
+        }
+      }
+      if (sim.txBytesSha256 && computedSha256 && sim.txBytesSha256 !== computedSha256) {
+        setErrMsg('Simulation byte digest mismatch — refusing tampered dry-run payload.');
+        setStage('error');
+        return;
+      }
       try {
         const txData = tx.getData();
         for (const cmd of txData.commands) {
           if (cmd.$kind === 'MoveCall') {
             const mc = cmd.MoveCall;
             if (mc.typeArguments?.length) transferredObjectTypes.push(...mc.typeArguments);
-            if (/transfer.*cap|upgrade_cap|treasury_cap|deny_cap/i.test(`${mc.module}::${mc.function}`)) {
+            if (/transfer.*cap|upgrade_cap|treasury_cap|deny_cap|owner_cap|guardian_cap|agent_cap/i.test(`${mc.module}::${mc.function}`)) {
               transferredObjectTypes.push(`${mc.module}::${mc.function}`);
             }
           }
@@ -195,8 +289,15 @@ export const TxExecutionModal: React.FC = () => {
         // ignore serialization quirks
       }
 
+      // Guarantee `txBytesSha256` is pinned from decoded raw bytes when caller left it empty
+      const pinnedDryRun: DryRunSummary =
+        !sim.txBytesSha256 && computedSha256
+          ? { ...sim, txBytesSha256: computedSha256 }
+          : sim;
+      if (pinnedDryRun !== sim) setDryRun(pinnedDryRun);
+
       const fw = evaluateTxFirewallPolicy({
-        dryRun: sim,
+        dryRun: pinnedDryRun,
         senderAddress: simSender,
         policy: DEFAULT_FIREWALL_POLICY,
         expectedRecipient: proposal.expectedRecipient,
@@ -204,7 +305,9 @@ export const TxExecutionModal: React.FC = () => {
         targetHasDenyCap: proposal.targetHasDenyCap,
         targetPackageVersion: proposal.targetPackageVersion,
         resolvedDecimals,
+        usdPricesByCoinType,
         transferredObjectTypes,
+        partialMetadataCount,
       });
       setFirewall(fw);
       setStage('ready');

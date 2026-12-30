@@ -282,7 +282,7 @@ export interface LiveCoinEvidence {
   caps: Array<{ capType: string; ownerKind: string; ownerAddress: string | null }>;
   hasActiveDenyCap: boolean;
   hasMutableTreasuryCap: boolean;
-  packageVersion: number;
+  packageVersion: number | null;
   modulesTruncated: boolean;
   sampledModuleCount: number;
   mutableGetterFns: string[];
@@ -521,7 +521,7 @@ export async function gatherLiveCoinEvidence(
     caps: [],
     hasActiveDenyCap: false,
     hasMutableTreasuryCap: false,
-    packageVersion: 1,
+    packageVersion: null,
     modulesTruncated: false,
     sampledModuleCount: 0,
     mutableGetterFns: [],
@@ -648,7 +648,8 @@ export async function gatherLiveCoinEvidence(
 
       const modConn = gJson.data?.object?.asMovePackage?.modules;
       const rawMods = modConn?.nodes ?? [];
-      ev.packageVersion = gJson.data?.object?.version ?? 1;
+      const rawVer = gJson.data?.object?.version;
+      ev.packageVersion = typeof rawVer === 'number' && Number.isFinite(rawVer) && rawVer > 0 ? rawVer : null;
       ev.sampledModuleCount = rawMods.length;
       ev.modulesTruncated = Boolean(
         modConn?.pageInfo?.hasNextPage ||
@@ -659,7 +660,7 @@ export async function gatherLiveCoinEvidence(
         const abi = analyzeNormalizedMoveModules({
           packageId,
           network,
-          version: ev.packageVersion,
+          version: ev.packageVersion ?? 0,
           rawModules: rawMods.map((m) => ({
             name: m.name,
             fileFormatVersion: m.fileFormatVersion,
@@ -741,7 +742,7 @@ export interface InterrogationReport {
     mystenBlocked: boolean;
     hasActiveDenyCap: boolean;
     hasMutableTreasuryCap: boolean;
-    packageVersion: number;
+    packageVersion: number | null;
     liquidityUsd: number | null;
     abiFlagsCount: number;
     truncated: boolean;
@@ -795,7 +796,7 @@ export async function runContractInterrogation(
   // IMPORTANT: Marketing `description` is intentionally EXCLUDED from the LLM evidence block!
   const evidencePrompt = [
     `Symbol: ${sanitizeUntrustedOnchainText(ev.symbol, 24)}`,
-    `Package: ${ev.packageId} (v${ev.packageVersion}, modulesSampled=${ev.sampledModuleCount}, truncated=${ev.modulesTruncated})`,
+    `Package: ${ev.packageId} (${ev.packageVersion !== null ? `v${ev.packageVersion}` : 'version unknown'}, modulesSampled=${ev.sampledModuleCount}, truncated=${ev.modulesTruncated})`,
     `Overall risk status: ${baseVerdict.toLowerCase().replace(/_/g, ' ')}`,
     `EvidenceLedger (ONLY cite IDs from this exact list):`,
     ledger.length > 0

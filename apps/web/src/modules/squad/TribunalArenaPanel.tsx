@@ -98,7 +98,7 @@ function createBaseScenario(nowMs: number, recipient: string): {
   const policy = compileIntentPolicy({
     userAddress: CITADEL_TESTNET_DEPLOYMENTS.deployer,
     network: 'testnet',
-    intentSummary: 'Authorize bounded 0.10 SUI spend via glacier_guard policy vault (legacy Testnet package).',
+    intentSummary: 'Authorize bounded 0.10 SUI spend via legacy aegis_vault PolicyVault (Testnet-only package; distinct from unpublished glacier_guard v2).',
     allowedCoinTypes: [SUI_COIN_TYPE],
     maxAmountMist: 500_000_000n,
     allowedPackages: [VAULT.packageId],
@@ -442,12 +442,12 @@ export const TribunalArenaPanel: React.FC = () => {
         <div className="rounded-[4px] border p-3.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text-primary)' }}>
-              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> glacier_guard Policy Vault
+              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} /> aegis_vault PolicyVault (Legacy Testnet)
             </span>
             <TruthBadge origin="LIVE_TESTNET" />
           </div>
           <p className="mt-1 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-            Legacy Testnet package active for bounded-spend simulation (Mainnet publish pending multisig audit).
+            Legacy Testnet-only contract for bounded-spend simulation (distinct from unpublished <code className="tabular-mono">glacier_guard</code> v2 awaiting audit + multisig publish).
           </p>
           <p className="tabular-mono mt-1 break-all text-[10px]" style={{ color: 'var(--text-muted)' }}>
             {VAULT.demoPolicyVaultId}

@@ -62,7 +62,12 @@ export function parseRouteFromLocation(
 
   // Viral shareable `/card/:target` opens Verdict Card modal directly with live on-chain stats
   if (cleanPath.startsWith('/card/')) {
-    const rawTarget = decodeURIComponent(cleanPath.slice('/card/'.length)).trim();
+    let rawTarget = '';
+    try {
+      rawTarget = decodeURIComponent(cleanPath.slice('/card/'.length)).trim();
+    } catch {
+      rawTarget = '';
+    }
     return {
       pathname: cleanPath,
       district: 'shield',

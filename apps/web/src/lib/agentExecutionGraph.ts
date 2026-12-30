@@ -137,10 +137,10 @@ export async function executeAgentDagLive(
   const scanLat = Math.max(1, Math.round(performance.now() - tScan));
   const rep = scanRes.report;
   const [holderRes, quotes] = await Promise.all([
-    resolved.includes('::')
+    resolved.includes('::') && rep.metadata
       ? inspectHoldersAndLpDirect({
           coinType: resolved,
-          decimals: rep.metadata?.decimals ?? 9,
+          decimals: rep.metadata.decimals,
           deployerAddress: rep.packageInfo.deployerAddress ?? undefined,
           network,
           dexMarket: dexRes,
@@ -149,7 +149,12 @@ export async function executeAgentDagLive(
     resolved.includes('::')
       ? fetchMultiDexDirect({
           from: { symbol: 'SUI', coinType: '0x2::sui::SUI', decimals: 9 },
-          to: { symbol: rep.metadata?.symbol ?? 'TOKEN', coinType: resolved, decimals: rep.metadata?.decimals ?? 9 },
+          to: {
+            symbol: rep.metadata?.symbol ?? 'TOKEN',
+            coinType: resolved,
+            decimals: rep.metadata?.decimals ?? 9,
+            ...(rep.metadata ? {} : { decimalsUnverified: true }),
+          },
           amountIn: 1,
           aggregatorsOnly: true,
         }).catch(() => null)

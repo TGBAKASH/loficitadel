@@ -105,7 +105,7 @@ export interface DeepCoinSecurityReport {
   readonly packageId: string;
   readonly coinType: string | null;
   readonly score: number;
-  readonly grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
+  readonly grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F' | 'N/A';
   readonly riskVerdict: 'SAFE' | 'LOW_RISK' | 'CAUTION' | 'HIGH_RISK' | 'CRITICAL';
   readonly metadata: {
     name: string;
@@ -141,7 +141,17 @@ export interface DeepCoinSecurityReport {
 
 export interface HotCapFinding {
   readonly objectId: string;
-  readonly capKind: 'UpgradeCap' | 'TreasuryCap' | 'DenyCap' | 'AdminCap' | 'MintCap' | 'Publisher';
+  readonly capKind:
+    | 'UpgradeCap'
+    | 'TreasuryCap'
+    | 'DenyCap'
+    | 'AdminCap'
+    | 'OwnerCap'
+    | 'GuardianCap'
+    | 'AgentCap'
+    | 'KioskOwnerCap'
+    | 'MintCap'
+    | 'Publisher';
   readonly fullType: string;
   readonly severity: 'critical' | 'high' | 'medium' | 'info';
   readonly recommendation: string;
@@ -155,7 +165,7 @@ export interface WalletHygieneReport {
   readonly coinTypesHeld: Array<{ coinType: string; symbol: string; totalBalance: string; flaggedBait: boolean; flagReason?: string }>;
   readonly hotCaps: HotCapFinding[];
   readonly riskScore: number;
-  readonly grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
+  readonly grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F' | 'N/A';
   readonly summary: string;
   readonly scannedAtMs: number;
 }
@@ -163,7 +173,26 @@ export interface WalletHygieneReport {
 const DANGEROUS_FN_RE =
   /^(mint|force_mint|burn_from|freeze|deny|blacklist|pause|global_pause|drain|withdraw_all|emergency_withdraw|rug|sweep_all|set_tax|set_fee|set_admin|transfer_admin|change_owner|upgrade)$/i;
 
-const HOMOGLYPH_RE = /[\u0400-\u04FF\u0370-\u03FF\u200B-\u200F\uFEFF]/;
+function hasHomoglyphOrNfkcMismatch(text: string): boolean {
+  if (text.normalize('NFKC') !== text) return true;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) continue;
+    if (
+      (cp >= 0x0370 && cp <= 0x03ff) ||
+      (cp >= 0x0400 && cp <= 0x04ff) ||
+      (cp >= 0x200b && cp <= 0x200f) ||
+      (cp >= 0x202a && cp <= 0x202e) ||
+      (cp >= 0x2060 && cp <= 0x206f) ||
+      (cp >= 0xfe00 && cp <= 0xfe0f) ||
+      cp === 0xfeff ||
+      (cp >= 0xe0000 && cp <= 0xe007f)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 const BAIT_WORDS_RE = /(airdrop|voucher|claim\s*now|free\s*sui|reward\s*box|bonus\s*token|\.xyz|\.top|\.vip)/i;
 
 function gradeFromScore(score: number): 'A+' | 'A' | 'B' | 'C' | 'D' | 'F' {
@@ -331,7 +360,17 @@ export function evaluateDeepSecurityChecks(input: {
 
   // 3. UpgradeCap / Package Version
   const hasUpgradeStruct = input.structNames.some((s) => s.includes('UpgradeCap'));
-  if (input.packageVersion > 1) {
+  if (!Number.isInteger(input.packageVersion) || input.packageVersion <= 0) {
+    checks.push({
+      id: 'pkg-version',
+      category: 'upgrade',
+      title: 'Package Upgrade History',
+      status: 'warn',
+      scoreDelta: 0,
+      evidence: 'Package version unavailable from RPC response.',
+      explanation: 'Could not verify whether this package has been upgraded since launch.',
+    });
+  } else if (input.packageVersion > 1) {
     score -= 10;
     checks.push({
       id: 'pkg-version',
@@ -469,7 +508,7 @@ export function evaluateDeepSecurityChecks(input: {
   // 7. Homoglyph & phishing metadata check
   if (input.metadata) {
     const text = `${input.metadata.name} ${input.metadata.symbol} ${input.metadata.description}`;
-    const hasHomo = HOMOGLYPH_RE.test(text);
+    const hasHomo = hasHomoglyphOrNfkcMismatch(text);
     const hasBait = BAIT_WORDS_RE.test(text);
     if (hasHomo || hasBait) {
       score -= 25;
@@ -597,7 +636,7 @@ export async function runDeepCoinSecurityAuditLive(
       network === 'mainnet' && coinType && coinType !== SUI_COIN_TYPE
         ? fetchMultiDexRoutesLive({
             from: suiSpecForBuy,
-            to: { symbol: coinType.split('::')[2] ?? 'TOKEN', coinType, decimals: 9 },
+            to: { symbol: coinType.split('::')[2] ?? 'TOKEN', coinType, decimals: 9, decimalsUnverified: true },
             amountIn: 10,
             timeoutMs: 6500,
             aggregatorsOnly: true,
@@ -748,7 +787,11 @@ export async function runDeepCoinSecurityAuditLive(
     }
 
     const metadata: DeepCoinSecurityReport['metadata'] =
-      metaRecord && (metaRecord.resolvedFrom === 'graphql_live' || metaRecord.resolvedFrom === 'seed')
+      metaRecord &&
+      (metaRecord.resolvedFrom === 'graphql_live' || metaRecord.resolvedFrom === 'seed') &&
+      Number.isInteger(metaRecord.decimals) &&
+      metaRecord.decimals >= 0 &&
+      metaRecord.decimals <= 18
         ? {
             name: metaRecord.name,
             symbol: metaRecord.symbol,
@@ -779,51 +822,59 @@ export async function runDeepCoinSecurityAuditLive(
     };
 
     if (network === 'mainnet' && coinType && coinType !== SUI_COIN_TYPE) {
-      const suiSpec = { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 };
-      const tokSpec = {
-        symbol: metaRecord?.symbol ?? metadata?.symbol ?? coinStructName ?? 'TOKEN',
-        coinType,
-        decimals: metaRecord?.decimals ?? metadata?.decimals ?? 9,
-      };
-      const buyRes =
-        (await earlyBuyPromise) ??
-        (await fetchMultiDexRoutesLive({
-          from: suiSpec,
-          to: tokSpec,
-          amountIn: 10,
-          timeoutMs: 6500,
-          aggregatorsOnly: true,
-        }));
-      if (buyRes.live && buyRes.bestAmountOut > 0) {
-        const sellRes = await fetchMultiDexRoutesLive({
-          from: tokSpec,
-          to: suiSpec,
-          amountIn: buyRes.bestAmountOut,
-          timeoutMs: 6500,
-          aggregatorsOnly: true,
-        });
-        const retention = sellRes.live ? Number(((sellRes.bestAmountOut / 10) * 100).toFixed(2)) : 0;
-        const verdict: HoneypotRoundTripResult['verdict'] = !sellRes.live || retention < 55
-          ? 'HONEYPOT_RISK'
-          : retention < 92
-            ? 'HIGH_SLIPPAGE'
-            : 'TRADEABLE';
+      const knownDecimals = metaRecord?.decimals ?? metadata?.decimals;
+      if (typeof knownDecimals !== 'number' || !Number.isInteger(knownDecimals) || knownDecimals < 0 || knownDecimals > 18) {
         honeypot = {
-          tested: true,
-          sellable: sellRes.live && sellRes.bestAmountOut > 0,
-          verdict,
-          suiIn: 10,
-          tokensBought: buyRes.bestAmountOut,
-          suiBack: sellRes.live ? sellRes.bestAmountOut : 0,
-          retentionPct: retention,
-          buyVenue: buyRes.bestVenue,
-          sellVenue: sellRes.live ? sellRes.bestVenue : 'NO SELL ROUTE',
-          crossDeltaPct: buyRes.crossAggregatorDeltaPct,
-          executionLayer: 'QUOTE_ONLY',
-          executionLayerNote:
-            'Router quotes checked live (Cetus v3 + Aftermath SOR). Connect a wallet and click Validator Dry-Run to execute a 0-gas Move VM simulation.',
-          note: `10 SUI → ${buyRes.bestAmountOut.toLocaleString()} ${tokSpec.symbol} → ${sellRes.live ? sellRes.bestAmountOut.toFixed(4) : 0} SUI`,
+          ...honeypot,
+          note: 'Token decimals unavailable — skipped round-trip quote simulation instead of guessing 9 decimals.',
         };
+      } else {
+        const suiSpec = { symbol: 'SUI', coinType: SUI_COIN_TYPE, decimals: 9 };
+        const tokSpec = {
+          symbol: metaRecord?.symbol ?? metadata?.symbol ?? coinStructName ?? 'TOKEN',
+          coinType,
+          decimals: knownDecimals,
+        };
+        const buyRes =
+          (await earlyBuyPromise) ??
+          (await fetchMultiDexRoutesLive({
+            from: suiSpec,
+            to: tokSpec,
+            amountIn: 10,
+            timeoutMs: 6500,
+            aggregatorsOnly: true,
+          }));
+        if (buyRes.live && buyRes.bestAmountOut > 0) {
+          const sellRes = await fetchMultiDexRoutesLive({
+            from: tokSpec,
+            to: suiSpec,
+            amountIn: buyRes.bestAmountOut,
+            timeoutMs: 6500,
+            aggregatorsOnly: true,
+          });
+          const retention = sellRes.live ? Number(((sellRes.bestAmountOut / 10) * 100).toFixed(2)) : 0;
+          const verdict: HoneypotRoundTripResult['verdict'] = !sellRes.live || retention < 55
+            ? 'HONEYPOT_RISK'
+            : retention < 92
+              ? 'HIGH_SLIPPAGE'
+              : 'TRADEABLE';
+          honeypot = {
+            tested: true,
+            sellable: sellRes.live && sellRes.bestAmountOut > 0,
+            verdict,
+            suiIn: 10,
+            tokensBought: buyRes.bestAmountOut,
+            suiBack: sellRes.live ? sellRes.bestAmountOut : 0,
+            retentionPct: retention,
+            buyVenue: buyRes.bestVenue,
+            sellVenue: sellRes.live ? sellRes.bestVenue : 'NO SELL ROUTE',
+            crossDeltaPct: buyRes.crossAggregatorDeltaPct,
+            executionLayer: 'QUOTE_ONLY',
+            executionLayerNote:
+              'Router quotes checked live (Cetus v3 + Aftermath SOR). Connect a wallet and click Validator Dry-Run to execute a 0-gas Move VM simulation.',
+            note: `10 SUI → ${buyRes.bestAmountOut.toLocaleString()} ${tokSpec.symbol} → ${sellRes.live ? sellRes.bestAmountOut.toFixed(4) : 0} SUI`,
+          };
+        }
       }
     }
 
@@ -841,7 +892,7 @@ export async function runDeepCoinSecurityAuditLive(
     const evaluated = evaluateDeepSecurityChecks({
       coinType,
       metadata,
-      packageVersion: pkgData?.package?.version ?? 1,
+      packageVersion: pkgData?.package?.version ?? 0,
       deployAgeDays,
       moduleNames,
       structNames,
@@ -896,7 +947,7 @@ export async function runDeepCoinSecurityAuditLive(
       checks: extraChecks,
       metadata,
       packageInfo: {
-        version: pkgData?.package?.version ?? 1,
+        version: pkgData?.package?.version ?? 0,
         moduleCount: modNodes.length,
         moduleNames,
         deployerAddress: deployTx?.sender?.address ?? null,
@@ -924,7 +975,7 @@ export async function runDeepCoinSecurityAuditLive(
       packageId,
       coinType,
       score: 0,
-      grade: 'F',
+      grade: 'N/A',
       riskVerdict: 'CAUTION',
       metadata: null,
       packageInfo: {
@@ -1027,6 +1078,14 @@ export async function scanWalletHotCapsLive(
         hotCaps.push({ objectId: o.address, capKind: 'UpgradeCap', fullType: repr, severity: 'high', recommendation: 'Transfer to hardware multisig or call make_immutable.' });
       } else if (repr.includes('::MintCap')) {
         hotCaps.push({ objectId: o.address, capKind: 'MintCap', fullType: repr, severity: 'high', recommendation: 'Restrict minting behind timelock or multisig.' });
+      } else if (repr.includes('::KioskOwnerCap')) {
+        hotCaps.push({ objectId: o.address, capKind: 'KioskOwnerCap', fullType: repr, severity: 'high', recommendation: 'Protect KioskOwnerCap — controls all listed kiosk assets.' });
+      } else if (repr.includes('::OwnerCap')) {
+        hotCaps.push({ objectId: o.address, capKind: 'OwnerCap', fullType: repr, severity: 'high', recommendation: 'Move OwnerCap to hardware multisig or cold custody.' });
+      } else if (repr.includes('::GuardianCap')) {
+        hotCaps.push({ objectId: o.address, capKind: 'GuardianCap', fullType: repr, severity: 'medium', recommendation: 'Store emergency GuardianCap on a separate device from OwnerCap.' });
+      } else if (repr.includes('::AgentCap')) {
+        hotCaps.push({ objectId: o.address, capKind: 'AgentCap', fullType: repr, severity: 'medium', recommendation: 'Verify AgentCap expiry & per-tx spend cap; revoke immediately if unused.' });
       } else if (repr.includes('::AdminCap')) {
         hotCaps.push({ objectId: o.address, capKind: 'AdminCap', fullType: repr, severity: 'medium', recommendation: 'Do not keep hot AdminCap on a daily browsing wallet.' });
       } else if (repr.includes('::package::Publisher')) {
@@ -1037,7 +1096,7 @@ export async function scanWalletHotCapsLive(
     const coinTypesHeld = balanceNodes.map((b) => {
       const repr = b.coinType?.repr ?? '';
       const sym = repr.split('::').pop() ?? 'COIN';
-      const hasHomo = HOMOGLYPH_RE.test(sym);
+      const hasHomo = hasHomoglyphOrNfkcMismatch(sym);
       const hasBait = BAIT_WORDS_RE.test(sym) || BAIT_WORDS_RE.test(repr);
       return {
         coinType: repr,
@@ -1082,7 +1141,7 @@ export async function scanWalletHotCapsLive(
       coinTypesHeld: [],
       hotCaps: [],
       riskScore: 0,
-      grade: 'F',
+      grade: 'N/A',
       summary: err instanceof Error ? err.message : 'Sui GraphQL unreachable',
       scannedAtMs: Date.now(),
     };

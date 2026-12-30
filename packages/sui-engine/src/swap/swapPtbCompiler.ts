@@ -1,6 +1,7 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { toBase64 } from '@mysten/sui/utils';
 import { DeepBookClient, mainnetCoins, mainnetPools } from '@mysten/deepbook-v3';
+import { decodePtb, normalizeHexAddress64, verifyIntent } from '@lofi-citadel/ptb-checker';
 import { LOFI_FOUNDATION_TREASURY, SUI_COIN_TYPE } from '@lofi-citadel/shared-types';
 import {
   AFTERMATH_ROUTER_URL,
@@ -58,6 +59,7 @@ export interface CompiledSwapPtb {
   readonly storageRebateMist: string;
   readonly netGasMist: string;
   readonly balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
+  readonly objectTypes?: Record<string, string>;
   readonly simulationError?: string;
   readonly error?: string;
 }
@@ -108,15 +110,48 @@ function appendOptInWaterSplit(
 const FORBIDDEN_ROUTER_CMD_RE =
   /(UpgradeCap|TreasuryCap|DenyCap|AdminCap|MintCap|OwnerCap|Publisher|KioskOwnerCap|transfer_cap|make_immutable)/i;
 
-function verifySwapTxCommandsAndMinOut(params: {
+/**
+ * Canonical BCS + simulation verifier for router & direct swap PTBs.
+ * Rejects: non-canonical bytes, `0xac` reservations, `Publish`/`Upgrade`, unexpected
+ * `TransferObjects` (non-sender/non-treasury or raw input objects), forbidden Cap MoveCalls,
+ * unexpected outflows of non-target coins, and outputs below strict BigInt `minOutRaw`.
+ */
+export function verifyAftermathTxCommandsAndMinOut(params: {
+  builtBytes?: Uint8Array;
   tx: Transaction;
   senderAddress: string;
+  fromCoinType: string;
   toCoinType: string;
   toDecimals: number;
   minOutRaw: bigint;
+  maxFromSpendRaw?: bigint;
+  allowWaterTreasury?: boolean;
   sim: { success: boolean; balanceChanges: Array<{ owner: string; coinType: string; amount: string }> };
 }): string | null {
+  if (params.builtBytes) {
+    const report = decodePtb(params.builtBytes);
+    const verified = verifyIntent(report, {
+      kind: 'swapMinOut',
+      network: 'mainnet',
+      sender: params.senderAddress,
+      fromCoinType: params.fromCoinType,
+      toCoinType: params.toCoinType,
+      minOutRaw: params.minOutRaw,
+      maxFromSpendRaw: params.maxFromSpendRaw,
+      allowedFeeRecipients: params.allowWaterTreasury ? [LOFI_FOUNDATION_TREASURY] : [],
+      balanceChanges: params.sim.success ? params.sim.balanceChanges : undefined,
+      simulationSuccess: params.sim.success,
+    });
+    if (!verified.ok) {
+      return verified.issues[0]?.message ?? 'Swap PTB failed canonical verification.';
+    }
+    if (!params.sim.success) return null;
+  }
+
   for (const cmd of params.tx.getData().commands) {
+    if (cmd.$kind === 'Publish' || cmd.$kind === 'Upgrade') {
+      return `Blocked forbidden external router command: ${cmd.$kind}`;
+    }
     if (cmd.$kind === 'MoveCall') {
       const mc = cmd.MoveCall;
       const sig = `${mc.module}::${mc.function} ${(mc.typeArguments ?? []).join(' ')}`;
@@ -131,14 +166,37 @@ function verifySwapTxCommandsAndMinOut(params: {
   if (params.minOutRaw <= 0n) {
     return 'Refusing swap with zero minimum acceptable output (minOutRaw=0).';
   }
-  const senderNorm = params.senderAddress.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const senderNorm = normalizeHexAddress64(params.senderAddress);
+  if (!senderNorm) {
+    return 'Invalid sender address for swap verification.';
+  }
   const toNorm = normalizeCoinTypeLookupKey(params.toCoinType);
-  const outDeltaRaw = params.sim.balanceChanges
-    .filter((bc) => {
-      const ownerNorm = bc.owner.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0');
-      return ownerNorm === senderNorm && normalizeCoinTypeLookupKey(bc.coinType) === toNorm;
-    })
-    .reduce((acc, bc) => (/^-?\d+$/.test(bc.amount.trim()) ? acc + BigInt(bc.amount.trim()) : acc), 0n);
+  const fromNorm = normalizeCoinTypeLookupKey(params.fromCoinType);
+  const suiNorm = normalizeCoinTypeLookupKey(SUI_COIN_TYPE);
+
+  const netByCoin = new Map<string, bigint>();
+  for (const bc of params.sim.balanceChanges) {
+    const ownerNorm = normalizeHexAddress64(bc.owner);
+    if (!ownerNorm) {
+      return `Blocked swap: malformed balance delta owner "${bc.owner}".`;
+    }
+    if (ownerNorm !== senderNorm) continue;
+    const cNorm = normalizeCoinTypeLookupKey(bc.coinType);
+    const trimmedAmt = bc.amount.trim();
+    if (!/^-?\d+$/.test(trimmedAmt)) {
+      return `Blocked swap: malformed balance delta amount "${bc.amount}" for ${bc.coinType}.`;
+    }
+    const amt = BigInt(trimmedAmt);
+    netByCoin.set(cNorm, (netByCoin.get(cNorm) ?? 0n) + amt);
+  }
+
+  for (const [cNorm, delta] of netByCoin.entries()) {
+    if (delta < 0n && cNorm !== fromNorm && cNorm !== suiNorm) {
+      return `Blocked swap: unexpected outflow of non-target coin ${cNorm} (${delta.toString()} raw units).`;
+    }
+  }
+
+  const outDeltaRaw = netByCoin.get(toNorm) ?? 0n;
   // Strict BigInt minOut check (zero +1% slack, zero micro-decimal .toFixed(6) truncation, rejects 0-fill!)
   if (outDeltaRaw <= 0n || outDeltaRaw < params.minOutRaw) {
     return `Simulated net output (${fromRawUnits(outDeltaRaw, params.toDecimals)}) is below minimum acceptable output (${fromRawUnits(params.minOutRaw, params.toDecimals)}).`;
@@ -146,12 +204,42 @@ function verifySwapTxCommandsAndMinOut(params: {
   return null;
 }
 
+const verifySwapTxCommandsAndMinOut = verifyAftermathTxCommandsAndMinOut;
+
 async function readBoundedJson(res: Response, maxBytes = 1024 * 1024): Promise<unknown> {
   const len = Number(res.headers.get('content-length') ?? '0');
   if (Number.isFinite(len) && len > maxBytes) throw new Error('Router payload exceeded safety cap.');
-  const text = await res.text();
-  if (text.length > maxBytes) throw new Error('Router payload exceeded safety cap.');
-  return JSON.parse(text);
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error('Router payload exceeded safety cap.');
+    }
+    return JSON.parse(text);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('Router payload exceeded safety cap.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
 }
 
 async function fetchAftermathRouteAndTxKind(params: {
@@ -195,13 +283,14 @@ async function fetchAftermathRouteAndTxKind(params: {
       slippage: params.slippageDecimal,
       isSponsoredTx: false,
     }),
+    redirect: 'error',
     signal: AbortSignal.timeout(8500),
   });
   if (!txRes.ok) {
     const msg = await txRes.text().catch(() => '');
     throw new Error(`Aftermath v1 PTB build HTTP ${txRes.status}: ${msg.slice(0, 120)}`);
   }
-  const txJson = (await txRes.json()) as { txKind?: string };
+  const txJson = (await readBoundedJson(txRes)) as { txKind?: string };
   if (!txJson.txKind) {
     throw new Error('Aftermath v1 response missing unbound txKind bytes.');
   }
@@ -236,11 +325,32 @@ export async function compileAndSimulateSwapPtb(
     };
   }
 
-  // Cap slippage at 500 bps (5%) and reject negative waterSplitBps (never silently turn negative into 1% donation!).
+  // Cap slippage at 500 bps (5%) and reject invalid/negative slippage or sub-100 positive waterSplitBps
+  // (never silently turn negative slippage into 5 bps or 50 bps into a 1% donation!).
+  if (!Number.isFinite(req.slippageBps) || req.slippageBps < 0) {
+    return {
+      ok: false,
+      venueUsed: 'None',
+      builderKind: 'aftermath_v1',
+      txBytesB64: '',
+      expectedOut: 0,
+      minOut: 0,
+      slippageBps: 0,
+      waterSplitBps: 0,
+      waterDonationSui: 0,
+      simulatedSuccess: false,
+      computationCostMist: '0',
+      storageCostMist: '0',
+      storageRebateMist: '0',
+      netGasMist: '0',
+      balanceChanges: [],
+      error: 'Invalid slippage bps — must be a non-negative finite number.',
+    };
+  }
   const safeSlippageBps = Math.max(5, Math.min(500, Math.round(req.slippageBps || 50)));
   const slippageDecimal = safeSlippageBps / 10_000;
   const rawWater = Number(req.waterSplitBps ?? 0);
-  if (!Number.isFinite(rawWater) || rawWater < 0 || rawWater > 500) {
+  if (!Number.isFinite(rawWater) || rawWater < 0 || rawWater > 500 || (rawWater > 0 && rawWater < 100)) {
     return {
       ok: false,
       venueUsed: 'None',
@@ -260,7 +370,7 @@ export async function compileAndSimulateSwapPtb(
       error: 'Invalid water split bps — must be 0 or between 100 and 500.',
     };
   }
-  const waterSplitBps = rawWater === 0 ? 0 : Math.max(100, Math.min(500, Math.round(rawWater)));
+  const waterSplitBps = rawWater === 0 ? 0 : Math.round(rawWater);
   const amountInRaw = toRawUnits(req.amountIn, req.from.decimals);
   if (amountInRaw <= 0n) {
     return {
@@ -347,12 +457,12 @@ export async function compileAndSimulateSwapPtb(
         tx.setSender(cleanAddr);
 
         const waterSui = appendOptInWaterSplit(tx, req.from, amountInRaw, waterSplitBps);
-        const effectiveAmount =
-          waterSui > 0 && normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE)
-            ? Math.max(0, req.amountIn - waterSui)
-            : req.amountIn;
+        const isSuiFrom = normalizeCoinTypeLookupKey(req.from.coinType) === normalizeCoinTypeLookupKey(SUI_COIN_TYPE);
+        const donationRaw = waterSui > 0 && isSuiFrom ? (amountInRaw * BigInt(waterSplitBps)) / 10_000n : 0n;
+        const effectiveAmountRaw = amountInRaw - donationRaw;
+        const effectiveAmount = fromRawUnits(effectiveAmountRaw, req.from.decimals);
 
-        if (effectiveAmount <= 0) {
+        if (effectiveAmountRaw <= 0n || effectiveAmount <= 0) {
           return {
             ok: false,
             venueUsed,
@@ -373,13 +483,22 @@ export async function compileAndSimulateSwapPtb(
           };
         }
 
-        // Adjust expectedOut proportionally when paying a clean-water split from SUI input,
-        // and fail closed if quote/minOut is missing so we never sign an unprotected minOut=0 swap.
-        const ratio = req.amountIn > 0 ? effectiveAmount / req.amountIn : 0;
-        const adjustedExpectedOut = expectedOut * ratio;
-        const minOutFloat = adjustedExpectedOut > 0 ? adjustedExpectedOut * (1 - slippageDecimal) : 0;
-        const minOutRaw = toRawUnits(minOutFloat, req.to.decimals);
-        if (minOutFloat <= 0 || minOutRaw <= 0n) {
+        // Adjust expectedOut proportionally using exact BigInt scaled arithmetic when paying a
+        // clean-water split from SUI input, and fail closed if quote/minOut is missing so we
+        // never sign an unprotected minOut=0 swap.
+        const rawQuoteOutStr = String(req.preferredQuote?.amountOutRaw ?? '').trim();
+        const baseExpectedOutRaw = /^\d+$/.test(rawQuoteOutStr) && BigInt(rawQuoteOutStr) > 0n
+          ? BigInt(rawQuoteOutStr)
+          : expectedOut > 0
+            ? toRawUnits(expectedOut, req.to.decimals)
+            : 0n;
+        const adjustedExpectedOutRaw =
+          amountInRaw > 0n ? (baseExpectedOutRaw * effectiveAmountRaw) / amountInRaw : 0n;
+        const slipBpsBig = BigInt(safeSlippageBps);
+        const minOutRaw = (adjustedExpectedOutRaw * (10_000n - slipBpsBig)) / 10_000n;
+        const adjustedExpectedOut = fromRawUnits(adjustedExpectedOutRaw, req.to.decimals);
+        const minOutFloat = fromRawUnits(minOutRaw, req.to.decimals);
+        if (minOutRaw <= 0n || minOutFloat <= 0) {
           return {
             ok: false,
             venueUsed,
@@ -422,11 +541,15 @@ export async function compileAndSimulateSwapPtb(
         const builtBytes = await tx.build({ client });
         const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
         const guardError = verifySwapTxCommandsAndMinOut({
+          builtBytes,
           tx,
           senderAddress: cleanAddr,
+          fromCoinType: req.from.coinType,
           toCoinType: req.to.coinType,
           toDecimals: req.to.decimals,
           minOutRaw,
+          maxFromSpendRaw: amountInRaw,
+          allowWaterTreasury: waterSui > 0,
           sim,
         });
         const ok = sim.success && !guardError;
@@ -447,6 +570,7 @@ export async function compileAndSimulateSwapPtb(
           storageRebateMist: sim.gasRebateMist,
           netGasMist: sim.netGasMist,
           balanceChanges: sim.balanceChanges,
+          ...(sim.objectTypes ? { objectTypes: sim.objectTypes } : {}),
           simulationError: guardError ?? sim.error,
           error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
         };
@@ -484,11 +608,15 @@ export async function compileAndSimulateSwapPtb(
     const builtBytes = await tx.build({ client });
     const sim = await sharedSuiTransport.simulateRawTransaction('mainnet', builtBytes);
     const guardError = verifySwapTxCommandsAndMinOut({
+      builtBytes,
       tx,
       senderAddress: cleanAddr,
+      fromCoinType: req.from.coinType,
       toCoinType: req.to.coinType,
       toDecimals: req.to.decimals,
       minOutRaw,
+      maxFromSpendRaw: amountInRaw,
+      allowWaterTreasury: actualWater > 0,
       sim,
     });
     const ok = sim.success && !guardError;
@@ -510,6 +638,7 @@ export async function compileAndSimulateSwapPtb(
       storageRebateMist: sim.gasRebateMist,
       netGasMist: sim.netGasMist,
       balanceChanges: sim.balanceChanges,
+      ...(sim.objectTypes ? { objectTypes: sim.objectTypes } : {}),
       simulationError: guardError ?? sim.error,
       error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
     };

@@ -89,6 +89,7 @@ export interface FragmentedCoinGroup {
   readonly coinType: string;
   readonly symbol: string;
   readonly decimals: number;
+  readonly decimalsVerified?: boolean;
   readonly isSui: boolean;
   readonly totalCoins: number;
   readonly mergeCount: number;
@@ -399,6 +400,7 @@ export function classifyWalletObjectsForRebate(input: {
       coinType,
       symbol,
       decimals,
+      decimalsVerified: isSuiType(coinType) || meta !== undefined,
       isSui: isSuiType(coinType),
       totalCoins: sorted.length,
       mergeCount: extraToMerge.length,
@@ -612,7 +614,13 @@ export async function scanWalletRebatesLive(
         const resolvedMap = await getManyCoinMetadataLive(metaList, network);
         for (const ct of metaList) {
           const hit = resolvedMap.get(normalizeCoinTypeLookupKey(ct));
-          if (hit) {
+          if (
+            hit &&
+            (hit.resolvedFrom === 'graphql_live' || hit.resolvedFrom === 'seed') &&
+            Number.isInteger(hit.decimals) &&
+            hit.decimals >= 0 &&
+            hit.decimals <= 18
+          ) {
             coinMetaMap[ct] = {
               symbol: hit.symbol,
               name: hit.name,

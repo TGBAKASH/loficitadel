@@ -6,13 +6,25 @@
   "target_module": "guard_vault",
   "target_functions": [
     "create_vault",
+    "update_limits",
+    "rotate_guardian",
+    "remove_guardian",
+    "mint_agent_cap",
+    "revoke_agent",
     "authorize_and_consume",
+    "owner_authorize_and_consume",
     "pause_vault",
+    "pause_vault_by_owner",
     "unpause_vault",
     "revoke_vault",
+    "revoke_vault_by_guardian",
+    "create_custody_vault",
+    "deposit_balance",
+    "owner_emergency_withdraw",
     "anchor_audit_receipt",
     "set_registry_paused",
-    "migrate_registry"
+    "migrate_registry",
+    "migrate_vault"
   ],
   "max_iterations": 50000
 }

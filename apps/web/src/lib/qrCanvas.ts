@@ -102,15 +102,31 @@ function encodeByteCodewords(text: string, dataCodewords: number): Uint8Array {
 
 export function generateQrMatrix(text: string): boolean[][] | null {
   const rawLen = new TextEncoder().encode(text).length;
-  // Keep single-block versions 1..5 (up to 106 bytes) for rock-solid simplicity & scan reliability
-  const spec = QR_SPECS_L.slice(0, 5).find((s) => rawLen + 2 <= s.dataCodewords);
+  // Versions 1..5 use single-block RS (<= 106 bytes). Version 6-L uses 2 equal RS blocks (68 data + 18 ecc each -> <= 134 bytes).
+  const spec = QR_SPECS_L.find((s) => rawLen + 2 <= s.dataCodewords);
   if (!spec) return null;
 
   const data = encodeByteCodewords(text, spec.dataCodewords);
-  const ecc = rsComputeEcc(data, spec.eccCodewords);
   const stream: number[] = [];
-  for (const b of data) for (let i = 7; i >= 0; i--) stream.push((b >>> i) & 1);
-  for (const b of ecc) for (let i = 7; i >= 0; i--) stream.push((b >>> i) & 1);
+  if (spec.version <= 5) {
+    const ecc = rsComputeEcc(data, spec.eccCodewords);
+    for (const b of data) for (let i = 7; i >= 0; i--) stream.push((b >>> i) & 1);
+    for (const b of ecc) for (let i = 7; i >= 0; i--) stream.push((b >>> i) & 1);
+  } else {
+    // Version 6-L ISO/IEC 18004: 2 interleaved blocks of (68 data, 18 ECC) codewords.
+    const b1 = data.slice(0, 68);
+    const b2 = data.slice(68, 136);
+    const e1 = rsComputeEcc(b1, 18);
+    const e2 = rsComputeEcc(b2, 18);
+    for (let i = 0; i < 68; i++) {
+      for (let bit = 7; bit >= 0; bit--) stream.push((b1[i]! >>> bit) & 1);
+      for (let bit = 7; bit >= 0; bit--) stream.push((b2[i]! >>> bit) & 1);
+    }
+    for (let i = 0; i < 18; i++) {
+      for (let bit = 7; bit >= 0; bit--) stream.push((e1[i]! >>> bit) & 1);
+      for (let bit = 7; bit >= 0; bit--) stream.push((e2[i]! >>> bit) & 1);
+    }
+  }
 
   const N = spec.size;
   const grid: Array<Array<boolean | null>> = Array.from({ length: N }, () => new Array<boolean | null>(N).fill(null));
@@ -217,7 +233,7 @@ export function drawQrOnCanvas(
   const mat = generateQrMatrix(text);
   if (!mat) return false;
   const n = mat.length;
-  const quiet = 2;
+  const quiet = 4; // ISO/IEC 18004 required 4-module quiet zone
   const mod = sizePx / (n + quiet * 2);
   ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(x, y, sizePx, sizePx);
@@ -225,12 +241,11 @@ export function drawQrOnCanvas(
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
       if (mat[r]![c]) {
-        ctx.fillRect(
-          x + (c + quiet) * mod,
-          y + (r + quiet) * mod,
-          Math.ceil(mod),
-          Math.ceil(mod),
-        );
+        const x0 = Math.round(x + (c + quiet) * mod);
+        const y0 = Math.round(y + (r + quiet) * mod);
+        const x1 = Math.round(x + (c + quiet + 1) * mod);
+        const y1 = Math.round(y + (r + quiet + 1) * mod);
+        ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
       }
     }
   }

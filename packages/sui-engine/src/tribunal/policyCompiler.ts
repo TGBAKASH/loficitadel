@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { normalizeStructTag } from '@lofi-citadel/ptb-checker';
 import type { IntentPolicy, IntentPolicyInput } from './types.js';
 
 /**
@@ -32,12 +33,11 @@ function normalizeMoveFn(fnTarget: string): string {
 }
 
 function normalizeCoinType(coinType: string): string {
-  const clean = coinType.trim();
-  if (!MOVE_FN_RE.test(clean)) {
+  const norm = normalizeStructTag(coinType, { lowercaseIdentifiers: false });
+  if (!norm) {
     throw new Error(`Invalid coin type: "${coinType}"`);
   }
-  const [pkg, mod, sym] = clean.split('::');
-  return `${normalizeHexAddr(pkg!)}::${mod}::${sym}`;
+  return norm;
 }
 
 function toPositiveBigInt(v: string | bigint, label: string): bigint {

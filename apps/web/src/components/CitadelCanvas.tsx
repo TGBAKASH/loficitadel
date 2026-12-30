@@ -423,6 +423,18 @@ export const CitadelCanvas: React.FC<{ splitLeftOcclusion?: number }> = ({
     <ErrorBoundary onFallback2D={() => setQualityPreset('2d')}>
       <div className="relative h-full w-full">
         <SceneLoadProgressBadge />
+        {district === 'shield' && shieldSplitView !== 'swarm' && !lastLiveAuditReport && (
+          <div
+            className="pointer-events-none absolute left-3 top-3 z-20 rounded-md px-2.5 py-1 text-[10.5px] font-medium"
+            style={{
+              background: 'rgba(10, 18, 29, 0.78)',
+              border: '1px solid var(--warn)',
+              color: 'var(--warn)',
+            }}
+          >
+            PRESET SAMPLE GRAPH — Run a live scan to replace with on-chain data
+          </div>
+        )}
         <Canvas
           shadows={qCfg.shadowMapSize > 0}
           dpr={isSmooth ? 1 : [1, qCfg.dpr]}

@@ -132,6 +132,6 @@ describe('Multi-DEX Live Meta-Router Engine', () => {
       quotes: [{ ...base, ok: false, amountOut: 0, error: 'timeout' }],
     });
     expect(empty.live).toBe(false);
-    expect(empty.dataOrigin).toBe('LOCAL_SANDBOX');
+    expect(empty.dataOrigin).toBe('UNAVAILABLE');
   });
 });

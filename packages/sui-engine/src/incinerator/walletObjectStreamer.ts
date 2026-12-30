@@ -182,7 +182,13 @@ export async function streamWalletRebatesLive(
         const hit = [...resolvedMap.values()].find(
           (v) => normalizeHexPrefix(v.coinType).toLowerCase() === normalizeHexPrefix(ct).toLowerCase(),
         );
-        if (hit) {
+        if (
+          hit &&
+          (hit.resolvedFrom === 'graphql_live' || hit.resolvedFrom === 'seed') &&
+          Number.isInteger(hit.decimals) &&
+          hit.decimals >= 0 &&
+          hit.decimals <= 18
+        ) {
           coinMetaMap[ct] = {
             symbol: hit.symbol,
             name: hit.name,

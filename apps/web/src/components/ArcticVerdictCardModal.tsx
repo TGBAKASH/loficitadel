@@ -123,11 +123,16 @@ export const ArcticVerdictCardModal: React.FC<{
       ? `${input.target.slice(0, 12)}…${input.target.slice(-8)}`
       : input.target
     : '';
-  // Compact QR target fits comfortably inside ISO QR Version 5 (<=106 bytes)
+  // Never silently truncate full coinType/address to a colliding ticker URL!
+  // Use raw canonical `::` path form if it fits QR Version 6-L (134 bytes); otherwise skip QR honestly.
+  const canonicalPathUrl = input ? `${origin}/card/${input.target}` : origin;
+  const enc = new TextEncoder();
   const qrPayload =
-    shareUrl.length <= 104
+    enc.encode(shareUrl).byteLength <= 134
       ? shareUrl
-      : `${origin}/card/${encodeURIComponent(input?.label || 'SUI').slice(0, 24)}`;
+      : enc.encode(canonicalPathUrl).byteLength <= 134
+        ? canonicalPathUrl
+        : null;
 
   // High-DPI Svalbard Midnight Aurora Canvas Renderer (16:9 X, 4:5 IG Feed, 9:16 IG Story)
   React.useEffect(() => {
@@ -275,7 +280,20 @@ export const ArcticVerdictCardModal: React.FC<{
     const footY = isWide ? H - 78 : isStory ? H - 170 : H - 108;
     const qrX = W - padX - qrSize;
     const qrY = H - (isWide ? 152 : isStory ? 280 : 204);
-    drawQrOnCanvas(ctx, qrPayload, qrX, qrY, qrSize);
+    const drewQr = qrPayload ? drawQrOnCanvas(ctx, qrPayload, qrX, qrY, qrSize) : false;
+    if (!drewQr) {
+      ctx.fillStyle = 'rgba(188, 214, 236, 0.08)';
+      ctx.strokeStyle = 'rgba(188, 214, 236, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(qrX, qrY, qrSize, qrSize);
+      ctx.strokeRect(qrX, qrY, qrSize, qrSize);
+      ctx.fillStyle = '#93abc4';
+      ctx.font = '600 12px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('URL TOO LONG', qrX + qrSize / 2, qrY + qrSize / 2 - 6);
+      ctx.fillText('USE COPY LINK', qrX + qrSize / 2, qrY + qrSize / 2 + 12);
+      ctx.textAlign = 'left';
+    }
 
     ctx.fillStyle = '#7cc4df';
     ctx.font = isWide ? '600 19px "Plus Jakarta Sans", system-ui, sans-serif' : '600 24px "Plus Jakarta Sans", system-ui, sans-serif';

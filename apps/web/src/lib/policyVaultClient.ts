@@ -76,13 +76,13 @@ export async function fetchDemoPolicyVaultLive(): Promise<PolicyVaultLiveState> 
     }
   }`;
   try {
-    let res = await fetch(getSuiGraphqlUrl('testnet'), {
+    const res = await fetch(getSuiGraphqlUrl('testnet'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: qDirect, variables: { id: VAULT.demoPolicyVaultId } }),
       signal: AbortSignal.timeout(8000),
     });
-    let json = (await res.json()) as {
+    const json = (await res.json()) as {
       errors?: Array<{ message?: string }>;
       data?: {
         object?: {
@@ -103,41 +103,59 @@ export async function fetchDemoPolicyVaultLive(): Promise<PolicyVaultLiveState> 
         };
       };
     };
-    if (json.errors?.length && !json.data?.object) {
-      // Alternate Sui 2026 `object { contents { json } }` fallback
-      res = await fetch(getSuiGraphqlUrl('testnet'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: `query($id: SuiAddress!) { object(address: $id) { address } }`,
-          variables: { id: VAULT.demoPolicyVaultId },
-        }),
-      });
-      json = (await res.json()) as typeof json;
+    if (!res.ok || (json.errors?.length && !json.data?.object)) {
+      return {
+        live: false,
+        objectId: VAULT.demoPolicyVaultId,
+        owner: '',
+        guardian: '',
+        posture: 0,
+        dailySpendCapMist: '0',
+        spentTodayMist: '0',
+        maxSlippageBps: 0,
+        paused: false,
+        rotationCount: 0,
+        error: json.errors?.[0]?.message ?? `Testnet GraphQL HTTP ${res.status}`,
+      };
     }
     const j = json.data?.object?.asMoveObject?.contents?.json;
+    if (!j) {
+      return {
+        live: false,
+        objectId: VAULT.demoPolicyVaultId,
+        owner: '',
+        guardian: '',
+        posture: 0,
+        dailySpendCapMist: '0',
+        spentTodayMist: '0',
+        maxSlippageBps: 0,
+        paused: false,
+        rotationCount: 0,
+        error: 'PolicyVault object contents.json missing from GraphQL response.',
+      };
+    }
     return {
       live: true,
       objectId: VAULT.demoPolicyVaultId,
-      owner: j?.owner ?? DEPLOYER,
-      guardian: j?.guardian ?? '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c',
-      posture: Number(j?.posture ?? 0),
-      dailySpendCapMist: String(j?.daily_spend_cap_mist ?? VAULT.demoDailyCapMist),
-      spentTodayMist: String(j?.spent_today_mist ?? '0'),
-      maxSlippageBps: Number(j?.max_slippage_bps ?? VAULT.demoMaxSlippageBps),
-      paused: Boolean(j?.paused ?? false),
-      rotationCount: Number(j?.rotation_count ?? 0),
+      owner: String(j.owner ?? ''),
+      guardian: String(j.guardian ?? ''),
+      posture: Number(j.posture ?? 0),
+      dailySpendCapMist: String(j.daily_spend_cap_mist ?? '0'),
+      spentTodayMist: String(j.spent_today_mist ?? '0'),
+      maxSlippageBps: Number(j.max_slippage_bps ?? 0),
+      paused: Boolean(j.paused ?? false),
+      rotationCount: Number(j.rotation_count ?? 0),
     };
   } catch (err) {
     return {
       live: false,
       objectId: VAULT.demoPolicyVaultId,
-      owner: DEPLOYER,
-      guardian: '0xb1a99b2135e594ed62506352a79362a146dda11398cacb187cb42533b66ce69c',
+      owner: '',
+      guardian: '',
       posture: 0,
-      dailySpendCapMist: VAULT.demoDailyCapMist,
+      dailySpendCapMist: '0',
       spentTodayMist: '0',
-      maxSlippageBps: VAULT.demoMaxSlippageBps,
+      maxSlippageBps: 0,
       paused: false,
       rotationCount: 0,
       error: err instanceof Error ? err.message : 'Testnet GraphQL unreachable',
@@ -276,7 +294,7 @@ function resolveVaultPackageId(opts: VaultBuilderOptions): string {
   const pkg = opts.packageId ?? CITADEL_DEPLOYMENTS[opts.network].packages.aegis_vault.packageId;
   if (!pkg) {
     throw new Error(
-      `aegis_vault contract is not yet published on ${opts.network}. Switch to Testnet to execute PolicyVault on-chain or run move/scripts/publish-mainnet.mjs.`,
+      `Legacy aegis_vault contract is Testnet-only and not published on ${opts.network}. Use Testnet for legacy PolicyVault simulation; audited glacier_guard v2 will be published via move/scripts/mainnet_multisig_publish.sh.`,
     );
   }
   return pkg;
@@ -291,8 +309,8 @@ export async function discoverUserPolicyVaultsLive(
     return {
       vaults: [],
       treasuryVaults: [],
-      live: true,
-      error: `aegis_vault is staged for Mainnet publish; Testnet vault remains active.`,
+      live: false,
+      error: `Legacy aegis_vault is Testnet-only; glacier_guard v2 awaits external audit + 2-of-3 multisig publish on Mainnet.`,
     };
   }
 
@@ -328,6 +346,7 @@ export async function discoverUserPolicyVaultsLive(
       signal: AbortSignal.timeout(8000),
     });
     const json = (await res.json()) as {
+      errors?: Array<{ message?: string }>;
       data?: {
         address?: {
           policies?: { nodes?: Array<{ address: string; contents?: { json?: Record<string, unknown> } | null }> };
@@ -335,34 +354,48 @@ export async function discoverUserPolicyVaultsLive(
         };
       };
     };
-
-    const vaults: PolicyVaultLiveState[] = (json.data?.address?.policies?.nodes ?? []).map((n) => {
-      const j = (n.contents?.json ?? {}) as Record<string, unknown>;
+    if (!res.ok || (json.errors?.length && !json.data?.address)) {
       return {
+        vaults: [],
+        treasuryVaults: [],
+        live: false,
+        error: json.errors?.[0]?.message ?? `GraphQL HTTP ${res.status}`,
+      };
+    }
+
+    const rawPolicies = json.data?.address?.policies?.nodes ?? [];
+    const vaults: PolicyVaultLiveState[] = [];
+    for (const n of rawPolicies) {
+      const j = n.contents?.json;
+      if (!j || typeof j !== 'object') continue;
+      vaults.push({
         live: true,
         objectId: n.address,
-        owner: String(j.owner ?? ownerAddress),
-        guardian: String(j.guardian ?? LOFI_FOUNDATION_TREASURY),
+        owner: String(j.owner ?? ''),
+        guardian: String(j.guardian ?? ''),
         posture: Number(j.posture ?? 0),
         dailySpendCapMist: String(j.daily_spend_cap_mist ?? '0'),
         spentTodayMist: String(j.spent_today_mist ?? '0'),
-        maxSlippageBps: Number(j.max_slippage_bps ?? 150),
+        maxSlippageBps: Number(j.max_slippage_bps ?? 0),
         paused: Boolean(j.paused ?? false),
         rotationCount: Number(j.rotation_count ?? 0),
-      };
-    });
+      });
+    }
 
-    const treasuryVaults: OwnedTreasuryVaultSummary[] = (json.data?.address?.treasuries?.nodes ?? []).map((n) => {
-      const j = (n.contents?.json ?? {}) as Record<string, unknown>;
-      return {
+    const rawTreasuries = json.data?.address?.treasuries?.nodes ?? [];
+    const treasuryVaults: OwnedTreasuryVaultSummary[] = [];
+    for (const n of rawTreasuries) {
+      const j = n.contents?.json;
+      if (!j || typeof j !== 'object') continue;
+      treasuryVaults.push({
         objectId: n.address,
         balanceMist: String(j.balance ?? '0'),
         dailyWithdrawCapMist: String(j.daily_withdraw_cap_raw ?? '0'),
         withdrawnTodayMist: String(j.withdrawn_today_raw ?? '0'),
         paused: Boolean(j.paused ?? false),
         network,
-      };
-    });
+      });
+    }
 
     return { vaults, treasuryVaults, live: true };
   } catch (err) {

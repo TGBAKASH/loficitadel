@@ -26,6 +26,7 @@ export interface DryRunSummary {
   gasStorageMist: string;
   netGasMist: string;
   balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
+  objectTypes?: Record<string, string>;
   error?: string;
 }
 
@@ -111,7 +112,7 @@ export async function dryRunSuiTransaction(
     const digestHex = sha256Hex(bytes);
     const sim = await client.simulateTransaction({
       transaction: bytes,
-      include: { effects: true, balanceChanges: true },
+      include: { effects: true, balanceChanges: true, objectTypes: true },
     });
     const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
     const gas = txData.effects?.gasUsed;
@@ -119,6 +120,7 @@ export async function dryRunSuiTransaction(
     const stor = BigInt(gas?.storageCost ?? '0');
     const reb = BigInt(gas?.storageRebate ?? '0');
     const ok = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
+    const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
     return {
       ok,
       network,
@@ -133,6 +135,7 @@ export async function dryRunSuiTransaction(
         coinType: bc.coinType,
         amount: bc.amount,
       })),
+      ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
       error: ok ? undefined : (txData.effects?.status.error?.message ?? 'simulation_failed'),
     };
   } catch (err) {

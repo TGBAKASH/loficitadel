@@ -27,6 +27,7 @@ import {
   chunkIncineratorPlan,
   dryRunIncineratorBatches,
   dryRunIncineratorWithIsolation,
+  isSuiCoinType,
   type IncineratorBatchDryRunSummary,
   type IncineratorDryRunReceipt,
   type SkippedIncineratorObject,
@@ -297,7 +298,17 @@ export const IncineratorPanel: React.FC = () => {
     const sanitizedPlan = {
       ...chunkPlan,
       zeroCoins: chunkPlan.zeroCoins.filter((z) => !skipIds.has(z.objectId.toLowerCase())),
-      mergeGroups: chunkPlan.mergeGroups.filter((g) => !skipIds.has(g.primaryKeep.objectId.toLowerCase())),
+      mergeGroups: chunkPlan.mergeGroups
+        .filter((g) => !skipIds.has(g.primaryKeep.objectId.toLowerCase()))
+        .map((g) => {
+          const remaining = g.extraToMerge.filter((m) => !skipIds.has(m.objectId.toLowerCase()));
+          return { ...g, extraToMerge: remaining, mergeCount: remaining.length };
+        })
+        .filter((g) => g.extraToMerge.length > 0),
+      quarantineObjectIds: chunkPlan.quarantineObjectIds.filter((id) => !skipIds.has(id.toLowerCase())),
+      emptyKiosks: (chunkPlan.emptyKiosks ?? []).filter(
+        (ek) => !skipIds.has(ek.kioskId.toLowerCase()) && !skipIds.has(ek.kioskCapId.toLowerCase()),
+      ),
     };
 
     setClaimProgress({ currentBatch: batchIdx + 1, totalBatches: total, reclaimedMist: runningMist, completed: false });
@@ -325,9 +336,18 @@ export const IncineratorPanel: React.FC = () => {
         return rebuilt.receipt.tx;
       },
       onConfirmed: ({ balanceChanges }) => {
+        const ownerNorm = normalizeSuiAddress(report.address);
         const suiDelta = balanceChanges
-          .filter((b) => b.coinType.toLowerCase().includes('::sui::sui'))
-          .reduce((acc, b) => acc + BigInt(b.amount || '0'), 0n);
+          .filter((b) => {
+            const amtClean = (b.amount ?? '').trim();
+            return (
+              ownerNorm !== null &&
+              normalizeSuiAddress(b.owner) === ownerNorm &&
+              isSuiCoinType(b.coinType) &&
+              /^-?\d+$/.test(amtClean)
+            );
+          })
+          .reduce((acc, b) => acc + BigInt(b.amount.trim()), 0n);
         const nextTotalMist = runningMist + (suiDelta > 0n ? suiDelta : 0n);
         if (batchIdx + 1 < total) {
           queueTimerRef.current = window.setTimeout(() => launchClaimQueue(batchIdx + 1, nextTotalMist), 350);
@@ -651,7 +671,10 @@ export const IncineratorPanel: React.FC = () => {
                             </span>
                           </div>
                           <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                            Total kept: {g.formattedBalance.toLocaleString(undefined, { maximumFractionDigits: 4 })} {g.symbol}
+                            Total kept:{' '}
+                            {g.decimalsVerified === false
+                              ? `${g.totalBalanceRaw} raw ${g.symbol} (unverified dec.)`
+                              : `${g.formattedBalance.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${g.symbol}`}
                           </p>
                           {g.suspicious && (
                             <p className="mt-0.5 text-[10px]" style={{ color: 'var(--danger)' }}>{g.suspiciousReason}</p>
@@ -892,7 +915,10 @@ export const IncineratorPanel: React.FC = () => {
                     openTxProposal({
                       id: `sweep_${Date.now()}`,
                       title: `Sweep ${firstDust.symbol} → SUI`,
-                      subtitle: `Aftermath Mainnet dust swap (${firstDust.formattedBalance.toLocaleString()} ${firstDust.symbol})`,
+                      subtitle:
+                        firstDust.decimalsVerified === false
+                          ? `Aftermath Mainnet dust swap (${firstDust.totalBalanceRaw} raw ${firstDust.symbol})`
+                          : `Aftermath Mainnet dust swap (${firstDust.formattedBalance.toLocaleString()} ${firstDust.symbol})`,
                       kind: 'dust_sweep',
                       network: 'mainnet',
                       buildTx: async (senderAddress) => {

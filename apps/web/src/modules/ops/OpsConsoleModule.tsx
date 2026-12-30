@@ -224,7 +224,7 @@ export const OpsConsolePanel: React.FC = () => {
               { name: '15 Simulated Attack Tests', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
               { name: 'yeti_tribunal Move Pkg', status: 'TESTNET ONLY', color: 'var(--warn)' },
               { name: 'glacier_guard Move Pkg', status: 'TESTED · PENDING EXTERNAL AUDIT', color: 'var(--warn)' },
-              { name: 'AWS Nitro TEE Enclave', status: 'ENCLAVE_READY_NOT_DEPLOYED', color: 'var(--text-muted)' },
+              { name: 'AWS Nitro TEE Enclave', status: 'PROTOTYPE_NOT_DEPLOYED', color: 'var(--text-muted)' },
               ...(edgeMetrics
                 ? [{
                     name: `Zero-PII Edge Counters (${edgeMetrics.storage === 'kv_backed' ? 'KV' : 'Mem'})`,

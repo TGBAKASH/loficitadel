@@ -338,13 +338,14 @@ export class SuiTransportPool {
     gasRebateMist: string;
     netGasMist: string;
     balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
+    objectTypes?: Record<string, string>;
     latencyMs: number;
   }> {
     const started = Date.now();
     const client = this.getGraphQLClient(network);
     const sim = await client.simulateTransaction({
       transaction: txBytes,
-      include: { effects: true, balanceChanges: true },
+      include: { effects: true, balanceChanges: true, objectTypes: true },
     });
     const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
     const gas = txData.effects?.gasUsed;
@@ -352,6 +353,7 @@ export class SuiTransportPool {
     const stor = BigInt(gas?.storageCost ?? '0');
     const reb = BigInt(gas?.storageRebate ?? '0');
     const success = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
+    const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
 
     return {
       success,
@@ -365,6 +367,7 @@ export class SuiTransportPool {
         coinType: bc.coinType,
         amount: bc.amount,
       })),
+      ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
       latencyMs: Math.max(1, Date.now() - started),
     };
   }
