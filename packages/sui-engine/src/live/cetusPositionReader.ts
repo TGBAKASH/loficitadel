@@ -191,8 +191,13 @@ export async function fetchCetusPositionsForWalletLive(
       return { status: 'empty', partialSample, positions: [] };
     }
 
-    // Batch-fetch unique pools in ONE aliased GraphQL query
-    const uniquePools = Array.from(new Set(parsed.map((p) => p.poolId)));
+    // Batch-fetch unique pools in ONE aliased GraphQL query (strictly validate hex IDs against injection)
+    const uniquePools = Array.from(new Set(parsed.map((p) => p.poolId))).filter((id) =>
+      /^0x[0-9a-fA-F]{1,64}$/.test(id),
+    );
+    if (uniquePools.length === 0) {
+      return { status: 'empty', partialSample, positions: [] };
+    }
     const aliasFields = uniquePools
       .map((id, i) => `p${i}: object(address: "${id}") { asMoveObject { contents { json } } }`)
       .join('\n');

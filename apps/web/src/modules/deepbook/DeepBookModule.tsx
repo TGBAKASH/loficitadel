@@ -1482,6 +1482,7 @@ export const DeepBookPanel: React.FC = () => {
                                 slippageBps: advisor.recommendedSlippageBps,
                                 preferredQuote: freshPreferredQuote,
                                 waterSplitBps: 0,
+                                allowRouterFallback: true,
                               });
                               if (!compiled.ok || !compiled.tx) {
                                 throw new Error(
@@ -1501,6 +1502,7 @@ export const DeepBookPanel: React.FC = () => {
                                 slippageBps: advisor.recommendedSlippageBps,
                                 preferredQuote: freshPreferredQuote,
                                 waterSplitBps: 0,
+                                allowRouterFallback: true,
                               });
                               if (!compiled.ok || !compiled.tx) {
                                 throw new Error(
@@ -1522,6 +1524,7 @@ export const DeepBookPanel: React.FC = () => {
                                   netGasMist: compiled.netGasMist,
                                   balanceChanges: compiled.balanceChanges,
                                   ...(compiled.objectTypes ? { objectTypes: compiled.objectTypes } : {}),
+                                  ...(compiled.objectChanges ? { objectChanges: compiled.objectChanges } : {}),
                                   error: compiled.simulationError,
                                 },
                               };

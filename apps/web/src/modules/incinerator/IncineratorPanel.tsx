@@ -14,7 +14,9 @@ import {
   Trash2,
   Wallet,
 } from 'lucide-react';
+import { normalizeStructTag } from '@lofi-citadel/ptb-checker';
 import {
+  fetchUsdPricesBestEffort,
   mistToSui,
   type WalletRebateReport,
 } from '@lofi-citadel/sui-engine';
@@ -67,7 +69,7 @@ export const IncineratorPanel: React.FC = () => {
   const [selectedMergeTypes, setSelectedMergeTypes] = React.useState<Set<string>>(new Set());
   const [selectedEmptyKioskIds, setSelectedEmptyKioskIds] = React.useState<Set<string>>(new Set());
   const [selectedSpamIds, setSelectedSpamIds] = React.useState<Set<string>>(new Set());
-  const [selectedOtherIds, setSelectedOtherIds] = React.useState<Set<string>>(new Set());
+  const [dustUsdPrices, setDustUsdPrices] = React.useState<Map<string, number>>(new Map());
   const [showSpam, setShowSpam] = React.useState(false);
   const [showOther, setShowOther] = React.useState(false);
   const [showHowItWorks, setShowHowItWorks] = React.useState(false);
@@ -147,7 +149,17 @@ export const IncineratorPanel: React.FC = () => {
       );
       setSelectedEmptyKioskIds(new Set());
       setSelectedSpamIds(new Set());
-      setSelectedOtherIds(new Set());
+      setDustUsdPrices(new Map());
+      if (n === 'mainnet') {
+        const mergeTypes = res.report.fragmentedCoins.filter((g) => !g.isSui && !g.suspicious && g.decimalsVerified !== false).map((g) => g.coinType);
+        if (mergeTypes.length > 0) {
+          void fetchUsdPricesBestEffort(mergeTypes, 'mainnet')
+            .then((pxMap) => {
+              if (scanSeqRef.current === seq) setDustUsdPrices(pxMap);
+            })
+            .catch(() => {});
+        }
+      }
       if (res.live) acousticDirector.playCrystalChime(0.65);
     } catch (err) {
       if (scanSeqRef.current !== seq) return;
@@ -171,7 +183,8 @@ export const IncineratorPanel: React.FC = () => {
   React.useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
-    const urlAddr = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('address') : null;
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const urlAddr = params ? (params.get('addr') ?? params.get('address')) : null;
     const target = (pendingRefundAddress ?? urlAddr ?? connectedAddress ?? '').trim();
     if (pendingRefundAddress) setPendingRefundAddress(null);
     if (initialUrlNet !== net) setNet(initialUrlNet);
@@ -208,14 +221,11 @@ export const IncineratorPanel: React.FC = () => {
     return {
       zeroCoins: report.zeroBalanceCoins.filter((z) => selectedZeroIds.has(z.objectId)),
       mergeGroups: report.fragmentedCoins.filter((g) => selectedMergeTypes.has(g.coinType)),
-      quarantineObjectIds: [
-        ...report.suspiciousJunk.filter((s) => selectedSpamIds.has(s.objectId)).map((s) => s.objectId),
-        ...report.otherObjects.filter((o) => selectedOtherIds.has(o.objectId)).map((o) => o.objectId),
-      ],
+      quarantineObjectIds: report.suspiciousJunk.filter((s) => selectedSpamIds.has(s.objectId)).map((s) => s.objectId),
       emptyKiosks: (report.emptyKiosks ?? []).filter((ek) => selectedEmptyKioskIds.has(ek.kioskId)),
       waterLegacyPct,
     };
-  }, [report, selectedZeroIds, selectedMergeTypes, selectedEmptyKioskIds, selectedSpamIds, selectedOtherIds, waterLegacyPct]);
+  }, [report, selectedZeroIds, selectedMergeTypes, selectedEmptyKioskIds, selectedSpamIds, waterLegacyPct]);
 
   const selectedGrossMist = React.useMemo(() => {
     const zSum = selectedPlan.zeroCoins.reduce((a, z) => a + BigInt(z.estimatedRefundMist), 0n);
@@ -764,14 +774,14 @@ export const IncineratorPanel: React.FC = () => {
               >
                 <span className="inline-flex items-center gap-2">
                   <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--warn)' }} />
-                  Flagged spam or unverified drops ({report.suspiciousJunk.length}) — hides clutter only, 0 SUI refund
+                  Burn to 0x0 (Permanent · 0 SUI refund) — flagged spam ({report.suspiciousJunk.length})
                 </span>
                 {showSpam ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
               {showSpam && (
                 <div className="mt-2 space-y-1 divide-y" style={{ borderColor: 'var(--glass-border)' }}>
                   <p className="pb-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    Unchecked by default. Verify on SuiScan before hiding — hiding sends items out of your wallet with <strong>0 SUI</strong> refund.
+                    Unchecked by default. Verify on SuiScan first — <strong>Burn to 0x0 is permanent and returns 0 SUI</strong>.
                   </p>
                   {report.suspiciousJunk.map((s) => (
                     <label key={s.objectId} className="flex cursor-pointer items-start justify-between gap-3 py-2.5">
@@ -817,34 +827,28 @@ export const IncineratorPanel: React.FC = () => {
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span className="inline-flex items-center gap-2">
-                  <Coins className="h-3.5 w-3.5" /> Other owned objects ({report.otherObjects.length}) — optional hide (0 SUI)
+                  <Coins className="h-3.5 w-3.5" /> Other owned objects ({report.otherObjects.length}) — read-only inventory (burn disabled)
                 </span>
                 {showOther ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
               {showOther && (
                 <div className="mt-2 divide-y" style={{ borderColor: 'var(--glass-border)' }}>
                   {report.otherObjects.slice(0, 20).map((o) => (
-                    <label key={o.objectId} className="flex cursor-pointer items-center justify-between gap-3 py-2">
+                    <div key={o.objectId} className="flex items-center justify-between gap-3 py-2">
                       <div className="flex min-w-0 items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedOtherIds.has(o.objectId)}
-                          onChange={() => toggleInSet(setSelectedOtherIds, o.objectId)}
-                        />
                         <span className="truncate text-[12px]" style={{ color: 'var(--text-primary)' }}>{o.shortType}</span>
                         <a
                           href={`https://suiscan.xyz/${report.network}/object/${o.objectId}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
                           className="tabular-mono inline-flex items-center gap-1 text-[10px] hover:underline"
                           style={{ color: 'var(--accent)' }}
                         >
                           SuiScan <ExternalLink className="h-2.5 w-2.5" />
                         </a>
                       </div>
-                      <span className="tabular-mono shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>0 SUI</span>
-                    </label>
+                      <span className="tabular-mono shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>Read-only</span>
+                    </div>
                   ))}
                 </div>
               )}
@@ -908,39 +912,55 @@ export const IncineratorPanel: React.FC = () => {
                 <Wallet className="h-4 w-4" />
                 {claimLabel}
               </button>
-              {report.network === 'mainnet' && selectedPlan.mergeGroups.some((g) => !g.isSui && !g.suspicious) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const firstDust = selectedPlan.mergeGroups.find((g) => !g.isSui && !g.suspicious);
-                    if (!firstDust) return;
-                    openTxProposal({
-                      id: `sweep_${Date.now()}`,
-                      title: `Sweep ${firstDust.symbol} → SUI`,
-                      subtitle:
-                        firstDust.decimalsVerified === false
-                          ? `Aftermath Mainnet dust swap (${firstDust.totalBalanceRaw} raw ${firstDust.symbol})`
-                          : `Aftermath Mainnet dust swap (${firstDust.formattedBalance.toLocaleString()} ${firstDust.symbol})`,
-                      kind: 'dust_sweep',
-                      network: 'mainnet',
-                      buildTx: async (senderAddress) => {
-                        const out = await buildDustSweepToSuiPtb({
-                          walletAddress: senderAddress,
-                          coinType: firstDust.coinType,
-                          totalBalanceRaw: firstDust.totalBalanceRaw,
-                          slippageDecimal: 0.02,
-                        });
-                        if (!out.tx) throw new Error(out.error ?? 'Dust sweep quote unavailable');
-                        return out.tx;
-                      },
-                      onConfirmed: () => void runScan(report.address, report.network),
-                    });
-                  }}
-                  className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-4 py-2.5 text-xs font-medium"
-                >
-                  Sweep Dust → SUI
-                </button>
-              )}
+              {report.network === 'mainnet' && (() => {
+                const eligibleDust = selectedPlan.mergeGroups
+                  .filter((g) => !g.isSui && !g.suspicious && g.decimalsVerified !== false)
+                  .map((g) => {
+                    const canonKey =
+                      normalizeStructTag(g.coinType, { lowercaseIdentifiers: true }) ??
+                      g.coinType.trim().toLowerCase();
+                    const px = dustUsdPrices.get(canonKey);
+                    const usdValue = typeof px === 'number' && Number.isFinite(px) && px > 0 ? g.formattedBalance * px : null;
+                    return { group: g, usdValue };
+                  })
+                  .filter((x): x is { group: (typeof selectedPlan.mergeGroups)[number]; usdValue: number } =>
+                    x.usdValue !== null && x.usdValue > 0.01 && x.usdValue <= 5.0,
+                  )
+                  .sort((a, b) => a.usdValue - b.usdValue);
+                const bestDust = eligibleDust[0];
+                if (!bestDust) return null;
+                const amtStr = bestDust.group.formattedBalance >= 1
+                  ? bestDust.group.formattedBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })
+                  : bestDust.group.formattedBalance.toPrecision(3);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openTxProposal({
+                        id: `sweep_${Date.now()}`,
+                        title: `Sweep ${amtStr} ${bestDust.group.symbol} (~$${bestDust.usdValue.toFixed(2)}) → SUI`,
+                        subtitle: `Aftermath Mainnet verified dust swap (<= $5.00 safety cap)`,
+                        kind: 'dust_sweep',
+                        network: 'mainnet',
+                        buildTx: async (senderAddress) => {
+                          const out = await buildDustSweepToSuiPtb({
+                            walletAddress: senderAddress,
+                            coinType: bestDust.group.coinType,
+                            totalBalanceRaw: bestDust.group.totalBalanceRaw,
+                            slippageDecimal: 0.02,
+                          });
+                          if (!out.tx) throw new Error(out.error ?? 'Dust sweep quote unavailable');
+                          return out.tx;
+                        },
+                        onConfirmed: () => void runScan(report.address, report.network),
+                      });
+                    }}
+                    className="btn-secondary inline-flex items-center justify-center gap-1.5 rounded-[4px] px-4 py-2.5 text-xs font-medium"
+                  >
+                    {`Sweep ${amtStr} ${bestDust.group.symbol} (~$${bestDust.usdValue.toFixed(2)}) → SUI`}
+                  </button>
+                );
+              })()}
             </div>
 
             {claimProgress?.completed && (

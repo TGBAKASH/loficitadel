@@ -1217,3 +1217,123 @@ fun test_v2_revoke_agent_rejects_mismatched_cap() {
     transfer::public_transfer(g2, GUARDIAN);
     ts.end();
 }
+
+#[test]
+fun test_v2_create_and_share_vault_entry_and_rotate_guardian_entry() {
+    let mut ts = begin_at(OWNER, 1_000_000);
+    guard_vault::create_and_share_vault_entry_for_testing(
+        GUARDIAN,
+        RECIP,
+        200,
+        500,
+        125,
+        clock::borrow(),
+        ts.ctx(),
+    );
+
+    // Owner holds VaultOwnerCap, guardian holds GuardianCap, vault is shared.
+    test_scenario::next_tx(&mut ts, OWNER);
+    let mut vault = test_scenario::take_shared<guard_vault::GuardVault>(&ts);
+    let owner_cap = test_scenario::take_from_sender<guard_vault::VaultOwnerCap>(&ts);
+    assert!(guard_vault::approved_recipient(&vault) == RECIP, 0);
+    assert!(guard_vault::max_slippage_bps(&vault) == 125, 1);
+
+    test_scenario::next_tx(&mut ts, GUARDIAN);
+    let old_g_cap = test_scenario::take_from_sender<guard_vault::GuardianCap>(&ts);
+    test_scenario::return_to_sender(&ts, old_g_cap);
+
+    // Rotate guardian via entry wrapper -> fresh cap lands at NEW_GUARDIAN and old cap fails
+    test_scenario::next_tx(&mut ts, OWNER);
+    guard_vault::rotate_guardian_entry_for_testing(&mut vault, &owner_cap, NEW_GUARDIAN, ts.ctx());
+    assert!(guard_vault::active_guardian_epoch(&vault) == 2, 2);
+    test_scenario::return_to_sender(&ts, owner_cap);
+
+    test_scenario::next_tx(&mut ts, NEW_GUARDIAN);
+    let new_g_cap = test_scenario::take_from_sender<guard_vault::GuardianCap>(&ts);
+    guard_vault::pause_vault(&mut vault, &new_g_cap, ts.ctx());
+    assert!(guard_vault::is_paused(&vault), 3);
+    test_scenario::return_to_sender(&ts, new_g_cap);
+    test_scenario::return_shared(vault);
+    ts.end();
+}
+
+#[test]
+fun test_v2_update_approved_recipient_happy_path() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::update_approved_recipient(&mut v, &cap, NEW_OWNER);
+    assert!(guard_vault::approved_recipient(&v) == NEW_OWNER, 0);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EInvalidRecipient)]
+fun test_v2_update_approved_recipient_rejects_zero() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::update_approved_recipient(&mut v, &cap, @0x0);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EVaultRevoked)]
+fun test_v2_update_approved_recipient_rejects_revoked() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    guard_vault::revoke_vault(&mut v, &cap, ts.ctx());
+    guard_vault::update_approved_recipient(&mut v, &cap, NEW_OWNER);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+fun test_v2_destroy_empty_custody_vault_happy_path() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let custody = guard_vault::create_custody_vault<SUI>(&v, &cap, ts.ctx());
+    guard_vault::destroy_empty_custody_vault(custody, &cap);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::ECustodyNotEmpty)]
+fun test_v2_destroy_empty_custody_vault_rejects_non_empty() {
+    let mut ts = begin_at(OWNER, 1_000);
+    let (v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clock::borrow(), ts.ctx());
+    let mut custody = guard_vault::create_custody_vault<SUI>(&v, &cap, ts.ctx());
+    guard_vault::deposit_balance(&mut custody, balance::create_for_testing<SUI>(10));
+    guard_vault::destroy_empty_custody_vault(custody, &cap);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}
+
+#[test]
+#[expected_failure(abort_code = glacier_guard::guard_vault::EVaultRevoked)]
+fun test_v2_anchor_receipt_rejects_revoked_vault() {
+    let mut ts = begin_at(OWNER, 1_000);
+    setup_registry(&mut ts);
+    advance_to(&mut ts, OWNER, 1_005);
+    let clk = clock::borrow();
+    let (mut v, cap, g) = guard_vault::create_vault(GUARDIAN, RECIP, 200, 500, 100, clk, ts.ctx());
+    guard_vault::revoke_vault(&mut v, &cap, ts.ctx());
+    let mut reg = test_scenario::take_shared<GuardRegistry>(&ts);
+    guard_vault::anchor_audit_receipt(&mut reg, &v, &cap, hash32(11), b"blob_revoked_test", clk, ts.ctx());
+    test_scenario::return_shared(reg);
+    transfer::public_transfer(v, OWNER);
+    transfer::public_transfer(cap, OWNER);
+    transfer::public_transfer(g, GUARDIAN);
+    ts.end();
+}

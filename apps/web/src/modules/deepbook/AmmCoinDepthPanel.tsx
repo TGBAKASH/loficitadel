@@ -110,7 +110,7 @@ export const AmmCoinDepthPanel: React.FC<{
     let edgeBlockedRateLimit = false;
     try {
       const qs = poolAddr
-        ? `poolAddress=${encodeURIComponent(poolAddr)}&tf=${tf}`
+        ? `poolAddress=${encodeURIComponent(poolAddr)}&tf=${tf}${coinType ? `&coinType=${encodeURIComponent(coinType)}` : ''}`
         : `coinType=${encodeURIComponent(coinType)}&tf=${tf}`;
       const edgeRes = await fetch(`/api/edge/market/pool-ohlcv?${qs}`);
       const hdrStale = edgeRes.headers.get('X-Glacier-Stale') === '1';
@@ -287,7 +287,9 @@ export const AmmCoinDepthPanel: React.FC<{
           let trRes: Response | null = null;
           let usedBackupDirect = false;
           try {
-            trRes = await fetch(`/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(cleanPool)}`);
+            trRes = await fetch(
+              `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(cleanPool)}${coin.coinType ? `&coinType=${encodeURIComponent(coin.coinType)}` : ''}`,
+            );
           } catch {
             trRes = null;
           }

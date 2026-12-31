@@ -511,24 +511,44 @@ export function rankMultiDexQuotes(params: {
   };
 }
 
-const KNOWN_DEEPBOOK_V3_PAIRS: Readonly<Record<string, { poolKey: string; side: 'buy' | 'sell' }>> = {
-  'SUI|USDC': { poolKey: 'SUI_USDC', side: 'sell' },
-  'USDC|SUI': { poolKey: 'SUI_USDC', side: 'buy' },
-  'DEEP|SUI': { poolKey: 'DEEP_SUI', side: 'sell' },
-  'SUI|DEEP': { poolKey: 'DEEP_SUI', side: 'buy' },
-  'DEEP|USDC': { poolKey: 'DEEP_USDC', side: 'sell' },
-  'USDC|DEEP': { poolKey: 'DEEP_USDC', side: 'buy' },
-  'WAL|SUI': { poolKey: 'WAL_SUI', side: 'sell' },
-  'SUI|WAL': { poolKey: 'WAL_SUI', side: 'buy' },
-  'WAL|USDC': { poolKey: 'WAL_USDC', side: 'sell' },
-  'USDC|WAL': { poolKey: 'WAL_USDC', side: 'buy' },
-  'NS|USDC': { poolKey: 'NS_USDC', side: 'sell' },
-  'USDC|NS': { poolKey: 'NS_USDC', side: 'buy' },
-  'NS|SUI': { poolKey: 'NS_SUI', side: 'sell' },
-  'SUI|NS': { poolKey: 'NS_SUI', side: 'buy' },
-  'SEND|USDC': { poolKey: 'SEND_USDC', side: 'sell' },
-  'USDC|SEND': { poolKey: 'SEND_USDC', side: 'buy' },
-};
+function normDeepBookCoinKey(coinType: string | undefined): string | null {
+  if (!coinType) return null;
+  const parts = coinType.trim().split('::');
+  if (parts.length !== 3) return null;
+  const rawAddr = parts[0]!.toLowerCase();
+  if (!/^0x[0-9a-f]{1,64}$/.test(rawAddr)) return null;
+  const padded = `0x${rawAddr.slice(2).padStart(64, '0')}`;
+  return `${padded}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
+function buildPairCoinKey(fromType: string, toType: string): string | null {
+  const a = normDeepBookCoinKey(fromType);
+  const b = normDeepBookCoinKey(toType);
+  if (!a || !b) return null;
+  return `${a}|${b}`;
+}
+
+const KNOWN_DEEPBOOK_V3_PAIR_ENTRIES: ReadonlyArray<{ base: string; quote: string; poolKey: string }> = [
+  { base: SUI_COIN_TYPE, quote: USDC_MAINNET_TYPE, poolKey: 'SUI_USDC' },
+  { base: DEEP_MAINNET_TYPE, quote: SUI_COIN_TYPE, poolKey: 'DEEP_SUI' },
+  { base: DEEP_MAINNET_TYPE, quote: USDC_MAINNET_TYPE, poolKey: 'DEEP_USDC' },
+  { base: WAL_MAINNET_TYPE, quote: SUI_COIN_TYPE, poolKey: 'WAL_SUI' },
+  { base: WAL_MAINNET_TYPE, quote: USDC_MAINNET_TYPE, poolKey: 'WAL_USDC' },
+  { base: NS_MAINNET_TYPE, quote: USDC_MAINNET_TYPE, poolKey: 'NS_USDC' },
+  { base: NS_MAINNET_TYPE, quote: SUI_COIN_TYPE, poolKey: 'NS_SUI' },
+  { base: SEND_MAINNET_TYPE, quote: USDC_MAINNET_TYPE, poolKey: 'SEND_USDC' },
+];
+
+const KNOWN_DEEPBOOK_V3_PAIRS: Readonly<Record<string, { poolKey: string; side: 'buy' | 'sell' }>> = (() => {
+  const map: Record<string, { poolKey: string; side: 'buy' | 'sell' }> = {};
+  for (const e of KNOWN_DEEPBOOK_V3_PAIR_ENTRIES) {
+    const sellKey = buildPairCoinKey(e.base, e.quote);
+    const buyKey = buildPairCoinKey(e.quote, e.base);
+    if (sellKey) map[sellKey] = { poolKey: e.poolKey, side: 'sell' };
+    if (buyKey) map[buyKey] = { poolKey: e.poolKey, side: 'buy' };
+  }
+  return map;
+})();
 
 const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; providers?: string }> = [
   { venueId: 'cetus_meta', venueLabel: 'Meta-Split (Cetus v3)' },
@@ -543,11 +563,25 @@ const CETUS_VENUE_QUERIES: Array<{ venueId: string; venueLabel: string; provider
 
 let dynamicDeepBookPairsCache: { at: number; map: Record<string, { poolKey: string; side: 'buy' | 'sell' }> } | null = null;
 
-async function resolveDeepBookV3PoolForPair(
-  fromSymbol: string,
-  toSymbol: string,
+export async function resolveDeepBookV3PoolForPair(
+  fromCoinType: string,
+  toCoinType: string,
+  poolsOverride?: ReadonlyArray<{ pool_name: string; base_asset_id?: string; quote_asset_id?: string }>,
 ): Promise<{ poolKey: string; side: 'buy' | 'sell' } | null> {
-  const key = `${fromSymbol.toUpperCase()}|${toSymbol.toUpperCase()}`;
+  const key = buildPairCoinKey(fromCoinType, toCoinType);
+  if (!key) return null;
+  if (poolsOverride) {
+    for (const p of poolsOverride) {
+      if (!p.base_asset_id || !p.quote_asset_id) continue;
+      if (buildPairCoinKey(p.base_asset_id, p.quote_asset_id) === key) {
+        return { poolKey: p.pool_name, side: 'sell' };
+      }
+      if (buildPairCoinKey(p.quote_asset_id, p.base_asset_id) === key) {
+        return { poolKey: p.pool_name, side: 'buy' };
+      }
+    }
+    return null;
+  }
   const staticHit = KNOWN_DEEPBOOK_V3_PAIRS[key];
   if (staticHit) return staticHit;
   if (!dynamicDeepBookPairsCache || Date.now() - dynamicDeepBookPairsCache.at > 5 * 60_000) {
@@ -556,10 +590,11 @@ async function resolveDeepBookV3PoolForPair(
       const livePools = await fetchDeepBookPoolsLive('mainnet', 4000);
       const map: Record<string, { poolKey: string; side: 'buy' | 'sell' }> = { ...KNOWN_DEEPBOOK_V3_PAIRS };
       for (const p of livePools) {
-        const [base, quote] = p.pool_name.split('_');
-        if (!base || !quote) continue;
-        map[`${base.toUpperCase()}|${quote.toUpperCase()}`] = { poolKey: p.pool_name, side: 'sell' };
-        map[`${quote.toUpperCase()}|${base.toUpperCase()}`] = { poolKey: p.pool_name, side: 'buy' };
+        if (!p.base_asset_id || !p.quote_asset_id) continue;
+        const sellKey = buildPairCoinKey(p.base_asset_id, p.quote_asset_id);
+        const buyKey = buildPairCoinKey(p.quote_asset_id, p.base_asset_id);
+        if (sellKey) map[sellKey] = { poolKey: p.pool_name, side: 'sell' };
+        if (buyKey) map[buyKey] = { poolKey: p.pool_name, side: 'buy' };
       }
       dynamicDeepBookPairsCache = { at: Date.now(), map };
     } catch {
@@ -573,6 +608,29 @@ const quoteCache = new Map<string, { at: number; result: MultiDexComparisonResul
 const QUOTE_CACHE_TTL_MS = 15_000;
 
 const MAX_QUOTE_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_CETUS_CONCURRENCY = 3;
+let cetusActiveCount = 0;
+const cetusWaitQueue: Array<() => void> = [];
+
+async function withCetusSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (cetusActiveCount >= MAX_CETUS_CONCURRENCY) {
+    await new Promise<void>((resolve) => {
+      cetusWaitQueue.push(() => {
+        cetusActiveCount += 1;
+        resolve();
+      });
+    });
+  } else {
+    cetusActiveCount += 1;
+  }
+  try {
+    return await fn();
+  } finally {
+    cetusActiveCount = Math.max(0, cetusActiveCount - 1);
+    const next = cetusWaitQueue.shift();
+    if (next) next();
+  }
+}
 
 async function fetchJsonTimeout(
   url: string,
@@ -580,61 +638,64 @@ async function fetchJsonTimeout(
   timeoutMs: number,
   userSignal?: AbortSignal,
 ): Promise<unknown> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
-  const onAbort = () => controller.abort(userSignal?.reason ?? new Error('Aborted'));
-  if (userSignal) {
-    if (userSignal.aborted) controller.abort(userSignal.reason ?? new Error('Aborted'));
-    else userSignal.addEventListener('abort', onAbort, { once: true });
-  }
-  try {
-    const res = await fetch(url, { ...init, redirect: 'error', signal: controller.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const declaredLen = Number(res.headers.get('content-length') ?? '0');
-    if (Number.isFinite(declaredLen) && declaredLen > MAX_QUOTE_RESPONSE_BYTES) {
-      throw new Error('Upstream quote payload exceeded safety cap.');
+  const run = async (): Promise<unknown> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+    const onAbort = () => controller.abort(userSignal?.reason ?? new Error('Aborted'));
+    if (userSignal) {
+      if (userSignal.aborted) controller.abort(userSignal.reason ?? new Error('Aborted'));
+      else userSignal.addEventListener('abort', onAbort, { once: true });
     }
-    if (!res.body) {
-      const text = await res.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_QUOTE_RESPONSE_BYTES) {
+    try {
+      const res = await fetch(url, { ...init, redirect: 'error', signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const declaredLen = Number(res.headers.get('content-length') ?? '0');
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_QUOTE_RESPONSE_BYTES) {
         throw new Error('Upstream quote payload exceeded safety cap.');
       }
-      return JSON.parse(text);
-    }
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > MAX_QUOTE_RESPONSE_BYTES) {
-          await reader.cancel();
+      if (!res.body) {
+        const text = await res.text();
+        if (new TextEncoder().encode(text).byteLength > MAX_QUOTE_RESPONSE_BYTES) {
           throw new Error('Upstream quote payload exceeded safety cap.');
         }
-        chunks.push(value);
+        return JSON.parse(text);
       }
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_QUOTE_RESPONSE_BYTES) {
+            await reader.cancel();
+            throw new Error('Upstream quote payload exceeded safety cap.');
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      return JSON.parse(new TextDecoder().decode(merged));
+    } catch (err) {
+      if (controller.signal.aborted) {
+        const reason = controller.signal.reason;
+        throw reason instanceof Error ? reason : new Error(`Timed out after ${timeoutMs}ms`);
+      }
+      throw err;
     } finally {
-      reader.releaseLock();
+      clearTimeout(timer);
+      userSignal?.removeEventListener('abort', onAbort);
     }
-    const merged = new Uint8Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
-    }
-    return JSON.parse(new TextDecoder().decode(merged));
-  } catch (err) {
-    if (controller.signal.aborted) {
-      const reason = controller.signal.reason;
-      throw reason instanceof Error ? reason : new Error(`Timed out after ${timeoutMs}ms`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-    userSignal?.removeEventListener('abort', onAbort);
-  }
+  };
+  return url.includes('api-sui.cetus.zone') ? withCetusSlot(run) : run();
 }
 
 /**
@@ -758,7 +819,7 @@ export async function fetchMultiDexRoutesLive(params: {
       // Fallback: Cetus router_v3 returns code 4000 for DEEPBOOKV3 on some pairs.
       // Quote ALL 27 DeepBook v3 pools dynamically from Mysten's live CLOB orderbook when the pair exists.
       if (!quote.ok && v.venueId === 'deepbook') {
-        const dbMatch = await resolveDeepBookV3PoolForPair(resolvedFrom.symbol, resolvedTo.symbol);
+        const dbMatch = await resolveDeepBookV3PoolForPair(resolvedFrom.coinType, resolvedTo.coinType);
         if (dbMatch) {
           try {
             const dbStarted = Date.now();

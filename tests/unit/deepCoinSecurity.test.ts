@@ -166,8 +166,9 @@ describe('AEGIS Core Security v2 — PTB Firewall Policy Engine', () => {
         balanceChanges: [{ owner: sender, coinType: '0x2::sui::SUI', amount: '-100000000000000000' }],
       },
     });
-    expect(big.action).toBe('DENY');
-    expect(big.triggeredRules.some((r) => r.id === 'outflow-limit')).toBe(true);
+    // Wave 1 (P0-1): large SUI outflows (> 3x cap) require explicit confirmation (WARN), not un-overridable DENY.
+    expect(big.action).toBe('WARN');
+    expect(big.triggeredRules.some((r) => r.id === 'outflow-limit' && r.severity === 'warn')).toBe(true);
 
     // 2. Spoofed 0xevil::sui::SUI must NOT count as native SUI delta
     const spoof = evaluateTxFirewallPolicy({

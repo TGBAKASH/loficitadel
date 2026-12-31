@@ -437,14 +437,13 @@ export const CopilotDock: React.FC = () => {
         setDistrict('deepbook');
       },
       onSimulateSwapPtb: (card) => {
-        const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
         const waterBps = useCitadelStore.getState().waterSplitBps;
         useCitadelStore.getState().openTxProposal({
           id: `bot_swap_${Date.now()}`,
           title: `Swap ${card.amountIn} ${card.fromSymbol} → ${card.toSymbol}`,
           subtitle: `Via ${card.bestVenue} · 0% protocol fee`,
           kind: 'swap',
-          network: net,
+          network: 'mainnet',
           metadataSummary: {
             'Input': `${card.amountIn} ${card.fromSymbol}`,
             'Est Out': `${card.bestOut.toFixed(4)} ${card.toSymbol}`,
@@ -452,14 +451,29 @@ export const CopilotDock: React.FC = () => {
             ...(waterBps > 0 ? { 'Water Opt-In': `${(waterBps / 100).toFixed(2)}%` } : {}),
           },
           buildTx: async (senderAddress) => {
+            const okQuotes = card.result.quotes.filter((q) => q.ok && q.amountOut > 0);
+            const bestQuote =
+              okQuotes.find((q) => q.isBest) ??
+              okQuotes.reduce<(typeof okQuotes)[number] | undefined>(
+                (best, q) => (!best || q.amountOut > best.amountOut ? q : best),
+                undefined,
+              );
+            const isQuoteFresh =
+              Number.isFinite(card.result.queriedAtMs) && Date.now() - card.result.queriedAtMs <= 30_000;
+            const freshPreferredQuote = bestQuote
+              ? isQuoteFresh
+                ? bestQuote
+                : { ...bestQuote, rawAftermathRoute: undefined }
+              : undefined;
             const compiled = await compileAndSimulateSwapPtb({
               walletAddress: senderAddress,
               from: card.result.from,
               to: card.result.to,
               amountIn: card.amountIn,
               slippageBps: 100,
-              preferredQuote: card.result.quotes.find((q) => q.ok && q.amountOut > 0),
+              preferredQuote: freshPreferredQuote,
               waterSplitBps: waterBps,
+              allowRouterFallback: true,
             });
             if (!compiled.ok || !compiled.tx) {
               throw new Error(compiled.error ?? compiled.simulationError ?? 'Swap PTB build failed');

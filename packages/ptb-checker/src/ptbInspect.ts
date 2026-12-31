@@ -13,7 +13,7 @@ type Finding = (code: string, message: string, node?: string) => void;
 const MAX_U64 = (1n << 64n) - 1n;
 
 export const SENSITIVE_CAP_RE =
-  /(TreasuryCap|UpgradeCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher|set_authorized|transfer_cap|make_immutable|authorize_upgrade|commit_upgrade)/i;
+  /(TreasuryCap|UpgradeCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher|set_authorized|transfer_cap|make_immutable|authorize_upgrade|commit_upgrade|destroy_genesis)/i;
 
 function shortAddress(address: string, size = 6): string {
   const norm = normalizeHexAddress64(address) ?? address;

@@ -40,6 +40,8 @@ export interface SwapPtbBuildRequest {
   /** Default 0 (100% net trader output unless user explicitly toggles 100..500 bps) */
   readonly waterSplitBps?: number;
   readonly referrerAddress?: string;
+  /** When true, fall through cleanly to Aftermath v1 SOR if a preferred DeepBook v3 pool is not whitelisted. */
+  readonly allowRouterFallback?: boolean;
 }
 
 export interface CompiledSwapPtb {
@@ -60,6 +62,7 @@ export interface CompiledSwapPtb {
   readonly netGasMist: string;
   readonly balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
   readonly objectTypes?: Record<string, string>;
+  readonly objectChanges?: import('../transport/suiTransportPool.js').SimulatedObjectChange[];
   readonly simulationError?: string;
   readonly error?: string;
 }
@@ -126,7 +129,11 @@ export function verifyAftermathTxCommandsAndMinOut(params: {
   minOutRaw: bigint;
   maxFromSpendRaw?: bigint;
   allowWaterTreasury?: boolean;
-  sim: { success: boolean; balanceChanges: Array<{ owner: string; coinType: string; amount: string }> };
+  sim: {
+    success: boolean;
+    balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
+    objectChanges?: import('../transport/suiTransportPool.js').SimulatedObjectChange[];
+  };
 }): string | null {
   if (params.builtBytes) {
     const report = decodePtb(params.builtBytes);
@@ -140,6 +147,7 @@ export function verifyAftermathTxCommandsAndMinOut(params: {
       maxFromSpendRaw: params.maxFromSpendRaw,
       allowedFeeRecipients: params.allowWaterTreasury ? [LOFI_FOUNDATION_TREASURY] : [],
       balanceChanges: params.sim.success ? params.sim.balanceChanges : undefined,
+      objectChanges: params.sim.success ? params.sim.objectChanges : undefined,
       simulationSuccess: params.sim.success,
     });
     if (!verified.ok) {
@@ -428,7 +436,7 @@ export async function compileAndSimulateSwapPtb(
       }
 
       if (!isWhitelisted) {
-        if (req.preferredQuote?.venueId === 'deepbook') {
+        if (req.preferredQuote?.venueId === 'deepbook' && !req.allowRouterFallback) {
           return {
             ok: false,
             venueUsed: `DeepBook v3 Direct (${dbPoolMatch.poolKey.replace('_', '/')})`,
@@ -571,6 +579,7 @@ export async function compileAndSimulateSwapPtb(
           netGasMist: sim.netGasMist,
           balanceChanges: sim.balanceChanges,
           ...(sim.objectTypes ? { objectTypes: sim.objectTypes } : {}),
+          ...(sim.objectChanges ? { objectChanges: sim.objectChanges } : {}),
           simulationError: guardError ?? sim.error,
           error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
         };
@@ -639,6 +648,7 @@ export async function compileAndSimulateSwapPtb(
       netGasMist: sim.netGasMist,
       balanceChanges: sim.balanceChanges,
       ...(sim.objectTypes ? { objectTypes: sim.objectTypes } : {}),
+      ...(sim.objectChanges ? { objectChanges: sim.objectChanges } : {}),
       simulationError: guardError ?? sim.error,
       error: ok ? undefined : (guardError ?? sim.error ?? 'Swap simulation failed.'),
     };

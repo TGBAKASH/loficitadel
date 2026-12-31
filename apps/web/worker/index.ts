@@ -129,12 +129,13 @@ export interface Env {
   TURNSTILE_SECRET_KEY?: string;
   AI_SESSION_TOKEN?: string;
   BUILD_VERSION?: string;
+  EXTRA_ALLOWED_ORIGINS?: string;
   GLACIER_KV?: GlacierKvLike;
   RATE_LIMITER_DO?: GlacierRateLimiterNamespace;
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://mainnet.suiet.app https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.kraken.com https://api.gateio.ws https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://mainnet.suiet.app https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.kraken.com https://api.gateio.ws https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -388,7 +389,13 @@ async function ensurePackedStaleLoaded(env?: Env): Promise<Record<string, Packed
   return packedStaleMem;
 }
 
-async function recordPackedStaleSnapshot(cacheKeyUrl: string, body: string, asOfIso: string, env?: Env): Promise<void> {
+async function recordPackedStaleSnapshot(
+  cacheKeyUrl: string,
+  body: string,
+  asOfIso: string,
+  env?: Env,
+  ctx?: { waitUntil: (promise: Promise<unknown>) => void },
+): Promise<void> {
   if (!env?.GLACIER_KV || body.length > STALE_MAX_ENTRY_CHARS) return;
   const store = await ensurePackedStaleLoaded(env);
   const now = Date.now();
@@ -416,9 +423,11 @@ async function recordPackedStaleSnapshot(cacheKeyUrl: string, body: string, asOf
     packedStaleMem = trimmed;
     packedStaleDirty = false;
     lastPackedStaleKvWriteAt = now;
-    void env.GLACIER_KV
+    const putPromise = env.GLACIER_KV
       .put(STALE_ALL_KV_KEY, JSON.stringify(trimmed), { expirationTtl: 86_400 })
       .catch(() => {});
+    if (ctx) ctx.waitUntil(putPromise);
+    else void putPromise;
   }
 }
 
@@ -748,8 +757,13 @@ async function checkGlobalRateLimit(
   clientIp: string,
   bucketName: 'paid' | 'public' | 'url_audit' | 'ai',
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  if (env.RATE_LIMITER_DO && (bucketName === 'url_audit' || bucketName === 'ai')) {
-    const cfg = bucketName === 'ai' ? AI_RATE_LIMIT : URL_AUDIT_RATE_LIMIT;
+  if (env.RATE_LIMITER_DO && (bucketName === 'url_audit' || bucketName === 'ai' || bucketName === 'paid')) {
+    const cfg =
+      bucketName === 'ai'
+        ? AI_RATE_LIMIT
+        : bucketName === 'paid'
+          ? PAID_RATE_LIMIT
+          : URL_AUDIT_RATE_LIMIT;
     const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
     try {
       const id = env.RATE_LIMITER_DO.idFromName(`${bucketName}:${safeIp}`);
@@ -770,10 +784,24 @@ async function checkGlobalRateLimit(
   return checkEdgeRateLimit(clientIp, bucketName);
 }
 
-export function isAllowedOrigin(origin: string | null, requestUrl: URL): boolean {
+export function isAllowedOrigin(origin: string | null, requestUrl: URL, env?: Pick<Env, 'EXTRA_ALLOWED_ORIGINS'>): boolean {
   if (!origin) return true; // same-origin navigation / direct curl without Origin header
   if (origin === requestUrl.origin) return true;
   if (STATIC_ALLOWED_ORIGINS.has(origin)) return true;
+  if (env?.EXTRA_ALLOWED_ORIGINS) {
+    const extras = env.EXTRA_ALLOWED_ORIGINS.split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter((s) => {
+        if (!s || s.includes('*')) return false;
+        try {
+          const parsed = new URL(s);
+          return parsed.protocol === 'https:' && parsed.origin === s;
+        } catch {
+          return false;
+        }
+      });
+    if (extras.includes(origin)) return true;
+  }
   if (requestUrl.hostname === '127.0.0.1' || requestUrl.hostname === 'localhost') {
     try {
       const o = new URL(origin);
@@ -1063,13 +1091,13 @@ async function readJsonBounded<T>(request: Request, maxBytes = 16_384): Promise<
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
     const url = new URL(request.url);
     const originHeader = request.headers.get('Origin');
     const isEdgeApi = url.pathname.startsWith('/api/edge/');
 
     if (isEdgeApi) {
-      if (!isAllowedOrigin(originHeader, url)) {
+      if (!isAllowedOrigin(originHeader, url, env)) {
         return edgeJsonResponse({ error: 'origin_not_allowed' }, 403, null);
       }
 
@@ -1109,7 +1137,8 @@ export default {
           url.pathname === '/api/edge/intel/coin' ||
           url.pathname === '/api/edge/intel/coin-security' ||
           url.pathname === '/api/edge/v1/coin-xray' ||
-          url.pathname === '/api/edge/v1/ptb-dryrun';
+          url.pathname === '/api/edge/v1/ptb-dryrun' ||
+          url.pathname === '/api/edge/v1/blocklist-check';
         const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
         const rl = await checkGlobalRateLimit(env, clientIp, isUrlAudit ? 'url_audit' : isPaid ? 'paid' : 'public');
         if (!rl.allowed) {
@@ -1352,10 +1381,26 @@ export default {
                   idCreated
                   idDeleted
                   outputState {
+                    owner {
+                      __typename
+                      ... on AddressOwner { address { address } }
+                      ... on ObjectOwner { address { address } }
+                      ... on Shared { initialSharedVersion }
+                      ... on ConsensusAddressOwner { address { address } }
+                      ... on Immutable { _ }
+                    }
                     asMoveObject { contents { type { repr } } }
                     asMovePackage { address }
                   }
                   inputState {
+                    owner {
+                      __typename
+                      ... on AddressOwner { address { address } }
+                      ... on ObjectOwner { address { address } }
+                      ... on Shared { initialSharedVersion }
+                      ... on ConsensusAddressOwner { address { address } }
+                      ... on Immutable { _ }
+                    }
                     asMoveObject { contents { type { repr } } }
                   }
                 }
@@ -1405,10 +1450,20 @@ export default {
                     idCreated?: boolean;
                     idDeleted?: boolean;
                     outputState?: {
+                      owner?: {
+                        __typename?: string;
+                        address?: { address?: string };
+                        initialSharedVersion?: string | number;
+                      } | null;
                       asMoveObject?: { contents?: { type?: { repr?: string } } };
                       asMovePackage?: { address?: string };
                     } | null;
                     inputState?: {
+                      owner?: {
+                        __typename?: string;
+                        address?: { address?: string };
+                        initialSharedVersion?: string | number;
+                      } | null;
                       asMoveObject?: { contents?: { type?: { repr?: string } } };
                     } | null;
                   }>;
@@ -1439,12 +1494,34 @@ export default {
           amountRaw: String(bc.amount ?? '0'),
         }));
         const objNodes = fx?.objectChanges?.nodes ?? [];
+        const normAddr64 = (v: string | null | undefined): string => {
+          const clean = (v ?? '').trim().toLowerCase();
+          if (!/^0x[0-9a-f]{1,64}$/.test(clean)) return '';
+          return `0x${clean.slice(2).padStart(64, '0')}`;
+        };
+        const senderNorm = normAddr64(decoded.sender);
+        const senderSuiMist = bChanges
+          .filter((bc) => {
+            if (!senderNorm || normAddr64(bc.owner) !== senderNorm) return false;
+            const ct = bc.coinType.trim().toLowerCase();
+            return /^0x0*2::sui::sui$/.test(ct);
+          })
+          .reduce((acc, bc) => (/^-?\d+$/.test(bc.amountRaw.trim()) ? acc + BigInt(bc.amountRaw.trim()) : acc), 0n);
+        const isKioskCloseTx = decoded.moveCalls.some(
+          (mc) => normAddr64(mc.packageId) === normAddr64('0x2') && mc.module === 'kiosk' && mc.function === 'close_and_withdraw',
+        );
+        const hasExternalXfer = decoded.transfers.some((t) => {
+          const dest = normAddr64(t.recipient);
+          return !dest || !senderNorm || dest !== senderNorm;
+        });
+        const exemptKioskCapClose = isKioskCloseTx && !hasExternalXfer && senderSuiMist >= 0n;
         let createdCount = 0;
         let mutatedCount = 0;
         let deletedCount = 0;
-        const transferredCount = 0;
+        let transferredCount = 0;
         const riskFlags: string[] = [];
         for (const hit of decoded.sensitiveCapHits) {
+          if (exemptKioskCapClose && /kioskownercap/i.test(hit)) continue;
           riskFlags.push(`BCS references sensitive capability: ${hit}`);
         }
         for (const o of objNodes) {
@@ -1456,10 +1533,47 @@ export default {
           const outType = o.outputState?.asMoveObject?.contents?.type?.repr ?? '';
           const inType = o.inputState?.asMoveObject?.contents?.type?.repr ?? '';
           const objType = outType || inType;
+          const inOwn = o.inputState?.owner;
+          const outOwn = o.outputState?.owner;
+          const inKind = inOwn?.__typename ?? '';
+          const outKind = outOwn?.__typename ?? '';
+          const inOwnerAddr = normAddr64(inOwn?.address?.address);
+          const outOwnerAddr = normAddr64(outOwn?.address?.address);
+          const wasSenderOwned =
+            Boolean(senderNorm) &&
+            (inKind === 'AddressOwner' || inKind === 'ConsensusAddressOwner') &&
+            inOwnerAddr === senderNorm;
+          const transferredAway =
+            wasSenderOwned &&
+            (outKind === 'AddressOwner' || outKind === 'ConsensusAddressOwner') &&
+            outOwnerAddr !== senderNorm;
+          const wrapped = wasSenderOwned && (outKind === 'ObjectOwner' || (!o.outputState && !o.idDeleted));
+          const shared = wasSenderOwned && outKind === 'Shared';
+          const frozen = wasSenderOwned && outKind === 'Immutable';
+          const isCoinObj = /^0x0*2::coin::coin</i.test(objType.trim());
+          if (transferredAway) transferredCount += 1;
           if (o.idCreated) createdCount += 1;
           else if (o.idDeleted) deletedCount += 1;
-          else mutatedCount += 1;
+          else if (!transferredAway) mutatedCount += 1;
+
+          if (wasSenderOwned && !isCoinObj && (transferredAway || wrapped || shared || frozen || o.idDeleted)) {
+            const isExemptKioskCap =
+              Boolean(o.idDeleted) && exemptKioskCapClose && /^0x0*2::kiosk::KioskOwnerCap$/i.test(objType.trim());
+            if (!isExemptKioskCap) {
+              const reason = o.idDeleted
+                ? 'deleted'
+                : wrapped
+                  ? 'wrapped'
+                  : shared
+                    ? 'shared'
+                    : frozen
+                      ? 'frozen'
+                      : `transferred to ${(outOwn?.address?.address ?? 'external').slice(0, 10)}…`;
+              riskFlags.push(`NON_COIN_ASSET_EXIT: ${objType || o.address || 'object'} (${reason})`);
+            }
+          }
           if (!objType || !SENSITIVE_CAP_TYPE_RE.test(objType)) continue;
+          if (o.idDeleted && exemptKioskCapClose && /^0x0*2::kiosk::KioskOwnerCap$/i.test(objType.trim())) continue;
           if (o.idDeleted) riskFlags.push(`Deletes sensitive capability: ${objType}`);
           else if (o.idCreated) riskFlags.push(`Creates sensitive capability: ${objType}`);
           else riskFlags.push(`Mutates sensitive capability: ${objType}`);
@@ -2682,9 +2796,11 @@ export default {
         packedInflowMem = packed;
         packedInflowDirty = false;
         lastPackedInflowKvWriteAt = Date.now();
-        void env.GLACIER_KV
+        const inflowPut = env.GLACIER_KV
           .put(INFLOW_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 86_400 })
           .catch(() => {});
+        if (ctx) ctx.waitUntil(inflowPut);
+        else void inflowPut;
       }
 
       const geckBreaker = getOpenBreaker('geckoterminal');
@@ -3212,12 +3328,13 @@ export default {
       }
 
       if (url.pathname === '/api/edge/ai/squad-stream' && request.method === 'POST') {
-        const parsed = await readJsonBounded<{ targetId?: string; query?: string; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        const parsed = await readJsonBounded<{ targetId?: string; query?: string; network?: 'mainnet' | 'testnet'; preset?: string }>(request, 8_192);
         if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
         const body = parsed.data;
         const target = String(body.targetId ?? body.query ?? 'LOFI').trim().slice(0, 200);
         const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
-        const stream = createSquadDebateSseStream(env, target, network);
+        const preset = body.preset === 'red_team' ? 'red_team' : 'check_before_ape';
+        const stream = createSquadDebateSseStream(env, target, network, preset);
         const h = baseSecurityHeaders(false);
         h.set('Content-Type', 'text/event-stream; charset=utf-8');
         h.set('Cache-Control', 'no-cache, no-transform');
@@ -3325,7 +3442,7 @@ export default {
     }
 
     if (url.pathname === '/api/edge/v1/coin-xray') {
-      const coinType = (url.searchParams.get('type') ?? '').trim();
+      const coinType = (url.searchParams.get('type') ?? url.searchParams.get('coinType') ?? '').trim();
       if (!COIN_TYPE_RE.test(coinType)) {
         return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
@@ -3506,7 +3623,7 @@ export default {
     }
 
     if (url.pathname === '/api/edge/intel/coin') {
-      const coinType = (url.searchParams.get('type') ?? '').trim();
+      const coinType = (url.searchParams.get('type') ?? url.searchParams.get('coinType') ?? '').trim();
       if (!COIN_TYPE_RE.test(coinType)) {
         return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
@@ -3528,7 +3645,7 @@ export default {
     }
 
     if (url.pathname === '/api/edge/intel/coin-security') {
-      const coinType = (url.searchParams.get('type') ?? '').trim();
+      const coinType = (url.searchParams.get('type') ?? url.searchParams.get('coinType') ?? '').trim();
       if (!COIN_TYPE_RE.test(coinType)) {
         return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
@@ -4159,7 +4276,7 @@ export default {
     }
 
     if (url.pathname === '/api/edge/intel/coin-holders') {
-      const coinType = (url.searchParams.get('type') ?? '').trim();
+      const coinType = (url.searchParams.get('type') ?? url.searchParams.get('coinType') ?? '').trim();
       const limitRaw = Number(url.searchParams.get('limit') ?? '25');
       const limit = Number.isFinite(limitRaw) ? Math.max(5, Math.min(50, Math.round(limitRaw))) : 25;
       if (!COIN_TYPE_RE.test(coinType)) {
@@ -4228,6 +4345,11 @@ export default {
       }
     }
 
+    // Unmatched `/api/edge/*` routes return JSON 404 (never fall through to SPA index.html).
+    if (isEdgeApi) {
+      return edgeJsonResponse({ error: 'not_found' }, 404, originHeader, 'no-store');
+    }
+
     // Intercept `/assets/*` so superseded hashed chunks after a deploy return real 404 (not SPA index.html).
     if (url.pathname.startsWith('/assets/')) {
       const assetRes = await env.ASSETS.fetch(request);
@@ -4245,49 +4367,56 @@ export default {
 
     // Inject dynamic OG/Twitter meta tags for shareable `/card/:target` and `/check?q=...` routes!
     if (url.pathname.startsWith('/card/') || url.pathname === '/check') {
+      let rawTarget = '';
+      if (url.pathname.startsWith('/card/')) {
+        try {
+          rawTarget = decodeURIComponent(url.pathname.slice('/card/'.length)).trim();
+        } catch {
+          return new Response('Malformed card URL encoding', { status: 400, headers: baseSecurityHeaders(false) });
+        }
+      } else {
+        rawTarget = (
+          url.searchParams.get('q') ??
+          url.searchParams.get('scan') ??
+          url.searchParams.get('target') ??
+          url.searchParams.get('addr') ??
+          url.searchParams.get('coin') ??
+          ''
+        ).trim();
+      }
+      // eslint-disable-next-line no-control-regex
+      const safeTarget = rawTarget.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 80);
       const spaRes = await env.ASSETS.fetch(new Request(new URL('/', url.origin)));
+      if (!safeTarget) {
+        return applySecurityHeaders(spaRes);
+      }
       const ct = (spaRes.headers.get('content-type') ?? '').toLowerCase();
       if (spaRes.ok && ct.includes('text/html')) {
         const html = await spaRes.text();
-        let rawTarget = '';
-        if (url.pathname.startsWith('/card/')) {
-          try {
-            rawTarget = decodeURIComponent(url.pathname.slice('/card/'.length)).trim();
-          } catch {
-            return new Response('Malformed card URL encoding', { status: 400, headers: baseSecurityHeaders(false) });
-          }
-        } else {
-          rawTarget = (url.searchParams.get('q') ?? '').trim();
-        }
-        // eslint-disable-next-line no-control-regex
-        const safeTarget = rawTarget.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 80);
-        if (safeTarget) {
-          const escAttr = (s: string) =>
-            s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          const short = safeTarget.length > 26 ? `${safeTarget.slice(0, 12)}…${safeTarget.slice(-8)}` : safeTarget;
-          const title = url.pathname.startsWith('/card/')
-            ? `GLACIER Verdict Card — ${short}`
-            : `GLACIER Safety Check — ${short}`;
-          const desc = `Live Sui Mainnet safety, liquidity, Move ABI, and 0%-fee SUI rent check for ${short}.`;
-          const ogImg = `${url.origin}/api/edge/card-og.svg?target=${encodeURIComponent(safeTarget)}`;
-          const metaTags = [
-            `<title>${escAttr(title)}</title>`,
-            `<meta property="og:title" content="${escAttr(title)}" />`,
-            `<meta property="og:description" content="${escAttr(desc)}" />`,
-            `<meta property="og:type" content="website" />`,
-            `<meta property="og:url" content="${escAttr(url.toString())}" />`,
-            `<meta property="og:image" content="${escAttr(ogImg)}" />`,
-            `<meta name="twitter:card" content="summary_large_image" />`,
-            `<meta name="twitter:title" content="${escAttr(title)}" />`,
-            `<meta name="twitter:description" content="${escAttr(desc)}" />`,
-            `<meta name="twitter:image" content="${escAttr(ogImg)}" />`,
-          ].join('\n    ');
-          const patched = html.replace(/<title>[\s\S]*?<\/title>/i, () => metaTags);
-          const out = applySecurityHeaders(
-            new Response(patched, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
-          );
-          return out;
-        }
+        const escAttr = (s: string) =>
+          s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const short = safeTarget.length > 26 ? `${safeTarget.slice(0, 12)}…${safeTarget.slice(-8)}` : safeTarget;
+        const title = url.pathname.startsWith('/card/')
+          ? `GLACIER Verdict Card — ${short}`
+          : `GLACIER Safety Check — ${short}`;
+        const desc = `Live Sui Mainnet safety, liquidity, Move ABI, and 0%-fee SUI rent check for ${short}.`;
+        const ogImg = `${url.origin}/api/edge/card-og.svg?target=${encodeURIComponent(safeTarget)}`;
+        const metaTags = [
+          `<title>${escAttr(title)}</title>`,
+          `<meta property="og:title" content="${escAttr(title)}" />`,
+          `<meta property="og:description" content="${escAttr(desc)}" />`,
+          `<meta property="og:type" content="website" />`,
+          `<meta property="og:url" content="${escAttr(url.toString())}" />`,
+          `<meta property="og:image" content="${escAttr(ogImg)}" />`,
+          `<meta name="twitter:card" content="summary_large_image" />`,
+          `<meta name="twitter:title" content="${escAttr(title)}" />`,
+          `<meta name="twitter:description" content="${escAttr(desc)}" />`,
+          `<meta name="twitter:image" content="${escAttr(ogImg)}" />`,
+        ].join('\n    ');
+        const patched = html.replace(/<title>[\s\S]*?<\/title>/i, () => metaTags);
+        return applySecurityHeaders(
+          new Response(patched, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+        );
       }
       return applySecurityHeaders(spaRes);
     }

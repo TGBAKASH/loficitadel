@@ -34,6 +34,7 @@ import {
 import { acousticDirector } from './engine';
 import { LOCALE_META, translate } from './i18n';
 import { probeBackendHealth } from './lib/apiClient';
+import { scanWalletRebatesDirect } from './lib/liveDataClient';
 import { useCitadelStore } from './stores/useCitadelStore';
 import { BootSplashController } from './components/BootSplash';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
@@ -383,19 +384,22 @@ export const App: React.FC = () => {
             label,
           });
           // Hydrate real on-chain card stats in background for `/card/:target`
-          if (!isWallet) {
+          const cardNet = parsed.network ?? 'mainnet';
+          const hydrateAsCoinOrPkg = () => {
             void fetch('/api/edge/ai/interrogate', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ target: tgt, network: parsed.network ?? 'mainnet' }),
+              body: JSON.stringify({ target: tgt, network: cardNet }),
             })
               .then((r) => (r.ok ? r.json() : null))
-              .then((j: { verdict?: string; evidenceSummary?: { liquidityUsd?: number | null; mystenBlocked?: boolean; hasActiveDenyCap?: boolean; hasMutableTreasuryCap?: boolean } } | null) => {
+              .then((j: { verdict?: string; symbol?: string; evidenceSummary?: { liquidityUsd?: number | null; mystenBlocked?: boolean; hasActiveDenyCap?: boolean; hasMutableTreasuryCap?: boolean } } | null) => {
                 if (!j) return;
                 setDeepLinkCard((cur) =>
                   cur && cur.target === tgt
                     ? {
                         ...cur,
+                        kind: 'coin',
+                        label: j.symbol || cur.label,
                         liquidityUsd: j.evidenceSummary?.liquidityUsd ?? undefined,
                         verdict:
                           j.verdict === 'EXPLOIT_OR_RUG_VECTOR'
@@ -413,6 +417,29 @@ export const App: React.FC = () => {
                 );
               })
               .catch(() => {});
+          };
+          if (!isWallet) {
+            hydrateAsCoinOrPkg();
+          } else {
+            void scanWalletRebatesDirect(tgt, cardNet, { maxPages: 6 })
+              .then((res) => {
+                if (!res.live || (res.report.totalObjectsSampled === 0 && (!res.report.suiTotalBalanceMist || res.report.suiTotalBalanceMist === '0'))) {
+                  hydrateAsCoinOrPkg();
+                  return;
+                }
+                setDeepLinkCard((cur) =>
+                  cur && cur.target === tgt
+                    ? {
+                        ...cur,
+                        reclaimableSui: res.report.netEstimatedRebateSui,
+                        spamDodged: res.report.suspiciousJunk.length,
+                        objectsCount: res.report.totalObjectsSampled,
+                        verdict: res.report.suspiciousJunk.length > 0 ? 'CAUTION' : 'CHECKED',
+                      }
+                    : cur,
+                );
+              })
+              .catch(() => hydrateAsCoinOrPkg());
           }
         }
       }

@@ -1049,6 +1049,7 @@ export function createSquadDebateSseStream(
   env: AiEdgeEnv,
   rawTarget: string,
   network: 'mainnet' | 'testnet' = 'mainnet',
+  preset: 'check_before_ape' | 'red_team' = 'check_before_ape',
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const send = (controller: ReadableStreamDefaultController<Uint8Array>, event: string, data: unknown) => {
@@ -1092,9 +1093,9 @@ export function createSquadDebateSseStream(
           id: `sse_sentinel_${tSentinel}`,
           stepIndex: 0,
           from: 'sentinel',
-          to: 'forensics',
+          to: 'archivist',
           kind: isVeto ? 'veto' : 'challenge',
-          status: isVeto ? 'veto' : isCaution ? 'warning' : 'verified',
+          status: isVeto ? 'veto' : isCaution ? 'needs_you' : 'verified',
           headline: isVeto ? `Prosecutor flags critical risk on ${sym}` : `Prosecutor examined ${sym} caps & Move ABI`,
           summarySimple: sentinelDefault,
           summaryPro: `mysten=${ev.mystenBlocked} deny=${ev.hasActiveDenyCap} mint=${ev.hasMutableTreasuryCap} modules=${ev.sampledModuleCount}${ev.modulesTruncated ? '+' : ''}`,
@@ -1109,12 +1110,12 @@ export function createSquadDebateSseStream(
         const tForensics = Date.now();
         const riskItems = ledger.filter((l) => l.severity !== 'info');
         const forensicsPost = {
-          id: `sse_forensics_${tForensics}`,
+          id: `sse_archivist_${tForensics}`,
           stepIndex: 1,
-          from: 'forensics',
+          from: 'archivist',
           to: 'router',
           kind: 'finding',
-          status: ev.injectionDetected ? 'veto' : riskItems.length > 0 ? 'warning' : 'verified',
+          status: ev.injectionDetected ? 'veto' : riskItems.length > 0 ? 'needs_you' : 'verified',
           headline: `Forensics indexed ${ledger.length} cited evidence item(s)`,
           summarySimple:
             riskItems.length > 0
@@ -1142,7 +1143,7 @@ export function createSquadDebateSseStream(
           from: 'router',
           to: 'glacier',
           kind: 'finding',
-          status: ev.liquidityUsd !== null && ev.liquidityUsd < 25_000 ? 'warning' : 'verified',
+          status: ev.liquidityUsd !== null && ev.liquidityUsd < 25_000 ? 'needs_you' : 'verified',
           headline: `Strategist cross-checked ${sym} liquidity (${liqLabel})`,
           summarySimple: routerDefault,
           summaryPro: `liqUsd=${ev.liquidityUsd ?? 'n/a'} vol24hUsd=${ev.volume24hUsd ?? 'n/a'}`,
@@ -1190,7 +1191,7 @@ export function createSquadDebateSseStream(
           stepIndex: 3,
           from: 'glacier',
           to: 'all',
-          kind: 'ruling',
+          kind: 'verdict',
           status: isVeto ? 'veto' : 'verified',
           headline: `Chief Judge ruling: ${verdict}`,
           summarySimple: judgeText,
@@ -1214,7 +1215,7 @@ export function createSquadDebateSseStream(
         send(controller, 'done', {
           mission: {
             missionId: `ai_debate_${tJudge.toString(36)}`,
-            preset: 'check_before_ape',
+            preset,
             title: `Live Debate: ${sym}`,
             targetLabel: ev.target,
             verdict,
@@ -1428,6 +1429,33 @@ export function buildMcpManifest(origin: string) {
             packages: { type: 'array', items: { type: 'string' } },
             coins: { type: 'array', items: { type: 'string' } },
           },
+        },
+      },
+      {
+        name: 'glacier_coin_xray',
+        method: 'GET',
+        endpoint: `${origin}/api/edge/v1/coin-xray`,
+        description: 'Direct-chain Sui pool depth, price, and liquidity X-ray for a canonical coinType.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            type: { type: 'string' },
+            coinType: { type: 'string' },
+          },
+          required: ['type'],
+        },
+      },
+      {
+        name: 'glacier_url_audit',
+        method: 'GET',
+        endpoint: `${origin}/api/edge/v1/url-audit`,
+        description: 'Zero-trust URL phishing, RDAP domain age, CT certificate recency, and Mysten blocklist check.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            url: { type: 'string' },
+          },
+          required: ['url'],
         },
       },
     ],

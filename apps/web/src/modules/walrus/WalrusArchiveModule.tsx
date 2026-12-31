@@ -29,7 +29,6 @@ import {
 } from '../../lib/liveDataClient';
 import {
   disputeThreatCrystalLive,
-  fetchLiveWalrusBlob,
   fetchThreatsLive,
   submitThreatCrystalLive,
   uploadWalrusBlobTestnet,
@@ -37,6 +36,7 @@ import {
 import { TruthBadge } from '../../components/GlobalOverlays';
 import { translate } from '../../i18n';
 import { useCitadelStore } from '../../stores/useCitadelStore';
+import { executeWalrusBlobLoad, verifyWalrusBlobDualWithFallback } from './walrusLoad';
 
 export const WalrusArchivePanel: React.FC = () => {
   const locale = useCitadelStore((s) => s.locale);
@@ -204,6 +204,11 @@ export const WalrusArchivePanel: React.FC = () => {
     await performWalrusUpload(buf, file.type || 'application/octet-stream', file.name.slice(0, 80));
   };
 
+  const verifyBlobDualWithFallback = async (targetId: string) =>
+    verifyWalrusBlobDualWithFallback(targetId, networkMode, (id, net) =>
+      sharedDualWalrusClient.fetchAndVerifyDual(id, net),
+    );
+
   const handleVerifyLastUpload = async () => {
     if (!lastUpload) return;
     setVerifyNote('Re-fetching from Walrus Testnet aggregator…');
@@ -213,11 +218,11 @@ export const WalrusArchivePanel: React.FC = () => {
       setVerifyNote(ok ? `SHA-256 MATCH (${direct.sha256.slice(0, 14)}… · ${direct.sizeBytes}B via ${direct.operatorUrl})` : `MISMATCH! local=${lastUpload.sha256.slice(0, 10)} remote=${direct.sha256.slice(0, 10)}`);
       return;
     }
-    const fetched = await fetchLiveWalrusBlob(lastUpload.blobId, 'testnet');
-    if (fetched?.live && fetched.sha256) {
-      const ok = fetched.sha256.toLowerCase() === lastUpload.sha256.toLowerCase();
-      setVerifyNote(ok ? `SHA-256 MATCH (${fetched.sha256.slice(0, 14)}… · ${fetched.sizeBytes}B)` : `MISMATCH! local=${lastUpload.sha256.slice(0, 10)} remote=${fetched.sha256.slice(0, 10)}`);
-    } else {
+    try {
+      const { res, network } = await verifyBlobDualWithFallback(lastUpload.blobId);
+      const ok = res.sha256Hex.toLowerCase() === lastUpload.sha256.toLowerCase();
+      setVerifyNote(ok ? `SHA-256 MATCH (${network} · ${res.sha256Hex.slice(0, 14)}… · ${res.bytes.byteLength}B)` : `MISMATCH! local=${lastUpload.sha256.slice(0, 10)} remote=${res.sha256Hex.slice(0, 10)}`);
+    } catch {
       setVerifyNote('Aggregator unreachable — cannot verify live bytes right now.');
     }
   };
@@ -250,17 +255,21 @@ export const WalrusArchivePanel: React.FC = () => {
   }, [blobId, offlineNodes]);
 
   const handleQuorumVerify = async () => {
+    const id = draftId.trim() || blobId.trim();
     if (
-      !blobId.trim() ||
-      /^(local_|msn_|cap_|pqcap_|receipt_|quilt_|wat_|thr_)/.test(blobId.trim())
+      !id ||
+      /^(local_|msn_|cap_|pqcap_|receipt_|quilt_|wat_|thr_)/.test(id)
     ) {
-      setVerifyNote('Upload a live file above or paste a real Walrus Blob ID to verify Mainnet quorum.');
+      setVerifyNote('Upload a live file above or paste a real Walrus Blob ID to verify quorum.');
       return;
     }
     setVerifyNote('Cross-checking SHA-256 across 2 Walrus aggregators…');
     try {
-      const res = await sharedDualWalrusClient.fetchAndVerifyDual(blobId, networkMode === 'testnet' ? 'testnet' : 'mainnet');
-      setVerifyNote(`${res.quorumNote} · sha=${res.sha256Hex.slice(0, 14)}… (${res.bytes.byteLength}B)`);
+      const { res, network } = await verifyBlobDualWithFallback(id);
+      const origin = network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET';
+      setDataOrigin('walrus', origin);
+      setBlobId(id);
+      setVerifyNote(`${origin} · ${res.quorumNote} · sha=${res.sha256Hex.slice(0, 14)}… (${res.bytes.byteLength}B)`);
     } catch (err) {
       setVerifyNote(`Quorum fetch failed: ${err instanceof Error ? err.message : 'blob unavailable'}`);
     }
@@ -445,24 +454,17 @@ export const WalrusArchivePanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    const id = draftId.trim();
-                    if (!/^[A-Za-z0-9_-]{16,128}$/.test(id)) {
-                      pushToast({ tone: 'warning', title: 'Invalid Blob ID', message: 'Use 16-128 base64url chars.' });
-                      return;
-                    }
-                    setBlobId(id);
-                    if (networkMode !== 'sandbox') {
-                      const live = await fetchLiveWalrusBlob(id, networkMode);
-                      if (live?.live) {
-                        setDataOrigin('walrus', live.dataOrigin);
-                        setLiveWalrusMsg(`${live.dataOrigin} · ${live.sizeBytes}B · ${live.latencyMs}ms`);
-                        pushToast({ tone: 'success', title: 'Live Walrus Blob Fetched', message: `${live.sizeBytes}B verified.` });
-                        return;
-                      }
-                    }
-                    setDataOrigin('walrus', 'LOCAL_SANDBOX');
-                    setLiveWalrusMsg('Receipt compiled locally (offline mode).');
-                    pushToast({ tone: 'success', title: 'Walrus Proof Loaded', message: id.slice(0, 18) });
+                    const outcome = await executeWalrusBlobLoad({
+                      draftId,
+                      activeBlobId: blobId,
+                      networkMode,
+                      fetchDual: (id, net) => sharedDualWalrusClient.fetchAndVerifyDual(id, net),
+                    });
+                    if (outcome.blobId) setBlobId(outcome.blobId);
+                    if (outcome.dataOrigin) setDataOrigin('walrus', outcome.dataOrigin);
+                    if (outcome.liveWalrusMsg !== undefined) setLiveWalrusMsg(outcome.liveWalrusMsg);
+                    if (outcome.verifyNote !== undefined) setVerifyNote(outcome.verifyNote);
+                    pushToast(outcome.toast);
                   }}
                   className="btn-primary flex-1 rounded-[4px] px-3 py-2 text-xs font-medium sm:flex-none"
                 >
@@ -470,7 +472,14 @@ export const WalrusArchivePanel: React.FC = () => {
                 </button>
               </div>
             </div>
-            {liveWalrusMsg && <p className="tabular-mono text-[10px]" style={{ color: 'var(--ok)' }}>{liveWalrusMsg}</p>}
+            {liveWalrusMsg && (
+              <p
+                className="tabular-mono text-[10px]"
+                style={{ color: /failed/i.test(liveWalrusMsg) ? 'var(--warn)' : 'var(--ok)' }}
+              >
+                {liveWalrusMsg}
+              </p>
+            )}
             {verifyNote && <p className="tabular-mono text-[10px]" style={{ color: 'var(--accent)' }}>{verifyNote}</p>}
             <div className="space-y-1.5 rounded-[4px] border p-2.5" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -92,7 +92,14 @@ export function parseRouteFromLocation(
         pathname: '/check',
         district: 'shield',
         shieldTab: 'deep',
-        query: params.get('q')?.trim() || undefined,
+        query:
+          (
+            params.get('q') ??
+            params.get('scan') ??
+            params.get('target') ??
+            params.get('addr') ??
+            params.get('coin')
+          )?.trim() || undefined,
         network,
       };
     case '/firewall':

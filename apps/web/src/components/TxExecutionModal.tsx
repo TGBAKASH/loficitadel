@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { decodePtb } from '@lofi-citadel/ptb-checker';
+import { decodePtb, isNonCoinStructType } from '@lofi-citadel/ptb-checker';
 import { fetchUsdPricesBestEffort, getManyCoinMetadataLive, sharedSuiTransport } from '@lofi-citadel/sui-engine';
 import {
   clearSignAndSubmitBuiltTx,
@@ -219,14 +219,22 @@ export const TxExecutionModal: React.FC = () => {
       }
       if (seq !== runSeqRef.current) return;
 
-      // Scan raw canonical BCS bytes via `decodePtb` AND simulation RPC `objectTypes`
-      // so direct `TransferObjects([UpgradeCap], attacker)` with zero MoveCalls is ALWAYS caught!
+      // Scan raw canonical BCS bytes via `decodePtb` AND actual sender-owned object exits from
+      // `sim.objectChanges` (never blindly flagging borrowed &OwnerCaps in `sim.objectTypes`).
       const transferredObjectTypes: string[] = [];
-      if (sim.objectTypes) {
-        for (const objType of Object.values(sim.objectTypes)) {
-          if (typeof objType === 'string' && objType) transferredObjectTypes.push(objType);
-        }
-      }
+      const nonCoinObjectExits: string[] = [];
+      const senderSuiDeltaMist = senderBcs
+        .filter((b) => {
+          const parts = b.coinType.trim().split('::');
+          if (parts.length !== 3) return false;
+          const norm = normalizeSuiAddress(parts[0]!);
+          return norm === '0x0000000000000000000000000000000000000000000000000000000000000002' &&
+            parts[1] === 'sui' &&
+            parts[2] === 'SUI';
+        })
+        .reduce((acc, b) => acc + (parseSignedInt(b.amount) ?? 0n), 0n);
+      let isKioskCloseTx = false;
+      let hasExternalTransfer = false;
       if (sim.ok && (!sim.txBytesB64 || sim.txBytesB64.trim().length < 16)) {
         setErrMsg('Refusing transaction with missing raw BCS bytes for firewall verification.');
         setStage('error');
@@ -250,16 +258,62 @@ export const TxExecutionModal: React.FC = () => {
             setStage('error');
             return;
           }
+          isKioskCloseTx = decoded.moveCalls.some((mc) => {
+            const pkg = normalizeSuiAddress(mc.packageId);
+            return pkg === '0x0000000000000000000000000000000000000000000000000000000000000002' &&
+              mc.module === 'kiosk' &&
+              mc.function === 'close_and_withdraw';
+          });
+          hasExternalTransfer = decoded.transfers.some((xfer) => {
+            const dest = xfer.recipient ? normalizeSuiAddress(xfer.recipient) : null;
+            return !dest || dest !== simSender;
+          });
+          const exemptKioskCap = isKioskCloseTx && !hasExternalTransfer && senderSuiDeltaMist >= 0n;
           if (decoded.sensitiveCapHits.length > 0) {
-            transferredObjectTypes.push(...decoded.sensitiveCapHits);
-          }
-          for (const mc of decoded.moveCalls) {
-            if (mc.typeArguments.length) transferredObjectTypes.push(...mc.typeArguments);
+            for (const hit of decoded.sensitiveCapHits) {
+              if (exemptKioskCap && /kioskownercap/i.test(hit)) continue;
+              transferredObjectTypes.push(hit);
+            }
           }
         } catch {
           setErrMsg('Could not decode raw transaction bytes for firewall inspection.');
           setStage('error');
           return;
+        }
+      }
+      if (sim.objectChanges && sim.objectChanges.length > 0) {
+        const exemptKioskCap = isKioskCloseTx && !hasExternalTransfer && senderSuiDeltaMist >= 0n;
+        for (const oc of sim.objectChanges) {
+          if (oc.inputState !== 'Exists') continue;
+          const inOwner = oc.inputOwner;
+          if (!inOwner || (inOwner.kind !== 'AddressOwner' && inOwner.kind !== 'ConsensusAddressOwner')) continue;
+          if (normalizeSuiAddress(inOwner.address ?? '') !== simSender) continue;
+          if (!isNonCoinStructType(oc.objectType)) continue;
+          const outOwner = oc.outputOwner;
+          const deleted = oc.idOperation === 'Deleted' || oc.outputState === 'DoesNotExist';
+          const transferredAway =
+            Boolean(outOwner) &&
+            (outOwner!.kind === 'AddressOwner' || outOwner!.kind === 'ConsensusAddressOwner') &&
+            normalizeSuiAddress(outOwner!.address ?? '') !== simSender;
+          const wrapped = outOwner?.kind === 'ObjectOwner';
+          const shared = outOwner?.kind === 'Shared';
+          const frozen = outOwner?.kind === 'Immutable';
+          if (!deleted && !transferredAway && !wrapped && !shared && !frozen) continue;
+          if (deleted && exemptKioskCap && /^0x0*2::kiosk::KioskOwnerCap$/i.test(oc.objectType.trim())) {
+            continue;
+          }
+          const exitReason = deleted
+            ? (oc.idOperation === 'None' && oc.outputState === 'DoesNotExist' ? 'wrapped' : 'deleted')
+            : wrapped
+              ? 'wrapped'
+              : shared
+                ? 'shared'
+                : frozen
+                  ? 'frozen'
+                  : 'transferred';
+          const exitLabel = `${oc.objectType || oc.objectId} (${exitReason})`;
+          nonCoinObjectExits.push(exitLabel);
+          if (oc.objectType) transferredObjectTypes.push(oc.objectType);
         }
       }
       if (sim.txBytesSha256 && computedSha256 && sim.txBytesSha256 !== computedSha256) {
@@ -272,9 +326,9 @@ export const TxExecutionModal: React.FC = () => {
         for (const cmd of txData.commands) {
           if (cmd.$kind === 'MoveCall') {
             const mc = cmd.MoveCall;
-            if (mc.typeArguments?.length) transferredObjectTypes.push(...mc.typeArguments);
-            if (/transfer.*cap|upgrade_cap|treasury_cap|deny_cap|owner_cap|guardian_cap|agent_cap/i.test(`${mc.module}::${mc.function}`)) {
-              transferredObjectTypes.push(`${mc.module}::${mc.function}`);
+            const callSig = `${mc.module}::${mc.function}`;
+            if (/transfer.*cap|upgrade_cap|treasury_cap|deny_cap|owner_cap|guardian_cap|agent_cap|make_immutable|destroy_genesis|authorize_upgrade|commit_upgrade|set_authorized/i.test(callSig)) {
+              transferredObjectTypes.push(callSig);
             }
           }
         }
@@ -300,7 +354,9 @@ export const TxExecutionModal: React.FC = () => {
         resolvedDecimals,
         usdPricesByCoinType,
         transferredObjectTypes,
+        nonCoinObjectExits,
         partialMetadataCount,
+        proposalKind: proposal.kind,
       });
       setFirewall(fw);
       setStage('ready');

@@ -24,6 +24,29 @@ export interface SimBalanceDeltaLike {
   readonly amount: string;
 }
 
+export interface SimObjectChangeOwnerLike {
+  readonly kind: 'AddressOwner' | 'ObjectOwner' | 'Shared' | 'Immutable' | 'ConsensusAddressOwner' | 'Unknown';
+  readonly address?: string;
+}
+
+export interface SimObjectChangeLike {
+  readonly objectId: string;
+  readonly objectType?: string;
+  readonly idOperation?: 'Unknown' | 'None' | 'Created' | 'Deleted' | string;
+  readonly inputState?: 'Unknown' | 'DoesNotExist' | 'Exists' | string;
+  readonly outputState?: string;
+  readonly inputOwner?: SimObjectChangeOwnerLike | null;
+  readonly outputOwner?: SimObjectChangeOwnerLike | null;
+}
+
+const COIN_OBJECT_TYPE_RE = /^0x0*2::coin::coin</i;
+
+export function isNonCoinStructType(objectType: string | null | undefined): boolean {
+  const clean = (objectType ?? '').trim();
+  if (!clean) return true;
+  return !COIN_OBJECT_TYPE_RE.test(clean);
+}
+
 export type IntentProfile =
   | {
       readonly kind: 'directNativeTransfer';
@@ -58,6 +81,7 @@ export type IntentProfile =
       readonly maxFromSpendRaw?: bigint;
       readonly allowedFeeRecipients?: readonly string[];
       readonly balanceChanges?: readonly SimBalanceDeltaLike[];
+      readonly objectChanges?: readonly SimObjectChangeLike[];
       readonly simulationSuccess?: boolean;
       readonly allowedExtraOutflowMistForGas?: bigint;
     };
@@ -323,6 +347,41 @@ export function verifyIntent(report: PtbReport, profile: IntentProfile): IntentV
           if (-delta > profile.maxFromSpendRaw + gasSlack) {
             push('EXCESS_FROM_SPEND', `Input coin outflow ${-delta} exceeds expected ${profile.maxFromSpendRaw} (+ gas ${gasSlack}).`);
           }
+        }
+      }
+    }
+
+    if (Array.isArray(profile.objectChanges) && senderNorm) {
+      for (const oc of profile.objectChanges) {
+        if (oc.inputState && oc.inputState !== 'Exists') continue;
+        const inOwner = oc.inputOwner;
+        if (!inOwner || (inOwner.kind !== 'AddressOwner' && inOwner.kind !== 'ConsensusAddressOwner')) continue;
+        if (normAddr(inOwner.address) !== senderNorm) continue;
+        if (!isNonCoinStructType(oc.objectType)) continue;
+
+        const outOwner = oc.outputOwner;
+        const deleted = oc.idOperation === 'Deleted' || oc.outputState === 'DoesNotExist';
+        const transferredAway =
+          Boolean(outOwner) &&
+          (outOwner!.kind === 'AddressOwner' || outOwner!.kind === 'ConsensusAddressOwner') &&
+          normAddr(outOwner!.address) !== senderNorm;
+        const wrapped = outOwner?.kind === 'ObjectOwner';
+        const shared = outOwner?.kind === 'Shared';
+        const frozen = outOwner?.kind === 'Immutable';
+        if (deleted || transferredAway || wrapped || shared || frozen) {
+          const reason = deleted
+            ? 'deleted'
+            : wrapped
+              ? 'wrapped'
+              : shared
+                ? 'shared'
+                : frozen
+                  ? 'frozen'
+                  : `transferred to ${outOwner?.address ?? 'external'}`;
+          push(
+            'NON_COIN_OBJECT_DRAIN',
+            `Swap PTB exits sender-owned non-Coin object ${oc.objectId} (${oc.objectType || 'unknown type'}) via ${reason}.`,
+          );
         }
       }
     }

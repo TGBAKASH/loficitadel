@@ -99,7 +99,13 @@ async function fetchIndexerJson<T>(url: string, timeoutMs = 6500): Promise<T> {
 export async function fetchDeepBookMarketSummariesLive(
   network: SuiNetwork = 'mainnet',
 ): Promise<DeepBookPoolSummary[]> {
-  const raw = await fetchIndexerJson<Array<Record<string, unknown>>>(`${INDEXER_BASE[network]}/summary`);
+  let raw: Array<Record<string, unknown>> | null = null;
+  if (network === 'mainnet' && typeof window !== 'undefined') {
+    raw = await fetchIndexerJson<Array<Record<string, unknown>>>('/api/edge/deepbook/summary', 5000).catch(() => null);
+  }
+  if (!Array.isArray(raw)) {
+    raw = await fetchIndexerJson<Array<Record<string, unknown>>>(`${INDEXER_BASE[network]}/summary`);
+  }
   if (!Array.isArray(raw)) return [];
   return raw
     .map((r) => ({

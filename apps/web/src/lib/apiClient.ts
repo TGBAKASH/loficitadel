@@ -139,12 +139,58 @@ export async function fetchAiProviderStatus(): Promise<SquadProviderStatus | nul
   };
 }
 
+function normalizeSquadAgentId(raw: unknown): SquadMissionResult['posts'][number]['from'] {
+  if (raw === 'forensics') return 'archivist';
+  if (raw === 'glacier' || raw === 'sentinel' || raw === 'router' || raw === 'archivist' || raw === 'ripple') {
+    return raw;
+  }
+  return 'archivist';
+}
+
+function normalizeSquadPost(raw: unknown, fallbackStep: number): SquadMissionResult['posts'][number] {
+  const p = (raw ?? {}) as Record<string, unknown>;
+  const rawTo = p.to;
+  const to: SquadMissionResult['posts'][number]['to'] =
+    rawTo === 'all' || rawTo === 'user' ? rawTo : normalizeSquadAgentId(rawTo);
+  const rawStatus = p.status;
+  const status: SquadMissionResult['posts'][number]['status'] =
+    rawStatus === 'warning'
+      ? 'needs_you'
+      : rawStatus === 'waiting' || rawStatus === 'working' || rawStatus === 'needs_you' || rawStatus === 'veto' || rawStatus === 'verified'
+        ? rawStatus
+        : 'verified';
+  const rawKind = p.kind;
+  const kind: SquadMissionResult['posts'][number]['kind'] =
+    rawKind === 'ruling'
+      ? 'verdict'
+      : rawKind === 'dispatch' || rawKind === 'finding' || rawKind === 'challenge' || rawKind === 'veto' || rawKind === 'proof' || rawKind === 'verdict'
+        ? rawKind
+        : 'finding';
+  return {
+    ...(p as unknown as SquadMissionResult['posts'][number]),
+    id: String(p.id ?? `sse_post_${fallbackStep}`),
+    stepIndex: typeof p.stepIndex === 'number' ? p.stepIndex : fallbackStep,
+    from: normalizeSquadAgentId(p.from),
+    to,
+    kind,
+    status,
+    headline: String(p.headline ?? 'Squad update'),
+    summarySimple: String(p.summarySimple ?? ''),
+    summaryPro: String(p.summaryPro ?? ''),
+    toolName: String(p.toolName ?? 'glacier_edge'),
+    durationMs: typeof p.durationMs === 'number' ? p.durationMs : 1,
+    xmlWrapped: Boolean(p.xmlWrapped),
+    timestampMs: typeof p.timestampMs === 'number' ? p.timestampMs : Date.now(),
+  };
+}
+
 export async function streamSquadMissionLive(
   params: {
     preset: SquadMissionPresetId;
     query: string;
     targetId?: string;
     mode: 'simple' | 'pro';
+    network?: 'mainnet' | 'testnet';
   },
   callbacks: {
     onMeta?: (meta: { provider: string; model: string; isLiveLlm: boolean }) => void;
@@ -168,6 +214,7 @@ export async function streamSquadMissionLive(
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    const collectedPosts: Array<SquadMissionResult['posts'][number]> = [];
     let completedMission: SquadMissionResult | null = null;
     while (true) {
       const { value, done } = await reader.read();
@@ -185,14 +232,38 @@ export async function streamSquadMissionLive(
           const payload = JSON.parse(dataLine.slice(6)) as Record<string, unknown>;
           if (evName === 'meta') {
             callbacks.onMeta?.(payload as { provider: string; model: string; isLiveLlm: boolean });
-          } else if (evName === 'post' && payload.post) {
-            callbacks.onPost?.(payload.post as SquadMissionResult['posts'][number]);
+          } else if (evName === 'post') {
+            const rawPost = payload.post ?? payload;
+            const normPost = normalizeSquadPost(rawPost, collectedPosts.length);
+            collectedPosts.push(normPost);
+            callbacks.onPost?.(normPost);
           } else if (evName === 'tool') {
             callbacks.onTool?.(String(payload.tool ?? 'tool'), payload.result);
           } else if (evName === 'warning' && payload.message) {
             callbacks.onWarning?.(String(payload.message));
-          } else if (evName === 'complete' && payload.mission) {
-            completedMission = payload.mission as SquadMissionResult;
+          } else if (evName === 'complete' || evName === 'done') {
+            const rawMission = (payload.mission ?? payload) as Partial<SquadMissionResult> & {
+              posts?: unknown[];
+            };
+            const normPosts = Array.isArray(rawMission.posts)
+              ? rawMission.posts.map((p, idx) => normalizeSquadPost(p, idx))
+              : collectedPosts;
+            if (rawMission.missionId || normPosts.length > 0) {
+              completedMission = {
+                ...(rawMission as SquadMissionResult),
+                missionId: String(rawMission.missionId ?? `ai_debate_${Date.now().toString(36)}`),
+                preset: rawMission.preset ?? params.preset,
+                title: String(rawMission.title ?? `Live Debate: ${params.query || params.targetId || 'Target'}`),
+                targetLabel: String(rawMission.targetLabel ?? params.targetId ?? params.query),
+                verdict: rawMission.verdict ?? 'CAUTION',
+                vetoed: Boolean(rawMission.vetoed),
+                summarySimple: String(rawMission.summarySimple ?? normPosts[normPosts.length - 1]?.summarySimple ?? ''),
+                summaryPro: String(rawMission.summaryPro ?? normPosts[normPosts.length - 1]?.summaryPro ?? ''),
+                posts: normPosts,
+                dagSha256: String(rawMission.dagSha256 ?? ''),
+                walrusBlobId: String(rawMission.walrusBlobId ?? ''),
+              };
+            }
           }
         } catch {
           // ignore malformed event chunk

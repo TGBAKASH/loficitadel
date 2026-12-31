@@ -603,26 +603,6 @@ export async function runDeepCoinSecurityAuditLive(
   const packageId = isCoinType ? clean.split('::')[0]! : clean;
   const coinType = isCoinType ? clean : null;
 
-  const pkgQuery = `query DeepPkg($id: SuiAddress!) {
-    package(address: $id) {
-      version
-      modules(first: 50) {
-        nodes {
-          name
-          structs(first: 50) { nodes { name abilities } }
-          functions(first: 50) { nodes { name isEntry visibility } }
-        }
-      }
-    }
-    transactions(first: 1, filter: { affectedObject: $id }) {
-      nodes {
-        digest
-        sender { address }
-        effects { timestamp }
-      }
-    }
-  }`;
-
   const capQuery = `query Caps($t: String!, $d: String!, $d2: String!) {
     t: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } ... on Shared { initialSharedVersion } } } }
     d: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } ... on Shared { initialSharedVersion } } } }
@@ -643,22 +623,9 @@ export async function runDeepCoinSecurityAuditLive(
           }).catch(() => null)
         : Promise.resolve(null);
 
-    const [pkgData, metaRecord, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
-      gql<{
-        package?: {
-          version?: number;
-          modules?: {
-            nodes?: Array<{
-              name: string;
-              structs?: { nodes?: Array<{ name: string; abilities?: string[] }> };
-              functions?: { nodes?: Array<{ name: string; isEntry?: boolean; visibility?: string }> };
-            }>;
-          };
-        };
-        transactions?: {
-          nodes?: Array<{ digest?: string; sender?: { address?: string }; effects?: { timestamp?: string } }>;
-        };
-      }>(network, pkgQuery, { id: packageId }),
+    // Reuse `bytecodeInfo` (modules, structs, functions, version) and `upgradeCapInfo` (deploy tx, timestamp, deployer)
+    // instead of firing a duplicate `DeepPkg` GraphQL query!
+    const [metaRecord, capData, upgradeCapInfo, bytecodeInfo] = await Promise.all([
       coinType
         ? getCoinMetadataLive(coinType, network).catch(() => null)
         : Promise.resolve(null),
@@ -677,7 +644,7 @@ export async function runDeepCoinSecurityAuditLive(
       inspectMoveBytecodeLive(packageId, network),
     ]);
 
-    const modNodes = pkgData?.package?.modules?.nodes ?? [];
+    const modNodes = bytecodeInfo.live ? bytecodeInfo.modules : [];
     if (modNodes.length === 0) {
       throw new Error(`No Move modules found at ${packageId} on ${network}`);
     }
@@ -691,14 +658,14 @@ export async function runDeepCoinSecurityAuditLive(
     const coinModName = coinType?.split('::')[1];
 
     for (const m of modNodes) {
-      for (const s of m.structs?.nodes ?? []) {
+      for (const s of m.structs) {
         structNames.push(`${m.name}::${s.name}`);
         if (coinStructName && m.name === coinModName && s.name === coinStructName) {
           const abil = s.abilities ?? [];
           otwValid = abil.length === 1 && abil[0] === 'DROP';
         }
       }
-      for (const f of m.functions?.nodes ?? []) {
+      for (const f of m.functions) {
         const externallyCallable = Boolean(f.isEntry) || f.visibility === 'PUBLIC';
         if (externallyCallable && DANGEROUS_FN_RE.test(f.name)) {
           dangerousFunctions.push(`${m.name}::${f.name}`);
@@ -882,17 +849,17 @@ export async function runDeepCoinSecurityAuditLive(
     const isRegulated = capOwnership.some(
       (c) => (c.capType === 'DenyCap' || c.capType === 'DenyCapV2') && c.ownerKind !== 'Immutable',
     );
-    const deployTx = pkgData?.transactions?.nodes?.[0];
-    const deployTimestamp = deployTx?.effects?.timestamp ?? null;
+    const deployTimestamp = upgradeCapInfo.publishTimestampIso ?? null;
     const parsedDeployMs = deployTimestamp ? Date.parse(deployTimestamp) : Number.NaN;
     const deployAgeDays = Number.isFinite(parsedDeployMs)
       ? Math.max(0, (Date.now() - parsedDeployMs) / 86_400_000)
       : null;
+    const pkgVersion = bytecodeInfo.version || upgradeCapInfo.latestVersion || 0;
 
     const evaluated = evaluateDeepSecurityChecks({
       coinType,
       metadata,
-      packageVersion: pkgData?.package?.version ?? 0,
+      packageVersion: pkgVersion,
       deployAgeDays,
       moduleNames,
       structNames,
@@ -947,13 +914,13 @@ export async function runDeepCoinSecurityAuditLive(
       checks: extraChecks,
       metadata,
       packageInfo: {
-        version: pkgData?.package?.version ?? 0,
+        version: pkgVersion,
         moduleCount: modNodes.length,
         moduleNames,
-        deployerAddress: deployTx?.sender?.address ?? null,
+        deployerAddress: upgradeCapInfo.deployerAddress ?? null,
         deployTimestamp,
         deployAgeDays,
-        deployTxDigest: deployTx?.digest ?? null,
+        deployTxDigest: upgradeCapInfo.publishDigest ?? null,
         dangerousFunctions,
         packageEntryTraps,
         otwValid,

@@ -42,6 +42,38 @@ async function main() {
   );
 
   results.push(
+    await assertCase('Share/Check SSR routes (/check, /check?scan=LOFI, /card/, /card/0x2::sui::SUI) return HTTP 200 HTML', async () => {
+      for (const route of ['/check', '/check?scan=LOFI', '/card/', '/card/0x2::sui::SUI']) {
+        const r = await fetch(`${BASE}${route}`);
+        assert(r.status === 200, `Expected 200 on ${route}, got ${r.status}`);
+        assert((r.headers.get('content-type') || '').includes('text/html'), `Expected text/html on ${route}`);
+        const html = await r.text();
+        if (route === '/card/0x2::sui::SUI' || route === '/check?scan=LOFI') {
+          assert(html.includes('og:image'), `Missing og:image meta tag on ${route}`);
+        }
+      }
+    }),
+  );
+
+  results.push(
+    await assertCase('Unknown /api/edge/* route returns HTTP 404 JSON (never SPA HTML)', async () => {
+      const r = await fetch(`${BASE}/api/edge/__not_found__`);
+      assert(r.status === 404, `Expected 404, got ${r.status}`);
+      assert((r.headers.get('content-type') || '').includes('application/json'), 'Expected application/json on unknown edge route');
+      const j = await r.json();
+      assert(j.error === 'not_found', `Expected error=not_found, got ${JSON.stringify(j)}`);
+    }),
+  );
+
+  results.push(
+    await assertCase('coin-xray accepts ?coinType= alias cleanly', async () => {
+      const r = await fetch(`${BASE}/api/edge/v1/coin-xray?coinType=0x2::sui::SUI`);
+      assert(r.status === 200, `Expected 200 on ?coinType= alias, got ${r.status}`);
+      assert((r.headers.get('content-type') || '').includes('application/json'), 'Expected application/json');
+    }),
+  );
+
+  results.push(
     await assertCase('Health endpoint reports buildVersion & JSON CSP', async () => {
       const r = await fetch(`${BASE}/api/edge/health`);
       assert(r.status === 200, `Expected 200, got ${r.status}`);

@@ -153,9 +153,35 @@ async function fetchJsonBounded(url: string): Promise<unknown | null> {
       await res.body?.cancel().catch(() => {});
       return null;
     }
-    const text = await res.text();
-    if (text.length > MAX_LIST_BYTES) return null;
-    return JSON.parse(text) as unknown;
+    if (!res.body) {
+      const text = await res.text();
+      if (new TextEncoder().encode(text).byteLength > MAX_LIST_BYTES) return null;
+      return JSON.parse(text) as unknown;
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_LIST_BYTES) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      merged.set(c, off);
+      off += c.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(merged)) as unknown;
   } catch {
     return null;
   }
@@ -176,14 +202,24 @@ export async function getMystenAllBlocklists(
   }
   if (inflightAll && wantObjects) return inflightAll;
 
+  // Incremental optimization: if domain/pkg/coin lists are already fresh and ONLY objects are missing, fetch objects alone.
+  const onlyMissingObjects =
+    !forceRefresh &&
+    wantObjects &&
+    cachedAll !== null &&
+    Date.now() - cachedAll.fetchedAtMs < CACHE_TTL_MS &&
+    cachedAll.objects.size === 0;
+
   const runner = (async () => {
-    const [allowRaw, domainRaw, objRaw, pkgRaw, coinRaw] = await Promise.all([
-      fetchJsonBounded(ALLOWLIST_URL),
-      fetchJsonBounded(DOMAIN_BLOCKLIST_URL),
-      wantObjects ? fetchJsonBounded(OBJECT_BLOCKLIST_URL) : Promise.resolve(null),
-      fetchJsonBounded(PACKAGE_BLOCKLIST_URL),
-      fetchJsonBounded(COIN_BLOCKLIST_URL),
-    ]);
+    const [allowRaw, domainRaw, objRaw, pkgRaw, coinRaw] = onlyMissingObjects
+      ? [null, null, await fetchJsonBounded(OBJECT_BLOCKLIST_URL), null, null]
+      : await Promise.all([
+          fetchJsonBounded(ALLOWLIST_URL),
+          fetchJsonBounded(DOMAIN_BLOCKLIST_URL),
+          wantObjects ? fetchJsonBounded(OBJECT_BLOCKLIST_URL) : Promise.resolve(null),
+          fetchJsonBounded(PACKAGE_BLOCKLIST_URL),
+          fetchJsonBounded(COIN_BLOCKLIST_URL),
+        ]);
 
     const allowlist = allowRaw ? parseDomainArray(allowRaw) : (cachedAll?.allowlist ?? new Set<string>());
     const blocklist = domainRaw ? parseDomainArray(domainRaw) : (cachedAll?.blocklist ?? new Set<string>());

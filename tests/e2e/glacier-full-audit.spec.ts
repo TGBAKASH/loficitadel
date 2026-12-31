@@ -2,8 +2,12 @@ import { expect, test } from '@playwright/test';
 
 const ROUTES = [
   { path: '/', name: 'home' },
+  { path: '/check', name: 'check-bare' },
   { path: '/check?q=LOFI', name: 'check-lofi' },
+  { path: '/check?scan=LOFI', name: 'check-scan-lofi' },
   { path: '/check?q=BLUB', name: 'check-blub' },
+  { path: '/card/', name: 'card-bare' },
+  { path: '/card/LOFI', name: 'card-lofi' },
   { path: '/rent', name: 'rent' },
   { path: '/firewall', name: 'firewall' },
   { path: '/markets', name: 'markets' },
@@ -49,15 +53,27 @@ test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
 
   test('verifies /archive demo quorum does not fire live 400 fetch and PQ Capsule has no raw markdown', async ({ page }) => {
     const badWalrus: string[] = [];
+    const walrusBlobRequests: string[] = [];
+    page.on('request', (req) => {
+      if (/walrus.*\/blobs|\/api\/edge\/walrus/i.test(req.url())) walrusBlobRequests.push(req.url());
+    });
     page.on('response', (res) => {
       if (res.url().includes('walrus') && res.status() >= 400) badWalrus.push(`${res.status()} ${res.url()}`);
     });
     await page.goto('/archive', { waitUntil: 'domcontentloaded' });
-    const quorumBtn = page.getByRole('button', { name: 'Quorum' });
-    if (await quorumBtn.isVisible().catch(() => false)) {
-      await quorumBtn.click();
-      await expect(page.getByText(/Demo\/local fixture/i)).toBeVisible();
-    }
+    const quorumBtn = page.getByRole('button', { name: 'Quorum', exact: true });
+    await expect(quorumBtn).toBeVisible({ timeout: 15_000 });
+    await quorumBtn.click();
+    const quorumGuardNote = page.getByText(
+      /Upload a live file above or paste a real Walrus Blob ID to verify quorum\./i,
+    );
+    await expect(quorumGuardNote).toBeVisible();
+    const blobInput = page.getByPlaceholder('Paste a base64url Walrus Blob ID...');
+    await expect(blobInput).toBeVisible();
+    await blobInput.fill('local_demo_fixture_0001');
+    await quorumBtn.click();
+    await expect(quorumGuardNote).toBeVisible();
+    expect(walrusBlobRequests).toEqual([]);
     expect(badWalrus).toEqual([]);
     await page.getByRole('button', { name: 'PQ Capsule' }).click();
     const text = await page.evaluate(() => document.body.innerText);

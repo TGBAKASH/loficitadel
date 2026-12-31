@@ -488,7 +488,7 @@ await Promise.all([
       timedFetchJson(`${TARGET_URL}/api/edge/v1/blocklist-check`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domains: ['app.cetus.zone'] }),
+        body: JSON.stringify({ domains: ['app.cetus.zone'], objects: ['0x2::sui::SUI'] }),
       }),
       timedFetchJson(`${TARGET_URL}/api/edge/intel/url-audit?url=${encodeURIComponent('https://app.cetus.zone')}`),
       timedFetchJson(`${TARGET_URL}/api/edge/intel/url-audit?url=${encodeURIComponent('https://claim-free-sui-airdrop-now.xyz')}`),
@@ -637,6 +637,7 @@ await Promise.all([
       const rootDir = process.cwd();
       const workerSrc = fs.readFileSync(path.join(rootDir, 'apps/web/worker/index.ts'), 'utf8');
       const htmlSrc = fs.readFileSync(path.join(rootDir, 'apps/web/index.html'), 'utf8');
+      const headersSrc = fs.readFileSync(path.join(rootDir, 'apps/web/public/_headers'), 'utf8');
       const extractConnectHosts = (src) => {
         const m = /connect-src\s+([^";]+)/.exec(src);
         if (!m) return new Set();
@@ -649,7 +650,9 @@ await Promise.all([
       };
       const workerHosts = extractConnectHosts(workerSrc);
       const htmlHosts = extractConnectHosts(htmlSrc);
+      const headersHosts = extractConnectHosts(headersSrc);
       const scanFiles = (dir) => {
+        if (!fs.existsSync(dir)) return [];
         const out = [];
         for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
           const full = path.join(dir, ent.name);
@@ -659,7 +662,11 @@ await Promise.all([
         return out;
       };
       const fetchHosts = new Set();
-      const files = [...scanFiles(path.join(rootDir, 'apps/web/src')), ...scanFiles(path.join(rootDir, 'packages/sui-engine/src'))];
+      const files = [
+        ...scanFiles(path.join(rootDir, 'apps/web/src')),
+        ...scanFiles(path.join(rootDir, 'packages/sui-engine/src')),
+        ...scanFiles(path.join(rootDir, 'packages/walrus-sdk/src')),
+      ];
       for (const f of files) {
         const txt = fs.readFileSync(f, 'utf8');
         const re = /fetch\(\s*(?:[\w\s\n]*?)\s*['"`](https:\/\/[a-zA-Z0-9.-]+)/g;
@@ -676,15 +683,16 @@ await Promise.all([
       const isCovered = (host, set) => set.has(host) || Array.from(set).some((pat) => pat.startsWith('*.') && host.endsWith(pat.slice(1)));
       const missingWorker = Array.from(fetchHosts).filter((h) => !isCovered(h, workerHosts));
       const missingHtml = Array.from(fetchHosts).filter((h) => !isCovered(h, htmlHosts));
-      const okCsp = missingWorker.length === 0 && missingHtml.length === 0;
+      const missingHeaders = Array.from(fetchHosts).filter((h) => !isCovered(h, headersHosts));
+      const okCsp = missingWorker.length === 0 && missingHtml.length === 0 && missingHeaders.length === 0;
       record(
         'security.csp_covers_fetch_hosts',
         'security',
         okCsp ? 'PASS' : 'FAIL',
         Math.round(performance.now() - tCsp),
         okCsp
-          ? `All ${fetchHosts.size} fetch() host(s) allowed in both EDGE_CSP and index.html`
-          : `Missing in worker=[${missingWorker.join(',')}], html=[${missingHtml.join(',')}]`,
+          ? `All ${fetchHosts.size} fetch() host(s) allowed in EDGE_CSP, index.html, and _headers`
+          : `Missing in worker=[${missingWorker.join(',')}], html=[${missingHtml.join(',')}], _headers=[${missingHeaders.join(',')}]`,
       );
     } catch (err) {
       record('security.csp_covers_fetch_hosts', 'security', 'FAIL', Math.round(performance.now() - tCsp), String(err));

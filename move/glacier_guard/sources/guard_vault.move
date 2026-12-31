@@ -65,6 +65,7 @@ const EAgentRevokedOrUnknown: u64 = 21;
 const EAgentExpired: u64 = 22;
 const EGuardianStaleOrRemoved: u64 = 23;
 const EInsufficientBalance: u64 = 24;
+const ECustodyNotEmpty: u64 = 25;
 
 /// Governance capability — transfer immediately to a 2-of-3 hardware multisig on Mainnet.
 public struct AdminCap has key, store {
@@ -176,6 +177,12 @@ public struct GuardianRotatedEvent has copy, drop {
     vault_id: ID,
     new_epoch: u64,
     removed: bool,
+    new_guardian: Option<address>,
+}
+
+public struct ApprovedRecipientUpdatedEvent has copy, drop {
+    vault_id: ID,
+    new_recipient: address,
 }
 
 public struct AgentCapMintedEvent has copy, drop {
@@ -352,6 +359,49 @@ public fun create_vault(
     (vault, owner_cap, guardian_cap)
 }
 
+/// Entry wrapper that shares the `GuardVault` and sends `GuardianCap` directly to `guardian`
+/// and `VaultOwnerCap` to the transaction sender (prevents accidental self-custody of `GuardianCap`).
+#[allow(lint(share_owned))]
+entry fun create_and_share_vault_entry(
+    guardian: address,
+    approved_recipient: address,
+    per_tx_limit_mist: u64,
+    daily_spend_cap_mist: u64,
+    max_slippage_bps: u64,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    let (vault, owner_cap, guardian_cap) = create_vault(
+        guardian,
+        approved_recipient,
+        per_tx_limit_mist,
+        daily_spend_cap_mist,
+        max_slippage_bps,
+        clock,
+        ctx,
+    );
+    transfer::public_share_object(vault);
+    transfer::public_transfer(owner_cap, ctx.sender());
+    transfer::public_transfer(guardian_cap, guardian);
+}
+
+/// Update the approved recipient on an active (non-revoked) vault.
+public fun update_approved_recipient(
+    vault: &mut GuardVault,
+    owner_cap: &VaultOwnerCap,
+    new_recipient: address,
+) {
+    assert!(vault.version == CURRENT_VERSION, EWrongVersion);
+    assert!(owner_cap.vault_id == object::id(vault), EWrongVaultBinding);
+    assert!(!vault.revoked, EVaultRevoked);
+    assert!(new_recipient != @0x0, EInvalidRecipient);
+    vault.approved_recipient = new_recipient;
+    event::emit(ApprovedRecipientUpdatedEvent {
+        vault_id: object::id(vault),
+        new_recipient,
+    });
+}
+
 /// Update spend/slippage limits (rejects zero limits unless owner intentionally calls `pause_vault_by_owner`).
 public fun update_limits(
     vault: &mut GuardVault,
@@ -399,12 +449,24 @@ public fun rotate_guardian(
         vault_id: object::id(vault),
         new_epoch: next_epoch,
         removed: false,
+        new_guardian: option::some(new_guardian),
     });
     GuardianCap {
         id: object::new(ctx),
         vault_id: object::id(vault),
         epoch: next_epoch,
     }
+}
+
+/// Entry wrapper that rotates guardian epoch and transfers the fresh `GuardianCap` directly to `new_guardian`.
+entry fun rotate_guardian_entry(
+    vault: &mut GuardVault,
+    owner_cap: &VaultOwnerCap,
+    new_guardian: address,
+    ctx: &mut TxContext,
+) {
+    let guardian_cap = rotate_guardian(vault, owner_cap, new_guardian, ctx);
+    transfer::public_transfer(guardian_cap, new_guardian);
 }
 
 /// Remove guardian authority immediately without needing possession of the old `GuardianCap`.
@@ -422,6 +484,7 @@ public fun remove_guardian(
         vault_id: object::id(vault),
         new_epoch: vault.active_guardian_epoch,
         removed: true,
+        new_guardian: option::none(),
     });
 }
 
@@ -710,6 +773,18 @@ public fun owner_emergency_withdraw<T>(
     withdrawn
 }
 
+/// Destroy an emptied `CustodyVault<T>` to reclaim its Sui storage deposit.
+public fun destroy_empty_custody_vault<T>(
+    custody: CustodyVault<T>,
+    owner_cap: &VaultOwnerCap,
+) {
+    assert!(owner_cap.vault_id == custody.vault_id, EWrongVaultBinding);
+    assert!(custody.funds.value() == 0, ECustodyNotEmpty);
+    let CustodyVault { id, vault_id: _, funds } = custody;
+    balance::destroy_zero(funds);
+    object::delete(id);
+}
+
 /// Anchor an immutable SHA-256 + Walrus blob ID audit receipt in bounded `Table` storage.
 public fun anchor_audit_receipt(
     registry: &mut GuardRegistry,
@@ -723,6 +798,7 @@ public fun anchor_audit_receipt(
     assert!(registry.version == CURRENT_VERSION, EWrongVersion);
     assert!(!registry.paused, ERegistryPaused);
     assert!(vault.version == CURRENT_VERSION, EWrongVersion);
+    assert!(!vault.revoked, EVaultRevoked);
     assert!(owner_cap.vault_id == object::id(vault), EWrongVaultBinding);
     assert!(receipt_sha256.length() == SHA256_LEN, EInvalidHashLength);
     assert!(
@@ -765,6 +841,8 @@ public fun has_receipt(r: &GuardRegistry, vault_id: ID, sha: vector<u8>): bool {
 }
 
 public fun vault_version(v: &GuardVault): u64 { v.version }
+public fun approved_recipient(v: &GuardVault): address { v.approved_recipient }
+public fun max_slippage_bps(v: &GuardVault): u64 { v.max_slippage_bps }
 public fun per_tx_limit_mist(v: &GuardVault): u64 { v.per_tx_limit_mist }
 public fun spent_today_mist(v: &GuardVault): u64 { v.spent_today_mist }
 public fun daily_spend_cap_mist(v: &GuardVault): u64 { v.daily_spend_cap_mist }
@@ -789,4 +867,35 @@ public fun set_registry_version_for_testing(r: &mut GuardRegistry, v: u64) {
 #[test_only]
 public fun set_vault_version_for_testing(v: &mut GuardVault, ver: u64) {
     v.version = ver;
+}
+
+#[test_only]
+public fun create_and_share_vault_entry_for_testing(
+    guardian: address,
+    approved_recipient: address,
+    per_tx_limit_mist: u64,
+    daily_spend_cap_mist: u64,
+    max_slippage_bps: u64,
+    clock: &Clock,
+    ctx: &mut TxContext,
+) {
+    create_and_share_vault_entry(
+        guardian,
+        approved_recipient,
+        per_tx_limit_mist,
+        daily_spend_cap_mist,
+        max_slippage_bps,
+        clock,
+        ctx,
+    );
+}
+
+#[test_only]
+public fun rotate_guardian_entry_for_testing(
+    vault: &mut GuardVault,
+    owner_cap: &VaultOwnerCap,
+    new_guardian: address,
+    ctx: &mut TxContext,
+) {
+    rotate_guardian_entry(vault, owner_cap, new_guardian, ctx);
 }

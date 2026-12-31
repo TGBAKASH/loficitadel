@@ -858,19 +858,20 @@ export const SquadWarTableWorld: React.FC = () => {
       });
     }
   } else if (activePost) {
-    const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from)!;
-    const fromP = agentCoords[activePost.from];
+    const fromSpec = SQUAD_AGENTS.find((a) => a.id === activePost.from) ?? SQUAD_AGENTS[0]!;
+    const fromP = agentCoords[fromSpec.id] ?? [0, 1.95, 0];
     if (activePost.to === 'all') {
-      SQUAD_AGENTS.filter((a) => a.id !== activePost.from).forEach((target) => {
+      SQUAD_AGENTS.filter((a) => a.id !== fromSpec.id).forEach((target) => {
         beams.push({ key: `${activePost.id}-${target.id}`, from: fromP, to: agentCoords[target.id], color: AGENT_RIM_HEX[fromSpec.id] });
       });
     } else if (activePost.to === 'user') {
       beams.push({ key: `${activePost.id}-core`, from: fromP, to: [0, 1.95, 0], color: coreColor });
     } else {
+      const toCoord = agentCoords[activePost.to] ?? agentCoords.archivist;
       beams.push({
         key: `${activePost.id}-${activePost.to}`,
         from: fromP,
-        to: agentCoords[activePost.to],
+        to: toCoord,
         color: activePost.kind === 'veto' ? ASTRA_SSS_RIM_HEX : AGENT_RIM_HEX[fromSpec.id],
       });
     }

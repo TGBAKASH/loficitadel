@@ -92,15 +92,26 @@ function containsConfusableOrInvisible(text: string): boolean {
 const KNOWN_VERIFIED_DECIMALS: Readonly<Record<string, number>> = {
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui': 9,
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc': 6,
+  '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::coin': 6,
+  '0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::usdt': 6,
   '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin': 6,
+  '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::usdsui': 6,
+  '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::ausd': 6,
+  '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::sui_usde': 6,
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::buck': 9,
+  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi': 9,
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::cetus': 9,
   '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep': 6,
   '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal': 9,
-  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi': 9,
-  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub': 2,
-  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud': 5,
-  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng': 9,
+  '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::blue': 9,
   '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::ns': 6,
+  '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::sca': 9,
   '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::send': 6,
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::hasui': 9,
+  '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::afsui': 9,
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub': 2,
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng': 9,
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud': 5,
 };
 
 function canonicalCoinLookupKey(coinType: string): string {
@@ -155,15 +166,31 @@ function symbolFromCoinType(coinType: string): string {
 }
 
 const PRIVILEGED_CAP_RE =
-  /(UpgradeCap|TreasuryCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher)\b/;
+  /(TreasuryCap|UpgradeCap|DenyCap(V2)?|AdminCap|OwnerCap|GuardianCap|AgentCap|MintCap|KioskOwnerCap|Publisher|set_authorized|transfer_cap|make_immutable|authorize_upgrade|commit_upgrade|destroy_genesis)/i;
 
 const VERIFIED_MAJOR_COIN_KEYS = new Set<string>([
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc',
+  '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::coin',
+  '0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::usdt',
   '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin',
+  '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::usdsui',
+  '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::ausd',
+  '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::sui_usde',
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::buck',
+  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi',
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::cetus',
   '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep',
   '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal',
-  '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi',
+  '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::blue',
+  '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::ns',
+  '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::sca',
+  '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::send',
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::hasui',
+  '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::afsui',
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub',
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng',
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud',
 ]);
 
 export function decodeDryRunHumanReadable(
@@ -244,6 +271,8 @@ export function evaluateTxFirewallPolicy(input: {
   resolvedDecimals?: Readonly<Record<string, number>>;
   usdPricesByCoinType?: Readonly<Record<string, number>>;
   partialMetadataCount?: number;
+  proposalKind?: string;
+  nonCoinObjectExits?: readonly string[];
 }): FirewallDecision {
   const policy = input.policy ?? DEFAULT_FIREWALL_POLICY;
   const decoded = decodeDryRunHumanReadable(input.dryRun, input.senderAddress, input.resolvedDecimals);
@@ -327,12 +356,13 @@ export function evaluateTxFirewallPolicy(input: {
   const maxOutMist = BigInt(Math.round(maxSuiNum * 1e9));
   if (suiOutMist > maxOutMist) {
     const suiOut = Number(suiOutMist) / 1e9;
-    riskScore += suiOutMist > maxOutMist * 3n ? 60 : 32;
+    const isLarge = suiOutMist > maxOutMist * 3n;
+    riskScore += isLarge ? 55 : 32;
     triggeredRules.push({
       id: 'outflow-limit',
-      severity: suiOutMist > maxOutMist * 3n ? 'deny' : 'warn',
-      title: 'SUI Outflow Exceeds Policy Cap',
-      detail: `Sends ${suiOut.toFixed(4)} SUI (policy cap: ${policy.maxSuiOutflow} SUI).`,
+      severity: 'warn',
+      title: isLarge ? 'High SUI Outflow — Explicit Confirmation Required' : 'SUI Outflow Exceeds Policy Cap',
+      detail: `Sends ${suiOut.toFixed(4)} SUI (policy cap: ${policy.maxSuiOutflow} SUI). Check the box below only if you intentionally want to send this amount.`,
     });
   }
 
@@ -377,21 +407,62 @@ export function evaluateTxFirewallPolicy(input: {
       VERIFIED_MAJOR_COIN_KEYS.has(canonicalCoinLookupKey(d.coinType))
     );
   });
+  const priceLookup = new Map<string, number>();
+  if (input.usdPricesByCoinType) {
+    for (const [k, v] of Object.entries(input.usdPricesByCoinType)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        priceLookup.set(canonicalCoinLookupKey(k), v);
+      }
+    }
+  }
+  const hasFairSwapUsdRatio = (outs: typeof netOutLegs, ins: DecodedCoinDelta[]): 'fair' | 'loss' | 'unpriced' => {
+    if (outs.length === 0 || ins.length === 0) return 'unpriced';
+    const allOutsPriced = outs.every(
+      (l) => l.delta.decimalsVerified && priceLookup.has(canonicalCoinLookupKey(l.delta.coinType)),
+    );
+    const allInsPriced = ins.every(
+      (d) => d.decimalsVerified && priceLookup.has(canonicalCoinLookupKey(d.coinType)),
+    );
+    if (!allOutsPriced || !allInsPriced) return 'unpriced';
+    const totalOutUsd = outs.reduce(
+      (acc, l) => acc + l.amountAbs * (priceLookup.get(canonicalCoinLookupKey(l.delta.coinType)) ?? 0),
+      0,
+    );
+    const totalInUsd = ins.reduce((acc, d) => {
+      const rawAbs = absBigInt(parseBigIntSafe(d.rawAmount) ?? 0n);
+      const { decimals } = resolveDecimals(d.coinType, input.resolvedDecimals);
+      return acc + scaledAbsToNumber(rawAbs, decimals) * (priceLookup.get(canonicalCoinLookupKey(d.coinType)) ?? 0);
+    }, 0);
+    if (totalOutUsd <= 0) return 'unpriced';
+    return totalInUsd >= totalOutUsd * 0.85 ? 'fair' : 'loss';
+  };
   if (nonSuiOuts.length > 0 && verifiedMajorIns.length === 0) {
     const summary = nonSuiOuts
       .slice(0, 3)
       .map((d) => `${Math.abs(d.formattedAmount).toLocaleString()} ${d.symbol}`)
       .join(', ');
     const hasBaitReturn = senderIns.some((d) => !verifiedMajorIns.includes(d));
-    riskScore += hasBaitReturn ? 55 : 35;
-    triggeredRules.push({
-      id: 'non-sui-one-way-outflow',
-      severity: nonSuiOuts.length >= 2 || hasBaitReturn ? 'deny' : 'warn',
-      title: hasBaitReturn ? 'Possible Bait-Token Drain' : 'One-Way Token Outflow',
-      detail: hasBaitReturn
-        ? `Transfers ${summary} out and returns only dust or unverified/non-major token (${senderIns[0]!.symbol}).`
-        : `Transfers ${summary} out with nothing returning in the same transaction.`,
-    });
+    const swapFairCheck =
+      input.proposalKind === 'swap' && hasBaitReturn ? hasFairSwapUsdRatio(netOutLegs, senderIns) : 'unpriced';
+    if (swapFairCheck === 'fair') {
+      riskScore += 30;
+      triggeredRules.push({
+        id: 'uncurated-swap-output',
+        severity: 'warn',
+        title: `Uncurated Output Token (${senderIns[0]!.symbol}) — Confirm Swap`,
+        detail: `Transfers ${summary} out and receives uncurated token ${senderIns[0]!.symbol} with cross-verified USD value >= 85% of outflow. Verify the contract address before confirming.`,
+      });
+    } else {
+      riskScore += hasBaitReturn ? 55 : 35;
+      triggeredRules.push({
+        id: 'non-sui-one-way-outflow',
+        severity: nonSuiOuts.length >= 2 || hasBaitReturn ? 'deny' : 'warn',
+        title: hasBaitReturn ? 'Possible Bait-Token Drain' : 'One-Way Token Outflow',
+        detail: hasBaitReturn
+          ? `Transfers ${summary} out and returns only dust or unverified/non-major token (${senderIns[0]!.symbol}).`
+          : `Transfers ${summary} out with nothing returning in the same transaction.`,
+      });
+    }
   } else if (netOutLegs.length > 0 && senderIns.length > 0 && verifiedMajorIns.length === 0) {
     if (dustMajorIns.length > 0) {
       riskScore += 75;
@@ -402,13 +473,28 @@ export function evaluateTxFirewallPolicy(input: {
         detail: `Sends native SUI out (beyond gas) and returns only dust ${dustMajorIns[0]!.symbol} (${dustMajorIns[0]!.rawAmount} raw units).`,
       });
     } else {
-      riskScore += 25;
-      triggeredRules.push({
-        id: 'unverified-swap-value-ratio',
-        severity: 'warn',
-        title: 'Swap Value Ratio Unverified',
-        detail: `Sends native SUI out (beyond gas) and receives non-major/unverified token (${senderIns[0]!.symbol}) without USD valuation — verify value in your wallet popup.`,
-      });
+      const swapRatio = input.proposalKind === 'swap' ? hasFairSwapUsdRatio(netOutLegs, senderIns) : 'unpriced';
+      if (swapRatio === 'loss') {
+        riskScore += 80;
+        triggeredRules.push({
+          id: 'bait-return-value-loss',
+          severity: 'deny',
+          title: 'Unbalanced Swap / Bait Return (< 85% value returned)',
+          detail: `Sends native SUI out and receives uncurated ${senderIns[0]!.symbol} worth less than 85% of outflow.`,
+        });
+      } else {
+        riskScore += 25;
+        triggeredRules.push({
+          id: 'unverified-swap-value-ratio',
+          severity: 'warn',
+          title: swapRatio === 'fair'
+            ? `Uncurated Output Token (${senderIns[0]!.symbol}) — Confirm Swap`
+            : 'Swap Value Ratio Unverified',
+          detail: swapRatio === 'fair'
+            ? `Sends native SUI out and receives uncurated token ${senderIns[0]!.symbol} with cross-verified USD value >= 85% of outflow — confirm token contract before signing.`
+            : `Sends native SUI out (beyond gas) and receives non-major/unverified token (${senderIns[0]!.symbol}) without USD valuation — verify value in your wallet popup.`,
+        });
+      }
     }
   } else if (netOutLegs.length > 0 && verifiedMajorIns.length > 0) {
     if (netOutLegs.some((l) => !l.delta.decimalsVerified)) {
@@ -419,14 +505,6 @@ export function evaluateTxFirewallPolicy(input: {
         title: 'Unverified Token Decimals',
         detail: 'One or more outgoing tokens lack verified on-chain decimal metadata — double-check raw amount in your wallet.',
       });
-    }
-    const priceLookup = new Map<string, number>();
-    if (input.usdPricesByCoinType) {
-      for (const [k, v] of Object.entries(input.usdPricesByCoinType)) {
-        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-          priceLookup.set(canonicalCoinLookupKey(k), v);
-        }
-      }
     }
     const allOutsPriced = netOutLegs.every(
       (l) => l.delta.decimalsVerified && priceLookup.has(canonicalCoinLookupKey(l.delta.coinType)),
@@ -502,6 +580,18 @@ export function evaluateTxFirewallPolicy(input: {
       severity: 'deny',
       title: 'Privileged Capability Transfer Blocked',
       detail: `Attempts to move admin/mint/upgrade capability: ${capTransfers.slice(0, 2).join(', ')}.`,
+    });
+  }
+
+  // Non-Coin sender-owned object exits (StakedSui, StakedWal, LP Positions, NFTs, Obligations, unknown objects)
+  const nonCoinExits = (input.nonCoinObjectExits ?? []).filter((item) => item.trim().length > 0);
+  if (nonCoinExits.length > 0) {
+    riskScore += 90;
+    triggeredRules.push({
+      id: 'non-coin-object-exit',
+      severity: 'deny',
+      title: `Non-Coin Asset Exit Blocked (${nonCoinExits.length} object(s))`,
+      detail: `Transfers, wraps, shares, freezes, or destroys non-Coin asset(s): ${nonCoinExits.slice(0, 3).join(', ')}.`,
     });
   }
 

@@ -1300,11 +1300,12 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       }
     }
 
+    const coinQs = options?.coinType ? `&coinType=${encodeURIComponent(options.coinType.trim())}` : '';
     const fetchTradesViaEdgeOrDirect = async (): Promise<Response | null> => {
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
-            `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(targetPool)}`,
+            `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(targetPool)}${coinQs}`,
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok) return edgeRes;
@@ -1322,7 +1323,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
-            `/api/edge/market/pool-ohlcv?poolAddress=${encodeURIComponent(targetPool)}&tf=1h`,
+            `/api/edge/market/pool-ohlcv?poolAddress=${encodeURIComponent(targetPool)}&tf=1h${coinQs}`,
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok) return edgeRes;

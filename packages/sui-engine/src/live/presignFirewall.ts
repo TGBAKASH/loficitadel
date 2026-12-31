@@ -1,14 +1,16 @@
 import {
   CANONICAL_SUI_TYPE,
   PTB_MAX_BYTES,
+  SENSITIVE_CAP_RE,
   decodePtb,
   isCanonicalNativeSuiTypeTag,
+  isNonCoinStructType,
   normalizeHexAddress64,
   normalizeStructTag,
 } from '@lofi-citadel/ptb-checker';
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { getCoinMetadataLive } from '../transport/coinMetadataRegistry.js';
-import { sharedSuiTransport } from '../transport/suiTransportPool.js';
+import { sharedSuiTransport, type SimulatedObjectChange } from '../transport/suiTransportPool.js';
 
 const CANONICAL_SUI_LOWER = normalizeStructTag(CANONICAL_SUI_TYPE, { lowercaseIdentifiers: true })!;
 const MAX_PRICE_RESPONSE_BYTES = 512 * 1024;
@@ -61,23 +63,121 @@ const METADATA_CHUNK_SIZE = 6;
 const MAX_USD_PRICE_AGE_SEC = 10 * 60;
 const MIN_FAIR_IN_TO_OUT_RATIO = 0.85;
 
+const HIGH_VALUE_NON_COIN_RE =
+  /(StakedSui|StakedWal|WithdrawStake|Position|Obligation|SuinsRegistration|MysticYeti|KioskOwnerCap|Receipt|Ticket|Blob|Storage|NFT)/i;
+const KIOSK_OWNER_CAP_TYPE_RE = /^0x0*2::kiosk::KioskOwnerCap$/i;
+
+function isCanonicalKioskCloseCall(decodedMoveCalls: ReadonlyArray<{ packageId: string; module: string; function: string }>): boolean {
+  return decodedMoveCalls.some((mc) => {
+    const pkg = normalizeHexAddress64(mc.packageId);
+    return pkg === '0x0000000000000000000000000000000000000000000000000000000000000002' &&
+      mc.module === 'kiosk' &&
+      mc.function === 'close_and_withdraw';
+  });
+}
+
+function classifyNonCoinObjectExits(params: {
+  objectChanges?: readonly SimulatedObjectChange[];
+  senderFilter: string;
+  externalTransfers: number;
+  netSuiMist: bigint;
+  isKioskClose: boolean;
+}): Array<{ objectId: string; objectType: string; reason: string; severe: boolean }> {
+  if (!Array.isArray(params.objectChanges) || params.objectChanges.length === 0) return [];
+  const exits: Array<{ objectId: string; objectType: string; reason: string; severe: boolean }> = [];
+  for (const oc of params.objectChanges) {
+    if (oc.inputState !== 'Exists') continue;
+    const inOwner = oc.inputOwner;
+    if (!inOwner || (inOwner.kind !== 'AddressOwner' && inOwner.kind !== 'ConsensusAddressOwner')) continue;
+    if (normalizeHexAddress64(inOwner.address ?? '') !== params.senderFilter) continue;
+    if (!isNonCoinStructType(oc.objectType)) continue;
+
+    const outOwner = oc.outputOwner;
+    const deleted = oc.idOperation === 'Deleted' || oc.outputState === 'DoesNotExist';
+    const transferredAway =
+      Boolean(outOwner) &&
+      (outOwner!.kind === 'AddressOwner' || outOwner!.kind === 'ConsensusAddressOwner') &&
+      normalizeHexAddress64(outOwner!.address ?? '') !== params.senderFilter;
+    const wrapped = outOwner?.kind === 'ObjectOwner';
+    const shared = outOwner?.kind === 'Shared';
+    const frozen = outOwner?.kind === 'Immutable';
+    if (!deleted && !transferredAway && !wrapped && !shared && !frozen) continue;
+
+    const normType = normalizeStructTag(oc.objectType, { lowercaseIdentifiers: false }) ?? oc.objectType;
+    // Exempt legitimate KioskOwnerCap burn strictly when SUI net delta >= 0 and no external transfer exists.
+    if (
+      deleted &&
+      KIOSK_OWNER_CAP_TYPE_RE.test(normType) &&
+      params.externalTransfers === 0 &&
+      params.netSuiMist >= 0n &&
+      params.isKioskClose
+    ) {
+      continue;
+    }
+
+    const reason = deleted
+      ? 'deleted'
+      : wrapped
+        ? 'wrapped'
+        : shared
+          ? 'shared'
+          : frozen
+            ? 'frozen'
+            : `transferred to ${(outOwner?.address ?? 'external').slice(0, 10)}…`;
+    const isHighValue = SENSITIVE_CAP_RE.test(oc.objectType) || HIGH_VALUE_NON_COIN_RE.test(oc.objectType);
+    const severe = isHighValue || transferredAway || wrapped || shared || frozen || !oc.objectType;
+    exits.push({ objectId: oc.objectId, objectType: oc.objectType || 'unknown object', reason, severe });
+  }
+  return exits;
+}
+
 const VERIFIED_MAJOR_COINS = new Set<string>([
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc',
+  '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::coin',
+  '0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::usdt',
   '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin',
-  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal',
-  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep',
+  '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::usdsui',
+  '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::ausd',
+  '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::sui_usde',
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::buck',
   '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi',
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::cetus',
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep',
+  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal',
+  '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::blue',
+  '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::ns',
+  '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::sca',
+  '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::send',
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::hasui',
+  '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::afsui',
+  '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub',
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng',
+  '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud',
 ]);
 
 const KNOWN_DECIMALS: Readonly<Record<string, { symbol: string; decimals: number }>> = {
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui': { symbol: 'SUI', decimals: 9 },
   '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::usdc': { symbol: 'USDC', decimals: 6 },
-  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin': { symbol: 'USDT', decimals: 6 },
-  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal': { symbol: 'WAL', decimals: 9 },
-  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep': { symbol: 'DEEP', decimals: 6 },
+  '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::coin': { symbol: 'WUSDC', decimals: 6 },
+  '0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::usdt': { symbol: 'USDT', decimals: 6 },
+  '0xc060006111016b8a020ad5b33834984a437aaa7d3c74c18e09a95d48aceab08c::coin::coin': { symbol: 'WUSDT', decimals: 6 },
+  '0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::usdsui': { symbol: 'USDSUI', decimals: 6 },
+  '0x2053d08c1e2bd02791056171aab0fd12bd7cd7efad2ab8f6b9c8902f14df2ff2::ausd::ausd': { symbol: 'AUSD', decimals: 6 },
+  '0x41d587e5336f1c86cad50d38a7136db99333bb9bda91cea4ba69115defeb1402::sui_usde::sui_usde': { symbol: 'SUIUSDE', decimals: 6 },
+  '0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::buck': { symbol: 'BUCK', decimals: 9 },
   '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::lofi::lofi': { symbol: 'LOFI', decimals: 9 },
+  '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::cetus': { symbol: 'CETUS', decimals: 9 },
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::deep': { symbol: 'DEEP', decimals: 6 },
+  '0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::wal': { symbol: 'WAL', decimals: 9 },
+  '0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::blue': { symbol: 'BLUE', decimals: 9 },
+  '0x5145494a5f5100e645e4b0aa950fa6b68f614e8c59e17bc5ded3495123a79178::ns::ns': { symbol: 'NS', decimals: 6 },
+  '0x7016aae72cfc67f2fadf55769c0a7dd54291a583b63051a5ed71081cce836ac6::sca::sca': { symbol: 'SCA', decimals: 9 },
+  '0xb45fcfcc2cc07ce0702cc2d229621e046c906ef14d9b25e8e4d25f6e8763fef7::send::send': { symbol: 'SEND', decimals: 6 },
+  '0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::hasui::hasui': { symbol: 'HASUI', decimals: 9 },
+  '0xf325ce1300e8dac124071d3152c5c5ee6174914f8bc2161e88329cf579246efc::afsui::afsui': { symbol: 'AFSUI', decimals: 9 },
   '0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::blub::blub': { symbol: 'BLUB', decimals: 2 },
+  '0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::sudeng': { symbol: 'HIPPO', decimals: 9 },
   '0x76cb819b01abed502bee8a702b4c2d547532c12f25001c9dea795a5e631c26f1::fud::fud': { symbol: 'FUD', decimals: 5 },
 };
 
@@ -151,6 +251,7 @@ function inspectDecodedCommandRisks(bytes: Uint8Array): {
   parseError: boolean;
   bcsIssues: string[];
   hasReservationTrailer: boolean;
+  isKioskClose: boolean;
 } {
   const decoded = decodePtb(bytes);
   if (!decoded.decoded) {
@@ -164,6 +265,7 @@ function inspectDecodedCommandRisks(bytes: Uint8Array): {
       parseError: true,
       bcsIssues: decoded.issues.map((i) => `${i.code}: ${i.message}`),
       hasReservationTrailer: false,
+      isKioskClose: false,
     };
   }
   const senderNorm = decoded.sender ? normalizeHexAddress64(decoded.sender) : null;
@@ -201,6 +303,7 @@ function inspectDecodedCommandRisks(bytes: Uint8Array): {
     transferCount: decoded.transfers.length,
     taintedObjectTransfers,
     externalTransfers,
+    isKioskClose: isCanonicalKioskCloseCall(decoded.moveCalls),
     parseError: false,
     bcsIssues: decoded.issues.map((i) => `${i.code}: ${i.message}`),
     hasReservationTrailer: decoded.hasReservationTrailer,
@@ -683,7 +786,27 @@ export async function analyzeUnsignedTxBlastRadius(params: {
       };
     }
 
-    if (cmdRisk.hasCapCall) {
+    const netSuiMist = deltas
+      .filter((d) => normalizeHexAddress64(d.owner) === senderFilter && canonicalizeCoinType(d.coinType) === CANONICAL_SUI_LOWER)
+      .reduce((acc, d) => acc + (parseBigIntSafe(d.amountRaw) ?? 0n), 0n);
+
+    const nonCoinExits = classifyNonCoinObjectExits({
+      objectChanges: sim.objectChanges,
+      senderFilter,
+      externalTransfers: cmdRisk.externalTransfers,
+      netSuiMist,
+      isKioskClose: cmdRisk.isKioskClose,
+    });
+
+    const exemptOnlyKioskCap =
+      cmdRisk.isKioskClose &&
+      cmdRisk.externalTransfers === 0 &&
+      netSuiMist >= 0n &&
+      cmdRisk.capHits.length > 0 &&
+      cmdRisk.capHits.every((h) => /kioskownercap/i.test(h)) &&
+      nonCoinExits.length === 0;
+
+    if (cmdRisk.hasCapCall && !exemptOnlyKioskCap) {
       lines.push(
         `Transaction references privileged capability or package write (${cmdRisk.capHits.slice(0, 3).join(', ')}).`,
       );
@@ -704,11 +827,78 @@ export async function analyzeUnsignedTxBlastRadius(params: {
       };
     }
 
+    if (nonCoinExits.length > 0) {
+      const severe = nonCoinExits.some((e) => e.severe);
+      for (const exit of nonCoinExits.slice(0, 4)) {
+        lines.push(`Non-coin asset exit: ${exit.objectType} (${exit.objectId.slice(0, 10)}…) will be ${exit.reason}.`);
+      }
+      lines.push('STOP unless you intentionally want to move, wrap, share, freeze, or destroy these non-coin assets.');
+      return {
+        live: true,
+        network,
+        simulationSuccess: true,
+        verdict: severe ? 'HIGH_RISK' : 'CAUTION',
+        headline: severe
+          ? `Non-coin asset exit detected (${nonCoinExits.length} object(s))`
+          : `Non-coin object deleted (${nonCoinExits.length} object(s)) — review carefully`,
+        plainEnglish: lines,
+        netGasSui,
+        balanceDeltas: deltas,
+        partialInspection,
+        ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+        latencyMs: sim.latencyMs,
+      };
+    }
+
     if (relevantOuts.length > 0 && verifiedMajorIns.length === 0) {
       const outSummary = relevantOuts
         .slice(0, 3)
         .map((d) => `${Math.abs(d.amountApprox).toFixed(4)} ${d.symbol}${d.decimalsVerified ? '' : ' (unverified dec.)'}`)
         .join(', ');
+      if (relevantIns.length > 0) {
+        const allOutsPriced = !invalidDecimalDelta && relevantOuts.every((d) => d.usdValueApprox !== undefined);
+        const allInsPriced = !invalidDecimalDelta && relevantIns.every((d) => d.usdValueApprox !== undefined);
+        if (allOutsPriced && allInsPriced) {
+          const totalOutUsd = relevantOuts.reduce((acc, d) => acc + (d.usdValueApprox ?? 0), 0);
+          const totalInUsd = relevantIns.reduce((acc, d) => acc + (d.usdValueApprox ?? 0), 0);
+          if (totalOutUsd > 0 && totalInUsd >= totalOutUsd * MIN_FAIR_IN_TO_OUT_RATIO) {
+            lines.push(
+              `Simulated exchange: sends ${outSummary} (~$${totalOutUsd.toFixed(2)}) and receives uncurated token ${relevantIns[0]!.symbol} (~$${totalInUsd.toFixed(2)}).`,
+            );
+            lines.push('Token is not on the curated major-coin allowlist, but cross-verified liquid USD value covers >= 85% of outflow. Review contract authenticity before signing.');
+            return {
+              live: true,
+              network,
+              simulationSuccess: true,
+              verdict: 'CAUTION',
+              headline: `Uncurated output token (${relevantIns[0]!.symbol}) — fair value ratio`,
+              plainEnglish: lines,
+              netGasSui,
+              balanceDeltas: deltas,
+              partialInspection,
+              ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+              latencyMs: sim.latencyMs,
+            };
+          }
+          if (totalOutUsd > 0) {
+            const pct = ((totalInUsd / totalOutUsd) * 100).toFixed(2);
+            lines.push(`SEVERE VALUE LOSS / BAIT RETURN: sends ${outSummary} (~$${totalOutUsd.toFixed(2)}) and receives uncurated ${relevantIns[0]!.symbol} (~$${totalInUsd.toFixed(2)}, ${pct}%).`);
+            return {
+              live: true,
+              network,
+              simulationSuccess: true,
+              verdict: 'HIGH_RISK',
+              headline: `Possible bait-token drain (${pct}% value returned)`,
+              plainEnglish: lines,
+              netGasSui,
+              balanceDeltas: deltas,
+              partialInspection,
+              ...(cmdRisk.bcsIssues.length > 0 ? { bcsIssues: cmdRisk.bcsIssues } : {}),
+              latencyMs: sim.latencyMs,
+            };
+          }
+        }
+      }
       lines.push(`One-way outflow detected: ${outSummary} leaves with no verified major coin returning.`);
       if (relevantIns.length > 0) {
         lines.push(`Warning: returns unverified/non-major token (${relevantIns[0]!.symbol}) — possible bait-token drainer.`);

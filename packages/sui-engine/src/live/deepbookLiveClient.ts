@@ -195,7 +195,12 @@ export async function fetchDeepBookPoolsLive(network: SuiNetwork = 'mainnet', ti
   const timer = setTimeout(() => controller.abort(new Error(`DeepBook pools timed out after ${timeoutMs}ms`)), timeoutMs);
   try {
     let res: Response | null = null;
-    if (Date.now() >= dbCooldownUntilMs) {
+    // On browser Mainnet calls, try cached Edge Worker route first to shield Mysten rate limits.
+    if (network === 'mainnet' && typeof window !== 'undefined') {
+      res = await fetch('/api/edge/deepbook/pools', { signal: controller.signal }).catch(() => null);
+      if (res && !res.ok) res = null;
+    }
+    if (!res && Date.now() >= dbCooldownUntilMs) {
       res = await fetch(`${INDEXER_BASE[network]}/get_pools`, { signal: controller.signal }).catch(() => null);
       if (res && (res.status === 429 || res.status >= 500)) {
         recordDbFailure(res.status, res);
@@ -203,10 +208,6 @@ export async function fetchDeepBookPoolsLive(network: SuiNetwork = 'mainnet', ti
       } else if (res && res.ok) {
         recordDbSuccess();
       }
-    }
-    // Backup: Cloudflare Worker edge cache (`/api/edge/deepbook/pools`) on Mainnet
-    if ((!res || !res.ok) && network === 'mainnet' && typeof window !== 'undefined') {
-      res = await fetch('/api/edge/deepbook/pools', { signal: controller.signal }).catch(() => null);
     }
     if (!res || !res.ok) {
       if (hasUsableStale) return cached!.data;

@@ -2,7 +2,7 @@ import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { padSuiHex64 } from '../live/protocolRegistry.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 import { sharedSuiBatcher } from '../transport/graphqlBatcher.js';
-import { resolveSuinsReverse } from '../transport/suinsResolver.js';
+import { batchResolveSuinsReverse } from '../transport/suinsResolver.js';
 
 /**
  * Live `0x2::package::UpgradeCap` & Cross-Version Diff Inspector (`upgradeCapInspector.ts`).
@@ -192,10 +192,15 @@ export async function inspectUpgradeCapAndVersionsLive(
       }
     }
 
-    const [deployerSuins, ownerSuins] = await Promise.all([
-      deployerAddress ? resolveSuinsReverse(deployerAddress, network) : Promise.resolve(null),
-      upgradeCapOwnerAddress ? resolveSuinsReverse(upgradeCapOwnerAddress, network) : Promise.resolve(null),
-    ]);
+    const suinsTargets = [deployerAddress, upgradeCapOwnerAddress].filter(
+      (a): a is string => Boolean(a),
+    );
+    const suinsMap =
+      suinsTargets.length > 0
+        ? await batchResolveSuinsReverse(suinsTargets, network)
+        : new Map<string, string>();
+    const deployerSuins = deployerAddress ? (suinsMap.get(padSuiHex64(deployerAddress).toLowerCase()) ?? null) : null;
+    const ownerSuins = upgradeCapOwnerAddress ? (suinsMap.get(padSuiHex64(upgradeCapOwnerAddress).toLowerCase()) ?? null) : null;
 
     let status: UpgradeAuthorityStatus = 'UNKNOWN';
     if (upgradeCapId && (!upgradeCapExists || upgradeCapOwnerKind === 'Immutable')) {

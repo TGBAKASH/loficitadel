@@ -34,11 +34,93 @@ const PROTECTED_PATTERNS: ReadonlyArray<{ re: RegExp; reason: string }> = [
   { re: /::kiosk::(Kiosk|KioskOwnerCap)\b/i, reason: 'Active Sui Kiosk or owner capability holding NFTs.' },
   { re: /::transfer_policy::TransferPolicy/i, reason: 'Active royalty / transfer policy.' },
   { re: /::staking_pool::StakedSui\b/i, reason: 'Staked SUI earning validator rewards.' },
+  { re: /::(StakedWal|WithdrawStake|WithdrawRequest|StakeReceipt)(?:<|$)/i, reason: 'Staked WAL or pending staking withdrawal receipt.' },
   { re: /::(walrus_names|suins|name_service)::/i, reason: 'Registered SuiNS / Walrus domain name or NameCap.' },
-  { re: /::(domain_registration|SubName)\b/i, reason: 'Registered domain name NFT.' },
-  { re: /::(Position|LPPosition|LiquidityPosition|BalanceManager)\b/i, reason: 'Active DeFi LP position or DeepBook BalanceManager.' },
-  { re: /::(MysticYeti|PolicyVault|SwapIntent|StewardBadge|YetiPass)\b/i, reason: 'Protected ecosystem NFT or protocol vault.' },
+  { re: /::(domain_registration|SubName|SuinsRegistration)(?:<|$)/i, reason: 'Registered domain name NFT.' },
+  { re: /::[A-Za-z0-9_]*Key(?:<|$)/i, reason: 'Protocol obligation, lending, or access key.' },
+  { re: /::[A-Za-z0-9_]*Position[A-Za-z0-9_]*(?:<|$)/i, reason: 'Active DeFi LP or lending position.' },
+  { re: /::(BalanceManager|Obligation)(?:<|$)/i, reason: 'Active DeepBook BalanceManager or lending obligation.' },
+  { re: /::(Blob|Storage|SharedBlob|Quilt)(?:<|$)/i, reason: 'Walrus storage allocation or archived blob object.' },
+  { re: /::[A-Za-z0-9_]*(Ticket|Receipt|Voucher|Certificate|Pass|Badge|Nft|NFT)(?:<|$)/i, reason: 'Receipt, ticket, certificate, or NFT object.' },
+  { re: /::(MysticYeti|PolicyVault|SwapIntent|StewardBadge|YetiPass)(?:<|$)/i, reason: 'Protected ecosystem NFT or protocol vault.' },
 ];
+
+/**
+ * Resolves shared `0x2::kiosk::Kiosk` objects referenced by owned `KioskOwnerCap.for`
+ * using 1 batched Sui GraphQL `multiGetObjects` call (since shared Kiosks are never
+ * returned by `address.objects` on Mainnet).
+ */
+export async function fetchSharedKioskObjectsForCaps(
+  network: SuiNetwork,
+  ownedObjects: readonly RawWalletObject[],
+  gqlFn: <T>(net: SuiNetwork, query: string, vars: Record<string, unknown>) => Promise<{ data: T }> = (net, query, vars) =>
+    sharedSuiTransport.graphql(net, query, vars, { timeoutMs: 7000 }),
+): Promise<RawWalletObject[]> {
+  const existingIds = new Set(ownedObjects.map((o) => normalizeHexPrefix(o.objectId).toLowerCase()));
+  const kioskIds = Array.from(
+    new Set(
+      ownedObjects
+        .filter((o) => /^0x0*2::kiosk::KioskOwnerCap\b/i.test(o.typeRepr) && typeof o.kioskCapForId === 'string')
+        .map((o) => normalizeHexPrefix(o.kioskCapForId!).toLowerCase())
+        .filter((id) => /^0x[0-9a-f]{1,64}$/.test(id) && !existingIds.has(id)),
+    ),
+  ).slice(0, 50);
+  if (kioskIds.length === 0) return [];
+
+  const query = `query SharedKiosks($keys: [ObjectKey!]!) {
+    multiGetObjects(keys: $keys) {
+      address
+      version
+      digest
+      storageRebate
+      asMoveObject {
+        contents {
+          type { repr }
+          json
+        }
+      }
+    }
+  }`;
+  try {
+    const res = await gqlFn<{
+      multiGetObjects?: Array<{
+        address?: string;
+        version?: number | string;
+        digest?: string;
+        storageRebate?: string | number | null;
+        asMoveObject?: {
+          contents?: {
+            type?: { repr?: string };
+            json?: { item_count?: string | number } | null;
+          } | null;
+        } | null;
+      } | null>;
+    }>(network, query, { keys: kioskIds.map((address) => ({ address })) });
+
+    const out: RawWalletObject[] = [];
+    for (const node of res.data?.multiGetObjects ?? []) {
+      if (!node?.address) continue;
+      const typeRepr = node.asMoveObject?.contents?.type?.repr ?? '';
+      if (!/^0x0*2::kiosk::Kiosk\b/i.test(typeRepr)) continue;
+      const rawItemCount = node.asMoveObject?.contents?.json?.item_count;
+      const itemCount =
+        rawItemCount !== undefined && rawItemCount !== null && /^\d+$/.test(String(rawItemCount))
+          ? Number(rawItemCount)
+          : null;
+      out.push({
+        objectId: node.address,
+        version: Number(node.version ?? 0),
+        digest: node.digest ?? '',
+        storageRebateMist: String(node.storageRebate ?? '0'),
+        typeRepr,
+        kioskItemCount: itemCount,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 export interface RawWalletObject {
   readonly objectId: string;
@@ -560,7 +642,7 @@ export async function scanWalletRebatesLive(
               storageRebate?: string | number | null;
               contents?: {
                 type?: { repr?: string };
-                json?: { balance?: string | number } | null;
+                json?: { balance?: string | number; item_count?: string | number; for?: string } | null;
               } | null;
             }>;
           };
@@ -576,6 +658,8 @@ export async function scanWalletRebatesLive(
       for (const n of nodes) {
         const typeRepr = n.contents?.type?.repr ?? 'unknown::Unknown';
         const rawBal = n.contents?.json?.balance;
+        const rawItemCount = n.contents?.json?.item_count;
+        const rawFor = n.contents?.json?.for;
         rawObjects.push({
           objectId: n.address,
           version: Number(n.version ?? 0),
@@ -583,11 +667,24 @@ export async function scanWalletRebatesLive(
           storageRebateMist: String(n.storageRebate ?? '0'),
           typeRepr,
           balanceRaw: rawBal !== undefined && rawBal !== null ? String(rawBal) : null,
+          kioskItemCount:
+            rawItemCount !== undefined && rawItemCount !== null && /^\d+$/.test(String(rawItemCount))
+              ? Number(rawItemCount)
+              : null,
+          kioskCapForId: typeof rawFor === 'string' ? rawFor : null,
         });
       }
       hasMorePages = Boolean(objs?.pageInfo?.hasNextPage);
       after = objs?.pageInfo?.endCursor ?? null;
       if (!hasMorePages || !after) break;
+    }
+
+    // Resolve shared Kiosk objects referenced by owned KioskOwnerCap.for in 1 batched query.
+    const sharedKiosks = await fetchSharedKioskObjectsForCaps(network, rawObjects, async (net, q, vars) => ({
+      data: await gql(net, q, vars),
+    }));
+    if (sharedKiosks.length > 0) {
+      rawObjects.push(...sharedKiosks);
     }
 
     // Best-effort metadata lookup for distinct coin types (up to 16 coins)

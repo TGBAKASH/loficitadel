@@ -191,28 +191,32 @@ export const YetiSquadPanel: React.FC<{
     setTab('board');
     setTamperIndex(null);
     try {
+      const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
       const seenTools: Array<{ tool: string; quarantined?: boolean; injectionScore?: number }> = [];
       const streamedPosts: Array<NonNullable<typeof mission>['posts'][number]> = [];
-      const live = await streamSquadMissionLive(
-        { preset: p, query: q, targetId: t, mode },
-        {
-          signal: controller.signal,
-          onMeta: (m) => setLlmBadge(m.isLiveLlm ? `Live · ${m.provider.toUpperCase()}` : 'Deterministic'),
-          onPost: (post) => {
-            streamedPosts.push(post);
-            setLiveStreamPosts([...streamedPosts]);
-            setPlaybackIdx(streamedPosts.length - 1);
-          },
-          onTool: (tool, result) => {
-            const rec = (result ?? {}) as { quarantined?: boolean; injectionScore?: number };
-            seenTools.push({ tool, quarantined: Boolean(rec.quarantined), injectionScore: rec.injectionScore });
-            setToolTraces([...seenTools]);
-          },
-          onWarning: (msg) => {
-            pushToast({ tone: 'warning', title: 'LLM Fallback Notice', message: msg });
-          },
-        },
-      );
+      const live =
+        p === 'check_before_ape' || p === 'red_team'
+          ? await streamSquadMissionLive(
+              { preset: p, query: q, targetId: t, mode, network: net },
+              {
+                signal: controller.signal,
+                onMeta: (m) => setLlmBadge(m.isLiveLlm ? `Live · ${m.provider.toUpperCase()}` : 'Deterministic'),
+                onPost: (post) => {
+                  streamedPosts.push(post);
+                  setLiveStreamPosts([...streamedPosts]);
+                  setPlaybackIdx(streamedPosts.length - 1);
+                },
+                onTool: (tool, result) => {
+                  const rec = (result ?? {}) as { quarantined?: boolean; injectionScore?: number };
+                  seenTools.push({ tool, quarantined: Boolean(rec.quarantined), injectionScore: rec.injectionScore });
+                  setToolTraces([...seenTools]);
+                },
+                onWarning: (msg) => {
+                  pushToast({ tone: 'warning', title: 'LLM Fallback Notice', message: msg });
+                },
+              },
+            )
+          : null;
       if (controller.signal.aborted) return;
       if (live) {
         const signed = await signSquadMissionPqc(live);
@@ -225,7 +229,6 @@ export const YetiSquadPanel: React.FC<{
         });
         return;
       }
-      const net = useCitadelStore.getState().networkMode === 'testnet' ? 'testnet' : 'mainnet';
       if (p === 'custom') {
         const dag = await executeAgentDagLive(t || q, net, controller.signal).catch(() => null);
         if (controller.signal.aborted) return;
@@ -612,7 +615,7 @@ export const YetiSquadPanel: React.FC<{
               </p>
             ) : (
               filteredPosts.map((post) => {
-                const sender = SQUAD_AGENTS.find((a) => a.id === post.from)!;
+                const sender = SQUAD_AGENTS.find((a) => a.id === post.from) ?? SQUAD_AGENTS[0]!;
                 const brokenHere = tamperIndex === post.stepIndex;
                 const isVeto = post.kind === 'veto' || brokenHere;
                 return (

@@ -632,9 +632,10 @@ export async function auditWebsiteUrlServer(
     result.isOfficialTrusted ? Promise.resolve({ ageDays: null, proofUrl: `https://crt.sh/?q=${encodeURIComponent(result.registeredDomain)}` }) : lookupCtCertRecency(result.registeredDomain),
   ]);
 
+  const hasUserInfoOrNonAscii = rawInput.includes('@') || NON_ASCII_RE.test(rawInput);
   let blocklistStatus: ServerUrlAuditResult['intelSources']['mystenBlocklist'] = 'UNAVAILABLE';
   let forcedRisk = false;
-  let forcedOfficial = result.isOfficialTrusted;
+  let forcedOfficial = result.isOfficialTrusted && !hasUserInfoOrNonAscii;
 
   if (lists.live) {
     if (matchesDomainSet(result.hostname, lists.blocklist)) {
@@ -649,7 +650,7 @@ export async function auditWebsiteUrlServer(
         detail: `"${result.hostname}" appears directly on MystenLabs/wallet_blocklist.`,
         proofUrl: 'https://github.com/MystenLabs/wallet_blocklist',
       });
-    } else if (matchesDomainSet(result.hostname, lists.allowlist)) {
+    } else if (matchesDomainSet(result.hostname, lists.allowlist) && !hasUserInfoOrNonAscii) {
       blocklistStatus = 'LIVE_CLEAR';
       forcedOfficial = true;
       findings.push({
@@ -719,7 +720,7 @@ export async function auditWebsiteUrlServer(
 
   return {
     ...result,
-    isOfficialTrusted: forcedOfficial,
+    isOfficialTrusted: forcedOfficial && finalVerdict === 'OFFICIAL',
     verdict: finalVerdict,
     recommendation:
       finalVerdict === 'PHISHING_RISK'

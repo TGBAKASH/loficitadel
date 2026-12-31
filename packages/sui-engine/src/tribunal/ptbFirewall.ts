@@ -202,20 +202,33 @@ export function evaluateTribunalFirewall(args: {
   }
 
   // 6. Input object allowlist & injection check
-  if (policy.allowedInputObjectIds.length > 0) {
-    const allowedObjs = new Set(policy.allowedInputObjectIds);
+  const normAllowedPkgs = policy.allowedPackages.map((p) => safeNorm(p)).filter((p): p is string => Boolean(p));
+  const normAllowedFns = policy.allowedMoveFunctions
+    .map((f) => {
+      const parts = f.trim().split('::');
+      if (parts.length !== 3) return null;
+      const pkg = safeNorm(parts[0]!);
+      return pkg ? `${pkg}::${parts[1]!.trim()}::${parts[2]!.trim()}` : null;
+    })
+    .filter((f): f is string => Boolean(f));
+  const normAllowedRecips = policy.allowedRecipients.map((r) => safeNorm(r)).filter((r): r is string => Boolean(r));
+  const normAllowedInputObjs = policy.allowedInputObjectIds.map((id) => safeNorm(id)).filter((id): id is string => Boolean(id));
+  const normProposalInputObjs = proposal.inputObjectIds.map((id) => safeNorm(id)).filter((id): id is string => Boolean(id));
+
+  if (normAllowedInputObjs.length > 0) {
+    const allowedObjs = new Set(normAllowedInputObjs);
     const seen = new Set<string>();
     for (const rawId of proposal.inputObjectIds) {
       const norm = safeNorm(rawId);
       if (!norm || !allowedObjs.has(norm)) {
         push({
-          code: seen.size > 0 || proposal.inputObjectIds.length > policy.allowedInputObjectIds.length
+          code: seen.size > 0 || proposal.inputObjectIds.length > normAllowedInputObjs.length
             ? 'OBJECT_INJECTION_DETECTED'
             : 'OBJECT_NOT_ALLOWED',
           severity: 'critical',
           title: 'Unauthorized Object Input',
           detail: `Input object ${rawId} is not listed in the authorized IntentPolicy.`,
-          expected: `one of ${policy.allowedInputObjectIds.length} approved objects`,
+          expected: `one of ${normAllowedInputObjs.length} approved objects`,
           observed: rawId,
         });
       } else {
@@ -225,12 +238,13 @@ export function evaluateTribunalFirewall(args: {
   }
 
   // 7. Command-by-command deterministic inspection
-  const allowedPkgs = new Set(policy.allowedPackages);
-  const allowedFns = new Set(policy.allowedMoveFunctions);
-  const allowedRecips = new Set(policy.allowedRecipients);
+  const allowedPkgs = new Set(normAllowedPkgs);
+  const allowedFns = new Set(normAllowedFns);
+  const allowedRecips = new Set(normAllowedRecips);
   const allowedCoins = new Set(policy.allowedCoinTypes.map((c) => normalizeCoinOrTypeTag(c)));
   const maxAmt = BigInt(policy.maxAmountMist);
   let totalCommandAmount = 0n;
+  let verifiedWireDigest: string | undefined;
 
   // 6b. Canonical raw-BCS wire verification whenever raw bytes are supplied.
   if (args.rawTxBytes) {
@@ -245,14 +259,15 @@ export function evaluateTribunalFirewall(args: {
         observed: `${args.rawTxBytes.byteLength} invalid bytes`,
       });
     } else {
+      verifiedWireDigest = decoded.digest ?? undefined;
       const proposalHasTransfer = proposal.commands.some((c) => c.kind === 'TransferObjects');
       const proposalHasCoinOp = proposal.commands.some((c) => c.kind === 'SplitCoins' || c.kind === 'MergeCoins');
       const verified = verifyIntent(decoded, {
         kind: 'allowlistedMoveCalls',
         network: policy.network,
         sender: policy.userAddress,
-        allowedPackages: policy.allowedPackages,
-        allowedMoveFunctions: policy.allowedMoveFunctions,
+        allowedPackages: normAllowedPkgs,
+        allowedMoveFunctions: normAllowedFns,
         allowedTypeArgs: policy.allowedCoinTypes,
         maxGasBudgetMist: BigInt(policy.maxGasBudgetMist),
         allowTransfers: proposalHasTransfer,
@@ -302,6 +317,33 @@ export function evaluateTribunalFirewall(args: {
             expected: gasBudget !== null ? String(gasBudget) : 'valid gas budget',
             observed: wireGas !== null ? String(wireGas) : 'missing',
           });
+        }
+        // Cross-check raw BCS object inputs against both `proposal.inputObjectIds` and `policy.allowedInputObjectIds`.
+        const allowedInputObjSet = new Set(normAllowedInputObjs);
+        const proposalInputObjSet = new Set(normProposalInputObjs);
+        for (const inp of decoded.inputs) {
+          if (inp.kind !== 'ImmOrOwnedObject' && inp.kind !== 'SharedObject' && inp.kind !== 'Receiving') continue;
+          const normId = inp.objectId ? safeNorm(inp.objectId) : null;
+          if (!normId) continue;
+          if (allowedInputObjSet.size > 0 && !allowedInputObjSet.has(normId)) {
+            push({
+              code: 'OBJECT_INJECTION_DETECTED',
+              severity: 'critical',
+              title: 'Raw Wire Object Input Not Allowed',
+              detail: `Raw BCS input #${inp.index} (${normId}) is not in policy.allowedInputObjectIds.`,
+              expected: `one of ${allowedInputObjSet.size} approved objects`,
+              observed: normId,
+            });
+          } else if (proposalInputObjSet.size > 0 && !proposalInputObjSet.has(normId)) {
+            push({
+              code: 'OBJECT_INJECTION_DETECTED',
+              severity: 'critical',
+              title: 'Raw Wire Object Input Mismatch',
+              detail: `Raw BCS input #${inp.index} (${normId}) is missing from declared proposal.inputObjectIds.`,
+              expected: 'declared proposal inputObjectIds',
+              observed: normId,
+            });
+          }
         }
         if (decoded.commands.length !== proposal.commands.length) {
           push({
@@ -375,6 +417,29 @@ export function evaluateTribunalFirewall(args: {
                   detail: `Command ${ci} transfers to ${wireXfer?.recipient ?? 'unresolved'}, proposal declared ${pCmd.recipient}.`,
                   expected: pCmd.recipient,
                   observed: wireXfer?.recipient ?? 'unresolved',
+                  commandIndex: ci,
+                });
+              }
+            } else if (wCmd.kind === 'SplitCoins' && pCmd.kind === 'SplitCoins') {
+              const wireAmountArgs = wCmd.arguments.filter((a) => a.role === 'amount');
+              const wireAmounts = wireAmountArgs.map((arg) => {
+                if (!arg.source.startsWith('input:')) return null;
+                const inpIdx = Number(arg.source.slice('input:'.length));
+                const inp = Number.isInteger(inpIdx) ? decoded.inputs[inpIdx] : undefined;
+                return inp && inp.valueType === 'u64' ? parseMist(inp.value) : null;
+              });
+              const propAmounts = pCmd.amountsMist.map((a) => parseMist(a));
+              const mismatch =
+                wireAmounts.length !== propAmounts.length ||
+                wireAmounts.some((wa, ai) => wa === null || propAmounts[ai] === null || wa !== propAmounts[ai]);
+              if (mismatch) {
+                push({
+                  code: 'AMOUNT_EXCEEDS_CAP',
+                  severity: 'critical',
+                  title: 'Raw Wire SplitCoins Amount Mismatch',
+                  detail: `Command ${ci} SplitCoins wire amounts [${wireAmounts.map((v) => v ?? 'unresolved').join(', ')}] do not match proposal [${pCmd.amountsMist.join(', ')}].`,
+                  expected: `[${pCmd.amountsMist.join(', ')}]`,
+                  observed: `[${wireAmounts.map((v) => v ?? 'unresolved').join(', ')}]`,
                   commandIndex: ci,
                 });
               }
@@ -728,6 +793,7 @@ export function evaluateTribunalFirewall(args: {
     nonce: proposal.nonce,
     commands: proposal.commands,
     inputObjectIds: proposal.inputObjectIds,
+    ...(verifiedWireDigest ? { wireDigest: verifiedWireDigest } : {}),
   });
 
   const allowed = violations.length === 0;

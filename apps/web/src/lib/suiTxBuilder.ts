@@ -1,6 +1,9 @@
 import { Transaction } from '@mysten/sui/transactions';
 import { bytesToBase64 } from '@lofi-citadel/pqc-core';
-import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import {
+  sharedSuiTransport,
+  type SimulatedObjectChange,
+} from '@lofi-citadel/sui-engine';
 import {
   detectAddressPoisoning,
   normalizeSuiAddress,
@@ -27,6 +30,7 @@ export interface DryRunSummary {
   netGasMist: string;
   balanceChanges: Array<{ owner: string; coinType: string; amount: string }>;
   objectTypes?: Record<string, string>;
+  objectChanges?: SimulatedObjectChange[];
   error?: string;
 }
 
@@ -110,33 +114,21 @@ export async function dryRunSuiTransaction(
     const bytes = await tx.build({ client });
     const b64 = bytesToBase64(bytes);
     const digestHex = sha256Hex(bytes);
-    const sim = await client.simulateTransaction({
-      transaction: bytes,
-      include: { effects: true, balanceChanges: true, objectTypes: true },
-    });
-    const txData = sim.$kind === 'Transaction' ? sim.Transaction : sim.FailedTransaction;
-    const gas = txData.effects?.gasUsed;
-    const comp = BigInt(gas?.computationCost ?? '0');
-    const stor = BigInt(gas?.storageCost ?? '0');
-    const reb = BigInt(gas?.storageRebate ?? '0');
-    const ok = sim.$kind === 'Transaction' && txData.effects?.status.success !== false;
-    const rawObjectTypes = (txData as { objectTypes?: Record<string, string> }).objectTypes;
+    const sim = await sharedSuiTransport.simulateRawTransaction(network, bytes);
+    const ok = sim.success;
     return {
       ok,
       network,
       txBytesB64: b64,
       txBytesSha256: digestHex,
       senderAddress: cleanSender,
-      gasComputationMist: comp.toString(),
-      gasStorageMist: stor.toString(),
-      netGasMist: (comp + stor - reb).toString(),
-      balanceChanges: (txData.balanceChanges ?? []).map((bc) => ({
-        owner: bc.address,
-        coinType: bc.coinType,
-        amount: bc.amount,
-      })),
-      ...(rawObjectTypes && typeof rawObjectTypes === 'object' ? { objectTypes: rawObjectTypes } : {}),
-      error: ok ? undefined : (txData.effects?.status.error?.message ?? 'simulation_failed'),
+      gasComputationMist: sim.gasComputationMist,
+      gasStorageMist: sim.gasStorageMist,
+      netGasMist: sim.netGasMist,
+      balanceChanges: sim.balanceChanges,
+      ...(sim.objectTypes ? { objectTypes: sim.objectTypes } : {}),
+      ...(sim.objectChanges ? { objectChanges: sim.objectChanges } : {}),
+      error: ok ? undefined : (sim.error ?? 'simulation_failed'),
     };
   } catch (err) {
     return {

@@ -30,6 +30,7 @@ use zeroize::Zeroizing;
 const MAX_USED_NONCES: usize = 10_000;
 const MIN_NONCE_LEN: usize = 8;
 const MAX_NONCE_LEN: usize = 64;
+const DEFAULT_MAX_CLOCK_JUMP_MS: u64 = 3_600_000;
 
 fn is_valid_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
@@ -114,6 +115,8 @@ pub struct TribunalEnclaveSigner {
     max_nonces: usize,
     /// Monotonic floor preventing an untrusted caller from rolling `now_ms` backward.
     last_seen_ms: u64,
+    /// Upper bound preventing a malicious caller from jumping `now_ms` far into the future to DoS-expire policies.
+    max_clock_jump_ms: u64,
 }
 
 impl TribunalEnclaveSigner {
@@ -131,6 +134,7 @@ impl TribunalEnclaveSigner {
             used_nonces: HashMap::new(),
             max_nonces,
             last_seen_ms: 0,
+            max_clock_jump_ms: DEFAULT_MAX_CLOCK_JUMP_MS,
         }
     }
 
@@ -179,6 +183,9 @@ impl TribunalEnclaveSigner {
             return Err(RejectReason::PolicyHashMismatch);
         }
         if req.now_ms == 0 || req.now_ms < self.last_seen_ms {
+            return Err(RejectReason::InvalidClock);
+        }
+        if self.last_seen_ms > 0 && req.now_ms.saturating_sub(self.last_seen_ms) > self.max_clock_jump_ms {
             return Err(RejectReason::InvalidClock);
         }
         if req.now_ms > policy.expires_at_ms {
@@ -404,5 +411,13 @@ mod tests {
         ok_next.nonce = "nonce-ok-next".into();
         ok_next.now_ms = 1_600_000;
         assert!(s.evaluate_and_sign(&p, &ok_next).is_ok());
+
+        // Excessive forward clock jump (> max_clock_jump_ms) rejected cleanly
+        let mut far_jump = base.clone();
+        far_jump.nonce = "nonce-far-jump".into();
+        far_jump.now_ms = 1_600_000 + DEFAULT_MAX_CLOCK_JUMP_MS + 1;
+        let mut p_far = p.clone();
+        p_far.expires_at_ms = far_jump.now_ms + 60_000;
+        assert_eq!(s.evaluate_and_sign(&p_far, &far_jump).unwrap_err(), RejectReason::InvalidClock);
     }
 }

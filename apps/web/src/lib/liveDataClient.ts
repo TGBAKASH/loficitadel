@@ -219,68 +219,90 @@ export async function fetchDeepBookDirect(
   }
 }
 
+const SUI_USD_CACHE_TTL_MS = 20_000;
+let suiUsdPriceCache: { at: number; value: { price: number; live: boolean; source?: string } } | null = null;
+let suiUsdPriceInflight: Promise<{ price: number; live: boolean; source?: string }> | null = null;
+
 export async function fetchLiveSuiUsdPrice(): Promise<{ price: number; live: boolean; source?: string }> {
-  try {
-    const book = await fetchDeepBookOrderbookLive('SUI_USDC', 'mainnet', 4500);
-    if (book.midPrice > 0.01 && book.midPrice < 1000) {
-      return { price: Number(book.midPrice.toFixed(4)), live: true, source: 'deepbook' };
-    }
-  } catch {
-    // Fallback chain below
+  if (suiUsdPriceCache && Date.now() - suiUsdPriceCache.at < SUI_USD_CACHE_TTL_MS) {
+    return suiUsdPriceCache.value;
   }
-  if (typeof window !== 'undefined') {
+  if (suiUsdPriceInflight) return suiUsdPriceInflight;
+
+  const runner = (async (): Promise<{ price: number; live: boolean; source?: string }> => {
     try {
-      const edgeRes = await fetch('/api/edge/market/prices?coins=0x2::sui::SUI', {
+      const book = await fetchDeepBookOrderbookLive('SUI_USDC', 'mainnet', 4500);
+      if (book.midPrice > 0.01 && book.midPrice < 1000) {
+        return { price: Number(book.midPrice.toFixed(4)), live: true, source: 'deepbook' };
+      }
+    } catch {
+      // Fallback chain below
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const edgeRes = await fetch('/api/edge/market/prices?coins=0x2::sui::SUI', {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (edgeRes.ok) {
+          const j = (await edgeRes.json()) as { prices?: Record<string, { priceUsd?: number; source?: string }> };
+          const entry = Object.values(j.prices ?? {})[0];
+          if (entry?.priceUsd && entry.priceUsd > 0.01 && entry.priceUsd < 1000) {
+            return { price: Number(entry.priceUsd.toFixed(4)), live: true, source: entry.source ?? 'edge' };
+          }
+        }
+      } catch {
+        // Static preview fallback below
+      }
+    }
+    try {
+      const ds = await fetchDexScreenerTokenLive('0x2::sui::SUI');
+      if (ds?.found && ds.priceUsd > 0.01 && ds.priceUsd < 1000) {
+        return { price: Number(ds.priceUsd.toFixed(4)), live: true, source: 'dexscreener' };
+      }
+    } catch {
+      // Fallback to Coinbase spot
+    }
+    try {
+      const cb = await fetch('https://api.coinbase.com/v2/prices/SUI-USD/spot', {
         signal: AbortSignal.timeout(4000),
       });
-      if (edgeRes.ok) {
-        const j = (await edgeRes.json()) as { prices?: Record<string, { priceUsd?: number; source?: string }> };
-        const entry = Object.values(j.prices ?? {})[0];
-        if (entry?.priceUsd && entry.priceUsd > 0.01 && entry.priceUsd < 1000) {
-          return { price: Number(entry.priceUsd.toFixed(4)), live: true, source: entry.source ?? 'edge' };
+      if (cb.ok) {
+        const j = (await cb.json()) as { data?: { amount?: string } };
+        const px = Number(j.data?.amount);
+        if (Number.isFinite(px) && px > 0.01 && px < 1000) {
+          return { price: Number(px.toFixed(4)), live: true, source: 'coinbase' };
         }
       }
     } catch {
-      // Static preview fallback below
+      // Fallback to CoinGecko simple price
     }
-  }
-  try {
-    const ds = await fetchDexScreenerTokenLive('0x2::sui::SUI');
-    if (ds?.found && ds.priceUsd > 0.01 && ds.priceUsd < 1000) {
-      return { price: Number(ds.priceUsd.toFixed(4)), live: true, source: 'dexscreener' };
-    }
-  } catch {
-    // Fallback to Coinbase spot
-  }
-  try {
-    const cb = await fetch('https://api.coinbase.com/v2/prices/SUI-USD/spot', {
-      signal: AbortSignal.timeout(4000),
-    });
-    if (cb.ok) {
-      const j = (await cb.json()) as { data?: { amount?: string } };
-      const px = Number(j.data?.amount);
-      if (Number.isFinite(px) && px > 0.01 && px < 1000) {
-        return { price: Number(px.toFixed(4)), live: true, source: 'coinbase' };
+    try {
+      const cg = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=sui&vs_currencies=usd', {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (cg.ok) {
+        const j = (await cg.json()) as { sui?: { usd?: number } };
+        const px = Number(j.sui?.usd);
+        if (Number.isFinite(px) && px > 0.01 && px < 1000) {
+          return { price: Number(px.toFixed(4)), live: true, source: 'coingecko' };
+        }
       }
+    } catch {
+      // Never invent a hardcoded SUI fallback price!
     }
-  } catch {
-    // Fallback to CoinGecko simple price
-  }
-  try {
-    const cg = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=sui&vs_currencies=usd', {
-      signal: AbortSignal.timeout(4000),
+    return { price: 0, live: false };
+  })();
+
+  suiUsdPriceInflight = runner
+    .then((res) => {
+      if (res.live) suiUsdPriceCache = { at: Date.now(), value: res };
+      return res;
+    })
+    .finally(() => {
+      suiUsdPriceInflight = null;
     });
-    if (cg.ok) {
-      const j = (await cg.json()) as { sui?: { usd?: number } };
-      const px = Number(j.sui?.usd);
-      if (Number.isFinite(px) && px > 0.01 && px < 1000) {
-        return { price: Number(px.toFixed(4)), live: true, source: 'coingecko' };
-      }
-    }
-  } catch {
-    // Never invent a hardcoded SUI fallback price!
-  }
-  return { price: 0, live: false };
+
+  return suiUsdPriceInflight;
 }
 
 /**

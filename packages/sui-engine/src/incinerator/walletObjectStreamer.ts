@@ -2,6 +2,7 @@ import type { SuiNetwork } from '../clients/dualNetwork.js';
 import {
   classifyWalletObjectsForRebate,
   extractCoinType,
+  fetchSharedKioskObjectsForCaps,
   isSuiType,
   normalizeHexPrefix,
   type CoinMetaLite,
@@ -141,7 +142,9 @@ export async function streamWalletRebatesLive(
           typeRepr,
           balanceRaw: rawBal !== undefined && rawBal !== null ? String(rawBal) : null,
           kioskItemCount:
-            rawItemCount !== undefined && rawItemCount !== null ? Number(rawItemCount) : null,
+            rawItemCount !== undefined && rawItemCount !== null && /^\d+$/.test(String(rawItemCount))
+              ? Number(rawItemCount)
+              : null,
           kioskCapForId: typeof rawFor === 'string' ? rawFor : null,
         });
       }
@@ -157,6 +160,12 @@ export async function streamWalletRebatesLive(
       });
 
       if (!hasMorePages || !after) break;
+    }
+
+    // Resolve shared 0x2::kiosk::Kiosk objects referenced by owned KioskOwnerCap.for in 1 batched query.
+    const sharedKiosks = await fetchSharedKioskObjectsForCaps(network, rawObjects);
+    if (sharedKiosks.length > 0) {
+      rawObjects.push(...sharedKiosks);
     }
 
     const distinctCoinTypes = new Set<string>();

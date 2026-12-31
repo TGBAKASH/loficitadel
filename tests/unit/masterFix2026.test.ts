@@ -205,6 +205,7 @@ describe('Master Single-Pass Fix Regression Suite (2026)', () => {
     expect(body.error).toBe('intel_source_unavailable');
 
     const htmlRes = await edgeWorker.fetch(new Request('http://127.0.0.1:8787/'), mockEnv);
-    expect(htmlRes.headers.get('content-security-policy')).not.toContain('*.walrus.space');
+    // Wave 2 (P1-5): EDGE_CSP must allow `https://*.walrus.space` so @mysten/walrus storage-node uploads work.
+    expect(htmlRes.headers.get('content-security-policy')).toContain('https://*.walrus.space');
   });
 });

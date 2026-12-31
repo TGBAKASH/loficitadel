@@ -1,5 +1,10 @@
 # LOFI CITADEL — Complete Engineering, 3D & Truth Handoff
 
+> [!IMPORTANT]
+> **Mainnet Production Status (Track A Live / Track B Deferred):**
+> - **Track A (Zero-Custody Mainnet App & Edge Worker):** Default network is `mainnet`. Swaps, coin/URL/PTB checks, storage-rent reclaim, shared Kiosk detection, live Workers AI Squad SSE, dual-network Walrus archive, and clean-water treasury donations are all non-custodial. Two Mainnet proof transactions are verified on-chain (`BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`, `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`).
+> - **Track B (`move/glacier_guard` Custody Vault):** Held as `DEFERRED_AUDIT_MULTISIG` on Testnet until external Move security audit and 2-of-3 hardware multisig setup; all 9 experimental Move packages remain `QUARANTINED_PROTOTYPE`.
+
 > [!NOTE]
 > **Post-Transformation Update (2026-12-23T10:44+05:30):** The 10-phase transformation recorded in [IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md), [ARCHITECTURE_AFTER_TRANSFORMATION.md](docs/ARCHITECTURE_AFTER_TRANSFORMATION.md), and [NEXT_SESSION_HANDOFF.md](docs/NEXT_SESSION_HANDOFF.md) is **complete and verified** on top of the baseline audit preserved below:
 > - **ESLint:** `0 errors, 0 warnings` (down from 5 errors / 10 warnings)

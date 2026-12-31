@@ -230,6 +230,15 @@ export async function signAndExecuteSuiTransaction(params: {
       errors: [`${params.entry.name} does not expose ${params.targetChain} (declared: ${declaredSuiChains.join(', ')}). Switch network inside your wallet.`],
     };
   }
+  const accountSuiChains = (realAccount.chains ?? []).filter((c) => c.startsWith('sui:'));
+  if (accountSuiChains.length > 0 && !accountSuiChains.includes(params.targetChain)) {
+    return {
+      ok: false,
+      errors: [
+        `Account in ${params.entry.name} is active on ${accountSuiChains.join(', ')}, not ${params.targetChain}. Please switch your wallet to Sui Mainnet and retry.`,
+      ],
+    };
+  }
 
   const v2Feat = params.entry.wallet.features['sui:signAndExecuteTransaction'] as
     | {

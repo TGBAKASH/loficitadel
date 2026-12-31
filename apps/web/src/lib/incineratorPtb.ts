@@ -647,11 +647,59 @@ export async function dryRunIncineratorWithIsolation(
     }
   }
 
+  const bisectKiosks = async (kiosks: NonNullable<IncineratorSelectionPlan['emptyKiosks']>): Promise<NonNullable<IncineratorSelectionPlan['emptyKiosks']>> => {
+    if (kiosks.length === 0) return [];
+    const test = await simulateFn(
+      { zeroCoins: [], mergeGroups: [], quarantineObjectIds: [], emptyKiosks: kiosks, waterLegacyPct: 0, explicitGasCoins: plan.explicitGasCoins },
+      senderAddress,
+      network,
+    );
+    if (test.ok) return kiosks;
+    if (kiosks.length === 1) {
+      skippedObjects.push({
+        objectId: kiosks[0]!.kioskId,
+        label: 'Empty Kiosk',
+        reason: test.error ?? 'Kiosk cannot be closed (may still contain items or dynamic fields)',
+      });
+      return [];
+    }
+    const mid = Math.floor(kiosks.length / 2);
+    const left = await bisectKiosks(kiosks.slice(0, mid));
+    const right = await bisectKiosks(kiosks.slice(mid));
+    return [...left, ...right];
+  };
+
+  const bisectQuarantine = async (ids: string[]): Promise<string[]> => {
+    if (ids.length === 0) return [];
+    const test = await simulateFn(
+      { zeroCoins: [], mergeGroups: [], quarantineObjectIds: ids, waterLegacyPct: 0, explicitGasCoins: plan.explicitGasCoins },
+      senderAddress,
+      network,
+    );
+    if (test.ok) return ids;
+    if (ids.length === 1) {
+      skippedObjects.push({
+        objectId: ids[0]!,
+        label: `Spam ${ids[0]!.slice(0, 10)}…`,
+        reason: test.error ?? 'Object is non-transferable (key-only) or locked',
+      });
+      return [];
+    }
+    const mid = Math.floor(ids.length / 2);
+    const left = await bisectQuarantine(ids.slice(0, mid));
+    const right = await bisectQuarantine(ids.slice(mid));
+    return [...left, ...right];
+  };
+
   const validZeroCoins = await bisectZeroCoins(plan.zeroCoins);
+  const validEmptyKiosks = await bisectKiosks(plan.emptyKiosks ?? []);
+  const validQuarantineIds = await bisectQuarantine(plan.quarantineObjectIds);
   const cleanPlan: IncineratorSelectionPlan = {
     ...plan,
     zeroCoins: validZeroCoins,
     mergeGroups: validMergeGroups,
+    emptyKiosks: validEmptyKiosks,
+    quarantineObjectIds: validQuarantineIds,
   };
   const finalReceipt = await simulateFn(cleanPlan, senderAddress, network);
   return { receipt: finalReceipt, skippedObjects };
