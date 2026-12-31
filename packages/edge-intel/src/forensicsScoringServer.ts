@@ -27,38 +27,51 @@ export interface ForensicsScoreVerdict {
 export function classifyForensicsServer(input: ForensicsScoreInput): ForensicsScoreVerdict {
   const flags: string[] = [];
   let severity = 0;
+  let hasHardRiskSignal = false;
 
   if (input.sellBackRetentionPct !== null && input.sellBackRetentionPct < 55) {
     flags.push('Severe round-trip exit loss detected — high honeypot/tax risk.');
     severity += 3;
+    hasHardRiskSignal = true;
   } else if (input.sellBackRetentionPct !== null && input.sellBackRetentionPct < 92) {
     flags.push('Elevated round-trip swap slippage or transfer tax detected.');
     severity += 1;
+    hasHardRiskSignal = true;
   }
 
   if (input.hasActiveDenyCap) {
     flags.push('Active DenyCap allows wallet freezing or global transfer pause.');
     severity += 2;
+    hasHardRiskSignal = true;
   }
   if (input.hasMutableTreasuryCap) {
     flags.push('TreasuryCap is mutable — additional token supply may be minted.');
     severity += 1;
+    hasHardRiskSignal = true;
   }
   if (input.deployerCoFundedCount >= 2) {
     flags.push(`${input.deployerCoFundedCount} sampled holders have direct on-chain deployer funding links.`);
     severity += input.deployerCoFundedCount >= 4 ? 2 : 1;
+    hasHardRiskSignal = true;
   }
   if (input.largestNonPoolHolderPct >= 20) {
-    flags.push('Single non-pool wallet holds >= 20% of supply.');
-    severity += 2;
+    flags.push(
+      `Largest unlabeled non-pool address holds ${input.largestNonPoolHolderPct.toFixed(1)}% of supply (may be locked/vesting treasury, protocol custody, CEX wallet, or whale — verify on SuiScan).`,
+    );
+    // Soft distribution signal alone MUST NOT trigger HIGH_RISK on immutable, liquid tokens;
+    // it adds 1 point (CAUTION on clean tokens, compounding toward HIGH_RISK only when paired with hard risk signals).
+    severity += 1;
   }
   if (input.pingPongVolumeSharePct >= 35 || input.sameBlockBurstCount >= 6) {
     flags.push('Elevated wash-trade or automated bot-burst volume pattern observed.');
     severity += 1;
+    hasHardRiskSignal = true;
   }
   if (input.top3WalletVolumeSharePct >= 65) {
-    flags.push('Top 3 wallets generate most of the observed recent pool volume.');
-    severity += 1;
+    flags.push(
+      'Top 3 wallets drive most observed recent swaps on this single pool (common with DEX router/arbitrage flow on small samples).',
+    );
+    // Purely informational unless corroborated by ping-pong wash trading or same-block bursts above.
   }
 
   const confidenceLabel: ForensicsScoreVerdict['confidenceLabel'] =
@@ -69,7 +82,11 @@ export function classifyForensicsServer(input: ForensicsScoreInput): ForensicsSc
         : 'LIMITED';
 
   const category: ForensicsScoreVerdict['category'] =
-    severity >= 3 ? 'HIGH_RISK' : severity >= 1 ? 'CAUTION' : 'TRADEABLE';
+    hasHardRiskSignal && severity >= 3
+      ? 'HIGH_RISK'
+      : severity >= 1
+        ? 'CAUTION'
+        : 'TRADEABLE';
 
   return {
     category,

@@ -9,6 +9,7 @@ import {
 import { sharedSuiTransport } from '../../packages/sui-engine/src/transport/suiTransportPool.js';
 import { inspectTxDigestLive } from '../../packages/sui-engine/src/live/txForensics.js';
 import { fetchLiveFoundationLedger } from '../../apps/web/src/lib/waterDonationLive.js';
+import { classifyForensicsServer } from '../../packages/edge-intel/src/forensicsScoringServer.js';
 import { verifyCapsIndependently } from '../../apps/web/src/lib/independentVerifier.js';
 import {
   buildIncineratorPtb,
@@ -469,5 +470,88 @@ describe('Live DEEP ProtectedTreasury parity regression', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe('Systemic forensicsScoringServer calibration (blue-chip treasury/vesting vs real scams)', () => {
+  it('DEEP/NS/blue-chip profile (immutable, 99.95% exit, 0 deployer links, 44.6% unlabeled vesting/treasury wallet + arb top-3) returns CAUTION, never HIGH_RISK', () => {
+    const res = classifyForensicsServer({
+      coverageOfTotalSupplyPct: 71.7,
+      largestNonPoolHolderPct: 44.6,
+      deployerCoFundedCount: 0,
+      pingPongVolumeSharePct: 0,
+      top3WalletVolumeSharePct: 78,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: false,
+      sellBackRetentionPct: 99.95,
+    });
+    expect(res.category).toBe('CAUTION');
+    expect(res.flags.some((f) => f.includes('locked/vesting treasury'))).toBe(true);
+    expect(res.flags.some((f) => f.includes('arbitrage flow'))).toBe(true);
+  });
+
+  it('still catches real honeypots, mint+sybil clusters, DenyCap+mint, and wash+sybil rings as HIGH_RISK', () => {
+    expect(classifyForensicsServer({
+      coverageOfTotalSupplyPct: 50,
+      largestNonPoolHolderPct: 5,
+      deployerCoFundedCount: 0,
+      pingPongVolumeSharePct: 0,
+      top3WalletVolumeSharePct: 20,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: false,
+      sellBackRetentionPct: 12,
+    }).category).toBe('HIGH_RISK');
+
+    expect(classifyForensicsServer({
+      coverageOfTotalSupplyPct: 60,
+      largestNonPoolHolderPct: 35,
+      deployerCoFundedCount: 4,
+      pingPongVolumeSharePct: 0,
+      top3WalletVolumeSharePct: 30,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: true,
+      sellBackRetentionPct: 98,
+    }).category).toBe('HIGH_RISK');
+
+    expect(classifyForensicsServer({
+      coverageOfTotalSupplyPct: 85,
+      largestNonPoolHolderPct: 10,
+      deployerCoFundedCount: 0,
+      pingPongVolumeSharePct: 0,
+      top3WalletVolumeSharePct: 20,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: true,
+      hasMutableTreasuryCap: true,
+      sellBackRetentionPct: 99,
+    }).category).toBe('HIGH_RISK');
+
+    expect(classifyForensicsServer({
+      coverageOfTotalSupplyPct: 60,
+      largestNonPoolHolderPct: 25,
+      deployerCoFundedCount: 2,
+      pingPongVolumeSharePct: 50,
+      top3WalletVolumeSharePct: 80,
+      sameBlockBurstCount: 2,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: false,
+      sellBackRetentionPct: 95,
+    }).category).toBe('HIGH_RISK');
+  });
+
+  it('clean distributed immutable token returns TRADEABLE', () => {
+    expect(classifyForensicsServer({
+      coverageOfTotalSupplyPct: 82,
+      largestNonPoolHolderPct: 6.5,
+      deployerCoFundedCount: 0,
+      pingPongVolumeSharePct: 5,
+      top3WalletVolumeSharePct: 35,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: false,
+      sellBackRetentionPct: 99.6,
+    }).category).toBe('TRADEABLE');
   });
 });
