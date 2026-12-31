@@ -58,7 +58,7 @@ export const AiInterrogationCard: React.FC<{
   network: 'mainnet' | 'testnet';
   holderAttribution?: AiHolderAttributionProp | null;
 }> = ({ target, network, holderAttribution = null }) => {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [data, setData] = React.useState<InterrogationResponse | null>(null);
   const [directCheck, setDirectCheck] = React.useState<IndependentVerificationResult | null>(null);
@@ -156,7 +156,7 @@ export const AiInterrogationCard: React.FC<{
         <div className="flex flex-wrap items-center gap-2">
           <Bot className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
           <h4 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            AI Contract Interrogation (Move ABI + Attack Paths)
+            Contract Check Summary (AI + On-Chain)
           </h4>
           {data && (
             <span
@@ -199,7 +199,7 @@ export const AiInterrogationCard: React.FC<{
           )}
           {busy && !data && (
             <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-              Decompiling normalized Move modules &amp; checking Nemo / Typus / Kai / Cetus exploit signatures…
+              Reading contract rules &amp; verifying on-chain permissions…
             </p>
           )}
           {data && (

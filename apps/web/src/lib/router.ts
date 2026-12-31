@@ -83,7 +83,7 @@ export function parseRouteFromLocation(
     case '/squad':
       return { pathname: cleanPath, district: 'squad', squadSubTab: 'chamber' };
     case '/tribunal':
-      return { pathname: '/tribunal', district: 'squad', squadSubTab: 'tribunal' };
+      return { pathname: '/', district: 'sanctuary' };
     case '/runway':
     case '/vault':
       return { pathname: '/squad', district: 'squad', squadSubTab: 'chamber' };
@@ -144,9 +144,7 @@ export function buildRouteUrl(target: RouteTarget): string {
   const params = new URLSearchParams();
   let path = PATH_BY_DISTRICT[target.district] ?? '/';
 
-  if (target.district === 'squad' && target.squadSubTab === 'tribunal') {
-    path = '/tribunal';
-  } else if (target.district === 'shield' && target.shieldTab === 'firewall') {
+  if (target.district === 'shield' && target.shieldTab === 'firewall') {
     path = '/firewall';
     if (target.network) params.set('net', target.network);
   } else if (target.district === 'shield' && target.shieldTab === 'cleaner') {

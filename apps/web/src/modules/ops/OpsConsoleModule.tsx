@@ -235,12 +235,10 @@ export const OpsConsolePanel: React.FC = () => {
           <div className="grid grid-cols-1 gap-1 text-[10.5px] sm:grid-cols-2">
             {[
               { name: 'Coin Caps & OTW Checks', status: 'LIVE MAINNET', color: 'var(--ok)' },
-              { name: 'Pre-Sign PTB Firewall', status: 'LIVE VALIDATOR DRY-RUN', color: 'var(--ok)' },
+              { name: 'Pre-Sign Tx Simulation', status: 'LIVE VALIDATOR DRY-RUN', color: 'var(--ok)' },
               { name: 'Storage Fund Rent Refund (0% fee)', status: 'LIVE MAINNET BUILDER', color: 'var(--ok)' },
               { name: '5-Step Checker & Proof Chain', status: 'DETERMINISTIC + ML-DSA-65', color: 'var(--accent)' },
               { name: 'URL Phishing & RDAP Rules', status: 'SERVER EDGE ISOLATE', color: 'var(--accent)' },
-              { name: '15 Simulated Attack Tests', status: 'SIMULATED_RED_TEAM + FUZZ', color: 'var(--warn)' },
-              { name: 'yeti_tribunal Move Pkg', status: 'TESTNET ONLY', color: 'var(--warn)' },
               { name: 'glacier_guard Move Pkg', status: 'TESTED · PENDING EXTERNAL AUDIT', color: 'var(--warn)' },
               { name: 'AWS Nitro TEE Enclave', status: 'PROTOTYPE_NOT_DEPLOYED', color: 'var(--text-muted)' },
               ...(edgeMetrics

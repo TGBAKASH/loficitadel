@@ -9,7 +9,6 @@ import {
   Radio,
   Search,
   Send,
-  ShieldAlert,
   ShieldCheck,
   SkipBack,
   SkipForward,
@@ -38,7 +37,6 @@ import {
 } from '../../lib/squadPlanner';
 import { useCitadelStore } from '../../stores/useCitadelStore';
 import { SwarmLiveConsole } from '../../components/SwarmLiveConsole';
-import { TribunalArenaPanel } from './TribunalArenaPanel';
 
 const AGENT_PLAIN_PURPOSE: Record<string, string> = {
   glacier: 'Plans checks & coordinates verdict',
@@ -67,10 +65,10 @@ export const YetiSquadPanel: React.FC<{
   is3DOverlay?: boolean;
   initialTribunal?: boolean;
 }> = ({
-  onOpenTribunal,
-  onOpenChamber3D,
+  onOpenTribunal: _onOpenTribunal,
+  onOpenChamber3D: _onOpenChamber3D,
   is3DOverlay = false,
-  initialTribunal = false,
+  initialTribunal: _initialTribunal = false,
 }) => {
   const mode = useCitadelStore((s) => s.mode);
   const mission = useCitadelStore((s) => s.squadMission);
@@ -98,7 +96,7 @@ export const YetiSquadPanel: React.FC<{
   const [swarmPaste, setSwarmPaste] = React.useState('');
   const [query, setQuery] = React.useState(SQUAD_PRESETS[0]!.defaultQuery);
   const [targetId, setTargetId] = React.useState(SQUAD_PRESETS[0]!.sampleTarget);
-  const [tab, setTab] = React.useState<'board' | 'tribunal' | 'custom'>('board');
+  const [tab, setTab] = React.useState<'board' | 'custom'>('board');
   const [agentFilter, setAgentFilter] = React.useState<string>('all');
   const [busy, setBusy] = React.useState(false);
   const [chainNote, setChainNote] = React.useState<string>('Tamper-proof receipt ready');
@@ -389,14 +387,6 @@ export const YetiSquadPanel: React.FC<{
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onOpenTribunal?.()}
-            className="btn-secondary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
-            style={{ color: 'var(--warn)' }}
-          >
-            <ShieldAlert className="h-3.5 w-3.5" /> Exploit Time-Machine
-          </button>
           {mission && (
             <button
               type="button"
@@ -404,16 +394,6 @@ export const YetiSquadPanel: React.FC<{
               className="btn-secondary h-8 rounded-full px-3 text-[11px] font-medium"
             >
               Simulate Tamper
-            </button>
-          )}
-          {onOpenTribunal && (
-            <button
-              type="button"
-              onClick={onOpenTribunal}
-              className="btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[11px] font-medium"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--hearth-amber)' }} />
-              Open Policy Firewall
             </button>
           )}
         </div>
@@ -517,7 +497,7 @@ export const YetiSquadPanel: React.FC<{
           })}
         </div>
         <div className="flex items-center gap-3 text-[12px]">
-          {([['board', 'Feed'], ['tribunal', 'Red-Team'], ['custom', 'Ask']] as const).map(([k, lbl]) => (
+          {([['board', 'Feed'], ['custom', 'Ask']] as const).map(([k, lbl]) => (
             <button
               key={k}
               type="button"
@@ -654,8 +634,6 @@ export const YetiSquadPanel: React.FC<{
           </div>
         </div>
       )}
-
-      {tab === 'tribunal' && <TribunalArenaPanel />}
 
       {tab === 'custom' && (
         <div className="space-y-3 py-1">
@@ -812,30 +790,6 @@ export const YetiSquadPanel: React.FC<{
             </span>
           </button>
         )}
-
-        {/* Promote Yeti Tribunal directly (zero AI-slop Editorial View!) */}
-        <button
-          type="button"
-          onClick={() => {
-            if (onOpenTribunal) {
-              onOpenTribunal();
-            } else {
-              setTab('tribunal');
-              setDrawerOpen(true);
-            }
-          }}
-          className="pointer-events-auto absolute bottom-4 left-3 z-20 inline-flex h-9 items-center gap-1.5 border px-3 text-[11.5px] font-medium transition hover:brightness-110 sm:left-6 sm:px-3.5 sm:text-[12px] md:bottom-44 lg:bottom-28 xl:bottom-5"
-          style={{
-            background: 'rgba(7, 16, 29, 0.90)',
-            borderColor: 'rgba(229, 154, 60, 0.42)',
-            color: '#f2b461',
-            borderRadius: '3px',
-            backdropFilter: 'blur(8px)',
-          }}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Open Policy Firewall
-        </button>
 
         {/* Unified Sleek 3D Squad Bottom Command Dock */}
         <div
@@ -1009,37 +963,6 @@ export const YetiSquadPanel: React.FC<{
             {renderEditorialContent(true)}
           </aside>
         )}
-      </div>
-    );
-  }
-
-  /* Mode B: Theme-True Pre-Sign Check Simulator (`/tribunal`) — .fjord-band stripped */
-  if (initialTribunal) {
-    return (
-      <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-6 px-5 py-7 sm:px-8 sm:py-9">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
-          <div className="space-y-1.5">
-            <p className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
-              Local Replay · No Funds Risked · /tribunal
-            </p>
-            <h1 className="font-editorial text-[clamp(2.1rem,3.6vw,3.1rem)] leading-[1.02]" style={{ color: 'var(--text-primary)' }}>
-              Pre-Sign Check Simulator
-            </h1>
-            <p className="max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Test how Glacier&apos;s pre-sign rules react to spoofed recipients, bad slippage, and past Sui exploits before anything reaches your wallet.
-            </p>
-          </div>
-          {onOpenChamber3D && (
-            <button
-              type="button"
-              onClick={onOpenChamber3D}
-              className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12px]"
-            >
-              <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Open Squad Room
-            </button>
-          )}
-        </header>
-        <TribunalArenaPanel />
       </div>
     );
   }

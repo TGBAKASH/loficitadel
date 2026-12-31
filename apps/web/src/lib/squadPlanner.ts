@@ -724,8 +724,8 @@ export function runLocalSquadMission(params: {
     dagSha256: blobSeed,
     walrusBlobId,
     recommendedAction: {
-      label: 'Open Policy Firewall',
-      district: 'squad',
+      label: 'Open Token Checker',
+      district: 'shield',
       kind: 'open_trials',
     },
     source: 'deterministic_local',

@@ -3,6 +3,8 @@ import {
   Activity,
   Box,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   KeyRound,
@@ -164,6 +166,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [directPoolsBusy, setDirectPoolsBusy] = React.useState(false);
   const [edgeVerdict, setEdgeVerdict] = React.useState<ForensicsEdgeVerdict | null>(null);
   const [topCustodyProbe, setTopCustodyProbe] = React.useState<HolderCustodyProbeResult | null>(null);
+  const [showTechDetails, setShowTechDetails] = React.useState(false);
   const [vmDryRun, setVmDryRun] = React.useState<{
     status: 'IDLE' | 'RUNNING' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
     note: string;
@@ -349,6 +352,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setDirectPoolsBusy(false);
       setEdgeVerdict(null);
       setTopCustodyProbe(null);
+      setShowTechDetails(false);
       setVmDryRun({ status: 'IDLE', note: '' });
       setShareCardKind(null);
       setWalletHoldings([]);
@@ -675,6 +679,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   React.useEffect(() => {
     if (!result || result.kind !== 'coin' || !holderReport?.live) {
       setTopCustodyProbe(null);
+      setShowTechDetails(false);
       return;
     }
     const hasExactSupply = holderReport.supplyBasis === 'total_supply';
@@ -686,6 +691,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       : 0;
     if (!topNonPool?.address || !hasExactSupply || share < 10) {
       setTopCustodyProbe(null);
+      setShowTechDetails(false);
       return;
     }
     let active = true;
@@ -1216,187 +1222,272 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         );
       })()}
 
-      {/* Edge Server Categorical Verdict + Pool Integrity Rules 8–9 + Custody Probe + Published Release Timeline */}
+      {/* Calm Plain-English Summary + Collapsible Technical Details & Proof (zero repetitive jargon walls!) */}
       {result?.kind === 'coin' && (() => {
         const tokenomicsRef = lookupPublishedTokenomics(result.report.coinType);
-        const advisories = edgeVerdict?.advisories ?? [];
-        if (!edgeVerdict && vmDryRun.status === 'IDLE' && integrityFlags.length === 0 && !topCustodyProbe && !tokenomicsRef) {
-          return null;
+        const realRiskFlags = Array.from(new Set([...(edgeVerdict?.flags ?? []), ...integrityFlags]));
+        const hasEnoughData = Boolean(
+          edgeVerdict ||
+          vmDryRun.status !== 'IDLE' ||
+          realRiskFlags.length > 0 ||
+          topCustodyProbe ||
+          tokenomicsRef ||
+          enrichedHolderReport?.live,
+        );
+        if (!hasEnoughData) return null;
+
+        // Build one plain-English ownership breakdown line dynamically for ANY Sui coin
+        const sb = enrichedHolderReport?.live ? enrichedHolderReport.supplyBreakdown : null;
+        const isTotal = sb?.denominatorBasis === 'total_supply';
+        const holderParts: string[] = [];
+        if (sb && isTotal) {
+          const catShare = (cat: SupplyCategory) => sb.categories.find((c) => c.category === cat);
+          const cex = catShare('CEX_CUSTODY');
+          const lp = catShare('DEX_LIQUIDITY_POOL');
+          const tr = catShare('PROTOCOL_TREASURY');
+          const lk = catShare('LOCKED_VESTING_CONTRACT');
+          const dep = catShare('DEPLOYER_CREATOR');
+          const team = catShare('TEAM_INSIDER');
+          const unk = catShare('UNKNOWN_UNVERIFIED');
+          const fmt1 = (n: number) => (n > 0 && n < 0.1 ? '<0.1%' : `${n.toFixed(1)}%`);
+
+          if (cex && (cex.shareOfTotalSupplyPct ?? 0) >= 0.5) {
+            const names = Array.from(
+              new Set(
+                (enrichedHolderReport?.holders ?? [])
+                  .filter((h) => h.primaryCategory === 'CEX_CUSTODY' && h.exchangeName)
+                  .map((h) => h.exchangeName!),
+              ),
+            ).slice(0, 3);
+            holderParts.push(`${fmt1(cex.shareOfTotalSupplyPct!)} on exchanges${names.length ? ` (${names.join(', ')})` : ''}`);
+          }
+          if (lp && (lp.shareOfTotalSupplyPct ?? 0) >= 0.5) {
+            holderParts.push(`${fmt1(lp.shareOfTotalSupplyPct!)} in DEX pools`);
+          }
+          if (tr && (tr.shareOfTotalSupplyPct ?? 0) >= 0.5) {
+            holderParts.push(`${fmt1(tr.shareOfTotalSupplyPct!)} in treasury`);
+          }
+          if (lk && (lk.shareOfTotalSupplyPct ?? 0) >= 0.5) {
+            holderParts.push(`${fmt1(lk.shareOfTotalSupplyPct!)} verified locked`);
+          }
+          const insiderPct = (dep?.shareOfTotalSupplyPct ?? 0) + (team?.shareOfTotalSupplyPct ?? 0);
+          if (insiderPct >= 0.5) {
+            holderParts.push(`${fmt1(insiderPct)} creator/team`);
+          }
+          if (unk && (unk.shareOfTotalSupplyPct ?? 0) >= 0.5) {
+            const unkList = (enrichedHolderReport?.holders ?? []).filter(
+              (h) => (h.primaryCategory ?? 'UNKNOWN_UNVERIFIED') === 'UNKNOWN_UNVERIFIED',
+            );
+            const topUnkPct = unkList[0]?.shareOfTotalSupplyPctOrNull ?? unkList[0]?.shareOfTotalSupplyPct ?? 0;
+            if (topUnkPct >= 10 && unkList.length > 1) {
+              const restPct = Math.max(0, (unk.shareOfTotalSupplyPct ?? 0) - topUnkPct);
+              holderParts.push(
+                `${fmt1(topUnkPct)} in one unlabelled wallet (no public name)${restPct >= 0.5 ? `, ${fmt1(restPct)} in ${unkList.length - 1} other unlabelled wallets` : ''}`,
+              );
+            } else {
+              holderParts.push(
+                `${fmt1(unk.shareOfTotalSupplyPct!)} unlabelled (${unkList.length} wallet${unkList.length === 1 ? '' : 's'})`,
+              );
+            }
+          }
+          if (sb.coverageOfTotalSupplyPct !== null && sb.coverageOfTotalSupplyPct < 99.5) {
+            const rem = Math.max(0, 100 - sb.coverageOfTotalSupplyPct);
+            const totalWallets = enrichedHolderReport?.indexedHolderCount;
+            holderParts.push(
+              `${fmt1(rem)} in smaller wallets${totalWallets && totalWallets > 100 ? ` (~${Math.max(1, Math.round((totalWallets - 50) / 1000))}k+ outside top 50)` : ' outside top 50'}`,
+            );
+          }
         }
+
+        const verdictLabel =
+          edgeVerdict?.category === 'HIGH_RISK'
+            ? 'High risk'
+            : edgeVerdict?.category === 'CAUTION'
+              ? 'Review carefully'
+              : edgeVerdict
+                ? 'Looks tradeable'
+                : null;
+        const verdictStyle =
+          edgeVerdict?.category === 'HIGH_RISK'
+            ? { bg: 'var(--danger-bg)', fg: 'var(--danger)' }
+            : edgeVerdict?.category === 'CAUTION'
+              ? { bg: 'var(--warn-bg)', fg: 'var(--warn)' }
+              : { bg: 'var(--ok-bg)', fg: 'var(--ok)' };
+        const hasTechDetails = Boolean(
+          (edgeVerdict?.warnings?.length ?? 0) > 0 ||
+          topCustodyProbe ||
+          tokenomicsRef ||
+          (edgeVerdict?.advisories?.length ?? 0) > 0,
+        );
+
         return (
         <div
-          className="space-y-2 rounded-lg px-3.5 py-2.5 text-[11px]"
+          className="space-y-2 rounded-lg px-3.5 py-2.5 text-[11.5px]"
           style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
         >
-          {edgeVerdict && (
+          {/* Compact 1-line status bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
-                style={{
-                  background:
-                    edgeVerdict.category === 'HIGH_RISK'
-                      ? 'var(--danger-bg)'
-                      : edgeVerdict.category === 'CAUTION'
-                        ? 'var(--warn-bg)'
-                        : 'var(--ok-bg)',
-                  color:
-                    edgeVerdict.category === 'HIGH_RISK'
-                      ? 'var(--danger)'
-                      : edgeVerdict.category === 'CAUTION'
-                        ? 'var(--warn)'
-                        : 'var(--ok)',
-                }}
-              >
-                EDGE VERDICT: {edgeVerdict.category}
-              </span>
-              <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Confidence: {edgeVerdict.confidenceLabel}
-              </span>
-              {edgeVerdict.attributionStatus === 'INSUFFICIENT_ATTRIBUTION' && (
+              {verdictLabel && (
                 <span
-                  className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
-                  style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn)', color: 'var(--warn)' }}
+                  className="rounded px-2 py-0.5 text-[10px] font-semibold"
+                  style={{ background: verdictStyle.bg, color: verdictStyle.fg }}
                 >
-                  UNKNOWN / INSUFFICIENT ATTRIBUTION
+                  {verdictLabel}
                 </span>
               )}
-              <span style={{ color: 'var(--text-secondary)' }}>{edgeVerdict.note}</span>
-            </div>
-          )}
-          {edgeVerdict?.warnings && edgeVerdict.warnings.length > 0 && (
-            <div className="space-y-1.5 border-t pt-1.5" style={{ borderColor: 'var(--line)' }}>
-              {edgeVerdict.warnings
-                .filter((w) => w.severity !== 'info' || w.code === 'CEX_CUSTODY_NOTE' || w.code === 'LOCKED_SUPPLY_NOTE' || w.code === 'LP_CONTROL_REVIEW' || w.code === 'TREASURY_AUTHORITY_REVIEW' || w.code === 'BRIDGE_STAKING_NOTE' || w.code === 'PARTIAL_SUPPLY_COVERAGE' || w.code === 'TWO_SIDED_ARB_BOT_FLOW')
-                .slice(0, 8)
-                .map((w) => (
-                  <div
-                    key={w.code}
-                    className="rounded-md p-2 text-[10px]"
-                    style={{
-                      background: w.severity === 'high' ? 'var(--danger-bg)' : w.severity === 'medium' ? 'var(--warn-bg)' : 'var(--surface)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className="rounded px-1 py-0.5 text-[8.5px] font-semibold uppercase"
-                        style={{
-                          background: 'var(--surface-inset)',
-                          color: w.severity === 'high' ? 'var(--danger)' : w.severity === 'medium' ? 'var(--warn)' : 'var(--accent)',
-                        }}
-                      >
-                        {w.severity}
-                      </span>
-                      <strong style={{ color: 'var(--text-primary)' }}>{w.whatWasDetected}</strong>
-                    </div>
-                    <p className="mt-0.5">
-                      <strong>Category:</strong> {w.classification}
-                      {w.supplyPct !== null ? ` · ${w.supplyPct.toFixed(2)}% ${w.supplyBasis === 'total_supply' ? 'of total supply' : 'of sample'}` : ''}
-                      {w.addresses.length > 0 ? ` · Addr: ${w.addresses.slice(0, 2).map((a) => `${a.slice(0, 6)}…${a.slice(-4)}`).join(', ')}${w.addresses.length > 2 ? ` (+${w.addresses.length - 2})` : ''}` : ''}
-                    </p>
-                    <p className="mt-0.5">
-                      <strong>Evidence:</strong> {w.supportingEvidence} · <strong>Unknown:</strong> {w.whatRemainsUnknown}
-                    </p>
-                    <p className="mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      <strong>Risk impact:</strong> {w.riskImpact}
-                    </p>
-                  </div>
-                ))}
-            </div>
-          )}
-          {(() => {
-            const mergedFlags = Array.from(new Set([...(edgeVerdict?.flags ?? []), ...integrityFlags]));
-            if (mergedFlags.length === 0) return null;
-            return (
-              <ul className="w-full list-disc space-y-0.5 pl-4 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
-                {mergedFlags.map((f) => (
-                  <li key={f}>{f}</li>
-                ))}
-              </ul>
-            );
-          })()}
-          {advisories.length > 0 && (
-            <div className="space-y-0.5 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
-              <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]">Informational Context (Not a Risk Flag)</span>
-              <ul className="w-full list-disc space-y-0.5 pl-4">
-                {advisories.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {topCustodyProbe && (
-            <div className="space-y-0.5 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
-                  Top Holder On-Chain Custody Check
+              {poolTape?.live && poolTape.tradesLive && poolTape.flowVerdict === 'BOT_HEAVY' && (
+                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Active trading bots ({poolTape.uniqueWallets} wallets) — normal for liquid coins.
                 </span>
+              )}
+              {sb && !isTotal && (
+                <span className="text-[11px]" style={{ color: 'var(--warn)' }}>
+                  Total supply unavailable — percentages show top-50 sample only.
+                </span>
+              )}
+              {vmDryRun.status !== 'IDLE' && (
                 <span
-                  className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                  className="tabular-mono text-[10.5px] font-medium"
                   style={{
-                    background: topCustodyProbe.isMoveObject || topCustodyProbe.sigScheme === 'MULTISIG' ? 'var(--ok-bg)' : 'var(--surface-panel)',
-                    color: topCustodyProbe.isMoveObject || topCustodyProbe.sigScheme === 'MULTISIG' ? 'var(--ok)' : 'var(--text-secondary)',
-                    border: '1px solid var(--line)',
+                    color:
+                      vmDryRun.status === 'VALIDATOR_DRYRUN_PASS'
+                        ? 'var(--ok)'
+                        : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED'
+                          ? 'var(--danger)'
+                          : 'var(--accent)',
                   }}
                 >
-                  {topCustodyProbe.isMoveObject ? 'MOVE CONTRACT' : topCustodyProbe.sigScheme}
+                  {vmDryRun.status === 'VALIDATOR_DRYRUN_PASS' ? '✓ Dry-run passed' : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ? '✗ Dry-run blocked' : 'Simulating…'}
                 </span>
-                <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  {topCustodyProbe.address.slice(0, 8)}…{topCustodyProbe.address.slice(-6)}
-                </span>
-              </div>
-              <p className="leading-snug">{topCustodyProbe.profileNote}</p>
+              )}
             </div>
-          )}
-          {tokenomicsRef && (
-            <div className="space-y-1 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
-                    Published Release Schedule · {tokenomicsRef.protocolName}
-                  </span>
-                  <span className="tabular-mono rounded px-1.5 py-0.5 text-[9px]" style={{ background: 'var(--surface-panel)', border: '1px solid var(--line)', color: 'var(--text-muted)' }}>
-                    {tokenomicsRef.maxSupplyLabel} · {tokenomicsRef.releaseHorizon}
-                  </span>
-                </div>
-                <a
-                  href={tokenomicsRef.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tabular-mono inline-flex items-center gap-1 text-[10px] hover:underline"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  {tokenomicsRef.sourceLabel} <ExternalLink className="h-2.5 w-2.5" />
-                </a>
-              </div>
-              <p className="leading-snug">{tokenomicsRef.summary}</p>
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                {tokenomicsRef.allocations.slice(0, 4).map((al) => (
-                  <span key={al.category}>
-                    <strong style={{ color: 'var(--text-secondary)' }}>{al.category} {al.sharePct}%</strong> ({al.schedule})
-                  </span>
-                ))}
-              </div>
-              <p className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
-                Basis: {tokenomicsRef.basis} — published schedule reference, not an on-chain Move lock proof.
-              </p>
-            </div>
-          )}
-          {vmDryRun.status !== 'IDLE' && (
-            <p
-              className="tabular-mono text-[10.5px]"
-              style={{
-                color:
-                  vmDryRun.status === 'VALIDATOR_DRYRUN_PASS'
-                    ? 'var(--ok)'
-                    : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED'
-                      ? 'var(--danger)'
-                      : 'var(--accent)',
-              }}
-            >
-              [{vmDryRun.status}] {vmDryRun.note}
+            {hasTechDetails && (
+              <button
+                type="button"
+                onClick={() => setShowTechDetails((v) => !v)}
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium transition hover:opacity-80"
+                style={{ color: 'var(--accent)' }}
+              >
+                {showTechDetails ? 'Hide technical details' : 'Technical details & proof'}
+                {showTechDetails ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              </button>
+            )}
+          </div>
+
+          {/* Plain-English Who Holds It line (works for EVERY Sui coin!) */}
+          {holderParts.length > 0 && (
+            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <strong style={{ color: 'var(--text-primary)' }}>Who holds it:</strong>{' '}
+              {holderParts.join(' · ')}.
+              {tokenomicsRef && (
+                <>
+                  {' '}
+                  <a
+                    href={tokenomicsRef.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 font-medium hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    {tokenomicsRef.protocolName} release schedule <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                </>
+              )}
             </p>
+          )}
+
+          {/* Real Risk Flags only (never hidden!) */}
+          {realRiskFlags.length > 0 && (
+            <ul className="w-full list-disc space-y-0.5 pl-4 text-[11px]" style={{ color: 'var(--warn)' }}>
+              {realRiskFlags.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          )}
+
+          {/* Collapsed by default: all raw warnings, addresses, ED25519 check, schedule & caveats */}
+          {showTechDetails && (
+            <div className="space-y-2 border-t pt-2.5 text-[10.5px]" style={{ borderColor: 'var(--line)' }}>
+              {edgeVerdict?.note && (
+                <p style={{ color: 'var(--text-secondary)' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>Check basis:</strong> {edgeVerdict.note}
+                </p>
+              )}
+              {edgeVerdict?.warnings && edgeVerdict.warnings.length > 0 && (
+                <div className="space-y-1.5">
+                  {edgeVerdict.warnings.slice(0, 8).map((w) => (
+                    <div
+                      key={w.code}
+                      className="rounded-md p-2 text-[10px]"
+                      style={{
+                        background: w.severity === 'high' ? 'var(--danger-bg)' : w.severity === 'medium' ? 'var(--warn-bg)' : 'var(--surface)',
+                        border: '1px solid var(--line)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="rounded px-1 py-0.5 text-[8.5px] font-semibold uppercase"
+                          style={{
+                            background: 'var(--surface-inset)',
+                            color: w.severity === 'high' ? 'var(--danger)' : w.severity === 'medium' ? 'var(--warn)' : 'var(--accent)',
+                          }}
+                        >
+                          {w.severity}
+                        </span>
+                        <strong style={{ color: 'var(--text-primary)' }}>{w.whatWasDetected}</strong>
+                      </div>
+                      {w.addresses.length > 0 && (
+                        <p className="mt-0.5 tabular-mono">
+                          Addresses: {w.addresses.slice(0, 4).map((a) => `${a.slice(0, 6)}…${a.slice(-4)}`).join(', ')}
+                          {w.addresses.length > 4 ? ` (+${w.addresses.length - 4})` : ''}
+                        </p>
+                      )}
+                      <p className="mt-0.5">
+                        <strong>Evidence:</strong> {w.supportingEvidence} · <strong>Unknown:</strong> {w.whatRemainsUnknown}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {topCustodyProbe && (
+                <p className="leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>Largest holder custody check ({topCustodyProbe.address.slice(0, 8)}…{topCustodyProbe.address.slice(-6)}):</strong>{' '}
+                  {topCustodyProbe.isMoveObject ? 'Move contract' : topCustodyProbe.sigScheme} — {topCustodyProbe.profileNote}
+                </p>
+              )}
+              {tokenomicsRef && (
+                <div className="space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong style={{ color: 'var(--text-primary)' }}>
+                      Published Release Schedule · {tokenomicsRef.protocolName} ({tokenomicsRef.maxSupplyLabel}, {tokenomicsRef.releaseHorizon})
+                    </strong>
+                    <a
+                      href={tokenomicsRef.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {tokenomicsRef.sourceLabel} <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <p>{tokenomicsRef.summary}</p>
+                  <p style={{ color: 'var(--text-muted)' }}>
+                    {tokenomicsRef.allocations.slice(0, 4).map((al) => `${al.category} ${al.sharePct}% (${al.schedule})`).join(' · ')}
+                  </p>
+                  <p className="text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Published reference only — not an on-chain Move lock proof.
+                  </p>
+                </div>
+              )}
+              {vmDryRun.status !== 'IDLE' && (
+                <p className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {vmDryRun.note}
+                </p>
+              )}
+            </div>
           )}
         </div>
         );

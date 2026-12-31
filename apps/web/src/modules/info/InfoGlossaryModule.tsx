@@ -156,8 +156,8 @@ const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   {
     term: 'SIMULATED_RED_TEAM',
     category: 'Status Labels',
-    plain: 'Synthetic attack mutations run locally to verify Glacier’s pre-sign firewall blocks bad transactions.',
-    example: 'The 15 checks on /tribunal carry SIMULATED_RED_TEAM — they are rule tests, not real on-chain exploits.',
+    plain: 'Local rule tests verifying Glacier blocks bad transactions without risking real funds.',
+    example: 'Automated policy tests carry SIMULATED_RED_TEAM so they are never confused with real on-chain exploits.',
   },
   {
     term: 'DEFERRED_AUDIT_MULTISIG',

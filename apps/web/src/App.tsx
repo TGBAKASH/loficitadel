@@ -537,7 +537,6 @@ export const App: React.FC = () => {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
-      if (e.key === '9') { setSquadSubTab('tribunal'); setSurfaceMode('terminal'); pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' }); setDistrict('squad'); return; }
       const navMatch = NAV_ITEMS.find((n) => n.shortcut === e.key);
       if (navMatch) { pushAppRoute({ district: navMatch.id }); setDistrict(navMatch.id); return; }
       if (lower === 'h') setCinemaMode(!cinemaMode);
@@ -562,7 +561,6 @@ export const App: React.FC = () => {
         district: item.id,
         action: () => selectDistrict(item.id),
       })),
-      { id: 'nav-tribunal', label: 'Policy Firewall & Exploit Check', category: 'Agents', district: 'squad', action: () => selectDistrict('squad', undefined, 'tribunal') },
       { id: 'nav-incinerator', label: 'Sui Rent Reclaimer', category: 'Security', district: 'shield', action: () => { setShieldTab('cleaner'); selectDistrict('shield', 'cleaner'); } },
       { id: 'nav-firewall', label: 'Pre-Sign Tx Firewall', category: 'Security', district: 'shield', action: () => { setShieldTab('firewall'); selectDistrict('shield'); } },
       { id: 'cmd-theme', label: effectiveTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode', category: 'Appearance', action: toggleTheme },
@@ -575,7 +573,6 @@ export const App: React.FC = () => {
   const selectDistrict = (
     id: CitadelDistrictId,
     shieldTabOverride?: 'deep' | 'cleaner' | 'firewall',
-    squadSubOverride?: 'chamber' | 'tribunal',
   ) => {
     // Snapshot Home's sky darkness synchronously before district switches (prevents any 1-frame flash)
     if (district === 'sanctuary' && (id === 'shield' || id === 'deepbook')) {
@@ -588,11 +585,10 @@ export const App: React.FC = () => {
     }
     setDistrict(id);
     if (id === 'squad') {
-      const sub = squadSubOverride ?? 'chamber';
-      setSquadSubTab(sub);
-      setSurfaceMode(sub === 'tribunal' ? 'terminal' : 'stage');
+      setSquadSubTab('chamber');
+      setSurfaceMode('stage');
       setMobileMenuOpen(false);
-      pushAppRoute({ district: 'squad', squadSubTab: sub });
+      pushAppRoute({ district: 'squad', squadSubTab: 'chamber' });
       return;
     }
     setSurfaceMode('terminal');
@@ -905,34 +901,6 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Contextual Sub-Nav when inside Squad / Policy Firewall */}
-      {!cinemaMode && district === 'squad' && (
-        <div className="glacier-header relative z-30 flex h-10 shrink-0 items-center justify-start gap-7 px-4 sm:px-6 lg:px-10">
-          <button
-            type="button"
-            onClick={() => selectDistrict('squad', undefined, 'chamber')}
-            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
-            style={{
-              color: squadSubTab === 'chamber' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: squadSubTab === 'chamber' ? 'var(--hearth-amber)' : 'transparent',
-            }}
-          >
-            <Radio className="h-3.5 w-3.5" /> Debate Room
-          </button>
-          <button
-            type="button"
-            onClick={() => selectDistrict('squad', undefined, 'tribunal')}
-            className="flex h-full items-center gap-1.5 border-b text-[12px] font-medium transition-colors"
-            style={{
-              color: squadSubTab === 'tribunal' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              borderBottomColor: squadSubTab === 'tribunal' ? 'var(--hearth-amber)' : 'transparent',
-            }}
-          >
-            <Shield className="h-3.5 w-3.5" /> Policy Firewall
-          </button>
-        </div>
-      )}
-
       {/* Scroll-progress hairline bar driven by --sy */}
       {!cinemaMode && (
         <div className="relative h-[2px] w-full shrink-0 overflow-hidden" style={{ background: 'transparent' }} aria-hidden="true">
@@ -1013,10 +981,7 @@ export const App: React.FC = () => {
               !cinemaMode && (
                 <div key="surface-squad-3d" className="glass-scope mode-stage-enter pointer-events-none absolute inset-0 z-20 overflow-hidden">
                   <React.Suspense fallback={<PanelFallback />}>
-                    <YetiSquadPanel
-                      is3DOverlay
-                      onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
-                    />
+                    <YetiSquadPanel is3DOverlay />
                   </React.Suspense>
                 </div>
               )
@@ -1070,17 +1035,12 @@ export const App: React.FC = () => {
                 <RouteErrorBoundary resetKey={`${district}-${squadSubTab}`}>
                   <React.Suspense fallback={<PanelFallback />}>
                     {district === 'sanctuary' ? (
-                      <SanctuaryOverview
-                        onOpen3D={() => switchSurfaceMode('stage')}
-                        onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
-                      />
+                      <SanctuaryOverview onOpen3D={() => switchSurfaceMode('stage')} />
                     ) : (
                       <div className="glass-scope px-3 py-5 sm:px-8 sm:py-9 lg:px-12">
                         {district === 'squad' && (
                           <YetiSquadPanel
-                            initialTribunal={squadSubTab === 'tribunal'}
-                            onOpenTribunal={() => selectDistrict('squad', undefined, 'tribunal')}
-                            onOpenChamber3D={() => selectDistrict('squad', undefined, 'chamber')}
+                            onOpenChamber3D={() => selectDistrict('squad')}
                           />
                         )}
                         {district === 'walrus' && <div className="mx-auto max-w-[1160px]"><WalrusArchivePanel /></div>}
