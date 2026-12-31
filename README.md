@@ -74,7 +74,7 @@ Get-ChildItem move/experimental -Directory | ForEach-Object { sui move test --pa
 | Check | Result |
 | :--- | :--- |
 | `npm run build:packages` / `build:web` | **PASS** (`0` TS errors, `forensics.worker=18.7 KB`) |
-| `npx vitest run` | **PASS** (`48 passed | 1 skipped (49)` files, `343 passed | 17 skipped (360)` tests; live suites gated on `RUN_LIVE_TESTS=1` / `RUN_MAINNET_TESTS=1`) |
+| `npx vitest run` | **PASS** (`48 passed | 1 skipped (49)` files, `346 passed | 17 skipped (363)` tests; live suites gated on `RUN_LIVE_TESTS=1` / `RUN_MAINNET_TESTS=1`) |
 | `sui move test` (`move/glacier_guard`) | **PASS** (`74/74` tests — `DEFERRED_AUDIT_MULTISIG`) |
 | `sui move test` (`move/experimental/*`, 9 quarantined pkgs) | **PASS** (`50/50` tests — `QUARANTINED_PROTOTYPE`) |
 | `python -m pytest -q` (`services/ai-orchestrator`) | **PASS** (`25 passed, 1 warning`) |
@@ -82,7 +82,7 @@ Get-ChildItem move/experimental -Directory | ForEach-Object { sui move test --pa
 | `verify:shaders` / `verify:zero-rule-leak` / `no-fake-fallbacks` | **PASS** (`16/16` shaders, `576` dist files / `0` leaks, `10/10` rules) |
 | `npm audit --omit=dev --audit-level=high` | **PASS** (`0 vulnerabilities`) |
 | Blender `.glb` assets in `apps/web/public/models/` | `63` `.glb` files |
-| Live Worker cross-check (`docs/evidence/cross_check_report.json`) | **PASS** (`26/26` on `fea23c2`) |
+| Live Worker cross-check (`docs/evidence/cross_check_report.json`) | **PASS** (`26/26` on `a162b7c`) |
 
 ## Documentation
 - [HANDOFF.md](HANDOFF.md)
