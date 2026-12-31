@@ -1,27 +1,26 @@
 {
   "schema": "glacier-cross-check-report/v1",
   "targetUrl": "https://loficitadel.tgbakash64.workers.dev",
-  "checkedAtIso": "2026-12-31T05:54:04.648Z",
-  "totalWallMs": 10186,
+  "checkedAtIso": "2026-12-31T06:11:24.574Z",
+  "totalWallMs": 10308,
   "latencySummaryMs": {
-    "p50": 1587,
-    "p95": 4333,
-    "max": 5177
+    "p50": 1047,
+    "p95": 4768,
+    "max": 5356
   },
   "counts": {
-    "PASS": 25,
-    "WARN": 1
+    "PASS": 26
   },
   "checks": [
     {
       "id": "cetus.usdc_sui_vs_gql",
       "domain": "clmm_yield",
       "status": "PASS",
-      "latencyMs": 1379,
-      "summary": "sqrt_price spotApi=1.7586 vs gql=1.7586 (Δ 0%)",
+      "latencyMs": 796,
+      "summary": "sqrt_price spotApi=1.7553 vs gql=1.7553 (Δ 0%)",
       "evidence": {
-        "spotApi": 1.7586118591752513,
-        "spotGql": 1.7586118591752513,
+        "spotApi": 1.755339479076774,
+        "spotGql": 1.755339479076774,
         "spotDeltaPct": 0,
         "rawSkewedApiPrice": "1.3684576682241583"
       }
@@ -30,11 +29,11 @@
       "id": "deepbook.summary_parity",
       "domain": "deepbook",
       "status": "PASS",
-      "latencyMs": 4225,
-      "summary": "SUI_USDC Worker=0.56948 vs Direct=0.56948 (Δ 0%)",
+      "latencyMs": 1628,
+      "summary": "SUI_USDC Worker=0.56959 vs Direct=0.56959 (Δ 0%)",
       "evidence": {
-        "wSui": 0.56948,
-        "dSui": 0.56948,
+        "wSui": 0.56959,
+        "dSui": 0.56959,
         "deltaPct": 0
       }
     },
@@ -42,12 +41,12 @@
       "id": "edge.market_prices_parity",
       "domain": "prices",
       "status": "PASS",
-      "latencyMs": 4229,
-      "summary": "Edge SUI=$0.5692959059999999 vs Coinbase=$0.5694 (Δ 0.018%, stale=false)",
+      "latencyMs": 3311,
+      "summary": "Edge SUI=$0.569290207 vs Coinbase=$0.5692 (Δ 0.016%, stale=false)",
       "evidence": {
-        "edgeSui": 0.5692959059999999,
-        "cbPx": 0.5694,
-        "deltaPct": 0.018,
+        "edgeSui": 0.569290207,
+        "cbPx": 0.5692,
+        "deltaPct": 0.016,
         "disagreements": []
       }
     },
@@ -55,7 +54,7 @@
       "id": "edge.ptb_dryrun_live",
       "domain": "security",
       "status": "PASS",
-      "latencyMs": 2044,
+      "latencyMs": 1047,
       "summary": "status=success, bcs=true, netGas=1088000 MIST",
       "evidence": {}
     },
@@ -63,7 +62,7 @@
       "id": "enclave.rust_unit_tests",
       "domain": "security",
       "status": "PASS",
-      "latencyMs": 804,
+      "latencyMs": 4768,
       "summary": "4 Rust enclave prototype unit test(s) passed",
       "evidence": {}
     },
@@ -71,7 +70,7 @@
       "id": "gql.coin_metadata_batching",
       "domain": "onchain_metadata",
       "status": "PASS",
-      "latencyMs": 2129,
+      "latencyMs": 630,
       "summary": "withSupply(n=5) nulls=0, lite(n=10) nulls=0",
       "evidence": {
         "errs5": 0,
@@ -82,7 +81,7 @@
       "id": "holders.tide_lofi_vs_gql",
       "domain": "holders",
       "status": "PASS",
-      "latencyMs": 4074,
+      "latencyMs": 1694,
       "summary": "items=10, maxTop3Drift=0%",
       "evidence": {
         "holderCount": 23262,
@@ -97,7 +96,7 @@
       "id": "infra.treasury_testnet_walrus",
       "domain": "infra",
       "status": "PASS",
-      "latencyMs": 1505,
+      "latencyMs": 1555,
       "summary": "Treasury=2830.62 SUI, Testnet=3/3 live, Walrus relay=200, aggs=4/5",
       "evidence": {
         "treasurySui": 2830.619848663,
@@ -110,35 +109,35 @@
       "id": "lending.navi_vs_llama",
       "domain": "lending",
       "status": "PASS",
-      "latencyMs": 2654,
-      "summary": "NAVI accrued net=$52.03M (borrow $33.47M) vs Llama=$59.47M (Δ 12.512%)",
+      "latencyMs": 1338,
+      "summary": "NAVI accrued net=$52.08M (borrow $33.53M) vs Llama=$59.47M (Δ 12.432%)",
       "evidence": {
-        "naviSupplyUsd": 85502936.59923685,
-        "naviBorrowUsd": 33471839.22831674,
-        "naviNetUsd": 52031097.37092011,
+        "naviSupplyUsd": 85608089.08584914,
+        "naviBorrowUsd": 33529599.00879129,
+        "naviNetUsd": 52078490.077057846,
         "llamaNaviNet": 59472260.39864,
-        "deltaPct": 12.512
+        "deltaPct": 12.432
       }
     },
     {
       "id": "lending.scallop_status",
       "domain": "lending",
       "status": "PASS",
-      "latencyMs": 3601,
-      "summary": "33 pools via sui_graphql_onchain; TVL=$5.22M vs Llama=$5.38M (Δ 2.912%), borrow Δ 0.122%",
+      "latencyMs": 3593,
+      "summary": "33 pools via sui_graphql_onchain; TVL=$5.22M vs Llama=$5.38M (Δ 2.922%), borrow Δ 0.118%",
       "evidence": {
         "workerStatus": 200,
         "source": "sui_graphql_onchain",
         "poolCount": 33,
-        "tvlDeltaPct": 2.912,
-        "borrowDeltaPct": 0.122
+        "tvlDeltaPct": 2.922,
+        "borrowDeltaPct": 0.118
       }
     },
     {
       "id": "lending.suilend_vs_llama",
       "domain": "lending",
       "status": "PASS",
-      "latencyMs": 2647,
+      "latencyMs": 522,
       "summary": "Suilend Worker=$90.04M vs Llama=$90.04M, pkgLive=true",
       "evidence": {
         "slTvl": 90040983.14009,
@@ -150,7 +149,7 @@
       "id": "lending.tvl_cliffs_live",
       "domain": "lending",
       "status": "PASS",
-      "latencyMs": 5177,
+      "latencyMs": 2685,
       "summary": "0 active cliff alert(s) returned (HTTP 200)",
       "evidence": {}
     },
@@ -158,11 +157,11 @@
       "id": "perps.aftermath_vs_coinbase",
       "domain": "perps",
       "status": "PASS",
-      "latencyMs": 398,
-      "summary": "88 markets, SUI index Δ 0.114%, fundingFreqs={\"3600000n\":88}",
+      "latencyMs": 3301,
+      "summary": "88 markets, SUI index Δ 0.133%, fundingFreqs={\"3600000n\":88}",
       "evidence": {
         "marketCount": 88,
-        "perpDeltaPct": 0.114,
+        "perpDeltaPct": 0.133,
         "fundingFrequencies": {
           "3600000n": 88
         }
@@ -172,7 +171,7 @@
       "id": "proofs.mainnet_registry_onchain",
       "domain": "proofs",
       "status": "PASS",
-      "latencyMs": 846,
+      "latencyMs": 682,
       "summary": "2 verified on-chain, 0 pending, 1 deferred (audit+multisig)",
       "evidence": {}
     },
@@ -180,7 +179,7 @@
       "id": "registry.mainnet_package_ids",
       "domain": "onchain_registry",
       "status": "PASS",
-      "latencyMs": 1587,
+      "latencyMs": 819,
       "summary": "35/35 protocolRegistry IDs live on Mainnet",
       "evidence": {
         "totalChecked": 35,
@@ -190,9 +189,9 @@
     {
       "id": "security.blocklist_and_urls",
       "domain": "security",
-      "status": "WARN",
-      "latencyMs": 4333,
-      "summary": "blocklist HTTP 200, official=429, suspect=429",
+      "status": "PASS",
+      "latencyMs": 4435,
+      "summary": "blocklist HTTP 200, official=OFFICIAL, suspect=PHISHING_RISK",
       "evidence": {
         "counts": {
           "domains": 50618,
@@ -207,7 +206,7 @@
       "id": "security.csp_covers_fetch_hosts",
       "domain": "security",
       "status": "PASS",
-      "latencyMs": 36,
+      "latencyMs": 43,
       "summary": "All 6 fetch() host(s) allowed in EDGE_CSP, index.html, and _headers",
       "evidence": {}
     },
@@ -215,7 +214,7 @@
       "id": "security.inflow_copycat_rejected",
       "domain": "inflow_integrity",
       "status": "PASS",
-      "latencyMs": 1529,
+      "latencyMs": 5356,
       "summary": "OK (status=UNINDEXED, venue=sui_graphql_verify)",
       "evidence": {
         "entry": {
@@ -224,8 +223,8 @@
           "sellVolumeUsd": 0,
           "netInflowUsd": 0,
           "totalTradesSampled": 0,
-          "fetchedAtMs": 1798696446421,
-          "asOfIso": "2026-12-31T05:54:06.421Z",
+          "fetchedAtMs": 1798697490080,
+          "asOfIso": "2026-12-31T06:11:30.080Z",
           "stale": false,
           "venueSource": "sui_graphql_verify",
           "status": "UNINDEXED",
@@ -246,26 +245,26 @@
       "id": "spot.sui_multi_vendor",
       "domain": "spot_prices",
       "status": "PASS",
-      "latencyMs": 973,
-      "summary": "6/6 sources live, median=$0.5692, maxDelta=0.193%",
+      "latencyMs": 981,
+      "summary": "6/6 sources live, median=$0.5694, maxDelta=0.093%",
       "evidence": {
-        "medianUsd": 0.5691989529999999,
+        "medianUsd": 0.5693696680092117,
         "prices": [
-          0.5692959059999999,
-          0.569102,
-          0.5701,
-          0.5694,
-          0.5690564689550232,
-          0.5681
+          0.569290207,
+          0.569707,
+          0.5699,
+          0.5693,
+          0.5694393360184234,
+          0.5692
         ],
-        "maxDeltaPct": 0.193
+        "maxDeltaPct": 0.093
       }
     },
     {
       "id": "transport.graphql_vs_grpc_bal",
       "domain": "transport",
       "status": "PASS",
-      "latencyMs": 1229,
+      "latencyMs": 392,
       "summary": "total=1996387918 coin=997779250 addr=998608668 (EXACT MATCH)",
       "evidence": {}
     },
@@ -273,8 +272,8 @@
       "id": "worker.build_manifest",
       "domain": "worker_meta",
       "status": "PASS",
-      "latencyMs": 1369,
-      "summary": "commit=bd622cf, files=46",
+      "latencyMs": 116,
+      "summary": "commit=fea23c2, files=46",
       "evidence": {
         "url": "https://loficitadel.tgbakash64.workers.dev/build-manifest.json"
       }
@@ -283,18 +282,18 @@
       "id": "worker.health",
       "domain": "worker_meta",
       "status": "PASS",
-      "latencyMs": 402,
-      "summary": "HTTP 200, buildVersion=bd622cf",
+      "latencyMs": 184,
+      "summary": "HTTP 200, buildVersion=fea23c2",
       "evidence": {
         "url": "https://loficitadel.tgbakash64.workers.dev/api/edge/health",
-        "buildVersion": "bd622cf"
+        "buildVersion": "fea23c2"
       }
     },
     {
       "id": "worker.metrics_since",
       "domain": "worker_meta",
       "status": "PASS",
-      "latencyMs": 116,
+      "latencyMs": 561,
       "summary": "HTTP 200, sinceIso=2026-12-29T15:20:03.972Z",
       "evidence": {
         "url": "https://loficitadel.tgbakash64.workers.dev/api/edge/metrics/summary"
@@ -304,15 +303,15 @@
       "id": "yield.cetus_api_vs_onchain",
       "domain": "yield",
       "status": "PASS",
-      "latencyMs": 3098,
-      "summary": "Cetus USDC/SUI on-chain=1.75861 vs API=1.75861 (Δ 0%)",
+      "latencyMs": 887,
+      "summary": "Cetus USDC/SUI on-chain=1.75534 vs API=1.75534 (Δ 0%)",
       "evidence": {}
     },
     {
       "id": "yield.multi_dex_phase2",
       "domain": "clmm_yield",
       "status": "PASS",
-      "latencyMs": 1776,
+      "latencyMs": 4408,
       "summary": "4/4 venues live (cetus_dlmm,bluefin,turbos,momentum), 80 pools",
       "evidence": {
         "venuesOk": [
