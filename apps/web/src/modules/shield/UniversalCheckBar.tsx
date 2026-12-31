@@ -27,10 +27,13 @@ import {
   getManyCoinMetadataLive,
   inspectMoveBytecodeLive,
   inspectUpgradeCapAndVersionsLive,
+  lookupPublishedTokenomics,
   normalizeCoinTypeLookupKey,
+  probeHolderCustodyOnChainLive,
   type DeepCoinSecurityReport,
   type DirectPoolXrayReport,
   type ForensicsEdgeVerdict,
+  type HolderCustodyProbeResult,
   type LiveHolderAndLpReport,
   type MoveBytecodeAuditReport,
   type OhlcvCandle,
@@ -154,6 +157,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [directPools, setDirectPools] = React.useState<DirectPoolXrayReport | null>(null);
   const [directPoolsBusy, setDirectPoolsBusy] = React.useState(false);
   const [edgeVerdict, setEdgeVerdict] = React.useState<ForensicsEdgeVerdict | null>(null);
+  const [topCustodyProbe, setTopCustodyProbe] = React.useState<HolderCustodyProbeResult | null>(null);
   const [vmDryRun, setVmDryRun] = React.useState<{
     status: 'IDLE' | 'RUNNING' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
     note: string;
@@ -338,6 +342,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setDirectPools(null);
       setDirectPoolsBusy(false);
       setEdgeVerdict(null);
+      setTopCustodyProbe(null);
       setVmDryRun({ status: 'IDLE', note: '' });
       setShareCardKind(null);
       setWalletHoldings([]);
@@ -468,10 +473,20 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     }).then((v) => {
       if (active && v) setEdgeVerdict(v);
     }).catch(() => {});
+    const topNonPool = nonPool[0];
+    if (topNonPool && (topNonPool.shareOfTotalSupplyPct ?? 0) >= 10 && topNonPool.address) {
+      void probeHolderCustodyOnChainLive(topNonPool.address, net)
+        .then((p) => {
+          if (active) setTopCustodyProbe(p);
+        })
+        .catch(() => {});
+    } else {
+      setTopCustodyProbe(null);
+    }
     return () => {
       active = false;
     };
-  }, [result, holderReport, poolTape]);
+  }, [result, holderReport, poolTape, net]);
 
   const handleValidatorDryRun = React.useCallback(async () => {
     if (!result || result.kind !== 'coin' || !result.report.coinType) return;
@@ -979,10 +994,16 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         );
       })()}
 
-      {/* Edge Server Categorical Verdict + Pool Integrity Rules 8–9 + Live Validator VM Dry-Run Feedback */}
-      {result?.kind === 'coin' && (edgeVerdict || vmDryRun.status !== 'IDLE' || integrityFlags.length > 0) && (
+      {/* Edge Server Categorical Verdict + Pool Integrity Rules 8–9 + Custody Probe + Published Release Timeline */}
+      {result?.kind === 'coin' && (() => {
+        const tokenomicsRef = lookupPublishedTokenomics(result.report.coinType);
+        const advisories = edgeVerdict?.advisories ?? [];
+        if (!edgeVerdict && vmDryRun.status === 'IDLE' && integrityFlags.length === 0 && !topCustodyProbe && !tokenomicsRef) {
+          return null;
+        }
+        return (
         <div
-          className="space-y-1.5 rounded-lg px-3.5 py-2.5 text-[11px]"
+          className="space-y-2 rounded-lg px-3.5 py-2.5 text-[11px]"
           style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
         >
           {edgeVerdict && (
@@ -1023,6 +1044,73 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               </ul>
             );
           })()}
+          {advisories.length > 0 && (
+            <div className="space-y-0.5 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-muted)' }}>
+              <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]">Informational Context (Not a Risk Flag)</span>
+              <ul className="w-full list-disc space-y-0.5 pl-4">
+                {advisories.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {topCustodyProbe && (
+            <div className="space-y-0.5 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
+                  Top Holder On-Chain Custody Check
+                </span>
+                <span
+                  className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                  style={{
+                    background: topCustodyProbe.isMoveObject || topCustodyProbe.sigScheme === 'MULTISIG' ? 'var(--ok-bg)' : 'var(--surface-panel)',
+                    color: topCustodyProbe.isMoveObject || topCustodyProbe.sigScheme === 'MULTISIG' ? 'var(--ok)' : 'var(--text-secondary)',
+                    border: '1px solid var(--line)',
+                  }}
+                >
+                  {topCustodyProbe.isMoveObject ? 'MOVE CONTRACT' : topCustodyProbe.sigScheme}
+                </span>
+                <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {topCustodyProbe.address.slice(0, 8)}…{topCustodyProbe.address.slice(-6)}
+                </span>
+              </div>
+              <p className="leading-snug">{topCustodyProbe.profileNote}</p>
+            </div>
+          )}
+          {tokenomicsRef && (
+            <div className="space-y-1 border-t pt-1.5 text-[10.5px]" style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="tabular-mono text-[9.5px] font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--text-muted)' }}>
+                    Published Release Schedule · {tokenomicsRef.protocolName}
+                  </span>
+                  <span className="tabular-mono rounded px-1.5 py-0.5 text-[9px]" style={{ background: 'var(--surface-panel)', border: '1px solid var(--line)', color: 'var(--text-muted)' }}>
+                    {tokenomicsRef.maxSupplyLabel} · {tokenomicsRef.releaseHorizon}
+                  </span>
+                </div>
+                <a
+                  href={tokenomicsRef.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tabular-mono inline-flex items-center gap-1 text-[10px] hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {tokenomicsRef.sourceLabel} <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
+              <p className="leading-snug">{tokenomicsRef.summary}</p>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {tokenomicsRef.allocations.slice(0, 4).map((al) => (
+                  <span key={al.category}>
+                    <strong style={{ color: 'var(--text-secondary)' }}>{al.category} {al.sharePct}%</strong> ({al.schedule})
+                  </span>
+                ))}
+              </div>
+              <p className="tabular-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>
+                Basis: {tokenomicsRef.basis} — published schedule reference, not an on-chain Move lock proof.
+              </p>
+            </div>
+          )}
           {vmDryRun.status !== 'IDLE' && (
             <p
               className="tabular-mono text-[10.5px]"
@@ -1039,7 +1127,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             </p>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Token Identity Header + Direct Official DEX Links */}
       {result?.kind === 'coin' && (() => {

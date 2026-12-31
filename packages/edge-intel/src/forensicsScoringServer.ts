@@ -20,12 +20,15 @@ export interface ForensicsScoreInput {
 export interface ForensicsScoreVerdict {
   readonly category: 'TRADEABLE' | 'CAUTION' | 'HIGH_RISK';
   readonly flags: string[];
+  /** Non-accusatory informational notes (e.g., large unlabeled treasury/vesting/CEX holder or single-pool arb volume on an otherwise clean immutable token). */
+  readonly advisories: string[];
   readonly confidenceLabel: 'HIGH' | 'PARTIAL_SAMPLE' | 'LIMITED';
   readonly note: string;
 }
 
 export function classifyForensicsServer(input: ForensicsScoreInput): ForensicsScoreVerdict {
   const flags: string[] = [];
+  const advisories: string[] = [];
   let severity = 0;
   let hasHardRiskSignal = false;
 
@@ -54,24 +57,27 @@ export function classifyForensicsServer(input: ForensicsScoreInput): ForensicsSc
     severity += input.deployerCoFundedCount >= 4 ? 2 : 1;
     hasHardRiskSignal = true;
   }
-  if (input.largestNonPoolHolderPct >= 20) {
-    flags.push(
-      `Largest unlabeled non-pool address holds ${input.largestNonPoolHolderPct.toFixed(1)}% of supply (may be locked/vesting treasury, protocol custody, CEX wallet, or whale — verify on SuiScan).`,
-    );
-    // Soft distribution signal alone MUST NOT trigger HIGH_RISK on immutable, liquid tokens;
-    // it adds 1 point (CAUTION on clean tokens, compounding toward HIGH_RISK only when paired with hard risk signals).
-    severity += 1;
-  }
   if (input.pingPongVolumeSharePct >= 35 || input.sameBlockBurstCount >= 6) {
     flags.push('Elevated wash-trade or automated bot-burst volume pattern observed.');
     severity += 1;
     hasHardRiskSignal = true;
   }
+  if (input.largestNonPoolHolderPct >= 20) {
+    const concentrationNote = `Largest unlabeled non-pool address holds ${input.largestNonPoolHolderPct.toFixed(1)}% of supply (may be protocol treasury, vesting/locked allocation, CEX custody, or whale — verify on SuiScan).`;
+    if (hasHardRiskSignal) {
+      // Compounds real risk ONLY when hard contract/exit/funding/wash risk exists!
+      flags.push(concentrationNote);
+      severity += 1;
+    } else {
+      // Clean immutable, no-DenyCap, deep-exit token with 0 deployer-funded links:
+      // show as neutral informational advisory rather than alarming CAUTION — Review Flags!
+      advisories.push(concentrationNote);
+    }
+  }
   if (input.top3WalletVolumeSharePct >= 65) {
-    flags.push(
+    advisories.push(
       'Top 3 wallets drive most observed recent swaps on this single pool (common with DEX router/arbitrage flow on small samples).',
     );
-    // Purely informational unless corroborated by ping-pong wash trading or same-block bursts above.
   }
 
   const confidenceLabel: ForensicsScoreVerdict['confidenceLabel'] =
@@ -91,6 +97,7 @@ export function classifyForensicsServer(input: ForensicsScoreInput): ForensicsSc
   return {
     category,
     flags,
+    advisories,
     confidenceLabel,
     note:
       confidenceLabel === 'PARTIAL_SAMPLE'

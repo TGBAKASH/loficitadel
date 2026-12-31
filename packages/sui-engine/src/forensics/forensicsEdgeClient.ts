@@ -21,6 +21,7 @@ export interface ForensicsEdgeInput {
 export interface ForensicsEdgeVerdict {
   readonly category: 'TRADEABLE' | 'CAUTION' | 'HIGH_RISK';
   readonly flags: string[];
+  readonly advisories?: string[];
   readonly confidenceLabel: 'HIGH' | 'PARTIAL_SAMPLE' | 'LIMITED';
   readonly note: string;
 }

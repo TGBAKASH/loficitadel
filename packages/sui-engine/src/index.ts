@@ -8,6 +8,7 @@ export * from './transport/coinSelection.js';
 export * from './transport/liveChainStream.js';
 export * from './live/protocolRegistry.js';
 export * from './live/entityRegistry.js';
+export * from './live/tokenomicsRegistry.js';
 export * from './live/dexScreenerClient.js';
 export * from './live/poolIntegrityGuard.js';
 export * from './live/geckoTerminalClient.js';

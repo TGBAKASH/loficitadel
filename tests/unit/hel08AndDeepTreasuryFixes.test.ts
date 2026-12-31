@@ -9,6 +9,11 @@ import {
 import { sharedSuiTransport } from '../../packages/sui-engine/src/transport/suiTransportPool.js';
 import { inspectTxDigestLive } from '../../packages/sui-engine/src/live/txForensics.js';
 import { fetchLiveFoundationLedger } from '../../apps/web/src/lib/waterDonationLive.js';
+import {
+  decodeSuiSignatureScheme,
+  lookupPublishedTokenomics,
+  PUBLISHED_TOKENOMICS_REGISTRY,
+} from '../../packages/sui-engine/src/live/tokenomicsRegistry.js';
 import { classifyForensicsServer } from '../../packages/edge-intel/src/forensicsScoringServer.js';
 import { verifyCapsIndependently } from '../../apps/web/src/lib/independentVerifier.js';
 import {
@@ -474,7 +479,7 @@ describe('Live DEEP ProtectedTreasury parity regression', () => {
 });
 
 describe('Systemic forensicsScoringServer calibration (blue-chip treasury/vesting vs real scams)', () => {
-  it('DEEP/NS/blue-chip profile (immutable, 99.95% exit, 0 deployer links, 44.6% unlabeled vesting/treasury wallet + arb top-3) returns CAUTION, never HIGH_RISK', () => {
+  it('DEEP/NS/blue-chip profile (immutable, 99.95% exit, 0 deployer links, 44.6% unlabeled vesting/treasury wallet + arb top-3) returns TRADEABLE with informational advisories (no false CAUTION flag)', () => {
     const res = classifyForensicsServer({
       coverageOfTotalSupplyPct: 71.7,
       largestNonPoolHolderPct: 44.6,
@@ -486,9 +491,38 @@ describe('Systemic forensicsScoringServer calibration (blue-chip treasury/vestin
       hasMutableTreasuryCap: false,
       sellBackRetentionPct: 99.95,
     });
+    expect(res.category).toBe('TRADEABLE');
+    expect(res.flags).toEqual([]);
+    expect(res.advisories.some((f) => f.includes('vesting/locked allocation'))).toBe(true);
+    expect(res.advisories.some((f) => f.includes('arbitrage flow'))).toBe(true);
+  });
+
+  it('lookupPublishedTokenomics resolves all 8 curated Sui protocols cleanly, returns null for unknown tokens, and decodeSuiSignatureScheme identifies Multisig vs Ed25519', () => {
+    expect(PUBLISHED_TOKENOMICS_REGISTRY.length).toBe(8);
+    expect(lookupPublishedTokenomics(DEEP_CT)?.releaseHorizon).toContain('2031');
+    expect(lookupPublishedTokenomics(DEEP_CT)?.basis).toBe('PUBLISHED_REFERENCE_NOT_ONCHAIN_LOCK');
+    expect(lookupPublishedTokenomics(MYSTERY_CT)).toBeNull();
+    expect(decodeSuiSignatureScheme(Buffer.from([0x03, 0x01, 0x02]).toString('base64'))).toBe('MULTISIG');
+    expect(decodeSuiSignatureScheme(Buffer.from([0x00, 0x01]).toString('base64'))).toBe('ED25519');
+    expect(decodeSuiSignatureScheme(Buffer.from([0x01, 0x01]).toString('base64'))).toBe('SECP256K1');
+    expect(decodeSuiSignatureScheme(null)).toBe('UNKNOWN');
+  });
+
+  it('unclean mutable token with >=20% unlabeled holder still adds CAUTION flag (never hides risk)', () => {
+    const res = classifyForensicsServer({
+      coverageOfTotalSupplyPct: 55,
+      largestNonPoolHolderPct: 35,
+      deployerCoFundedCount: 0,
+      pingPongVolumeSharePct: 0,
+      top3WalletVolumeSharePct: 20,
+      sameBlockBurstCount: 0,
+      hasActiveDenyCap: false,
+      hasMutableTreasuryCap: true,
+      sellBackRetentionPct: 98,
+    });
     expect(res.category).toBe('CAUTION');
-    expect(res.flags.some((f) => f.includes('locked/vesting treasury'))).toBe(true);
-    expect(res.flags.some((f) => f.includes('arbitrage flow'))).toBe(true);
+    expect(res.flags.some((f) => f.includes('mutable'))).toBe(true);
+    expect(res.flags.some((f) => f.includes('35.0%'))).toBe(true);
   });
 
   it('still catches real honeypots, mint+sybil clusters, DenyCap+mint, and wash+sybil rings as HIGH_RISK', () => {
