@@ -3134,7 +3134,7 @@ export default {
         );
         // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
         // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
-        if (res.status === 429) {
+        if (res.status === 429 || res.status >= 500) {
           // Server-side live backup: DexScreener boosts + verified Sui pairs (300 req/min)
           const dsBackup = await buildScreenerBackupFromDexScreener(feed);
           if (dsBackup) {
@@ -3148,20 +3148,34 @@ export default {
             if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
             return bkRes;
           }
-          const waitSec = parseRetryAfterSec(res);
-          const stub = edgeJsonResponse(
-            { data: [], included: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
-            200,
-            originHeader,
-            'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
-          );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
+          if (res.status === 429) {
+            const waitSec = parseRetryAfterSec(res);
+            const stub = edgeJsonResponse(
+              { data: [], included: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+              200,
+              originHeader,
+              'public, max-age=20, s-maxage=20',
+              { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+            );
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
+            return stub;
+          }
         }
         return res;
       } catch (err) {
+        const dsBackup = await buildScreenerBackupFromDexScreener(feed).catch(() => null);
+        if (dsBackup) {
+          const bkRes = edgeJsonResponse(
+            dsBackup,
+            200,
+            originHeader,
+            'public, max-age=45, s-maxage=45',
+          );
+          const cs = getCacheStore();
+          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
+          return bkRes;
+        }
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }

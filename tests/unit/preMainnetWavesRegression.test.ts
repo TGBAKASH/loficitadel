@@ -655,6 +655,67 @@ describe('Wave 3 & Mainnet Cutover Edge Guards', () => {
     const mcp = buildMcpManifest('https://loficitadel.tgbakash64.workers.dev');
     expect(mcp.tools.map((t) => t.name)).toContain('glacier_coin_xray');
     expect(mcp.tools.map((t) => t.name)).toContain('glacier_url_audit');
+    const coinXrayTool = mcp.tools.find((t) => t.name === 'glacier_coin_xray');
+    expect(coinXrayTool?.description).toMatch(/GraphQL.*metadata.*TreasuryCap/i);
+    expect(coinXrayTool?.inputSchema).toMatchObject({
+      anyOf: [{ required: ['type'] }, { required: ['coinType'] }],
+    });
+    expect((coinXrayTool?.inputSchema as { required?: string[] } | undefined)?.required).toBeUndefined();
+  });
+
+  it('falls back to DexScreener backup when gecko-screener upstream returns 502', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (u.includes('api.geckoterminal.com')) {
+        return new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } });
+      }
+      if (u.includes('token-boosts/top/v1')) {
+        return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.includes('api.dexscreener.com/tokens/v1/sui/')) {
+        return new Response(
+          JSON.stringify([
+            {
+              chainId: 'sui',
+              dexId: 'cetus',
+              pairAddress: '0xb8d7d9e66a60c239e7a60110efcf8de6c705580ed924d0dde141f4a0e2c90105',
+              baseToken: {
+                address: '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI',
+                symbol: 'SUI',
+                name: 'Sui',
+              },
+              quoteToken: {
+                address: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC',
+                symbol: 'USDC',
+                name: 'USD Coin',
+              },
+              priceUsd: '0.57',
+              liquidity: { usd: 5000000 },
+              volume: { h24: 1200000 },
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('not found', { status: 404 });
+    });
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = mockFetch as typeof fetch;
+    try {
+      const env = {
+        ASSETS: { fetch: async () => new Response('ok', { status: 200 }) },
+      };
+      const res = await workerDefault.fetch(
+        new Request('https://loficitadel.tgbakash64.workers.dev/api/edge/market/gecko-screener?feed=top_volume'),
+        env as never,
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { source?: string; data?: unknown[] };
+      expect(body.source).toBe('dexscreener_backup');
+      expect((body.data ?? []).length).toBeGreaterThan(0);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   it('never trusts @ userinfo or non-ASCII URLs as OFFICIAL in urlAuditServer', async () => {

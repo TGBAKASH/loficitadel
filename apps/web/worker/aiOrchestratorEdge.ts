@@ -1435,14 +1435,14 @@ export function buildMcpManifest(origin: string) {
         name: 'glacier_coin_xray',
         method: 'GET',
         endpoint: `${origin}/api/edge/v1/coin-xray`,
-        description: 'Direct-chain Sui pool depth, price, and liquidity X-ray for a canonical coinType.',
+        description: 'Live Sui Mainnet GraphQL coin metadata, TreasuryCap/DenyCap ownership, and regulated status for a canonical coinType.',
         inputSchema: {
           type: 'object',
           properties: {
             type: { type: 'string' },
             coinType: { type: 'string' },
           },
-          required: ['type'],
+          anyOf: [{ required: ['type'] }, { required: ['coinType'] }],
         },
       },
       {
