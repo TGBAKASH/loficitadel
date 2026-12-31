@@ -677,12 +677,19 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
             const supplyLocked = !tCap || tCap.ownerKind === 'Immutable' || tCap.wrappedImmutableBurnOnly === true;
             const freezeNone = !dCap || dCap.ownerKind === 'Immutable';
-            const cliffFallback = exitCliff.find((r) => r.ok && r.usdSize <= 250);
+            const cliffFallback =
+              exitCliff.find((r) => r.ok && r.usdSize === 250) ??
+              exitCliff.find((r) => r.ok && r.usdSize > 0 && r.usdSize <= 250);
             const canSell = (rep.honeypot.tested && rep.honeypot.sellable) || Boolean(cliffFallback);
             const sellTested = rep.honeypot.tested || Boolean(cliffFallback);
             const sellRetentionPct = rep.honeypot.tested
               ? rep.honeypot.retentionPct
               : (cliffFallback?.retentionPct ?? 0);
+            const effectiveTaxRetention =
+              asymmetricTaxCheck?.retentionPct ?? sellRetentionPct;
+            const exitIsTrap =
+              rep.honeypot.verdict === 'HONEYPOT_RISK' || asymmetricTaxCheck?.status === 'HONEYPOT_RISK';
+            const exitIsHighTax = !exitIsTrap && asymmetricTaxCheck?.status === 'HIGH_TAX';
             const liqText = result.market?.found ? formatUsdCompact(result.market.totalLiquidityUsd) : 'No indexed pool';
             const isVerifiedOfficial = result.authenticity.status === 'verified_official';
             const upgradeWarning =
@@ -700,18 +707,46 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                   : tCap?.ownerKind === 'Shared'
                     ? 'a shared object'
                     : tCap?.ownerKind;
-            explanation =
-              rep.honeypot.verdict === 'HONEYPOT_RISK'
-                ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${rep.honeypot.retentionPct}% retained). Review contract permissions before interacting.`
-                : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${canSell ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). ` : `No live swap route returned right now (${liqText}). `}${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${ownerLabel} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
+            explanation = exitIsTrap
+              ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${effectiveTaxRetention}% retained). ${asymmetricTaxCheck?.reason ?? 'Review contract permissions before interacting.'}`
+              : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${
+                  exitIsHighTax
+                    ? `${asymmetricTaxCheck!.reason} `
+                    : canSell
+                      ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). `
+                      : `No live swap route returned right now (${liqText}). `
+                }${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${ownerLabel} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
 
+            const execLayerLabel =
+              vmDryRun.status === 'VALIDATOR_DRYRUN_PASS'
+                ? 'VM PASS'
+                : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED'
+                  ? 'VM BLOCKED'
+                  : result.report.honeypot.executionLayer ?? 'QUOTE_ONLY';
             pills = [
               {
                 label: 'Can You Sell?',
                 value: sellTested
-                  ? `${canSell ? `Yes (${sellRetentionPct}%)` : 'Blocked / Low'} · ${vmDryRun.status === 'VALIDATOR_DRYRUN_PASS' ? 'VM PASS' : vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ? 'VM BLOCKED' : result.report.honeypot.executionLayer ?? 'QUOTE_ONLY'}`
+                  ? `${
+                      exitIsTrap
+                        ? `Exit Trap (${effectiveTaxRetention}%)`
+                        : exitIsHighTax
+                          ? `High Tax (${effectiveTaxRetention}%)`
+                          : canSell
+                            ? `Yes (${sellRetentionPct}%)`
+                            : 'Blocked / Low'
+                    } · ${execLayerLabel}`
                   : 'Unquoted',
-                tone: vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ? 'risk' : canSell ? 'ok' : sellTested ? 'risk' : 'neutral',
+                tone:
+                  vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' || exitIsTrap
+                    ? 'risk'
+                    : exitIsHighTax
+                      ? 'warn'
+                      : canSell
+                        ? 'ok'
+                        : sellTested
+                          ? 'risk'
+                          : 'neutral',
               },
               {
                 label: 'Supply Fixed?',
@@ -1025,7 +1060,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       liquidityUsd: mkt?.totalLiquidityUsd ?? totalDirectCash,
                       hasActiveDenyCap,
                       hasMutableTreasuryCap,
-                      exitRetentionPct: rep.honeypot.tested ? rep.honeypot.retentionPct : null,
+                      exitRetentionPct:
+                        rep.honeypot.tested && rep.honeypot.tokensBought > 0
+                          ? rep.honeypot.retentionPct
+                          : (asymmetricTaxCheck?.retentionPct ?? null),
                       verdict:
                         hasActiveDenyCap ||
                         rep.honeypot.verdict === 'HONEYPOT_RISK' ||

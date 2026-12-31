@@ -244,6 +244,14 @@ export function detectWashVolumeSuspect(swaps: readonly WashTradeSampleItem[]): 
       reason: `Wash suspect: ${valid.length} sampled swaps ($${total.toFixed(0)}) came from only ${uniqueSenders} wallet(s).`,
     };
   }
+  if (valid.length >= 6 && total >= 1_000 && top2 / total > 0.9) {
+    return {
+      suspect: true,
+      uniqueSenders,
+      top2SharePct: roundedTop2,
+      reason: `Wash suspect: top 2 wallets account for ${roundedTop2.toFixed(1)}% of $${total.toFixed(0)} sampled swap volume (${valid.length} swaps).`,
+    };
+  }
   if (valid.length >= 10 && total >= 1_000 && top2 / total > 0.7) {
     return {
       suspect: true,

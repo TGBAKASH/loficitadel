@@ -22,10 +22,12 @@ export interface TokenExitTaxInput {
  * into the live token-check pipeline using already-fetched quotes & caps (zero extra network calls).
  */
 export function evaluateTokenExitTax(input: TokenExitTaxInput): ReturnType<typeof evaluateAsymmetricTaxOrHoneypot> | null {
-  if (input.honeypot.tested && input.honeypot.tokensBought > 0) {
-    const retention = Number.isFinite(input.honeypot.retentionPct)
-      ? Math.max(0, input.honeypot.retentionPct)
-      : 0;
+  if (
+    input.honeypot.tested &&
+    input.honeypot.tokensBought > 0 &&
+    Number.isFinite(input.honeypot.retentionPct)
+  ) {
+    const retention = Math.max(0, input.honeypot.retentionPct);
     return evaluateAsymmetricTaxOrHoneypot({
       inputUsd: 100,
       buyOutUsd: 100,
@@ -38,11 +40,11 @@ export function evaluateTokenExitTax(input: TokenExitTaxInput): ReturnType<typeo
   const cliffRef =
     cliffRows.find((r) => r.ok && r.usdSize === 250) ??
     cliffRows.find((r) => r.ok && r.usdSize > 0 && r.usdSize <= 250);
-  if (cliffRef) {
+  if (cliffRef && Number.isFinite(cliffRef.outputUsd)) {
     return evaluateAsymmetricTaxOrHoneypot({
       inputUsd: cliffRef.usdSize,
       buyOutUsd: cliffRef.usdSize,
-      sellBackUsd: Number.isFinite(cliffRef.outputUsd) ? Math.max(0, cliffRef.outputUsd) : 0,
+      sellBackUsd: Math.max(0, cliffRef.outputUsd),
       hasActiveDenyCap: input.hasActiveDenyCap,
     });
   }
@@ -53,9 +55,11 @@ export function evaluateTokenExitTax(input: TokenExitTaxInput): ReturnType<typeo
 export interface TokenLpConcentrationInput {
   readonly directPools?: {
     readonly live: boolean;
+    readonly suiUsdUsed?: number;
     readonly pools: ReadonlyArray<{
       readonly lpPositionCount: number | null;
       readonly quoteReserveUsd: number;
+      readonly quoteSymbol?: 'SUI' | 'USDC';
     }>;
   } | null;
   readonly holderReport?: {
@@ -79,8 +83,11 @@ export function evaluateTokenLpConcentration(
   input: TokenLpConcentrationInput,
 ): ReturnType<typeof evaluateSingleLpConcentration> | null {
   const topPool = input.directPools?.live ? input.directPools.pools[0] : undefined;
+  const quoteUsdKnown =
+    topPool !== undefined &&
+    !(topPool.quoteSymbol === 'SUI' && input.directPools?.suiUsdUsed === 0);
   const topLpSharePct =
-    topPool && topPool.lpPositionCount === 1 && topPool.quoteReserveUsd < 50_000
+    topPool && quoteUsdKnown && topPool.lpPositionCount === 1 && topPool.quoteReserveUsd < 50_000
       ? 100
       : null;
 

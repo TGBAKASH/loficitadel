@@ -129,6 +129,7 @@ export async function inspectDirectOnChainPoolsLive(params: {
             fee_rate?: string | number;
             current_sqrt_price?: string | number;
             is_pause?: boolean;
+            is_paused?: boolean;
             position_manager?: { positions?: { size?: string | number } };
             positions_count?: string | number;
           };
@@ -190,20 +191,28 @@ export async function inspectDirectOnChainPoolsLive(params: {
         const rawLpSize = j.position_manager?.positions?.size ?? j.positions_count;
         const lpPositionCount =
           rawLpSize !== undefined && rawLpSize !== null ? Number(rawLpSize) : null;
-        const isPaused = Boolean(j.is_pause);
+        const isPaused = Boolean(j.is_pause ?? j.is_paused);
         const feeRaw = Number(j.fee_rate ?? 0) || 0;
         // Cetus fee_rate is in millionths (20000 = 200 bps = 2.00%)
         const feeRateBps = feeRaw > 0 ? Number((feeRaw / 100).toFixed(2)) : 0;
 
         let riskVerdict: DirectPoolXrayEntry['riskVerdict'] = 'HEALTHY_DEPTH';
-        let riskNote = `Balanced on-chain reserves with ${quoteReserve.toFixed(1)} ${item.quote.sym} real exit cash.`;
+        let riskNote =
+          item.quote.usd > 0
+            ? `Balanced on-chain reserves with ${quoteReserve.toFixed(1)} ${item.quote.sym} real exit cash.`
+            : `On-chain reserves show ${quoteReserve.toFixed(1)} ${item.quote.sym} (${item.quote.sym} USD price unavailable — USD depth thresholds skipped).`;
         if (isPaused) {
           riskVerdict = 'PAUSED';
           riskNote = 'Pool is PAUSED on-chain — swaps/exits are currently frozen.';
-        } else if (lpPositionCount !== null && lpPositionCount <= 1 && quoteReserveUsd < 50_000) {
+        } else if (
+          lpPositionCount !== null &&
+          lpPositionCount <= 1 &&
+          item.quote.usd > 0 &&
+          quoteReserveUsd < 50_000
+        ) {
           riskVerdict = 'SINGLE_LP_RUG_RISK';
           riskNote = `Only ${lpPositionCount} LP position controls this pool — a single owner can remove all cash in 1 transaction.`;
-        } else if (realCashSharePct < 20 || quoteReserveUsd < 1000) {
+        } else if (item.quote.usd > 0 && (realCashSharePct < 20 || quoteReserveUsd < 1000)) {
           riskVerdict = 'THIN_CASH';
           riskNote = `One-sided / thin pool: real ${item.quote.sym} cash is only ${realCashSharePct}% of visible reserves.`;
         }

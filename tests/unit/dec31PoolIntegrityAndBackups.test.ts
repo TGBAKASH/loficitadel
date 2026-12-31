@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   checkImpostorTicker,
   computeClmmSpotPriceFromSqrtPrice,
@@ -24,6 +24,8 @@ import {
   evaluateTokenExitTax,
   evaluateTokenLpConcentration,
 } from '../../apps/web/src/lib/tokenIntegrityRules.js';
+import { inspectDirectOnChainPoolsLive } from '../../packages/sui-engine/src/live/directPoolInspector.js';
+import { sharedSuiTransport } from '../../packages/sui-engine/src/transport/suiTransportPool.js';
 
 const SUI_CT = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
 const USDC_CT = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
@@ -158,6 +160,33 @@ describe('poolIntegrityGuard (10 deterministic domain checks)', () => {
     ]);
     expect(noisy.suspect).toBe(false);
     expect(noisy.uniqueSenders).toBe(0);
+
+    // Dust-wallet padding bypass attempt: 9 swaps / $45,000 / 2 whales + 1 $1 dust wallet -> CAUGHT
+    const paddedLoop = detectWashVolumeSuspect([
+      { sender: '0xaaa', volumeUsd: 11250 },
+      { sender: '0xbbb', volumeUsd: 11250 },
+      { sender: '0xaaa', volumeUsd: 5625 },
+      { sender: '0xbbb', volumeUsd: 5625 },
+      { sender: '0xaaa', volumeUsd: 2812 },
+      { sender: '0xbbb', volumeUsd: 2812 },
+      { sender: '0xaaa', volumeUsd: 2812.5 },
+      { sender: '0xbbb', volumeUsd: 2812.5 },
+      { sender: '0xddd', volumeUsd: 1 },
+    ]);
+    expect(paddedLoop.suspect).toBe(true);
+    expect(paddedLoop.uniqueSenders).toBe(3);
+
+    // Normal 7-swap $2,000 sample where top-2 hold 72.5% (below 90% on <10 swaps) -> NOT flagged
+    const smallRetail = detectWashVolumeSuspect([
+      { sender: '0x1', volumeUsd: 800 },
+      { sender: '0x2', volumeUsd: 650 },
+      { sender: '0x3', volumeUsd: 150 },
+      { sender: '0x4', volumeUsd: 120 },
+      { sender: '0x5', volumeUsd: 110 },
+      { sender: '0x6', volumeUsd: 90 },
+      { sender: '0x7', volumeUsd: 80 },
+    ]);
+    expect(smallRetail.suspect).toBe(false);
   });
 
   it('Rule 7: selects highest executable-depth valid pool and formats clean venue names', () => {
@@ -241,10 +270,39 @@ describe('poolIntegrityGuard (10 deterministic domain checks)', () => {
       }),
     ).toBeNull();
 
+    // Never fabricates 0% honeypot when retentionPct is NaN; falls through to exitCliff or null
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: Number.NaN },
+        hasActiveDenyCap: false,
+      }),
+    ).toBeNull();
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: Number.NaN },
+        hasActiveDenyCap: false,
+        exitCliff: [{ usdSize: 250, ok: true, outputUsd: 245 }],
+      })?.status,
+    ).toBe('OK');
+
     // Rule 9 flags single-LP pool (< $50K) as high severity
     expect(
       evaluateTokenLpConcentration({
-        directPools: { live: true, pools: [{ lpPositionCount: 1, quoteReserveUsd: 12_000 }] },
+        directPools: { live: true, suiUsdUsed: 0.57, pools: [{ lpPositionCount: 1, quoteReserveUsd: 12_000, quoteSymbol: 'SUI' }] },
+        holderReport: null,
+      })?.severity,
+    ).toBe('high');
+    // Does not falsely flag single-LP SUI pool when suiUsd failed to fetch (suiUsdUsed === 0)
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: { live: true, suiUsdUsed: 0, pools: [{ lpPositionCount: 1, quoteReserveUsd: 0, quoteSymbol: 'SUI' }] },
+        holderReport: null,
+      }),
+    ).toBeNull();
+    // Still flags real USDC single-LP < $50K pool even when suiUsdUsed === 0
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: { live: true, suiUsdUsed: 0, pools: [{ lpPositionCount: 1, quoteReserveUsd: 12_000, quoteSymbol: 'USDC' }] },
         holderReport: null,
       })?.severity,
     ).toBe('high');
@@ -570,5 +628,72 @@ describe('Worker /api/edge/sui-graphql read-only guard & upgradeWatchConfig', ()
     expect(GLACIER_MAINNET_WATCH_CONFIG.watchedMoveEvents).toContain('glacier_guard::guard_vault::CustodyEmergencyWithdrawEvent');
     expect(GLACIER_MAINNET_WATCH_CONFIG.watchedMoveEvents).not.toContain('glacier_guard::guard_vault::VaultPausedEvent');
     expect(GLACIER_MAINNET_WATCH_CONFIG.watchedMoveEvents).not.toContain('glacier_guard::guard_vault::VaultRevokedEvent');
+  });
+
+  it('directPoolInspector detects Bluefin is_paused and skips USD rug thresholds when suiUsd is 0', async () => {
+    const spy = vi.spyOn(sharedSuiTransport, 'graphql').mockImplementation(async (_net, query) => {
+      if (query.includes('DirectPoolsBatch')) {
+        return {
+          endpoint: 'mock',
+          latencyMs: 1,
+          data: {
+            // p0 = Cetus Token/SUI (tokenFirst: true), single-LP deep SUI pool while suiUsd === 0
+            p0: {
+              nodes: [
+                {
+                  address: '0xcetus0001',
+                  asMoveObject: {
+                    contents: {
+                      json: {
+                        coin_a: '100000000000000',
+                        coin_b: '100000000000000', // 100,000 SUI
+                        fee_rate: '2500',
+                        is_pause: false,
+                        position_manager: { positions: { size: '1' } },
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+            // p4 = Bluefin Token/SUI (tokenFirst: true), paused via Bluefin's `is_paused` field
+            p4: {
+              nodes: [
+                {
+                  address: '0xbluefin0001',
+                  asMoveObject: {
+                    contents: {
+                      json: {
+                        coin_a: '5000000000000',
+                        coin_b: '5000000000000',
+                        fee_rate: '2500',
+                        is_paused: true,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return { endpoint: 'mock', latencyMs: 1, data: { transactions: { nodes: [] } } };
+    });
+    try {
+      const report = await inspectDirectOnChainPoolsLive({
+        coinType: DEEP_CT,
+        decimals: 6,
+        suiUsd: 0,
+        network: 'mainnet',
+      });
+      const cetus = report.pools.find((p) => p.poolId === '0xcetus0001');
+      const bluefin = report.pools.find((p) => p.poolId === '0xbluefin0001');
+      expect(cetus?.riskVerdict).toBe('HEALTHY_DEPTH');
+      expect(cetus?.riskNote).toContain('USD price unavailable');
+      expect(bluefin?.isPaused).toBe(true);
+      expect(bluefin?.riskVerdict).toBe('PAUSED');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
