@@ -1018,6 +1018,19 @@ export const DeepBookPanel: React.FC = () => {
         }
       }
 
+      const computeMergedRisk = (
+        liq: number | null,
+        vol: number | null,
+        prevRisk?: 'low' | 'mid' | 'high',
+      ): 'low' | 'mid' | 'high' | undefined => {
+        if (liq === null) return prevRisk;
+        if (liq >= 250_000 && (vol ?? 0) >= 25_000) return 'low';
+        if (liq >= 25_000 && (vol ?? 0) >= 1_000) return 'mid';
+        if (prevRisk === 'low') return 'low';
+        if (prevRisk === 'mid') return 'mid';
+        return 'high';
+      };
+
       const absorbGecko = (rows: typeof geckoTop, src: 'gecko_top_volume' | 'gecko_trending') => {
         for (const r of rows) {
           if (!r.coinType || !r.coinType.includes('::')) continue;
@@ -1031,12 +1044,15 @@ export const DeepBookPanel: React.FC = () => {
           const liq = Number.isFinite(r.liquidityUsd) && r.liquidityUsd > 0 ? r.liquidityUsd : null;
           const existing = map.get(nk);
           if (existing) {
+            const nextVol = vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd;
+            const nextLiq = liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd;
             map.set(nk, {
               ...existing,
               iconUrl: existing.iconUrl || r.iconUrl,
               poolAddressHint: existing.poolAddressHint || r.poolAddress,
-              volume24hUsd: vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd,
-              liquidityUsd: liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd,
+              volume24hUsd: nextVol,
+              liquidityUsd: nextLiq,
+              riskLevel: computeMergedRisk(nextLiq, nextVol, existing.riskLevel),
               hasClobPool: existing.hasClobPool || clobBaseSymbols.has(symUp),
             });
           } else {
@@ -1052,6 +1068,7 @@ export const DeepBookPanel: React.FC = () => {
               poolAddressHint: r.poolAddress,
               volume24hUsd: vol,
               liquidityUsd: liq,
+              riskLevel: computeMergedRisk(liq, vol),
               hasClobPool: clobBaseSymbols.has(symUp),
               source: src,
             });
@@ -1073,12 +1090,15 @@ export const DeepBookPanel: React.FC = () => {
         const liq = Number.isFinite(p.liquidityUsd) && p.liquidityUsd > 0 ? p.liquidityUsd : null;
         const existing = map.get(nk);
         if (existing) {
+          const nextVol = vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd;
+          const nextLiq = liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd;
           map.set(nk, {
             ...existing,
             iconUrl: existing.iconUrl || p.iconUrl,
             poolAddressHint: existing.poolAddressHint || p.pairAddress,
-            volume24hUsd: vol !== null && (existing.volume24hUsd === null || vol > existing.volume24hUsd) ? vol : existing.volume24hUsd,
-            liquidityUsd: liq !== null && (existing.liquidityUsd === null || liq > existing.liquidityUsd) ? liq : existing.liquidityUsd,
+            volume24hUsd: nextVol,
+            liquidityUsd: nextLiq,
+            riskLevel: computeMergedRisk(nextLiq, nextVol, existing.riskLevel),
           });
         } else {
           map.set(nk, {
@@ -1093,6 +1113,7 @@ export const DeepBookPanel: React.FC = () => {
             poolAddressHint: p.pairAddress,
             volume24hUsd: vol,
             liquidityUsd: liq,
+            riskLevel: computeMergedRisk(liq, vol),
             hasClobPool: clobBaseSymbols.has(symUp),
             source: 'dexscreener',
           });
@@ -2016,7 +2037,7 @@ export const DeepBookPanel: React.FC = () => {
                         aria-label={`${entry.token.symbol} — Live AMM depth curve${riskLabel ? ` (${riskLabel} risk)` : ''}`}
                         title={
                           `${entry.token.symbol}` +
-                          (riskLabel ? ` · Liquidity risk: ${riskLabel}` : ' · Hydrating liquidity…') +
+                          (riskLabel ? ` · Liquidity tier (not scam score): ${riskLabel}` : ' · Hydrating liquidity…') +
                           (entry.venues?.length ? ` · Venues: ${entry.venues.join(', ')}` : '') +
                           (entry.hasClobPool || liveClobBaseSymbols.has(entry.token.symbol.toUpperCase())
                             ? ' (also on DeepBook CLOB above)'

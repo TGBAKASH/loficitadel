@@ -254,6 +254,112 @@ describe('dexScreenerClient Rule 2 quote-side contamination & nativeAmmDirectory
     expect(res.pools[0]?.venueLabel).toBe('Cetus');
     expect(res.pools[0]?.riskLevel).toBe('low');
   });
+
+  it('uses Cetus Q64.64 current_sqrt_price (not bogus p.price) and Turbos quoteReserveUsd', () => {
+    const LOFI_CT = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
+    const CETUS_CT = '0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS';
+    const LBTC_CT = '0x3e8e9423d80e1774a7ca128fccd8bf5f1f7753be658c5e645929037f7c819040::lbtc::LBTC';
+    const BTC_CT = '0xaafb102dd0902f5055cadecd687fb5b71ca82ef0e0285d90afde828ec58ca96b::btc::BTC';
+    const res = normalizeRawNativePools({
+      cetus: {
+        data: {
+          lp_list: [
+            {
+              // Real captured Cetus USDC/SUI where bogus p.price='1.368' gives $0.73 instead of real $0.569!
+              address: '0xb8d7d9e66a60c239e7a60110efcf8de6c705580ed924d0dde141f4a0e2c90105',
+              fee: '0.25',
+              pure_tvl_in_usd: '1762117',
+              vol_in_usd_24h: '2382565',
+              total_apr: '1.09',
+              price: '1.3684576682241583',
+              is_closed: false,
+              coin_a: { address: USDC_CT, symbol: 'USDC', name: 'USDC', decimals: 6, balance: '496053', is_trusted: true },
+              coin_b: { address: SUI_CT, symbol: 'SUI', name: 'SUI', decimals: 9, balance: '2243334', is_trusted: true },
+              object: { current_sqrt_price: '773048701078005088256', liquidity: '100000', is_pause: false },
+            },
+            {
+              // Real captured Cetus LOFI/SUI where bogus p.price='3.705' caused false PRICE_OUTLIER_POOL drop!
+              address: '0xff573a42da9d286598c5d367100729463f458f353d18d19535df682a5763fc48',
+              fee: '1',
+              pure_tvl_in_usd: '49929',
+              vol_in_usd_24h: '2145',
+              total_apr: '0.15',
+              price: '3.705560425919289',
+              is_closed: false,
+              coin_a: { address: LOFI_CT, symbol: 'LOFI', name: 'LOFI', decimals: 9, balance: '5118957', is_trusted: true },
+              coin_b: { address: SUI_CT, symbol: 'SUI', name: 'SUI', decimals: 9, balance: '43079', is_trusted: true },
+              object: { current_sqrt_price: '1721009598448334407', liquidity: '100000', is_pause: false },
+            },
+            {
+              // Real captured Cetus BLUE/CETUS where bogus p.price='3.855' gave $2.19 (562x wrong!)
+              address: '0x899df39337a3e2beac292c13c1db008bc71e1cf48fa3da00975b7420da2246ea',
+              fee: '1',
+              pure_tvl_in_usd: '8231',
+              vol_in_usd_24h: '1304',
+              total_apr: '0.57',
+              price: '3.8556227001825722',
+              is_closed: false,
+              coin_a: { address: BLUE_CT, symbol: 'BLUE', name: 'Bluefin', decimals: 9, balance: '1953769', is_trusted: true },
+              coin_b: { address: CETUS_CT, symbol: 'CETUS', name: 'CETUS', decimals: 9, balance: '41598', is_trusted: true },
+              object: { current_sqrt_price: '9577684851150402680', liquidity: '100000', is_pause: false },
+            },
+          ],
+        },
+      },
+      momentum: {
+        data: [
+          {
+            poolId: '0x2222222222222222222222222222222222222222222222222222222222222222',
+            tvl: '50000',
+            volume24h: '25000',
+            apy: '12',
+            tokenX: { coinType: CETUS_CT, ticker: 'CETUS', name: 'CETUS', price: '0.01448', isVerified: true },
+            tokenY: { coinType: SUI_CT, ticker: 'SUI', name: 'SUI', price: '0.569', isVerified: true },
+          },
+          {
+            poolId: '0xddb288a3c8d497920c532f4e6246bc11c1aeedda811108e065e423e1855d1760',
+            tvl: '2079',
+            volume24h: '40',
+            apy: '39',
+            tokenX: { coinType: LOFI_CT, ticker: 'LOFI', name: 'LOFI', price: '0.00501', isVerified: true },
+            tokenY: { coinType: SUI_CT, ticker: 'SUI', name: 'SUI', price: '0.569', isVerified: true },
+          },
+        ],
+      },
+      turbos: [
+        {
+          result: [
+            {
+              // Single-sided Turbos pool (unlocked: true!) must be rejected by Rule 1 quoteReserveUsd < $250
+              pool_id: '0xaad89a13dee194eb1043e5a34d8f070897d787473c2034647def9d4f43879b60',
+              coin_type_a: LBTC_CT,
+              coin_type_b: BTC_CT,
+              coin_symbol_a: 'LBTC',
+              coin_symbol_b: 'wBTC',
+              liquidity_usd: 2000,
+              coin_a_liquidity_usd: 2000,
+              coin_b_liquidity_usd: 0.16,
+              volume_24h_usd: 66848,
+              fee: '100',
+              apr: 400,
+              unlocked: true,
+              liquidity: '177977243',
+            },
+          ],
+        },
+      ],
+    });
+
+    const suiPool = res.pools.find((p) => p.baseSymbol === 'SUI' && p.venue === 'cetus');
+    const lofiPool = res.pools.find((p) => p.baseSymbol === 'LOFI' && p.venue === 'cetus');
+    const bluePool = res.pools.find((p) => p.baseSymbol === 'BLUE' && p.venue === 'cetus');
+    const lbtcPool = res.pools.find((p) => p.baseSymbol === 'LBTC');
+    expect(suiPool?.priceUsd).toBeCloseTo(0.5694, 3);
+    expect(lofiPool).toBeDefined();
+    expect(lofiPool?.priceUsd).toBeCloseTo(0.00496, 4);
+    expect(bluePool?.priceUsd).toBeCloseTo(0.0039, 4);
+    expect(lbtcPool).toBeUndefined(); // Caught by Rule 1 quoteReserveUsd ($0.16 < $250)!
+  });
 });
 
 describe('Worker /api/edge/sui-graphql read-only guard & upgradeWatchConfig', () => {

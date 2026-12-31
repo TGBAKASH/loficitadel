@@ -165,13 +165,15 @@ export interface PoolTradesInflowSnapshot {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
-  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
   readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
   readonly stale?: boolean;
   readonly asOfIso?: string;
   readonly retryAfterSec?: number;
   readonly upstreamStatus?: number;
   readonly rateLimited?: boolean;
+  readonly washSuspect?: boolean;
+  readonly washReason?: string;
   readonly fetchedAtMs: number;
 }
 
@@ -952,6 +954,7 @@ export function isPureStablePool(pairLabel: string): boolean {
 
 export interface RealPoolInflowRow {
   readonly poolAddress: string;
+  readonly matchedPoolAddress?: string;
   readonly pairLabel: string;
   readonly dexId: string;
   readonly coinType: string;
@@ -964,10 +967,12 @@ export interface RealPoolInflowRow {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
-  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool';
+  readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
   readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
   readonly stale?: boolean;
   readonly asOfIso?: string;
+  readonly washSuspect?: boolean;
+  readonly washReason?: string;
   readonly poolUrl: string;
 }
 
@@ -1174,6 +1179,7 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
     }
     rows.push({
       poolAddress: pool.poolAddress,
+      ...(snap.matchedPoolAddress ? { matchedPoolAddress: snap.matchedPoolAddress } : {}),
       pairLabel: pool.pairLabel,
       dexId: pool.dexId,
       coinType: pool.coinType,
@@ -1190,6 +1196,7 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
       status: snap.status,
       stale: snap.stale,
       asOfIso: snap.asOfIso,
+      ...(snap.washSuspect ? { washSuspect: true, washReason: snap.washReason } : {}),
       poolUrl: pool.poolUrl,
     });
   }

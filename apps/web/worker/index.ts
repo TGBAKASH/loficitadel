@@ -395,11 +395,14 @@ async function ensurePackedStaleLoaded(env?: Env): Promise<Record<string, Packed
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, PackedStaleRecord>;
         if (parsed && typeof parsed === 'object') {
+          let maxSavedAt = 0;
           for (const [k, v] of Object.entries(parsed)) {
             if (v && typeof v.body === 'string' && typeof v.asOfIso === 'string') {
               packedStaleMem[k] = v;
+              if (typeof v.savedAtMs === 'number' && v.savedAtMs > maxSavedAt) maxSavedAt = v.savedAtMs;
             }
           }
+          if (maxSavedAt > lastPackedStaleKvWriteAt) lastPackedStaleKvWriteAt = maxSavedAt;
         }
       }
     } catch {
@@ -418,11 +421,14 @@ async function ensurePackedHeavyLoaded(env?: Env): Promise<Record<string, Packed
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, PackedStaleRecord>;
         if (parsed && typeof parsed === 'object') {
+          let maxSavedAt = 0;
           for (const [k, v] of Object.entries(parsed)) {
             if (v && typeof v.body === 'string' && typeof v.asOfIso === 'string') {
               packedHeavyMem[k] = v;
+              if (typeof v.savedAtMs === 'number' && v.savedAtMs > maxSavedAt) maxSavedAt = v.savedAtMs;
             }
           }
+          if (maxSavedAt > lastPackedHeavyKvWriteAt) lastPackedHeavyKvWriteAt = maxSavedAt;
         }
       }
     } catch {
@@ -3437,6 +3443,21 @@ export default {
           for (const tok of VERIFIED_SUI_TOKENS) {
             if (tok.isStable) quoteUsdMap.set(normalizeCanonicalCoinType(tok.coinType), 1);
           }
+          try {
+            const lr = await fetch(
+              `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => !t.isStable).map((t) => `sui:${t.coinType}`).join(',')}`,
+              { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4_500), redirect: 'manual' },
+            );
+            if (lr.ok) {
+              const lj = (await lr.json()) as { coins?: Record<string, { price?: number }> };
+              for (const [k, v] of Object.entries(lj.coins ?? {})) {
+                const px = Number(v?.price ?? 0);
+                if (px > 0) quoteUsdMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+              }
+            }
+          } catch {
+            // Continue honestly with canonical stable marks
+          }
           const sw = await fetchOnChainPoolSwaps(poolAddress, { quoteUsdByNorm: quoteUsdMap, limit: 20 }).catch(() => null);
           if (sw && sw.swaps.length > 0) {
             return edgeJsonResponse(normalizeSwapsToGeckoTrades(sw), 200, originHeader, 'public, max-age=30, s-maxage=30');
@@ -4222,7 +4243,8 @@ export default {
           env,
           { ctx },
         );
-        if (res.ok) return res;
+        // Prefer live Tier-2/3 backups (Hyperliquid / Gate.io) over stale KV whenever Aftermath degraded!
+        if (res.ok && res.headers.get('X-Glacier-Stale') !== '1') return res;
         // Tier-2 Backup: Hyperliquid `metaAndAssetCtxs` (`SUI` perp, live HTTP 200 keyless)
         try {
           const hlRes = await fetch('https://api.hyperliquid.xyz/info', {
@@ -4503,7 +4525,8 @@ export default {
           env,
           { ctx },
         );
-        if (res.ok) return res;
+        // Prefer live DefiLlama backup over stale KV whenever NAVI degraded!
+        if (res.ok && res.headers.get('X-Glacier-Stale') !== '1') return res;
         // Tier-2 Backup: DefiLlama Sui lending yields (`navi-lending`)
         try {
           const llRes = await fetch('https://yields.llama.fi/pools', {

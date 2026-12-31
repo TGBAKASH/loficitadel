@@ -1,5 +1,5 @@
 # Narrowly scoped exception for vulnerabilities with zero upstream fix available.
 [[IgnoredVulns]]
 id = "GHSA-rr9w-vmjp-9cg9"
-ignoreUntil = 2027-03-31
+effectiveUntil = 2027-03-31
 reason = "Pillow ImageMath integer division/modulo (Medium 5.7) affects all versions <= 13.0.0 with no upstream patch yet; tools/blender-pipeline never calls ImageMath."

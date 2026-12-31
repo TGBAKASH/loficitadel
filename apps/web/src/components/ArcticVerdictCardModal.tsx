@@ -81,7 +81,13 @@ export const ArcticVerdictCardModal: React.FC<{
   const [copiedMsg, setCopiedMsg] = React.useState<string | null>(null);
   const [anchoring, setAnchoring] = React.useState(false);
   const [anchoredBlobId, setAnchoredBlobId] = React.useState<string | null>(null);
+  const [anchoredSha256, setAnchoredSha256] = React.useState<string | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+
+  React.useEffect(() => {
+    setAnchoredBlobId(null);
+    setAnchoredSha256(null);
+  }, [input?.target, input?.kind]);
 
   const anchorReceiptToWalrus = React.useCallback(async () => {
     if (!input || anchoring) return;
@@ -105,7 +111,10 @@ export const ArcticVerdictCardModal: React.FC<{
       const res = await publishWalrusBlobDirect(bytes, 'application/json', 1);
       if (res.live && res.blobId) {
         setAnchoredBlobId(res.blobId);
-        setCopiedMsg(`Anchored to Walrus Testnet: ${res.blobId.slice(0, 14)}…`);
+        setAnchoredSha256(res.sha256 ?? null);
+        setCopiedMsg(
+          `Anchored to Walrus Testnet: ${res.blobId.slice(0, 12)}…${res.sha256 ? ` (sha256:${res.sha256.slice(0, 10)}…)` : ''}`,
+        );
       } else {
         setCopiedMsg(res.error ?? 'Walrus Testnet publisher unavailable right now.');
       }
@@ -525,15 +534,27 @@ export const ArcticVerdictCardModal: React.FC<{
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void anchorReceiptToWalrus()}
-              disabled={anchoring}
-              className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium disabled:opacity-60"
-              title="Uploads a JSON check receipt (SHA-256) to Walrus Testnet storage"
-            >
-              {anchoring ? 'Anchoring…' : anchoredBlobId ? `Walrus: ${anchoredBlobId.slice(0, 8)}…` : 'Anchor Check Receipt (SHA-256 · Walrus Testnet)'}
-            </button>
+            {anchoredBlobId ? (
+              <a
+                href={`https://aggregator.walrus-testnet.walrus.space/v1/blobs/${encodeURIComponent(anchoredBlobId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium"
+                title={anchoredSha256 ? `SHA-256: ${anchoredSha256}` : 'Open Walrus Testnet receipt'}
+              >
+                Walrus: {anchoredBlobId.slice(0, 8)}… <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void anchorReceiptToWalrus()}
+                disabled={anchoring}
+                className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium disabled:opacity-60"
+                title="Uploads a JSON check receipt (SHA-256) to Walrus Testnet storage"
+              >
+                {anchoring ? 'Anchoring…' : 'Anchor Check Receipt (SHA-256 · Walrus Testnet)'}
+              </button>
+            )}
             <button type="button" onClick={() => void copyImage()} className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium">
               <Copy className="h-3.5 w-3.5" /> Copy Image
             </button>

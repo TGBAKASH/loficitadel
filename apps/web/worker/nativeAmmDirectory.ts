@@ -15,10 +15,16 @@
  */
 
 import {
+  CANONICAL_RESERVED_TICKERS,
+  computeClmmSpotPriceFromSqrtPrice,
   evaluatePoolIntegrity,
   formatCleanVenueName,
   normalizePoolCoinType64,
 } from '../../../packages/sui-engine/src/live/poolIntegrityGuard.js';
+
+const CANONICAL_COIN_NORM_SET = new Set<string>(
+  Object.values(CANONICAL_RESERVED_TICKERS).flat(),
+);
 
 export interface NativeAmmPoolRow {
   readonly poolAddress: string;
@@ -145,22 +151,91 @@ export function normalizeRawNativePools(payloads: {
   const pools: NativeAmmPoolRow[] = [];
   let filteredOutCount = 0;
 
-  // Build quick spot USD map from verified pools (e.g., SUI/USDC, stables = $1)
+  // Build quick spot USD map using TVL-weighted multi-pass resolution across ALL venues:
+  //   Pass 0: Canonical stablecoins = $1
+  //   Pass 1: Momentum explicit USD prices + Cetus Q64.64 sqrtPrice & Bluefin direct-to-stable pools
+  //   Pass 2–3: Propagate SUI / CETUS / DEEP / WAL-quoted pools (deepest TVL wins, never Cetus's broken `p.price`!)
   const priceByNorm = new Map<string, number>();
-  for (const st of STABLE_NORMS) priceByNorm.set(st, 1);
+  const priceTvlByNorm = new Map<string, number>();
+  for (const st of STABLE_NORMS) {
+    priceByNorm.set(st, 1);
+    priceTvlByNorm.set(st, Number.POSITIVE_INFINITY);
+  }
+  const setBestPrice = (norm: string, px: number, tvl: number) => {
+    if (!norm || STABLE_NORMS.has(norm) || !Number.isFinite(px) || px <= 0) return;
+    const prevTvl = priceTvlByNorm.get(norm) ?? -1;
+    if (tvl >= prevTvl) {
+      priceByNorm.set(norm, px);
+      priceTvlByNorm.set(norm, tvl);
+    }
+  };
 
+  const cetusList =
+    ((payloads.cetus as { data?: { lp_list?: unknown[] } } | undefined)?.data?.lp_list as Array<Record<string, unknown>>) ?? [];
   const mmList = Array.isArray((payloads.momentum as { data?: unknown[] } | undefined)?.data)
     ? ((payloads.momentum as { data?: unknown[] }).data as Array<Record<string, unknown>>)
     : [];
+  const bfList = Array.isArray(payloads.bluefin) ? (payloads.bluefin as Array<Record<string, unknown>>) : [];
+
+  const getCetusBPerA = (p: Record<string, unknown>): number => {
+    const ca = (p.coin_a ?? {}) as Record<string, unknown>;
+    const cb = (p.coin_b ?? {}) as Record<string, unknown>;
+    const obj = (p.object ?? {}) as Record<string, unknown>;
+    const sqrtRaw = obj.current_sqrt_price;
+    const decA = Number(ca.decimals);
+    const decB = Number(cb.decimals);
+    if (
+      (typeof sqrtRaw === 'string' || typeof sqrtRaw === 'bigint') &&
+      Number.isInteger(decA) &&
+      Number.isInteger(decB)
+    ) {
+      const fromSqrt = computeClmmSpotPriceFromSqrtPrice(sqrtRaw, decA, decB);
+      if (fromSqrt && fromSqrt > 0) return fromSqrt;
+    }
+    return 0;
+  };
+
   for (const p of mmList) {
     const tx = (p.tokenX ?? {}) as Record<string, unknown>;
     const ty = (p.tokenY ?? {}) as Record<string, unknown>;
+    const tvl = posNum(p.tvl);
     const nx = normalizePoolCoinType64(String(tx.coinType ?? p.tokenXType ?? ''));
     const ny = normalizePoolCoinType64(String(ty.coinType ?? p.tokenYType ?? ''));
-    const px = posNum(tx.price);
-    const py = posNum(ty.price);
-    if (nx && px > 0 && !STABLE_NORMS.has(nx)) priceByNorm.set(nx, px);
-    if (ny && py > 0 && !STABLE_NORMS.has(ny)) priceByNorm.set(ny, py);
+    setBestPrice(nx, posNum(tx.price), tvl);
+    setBestPrice(ny, posNum(ty.price), tvl);
+  }
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const p of cetusList) {
+      if (p.is_closed || (p.object as Record<string, unknown> | undefined)?.is_pause) continue;
+      const ca = (p.coin_a ?? {}) as Record<string, unknown>;
+      const cb = (p.coin_b ?? {}) as Record<string, unknown>;
+      const tvl = posNum(p.pure_tvl_in_usd ?? p.tvl_in_usd);
+      if (tvl < 5_000) continue;
+      const na = normalizePoolCoinType64(String(ca.address ?? p.coin_a_address ?? ''));
+      const nb = normalizePoolCoinType64(String(cb.address ?? p.coin_b_address ?? ''));
+      const bPerA = getCetusBPerA(p);
+      if (bPerA <= 0) continue;
+      const qA = priceByNorm.get(na);
+      const qB = priceByNorm.get(nb);
+      if (qB && qB > 0 && !STABLE_NORMS.has(na)) setBestPrice(na, bPerA * qB, tvl);
+      else if (qA && qA > 0 && !STABLE_NORMS.has(nb)) setBestPrice(nb, qA / bPerA, tvl);
+    }
+    for (const p of bfList) {
+      if (p.is_paused) continue;
+      const tvl = posNum(p.tvl);
+      if (tvl < 5_000) continue;
+      const ta = ((p.tokenA as Record<string, unknown> | undefined)?.info ?? {}) as Record<string, unknown>;
+      const tb = ((p.tokenB as Record<string, unknown> | undefined)?.info ?? {}) as Record<string, unknown>;
+      const na = normalizePoolCoinType64(String(ta.address ?? ''));
+      const nb = normalizePoolCoinType64(String(tb.address ?? ''));
+      const bPerA = posNum(p.price);
+      if (bPerA <= 0) continue;
+      const qA = priceByNorm.get(na);
+      const qB = priceByNorm.get(nb);
+      if (qB && qB > 0 && !STABLE_NORMS.has(na)) setBestPrice(na, bPerA * qB, tvl);
+      else if (qA && qA > 0 && !STABLE_NORMS.has(nb)) setBestPrice(nb, qA / bPerA, tvl);
+    }
   }
 
   const pushCandidate = (cand: {
@@ -257,9 +332,7 @@ export function normalizeRawNativePools(payloads: {
     });
   };
 
-  // 1. Cetus v2 stats_pools
-  const cetusList =
-    ((payloads.cetus as { data?: { lp_list?: unknown[] } } | undefined)?.data?.lp_list as Array<Record<string, unknown>>) ?? [];
+  // 1. Cetus v2 stats_pools (exact on-chain Q64.64 sqrtPrice — NEVER Cetus's non-spot `p.price`!)
   for (const p of cetusList) {
     const ca = (p.coin_a ?? {}) as Record<string, unknown>;
     const cb = (p.coin_b ?? {}) as Record<string, unknown>;
@@ -269,12 +342,15 @@ export function normalizeRawNativePools(payloads: {
     const aprDec = numVal(p.total_apr);
     const na = normalizePoolCoinType64(String(ca.address ?? p.coin_a_address ?? ''));
     const nb = normalizePoolCoinType64(String(cb.address ?? p.coin_b_address ?? ''));
-    const pRatio = posNum(p.price);
+    const bPerA = getCetusBPerA(p);
     const qUsdA = priceByNorm.get(na) ?? 0;
     const qUsdB = priceByNorm.get(nb) ?? 0;
     const dir = pickBaseQuote(na, nb);
-    const basePx = dir === 'ab' ? (qUsdB > 0 && pRatio > 0 ? pRatio * qUsdB : qUsdA) : qUsdA > 0 && pRatio > 0 ? qUsdA / pRatio : qUsdB;
-    // Derive real quote-side reserve USD if quote balance + price are known
+    const basePx =
+      dir === 'ab'
+        ? (qUsdB > 0 && bPerA > 0 ? bPerA * qUsdB : qUsdA)
+        : (qUsdA > 0 && bPerA > 0 ? qUsdA / bPerA : qUsdB);
+    // Derive real quote-side reserve USD (human units in Cetus stats_pools)
     const balA = posNum(ca.balance);
     const balB = posNum(cb.balance);
     const qReserveUsd =
@@ -299,7 +375,7 @@ export function normalizeRawNativePools(payloads: {
       aprPct: aprDec > 0 ? Number((aprDec * 100).toFixed(2)) : null,
       isPaused: Boolean(p.is_closed || obj.is_pause),
       liquidityRaw: typeof obj.liquidity === 'string' || typeof obj.liquidity === 'number' ? obj.liquidity : null,
-      isVerifiedVenue: Boolean(dir === 'ab' ? ca.is_trusted : cb.is_trusted),
+      isVerifiedVenue: Boolean(dir === 'ab' ? ca.is_trusted : cb.is_trusted) || CANONICAL_COIN_NORM_SET.has(dir === 'ab' ? na : nb),
       poolUrl: `https://app.cetus.zone/liquidity/deposit?poolAddress=${encodeURIComponent(String(p.address ?? ''))}`,
       quoteReserveUsd: qReserveUsd,
     });
@@ -338,8 +414,7 @@ export function normalizeRawNativePools(payloads: {
     });
   }
 
-  // 3. Bluefin pools
-  const bfList = Array.isArray(payloads.bluefin) ? (payloads.bluefin as Array<Record<string, unknown>>) : [];
+  // 3. Bluefin pools (`p.price` verified live as `coinB per coinA`)
   for (const p of bfList) {
     const ta = ((p.tokenA as Record<string, unknown> | undefined)?.info ?? {}) as Record<string, unknown>;
     const tb = ((p.tokenB as Record<string, unknown> | undefined)?.info ?? {}) as Record<string, unknown>;
@@ -348,7 +423,13 @@ export function normalizeRawNativePools(payloads: {
     const na = normalizePoolCoinType64(String(ta.address ?? ''));
     const nb = normalizePoolCoinType64(String(tb.address ?? ''));
     const dir = pickBaseQuote(na, nb);
-    const basePx = priceByNorm.get(dir === 'ab' ? na : nb) ?? 0;
+    const bPerA = posNum(p.price);
+    const qUsdA = priceByNorm.get(na) ?? 0;
+    const qUsdB = priceByNorm.get(nb) ?? 0;
+    const basePx =
+      dir === 'ab'
+        ? (qUsdB > 0 && bPerA > 0 ? bPerA * qUsdB : qUsdA)
+        : (qUsdA > 0 && bPerA > 0 ? qUsdA / bPerA : qUsdB);
     const aprVal = numVal(aprObj.total);
     pushCandidate({
       poolAddress: String(p.address ?? ''),
@@ -368,12 +449,12 @@ export function normalizeRawNativePools(payloads: {
       feeTierPct: numVal(p.feeRate) || null,
       aprPct: aprVal > 0 ? Number(aprVal.toFixed(2)) : null,
       isPaused: Boolean(p.is_paused),
-      isVerifiedVenue: Boolean(dir === 'ab' ? ta.isVerified : tb.isVerified),
+      isVerifiedVenue: Boolean(dir === 'ab' ? ta.isVerified : tb.isVerified) || CANONICAL_COIN_NORM_SET.has(dir === 'ab' ? na : nb),
       poolUrl: `https://trade.bluefin.io/liquidity-pools?pool=${encodeURIComponent(String(p.address ?? ''))}`,
     });
   }
 
-  // 4. Turbos pools
+  // 4. Turbos pools (exposes exact `coin_a_liquidity_usd` / `coin_b_liquidity_usd` for Rule 1!)
   for (const tbResp of payloads.turbos ?? []) {
     const tList =
       (tbResp as { result?: unknown[]; data?: unknown[] } | undefined)?.result ??
@@ -390,6 +471,11 @@ export function normalizeRawNativePools(payloads: {
       const dir = pickBaseQuote(na, nb);
       const feePpm = numVal(p.fee);
       const aprVal = numVal(p.apr);
+      const hasQuoteUsdField =
+        dir === 'ab' ? p.coin_b_liquidity_usd !== undefined : p.coin_a_liquidity_usd !== undefined;
+      const qReserveUsd = hasQuoteUsdField
+        ? Math.max(0, numVal(dir === 'ab' ? p.coin_b_liquidity_usd : p.coin_a_liquidity_usd))
+        : null;
       pushCandidate({
         poolAddress: String(p.pool_id ?? ''),
         venue: 'turbos',
@@ -409,8 +495,9 @@ export function normalizeRawNativePools(payloads: {
         aprPct: aprVal > 0 ? Number(aprVal.toFixed(2)) : null,
         isPaused: p.unlocked === false,
         liquidityRaw: typeof p.liquidity === 'string' || typeof p.liquidity === 'number' ? p.liquidity : null,
-        isVerifiedVenue: false,
+        isVerifiedVenue: CANONICAL_COIN_NORM_SET.has(dir === 'ab' ? na : nb),
         poolUrl: `https://app.turbos.finance/#/pools/${encodeURIComponent(String(p.pool_id ?? ''))}`,
+        quoteReserveUsd: qReserveUsd,
       });
     }
   }

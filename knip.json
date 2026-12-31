@@ -32,6 +32,7 @@
   "ignoreDependencies": [
     "tailwindcss",
     "axe-core",
-    "@mysten/sui"
+    "@mysten/sui",
+    "@mysten/deepbook-v3"
   ]
 }
