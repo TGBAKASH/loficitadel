@@ -108,15 +108,24 @@ export const IglooScrollBackdrop: React.FC<{
         }}
       />
 
-      {/* Mobile-only dark readability veil so hero copy and live tickers remain crisp over the glowing igloo */}
+      {/* Dark-mode readability veils: mobile full-height + desktop left-column scrim keeping right igloo crisp */}
       {!isAmbient && isDark && (
-        <div
-          className="absolute inset-0 lg:hidden"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(5, 11, 22, 0.48) 0%, rgba(5, 11, 22, 0.68) 52%, rgba(4, 9, 18, 0.80) 100%)',
-          }}
-        />
+        <>
+          <div
+            className="absolute inset-0 lg:hidden"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(5, 11, 22, 0.48) 0%, rgba(5, 11, 22, 0.68) 52%, rgba(4, 9, 18, 0.80) 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-0 hidden lg:block"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(5, 11, 22, 0.82) 0%, rgba(5, 11, 22, 0.66) 36%, rgba(5, 11, 22, 0.24) 60%, rgba(5, 11, 22, 0.0) 80%)',
+            }}
+          />
+        </>
       )}
     </div>
   );

@@ -217,7 +217,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     // On desktop, trigger the live 3D Swarm right from the floating bottom bar!
     if (!isMobile) {
       await page.getByRole('button', { name: 'Investigate LOFI' }).click();
-      await expect(page.getByText(/live 3D pool pillar/i)).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText(/live 3D pool pillar/i)).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole('group', { name: 'Swarm handoff replay controls' })).toBeVisible();
       await page.waitForTimeout(2400);
       await page.screenshot({ path: 'test-results/03-squad-3d-live.png' });

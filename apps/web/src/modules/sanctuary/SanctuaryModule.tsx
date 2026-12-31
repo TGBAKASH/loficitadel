@@ -45,6 +45,7 @@ import { IglooHearthPortalCard } from '../../components/IglooScrollBackdrop';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
 import { ParallaxGlacierDivider } from './ParallaxGlacierDivider';
 import { pushAppRoute } from '../../lib/router';
+import { canonicalizePairKey } from '../../lib/tokenIntegrityRules';
 import { IceDivider, SlidingTabs, TickFlashValue } from '../../design-system';
 import { acousticDirector } from '../../engine';
 import { useCitadelStore } from '../../stores/useCitadelStore';
@@ -1013,7 +1014,7 @@ const SanctuaryOverviewInner: React.FC<{
         r.matchedPoolAddress?.startsWith('deepbook:')
           ? r.matchedPoolAddress.slice('deepbook:'.length).replace('_', '/')
           : r.pairLabel;
-      const canonicalPair = displayPair.replace(/\s+\d+(\.\d+)?%$/, '').replace(/\s+/g, '').toUpperCase();
+      const canonicalPair = canonicalizePairKey(displayPair);
       const prev = byDedupeKey.get(canonicalPair);
       if (!prev || rankRow(r) > rankRow(prev)) {
         byDedupeKey.set(canonicalPair, r);
@@ -1339,7 +1340,7 @@ const SanctuaryOverviewInner: React.FC<{
                             type="button"
                             onClick={() => inspectTarget(r.coinType, 'mainnet')}
                             onMouseEnter={() => acousticDirector.playHoverTick()}
-                            title={`${pairText} · ${venueText} · ${isInflow ? 'Net Inflow' : 'Net Outflow'} (Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)}, ${r.totalTradesSampled} trades)${r.stale ? ` · Cached ${formatCacheTimestamp(r.asOfIso)}` : ''}`}
+                            title={`${pairText} · ${venueText} · ${isInflow ? 'Net Inflow' : 'Net Outflow'} (Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)}, ${r.totalTradesSampled} ${r.totalTradesSampled === 1 ? 'trade' : 'trades'})${r.stale ? ` · Cached ${formatCacheTimestamp(r.asOfIso)}` : ''}`}
                             className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
                           >
                             <span className="flex min-w-0 items-center gap-2.5">
@@ -1348,7 +1349,7 @@ const SanctuaryOverviewInner: React.FC<{
                               <span className="min-w-0">
                                 <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{pairText}</span>
                                 <span className="block truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                  {venueText} · {r.totalTradesSampled} trades · {isInflow ? 'Inflow' : 'Outflow'}{r.stale ? ' · Stale' : ''}
+                                  {venueText} · {r.totalTradesSampled} {r.totalTradesSampled === 1 ? 'trade' : 'trades'} · {isInflow ? 'Inflow' : 'Outflow'}{r.stale ? ' · Stale' : ''}
                                 </span>
                               </span>
                             </span>
@@ -1785,7 +1786,7 @@ const SanctuaryOverviewInner: React.FC<{
                           {hasNumericInflow && matchedInflow && netInflowUsd !== null ? (
                             <div
                               className="mx-auto w-[104px] space-y-1"
-                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'sui_graphql_onchain' ? 'Sui GraphQL (On-Chain)' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})${matchedInflow.washSuspect ? ` · ${matchedInflow.washReason ?? 'Wash suspect'}` : ''}${matchedInflow.stale ? ` · Cached snapshot from ${formatCacheTimestamp(matchedInflow.asOfIso, matchedInflow.fetchedAtMs)}` : ''}`}
+                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} ${matchedInflow.totalTradesSampled === 1 ? 'trade' : 'trades'} · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'sui_graphql_onchain' ? 'Sui GraphQL (On-Chain)' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})${matchedInflow.washSuspect ? ` · ${matchedInflow.washReason ?? 'Wash suspect'}` : ''}${matchedInflow.stale ? ` · Cached snapshot from ${formatCacheTimestamp(matchedInflow.asOfIso, matchedInflow.fetchedAtMs)}` : ''}`}
                             >
                               <div className="flex items-center justify-center gap-1 text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
                                 <span aria-hidden="true">{netInflowUsd >= 0 ? '↗' : '↘'}</span>

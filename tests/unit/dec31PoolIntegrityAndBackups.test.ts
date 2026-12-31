@@ -21,9 +21,12 @@ import { GLACIER_MAINNET_WATCH_CONFIG } from '../../services/alert-webhooks/src/
 import worker from '../../apps/web/worker/index.js';
 import { deduplicateDexScreenerPairs as dedupePairsReal } from '../../packages/sui-engine/src/live/dexScreenerClient.js';
 import {
+  canonicalizePairKey,
+  deriveCoinShareCardVerdict,
   evaluateTokenExitTax,
   evaluateTokenLpConcentration,
 } from '../../apps/web/src/lib/tokenIntegrityRules.js';
+import { runRoastOrFlexCard } from '../../apps/web/worker/aiOrchestratorEdge.js';
 import { inspectDirectOnChainPoolsLive } from '../../packages/sui-engine/src/live/directPoolInspector.js';
 import { sharedSuiTransport } from '../../packages/sui-engine/src/transport/suiTransportPool.js';
 
@@ -695,5 +698,70 @@ describe('Worker /api/edge/sui-graphql read-only guard & upgradeWatchConfig', ()
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('canonicalizePairKey collapses reversed pairs and fee suffixes into one key', () => {
+    expect(canonicalizePairKey('SUI/USDC')).toBe('SUI/USDC');
+    expect(canonicalizePairKey('USDC / SUI')).toBe('SUI/USDC');
+    expect(canonicalizePairKey('USDC / SUI 0.05%')).toBe('SUI/USDC');
+    expect(canonicalizePairKey('sui / deep 0.25%')).toBe('DEEP/SUI');
+  });
+
+  it('deriveCoinShareCardVerdict syncs late edgeVerdict/Rules 8-9 and guards NaN retentionPct', () => {
+    expect(
+      deriveCoinShareCardVerdict({
+        hasActiveDenyCap: false,
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: Number.NaN, verdict: 'TRADEABLE' },
+        packageModuleCount: 2,
+        authenticityStatus: 'verified_official',
+        asymmetricTaxCheck: { status: 'OK', retentionPct: 98.4 },
+        lpConcentrationCheck: null,
+        vmDryRunStatus: 'IDLE',
+        edgeVerdictCategory: 'CAUTION',
+      }),
+    ).toEqual({ verdict: 'CAUTION', exitRetentionPct: 98.4 });
+
+    expect(
+      deriveCoinShareCardVerdict({
+        hasActiveDenyCap: false,
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: 99.46, verdict: 'TRADEABLE' },
+        packageModuleCount: 2,
+        authenticityStatus: 'verified_official',
+        asymmetricTaxCheck: { status: 'HIGH_TAX', retentionPct: 88.2 },
+        lpConcentrationCheck: { severity: 'low' },
+        vmDryRunStatus: 'IDLE',
+        edgeVerdictCategory: 'HIGH_RISK',
+      }),
+    ).toEqual({ verdict: 'AVOID', exitRetentionPct: 99.46 });
+  });
+
+  it('runRoastOrFlexCard sends rounded liquidity and normalizes raw USD floats in AI taglines', async () => {
+    let seenPrompt = '';
+    const out = await runRoastOrFlexCard(
+      {
+        AI: {
+          run: async (_model, inputs) => {
+            seenPrompt = inputs.messages.map((m) => m.content).join('\n');
+            return {
+              response: JSON.stringify({
+                archetype: 'Deep Glacier Pool',
+                tagline: 'Reaching $82311.85 in Mainnet Liquidity',
+              }),
+            };
+          },
+        },
+      },
+      {
+        mode: 'flex',
+        kind: 'coin',
+        network: 'mainnet',
+        label: 'LOFI',
+        liquidityUsd: 82311.85,
+        verdict: 'CHECKED',
+      },
+    );
+    expect(seenPrompt).toContain('"liquidityUsd":82312');
+    expect(seenPrompt).toContain('"liquidityLabel":"$82.3K"');
+    expect(out.tagline).toBe('Reaching $82.3K in Mainnet Liquidity');
   });
 });

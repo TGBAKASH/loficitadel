@@ -68,6 +68,7 @@ import {
   type UnifiedInvestigationReport,
 } from '../../lib/swarmController';
 import {
+  deriveCoinShareCardVerdict,
   evaluateTokenExitTax,
   evaluateTokenLpConcentration,
 } from '../../lib/tokenIntegrityRules';
@@ -162,7 +163,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
   const [walletHoldings, setWalletHoldings] = React.useState<WalletHoldingRow[]>([]);
   const [holdingsBusy, setHoldingsBusy] = React.useState(false);
   const [showUnpricedHoldings, setShowUnpricedHoldings] = React.useState(false);
-  const [shareCardInput, setShareCardInput] = React.useState<VerdictCardInput | null>(null);
+  const [shareCardKind, setShareCardKind] = React.useState<'wallet' | 'coin' | null>(null);
 
   const checkSeqRef = React.useRef(0);
 
@@ -338,6 +339,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
       setDirectPoolsBusy(false);
       setEdgeVerdict(null);
       setVmDryRun({ status: 'IDLE', note: '' });
+      setShareCardKind(null);
       setWalletHoldings([]);
       setHoldingsBusy(false);
       acousticDirector.playScanPulse();
@@ -583,6 +585,65 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     if (lpConcentrationCheck?.concentrated) extra.push(lpConcentrationCheck.reason);
     return extra;
   }, [asymmetricTaxCheck, lpConcentrationCheck]);
+
+  // Derive Share Card input reactively so late-arriving edgeVerdict, Rule 8/9 checks,
+  // or validator dry-run results immediately update an already-open modal.
+  const activeShareCardInput = React.useMemo<VerdictCardInput | null>(() => {
+    if (!shareCardKind || !result) return null;
+    if (shareCardKind === 'coin' && result.kind === 'coin') {
+      const rep = result.report;
+      const mkt = result.market;
+      const sym = rep.metadata?.symbol ?? mkt?.symbol ?? 'COIN';
+      const coinType = rep.coinType ?? rep.packageId;
+      const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
+      const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
+      const hasActiveDenyCap = Boolean(dCap && dCap.ownerKind !== 'Immutable');
+      const hasMutableTreasuryCap = Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly);
+      const { verdict, exitRetentionPct } = deriveCoinShareCardVerdict({
+        hasActiveDenyCap,
+        honeypot: rep.honeypot,
+        packageModuleCount: rep.packageInfo.moduleCount,
+        authenticityStatus: result.authenticity.status,
+        asymmetricTaxCheck,
+        lpConcentrationCheck,
+        vmDryRunStatus: vmDryRun.status,
+        edgeVerdictCategory: edgeVerdict?.category ?? null,
+      });
+      return {
+        kind: 'coin',
+        network: rep.network,
+        target: coinType,
+        label: sym,
+        liquidityUsd: mkt?.totalLiquidityUsd ?? directPools?.totalRealQuoteUsd ?? 0,
+        hasActiveDenyCap,
+        hasMutableTreasuryCap,
+        exitRetentionPct,
+        verdict,
+      };
+    }
+    if (shareCardKind === 'wallet' && result.kind === 'wallet') {
+      return {
+        kind: 'wallet',
+        network: result.rebate.network,
+        target: result.rebate.address,
+        label: `${result.rebate.address.slice(0, 6)}…${result.rebate.address.slice(-4)}`,
+        reclaimableSui: result.rebate.reclaimableRebateSui,
+        spamDodged: result.rebate.suspiciousJunk.length,
+        objectsCount: result.rebate.totalObjectsSampled,
+        portfolioUsd: walletHoldings.reduce((a, h) => a + h.valueUsd, 0),
+      };
+    }
+    return null;
+  }, [
+    shareCardKind,
+    result,
+    directPools,
+    asymmetricTaxCheck,
+    lpConcentrationCheck,
+    vmDryRun.status,
+    edgeVerdict?.category,
+    walletHoldings,
+  ]);
 
   return (
     <div className="space-y-4 text-xs">
@@ -1047,41 +1108,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 </a>
                 <button
                   type="button"
-                  onClick={() => {
-                    const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
-                    const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
-                    const hasActiveDenyCap = Boolean(dCap && dCap.ownerKind !== 'Immutable');
-                    const hasMutableTreasuryCap = Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly);
-                    setShareCardInput({
-                      kind: 'coin',
-                      network: rep.network,
-                      target: coinType,
-                      label: sym,
-                      liquidityUsd: mkt?.totalLiquidityUsd ?? totalDirectCash,
-                      hasActiveDenyCap,
-                      hasMutableTreasuryCap,
-                      exitRetentionPct:
-                        rep.honeypot.tested && rep.honeypot.tokensBought > 0
-                          ? rep.honeypot.retentionPct
-                          : (asymmetricTaxCheck?.retentionPct ?? null),
-                      verdict:
-                        hasActiveDenyCap ||
-                        rep.honeypot.verdict === 'HONEYPOT_RISK' ||
-                        asymmetricTaxCheck?.status === 'HONEYPOT_RISK' ||
-                        lpConcentrationCheck?.severity === 'high' ||
-                        vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ||
-                        result.authenticity.status === 'impersonator_suspect' ||
-                        edgeVerdict?.category === 'HIGH_RISK'
-                          ? 'AVOID'
-                          : rep.packageInfo.moduleCount === 0
-                            ? 'UNVERIFIED'
-                            : edgeVerdict?.category === 'CAUTION' ||
-                                asymmetricTaxCheck?.status === 'HIGH_TAX' ||
-                                lpConcentrationCheck?.severity === 'mid'
-                              ? 'CAUTION'
-                              : 'CHECKED',
-                    });
-                  }}
+                  onClick={() => setShareCardKind('coin')}
                   className="btn-primary inline-flex h-8 items-center gap-1.5 px-3 text-[11.5px] font-medium"
                 >
                   Share Card
@@ -1723,18 +1750,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() =>
-                setShareCardInput({
-                  kind: 'wallet',
-                  network: result.rebate.network,
-                  target: result.rebate.address,
-                  label: `${result.rebate.address.slice(0, 6)}…${result.rebate.address.slice(-4)}`,
-                  reclaimableSui: result.rebate.reclaimableRebateSui,
-                  spamDodged: result.rebate.suspiciousJunk.length,
-                  objectsCount: result.rebate.totalObjectsSampled,
-                  portfolioUsd: walletHoldings.reduce((a, h) => a + h.valueUsd, 0),
-                })
-              }
+              onClick={() => setShareCardKind('wallet')}
               className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium"
             >
               Share Wallet Card (X / IG)
@@ -1912,9 +1928,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         </section>
       )}
       <ArcticVerdictCardModal
-        open={shareCardInput !== null}
-        input={shareCardInput}
-        onClose={() => setShareCardInput(null)}
+        open={activeShareCardInput !== null}
+        input={activeShareCardInput}
+        onClose={() => setShareCardKind(null)}
       />
     </div>
   );

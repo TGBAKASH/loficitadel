@@ -87,7 +87,7 @@ export const ArcticVerdictCardModal: React.FC<{
   React.useEffect(() => {
     setAnchoredBlobId(null);
     setAnchoredSha256(null);
-  }, [input?.target, input?.kind]);
+  }, [input?.target, input?.kind, input?.verdict]);
 
   const anchorReceiptToWalrus = React.useCallback(async () => {
     if (!input || anchoring) return;
@@ -102,6 +102,7 @@ export const ArcticVerdictCardModal: React.FC<{
         verdict: input.verdict ?? 'UNVERIFIED',
         archetype,
         liquidityUsd: input.liquidityUsd ?? null,
+        exitRetentionPct: input.exitRetentionPct ?? null,
         mystenBlocked: Boolean(input.mystenBlocked),
         hasActiveDenyCap: Boolean(input.hasActiveDenyCap),
         hasMutableTreasuryCap: Boolean(input.hasMutableTreasuryCap),
@@ -146,7 +147,7 @@ export const ArcticVerdictCardModal: React.FC<{
           reclaimableSui: cardInput.reclaimableSui ?? 0,
           spamDodged: cardInput.spamDodged ?? 0,
           objectsCount: cardInput.objectsCount ?? 0,
-          liquidityUsd: cardInput.liquidityUsd ?? 0,
+          liquidityUsd: Math.round(cardInput.liquidityUsd ?? 0),
           verdict: cardInput.verdict,
         }),
       });
@@ -178,10 +179,19 @@ export const ArcticVerdictCardModal: React.FC<{
     setProvenance(cardInput.verdict === 'UNVERIFIED' ? 'UNVERIFIED' : 'ON-CHAIN DATA');
   }, []);
 
+  const latestInputRef = React.useRef<VerdictCardInput | null>(input);
+  latestInputRef.current = input;
+  const roundedLiqUsd = Math.round(input?.liquidityUsd ?? 0);
+  const inputKind = input?.kind;
+  const inputNetwork = input?.network;
+  const inputTarget = input?.target;
+  const inputLabel = input?.label;
+  const inputVerdict = input?.verdict;
+
   React.useEffect(() => {
-    if (!open || !input) return;
-    void fetchCopy(input, tone);
-  }, [open, input, tone, fetchCopy]);
+    if (!open || !latestInputRef.current) return;
+    void fetchCopy(latestInputRef.current, tone);
+  }, [open, inputKind, inputNetwork, inputTarget, inputLabel, inputVerdict, roundedLiqUsd, tone, fetchCopy]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://loficitadel.tgbakash64.workers.dev';
   const netQuery = input?.network === 'testnet' ? '?net=testnet' : '';
@@ -332,7 +342,7 @@ export const ArcticVerdictCardModal: React.FC<{
                     : '#5ec29f',
             },
             {
-              label: input.exitRetentionPct !== null && input.exitRetentionPct !== undefined ? 'EST. $1K EXIT / LIQ' : 'POOL LIQUIDITY',
+              label: input.exitRetentionPct !== null && input.exitRetentionPct !== undefined ? 'EXIT RETENTION / LIQ' : 'POOL LIQUIDITY',
               value:
                 input.exitRetentionPct !== null && input.exitRetentionPct !== undefined
                   ? `${input.exitRetentionPct.toFixed(1)}% · ${input.liquidityUsd ? formatUsdCompact(input.liquidityUsd) : 'Unavail.'}`

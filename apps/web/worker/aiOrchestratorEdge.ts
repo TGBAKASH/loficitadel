@@ -1299,6 +1299,22 @@ function buildHighPrideFallbackCard(stats: {
   };
 }
 
+function formatCompactUsdInline(amount: number): string {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n <= 0) return '$0';
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${Math.round(n)}`;
+}
+
+function normalizeRawUsdAmounts(text: string): string {
+  return text.replace(/\$(\d{4,}(?:\.\d+)?)\b/g, (_match, rawNum: string) => {
+    const val = Number(rawNum);
+    return Number.isFinite(val) ? formatCompactUsdInline(val) : _match;
+  });
+}
+
 export async function runRoastOrFlexCard(
   env: AiEdgeEnv,
   stats: {
@@ -1324,12 +1340,19 @@ export async function runRoastOrFlexCard(
     };
   }
   const safeLabel = sanitizeUntrustedOnchainText(stats.label, 32);
+  const roundedLiq = Math.round(Number(stats.liquidityUsd ?? 0) || 0);
+  const llmStats = {
+    ...stats,
+    label: safeLabel,
+    liquidityUsd: roundedLiq,
+    liquidityLabel: formatCompactUsdInline(roundedLiq),
+  };
   const llm = await runEdgeLlm(env, {
     system:
       stats.mode === 'roast'
-        ? 'You are a witty, playful, PG-13 Arctic Yeti crafting a shareable X/Instagram achievement card. Make the user smile and feel proud to share it — tease their locked SUI rent or dust lightly, NEVER insult them! FORBIDDEN words: loser, zero, broke, idiot, poor, stupid, clown, rekt, spamming, trash, dumb, worthless, pathetic. Use ONLY the provided stats. Reply ONLY with strict JSON: {"archetype": string (2-3 words max), "tagline": string (max 110 chars)}.'
-        : 'You are a sharp editorial crypto analyst writing a proud shareable achievement card headline for X/Instagram using ONLY the provided stats. NEVER invent numbers or insult users. Reply ONLY with strict JSON: {"archetype": string (2-3 words max), "tagline": string (max 110 chars)}.',
-    user: wrapUntrustedBlock('stats', JSON.stringify({ ...stats, label: safeLabel }), 360),
+        ? 'You are a witty, playful, PG-13 Arctic Yeti crafting a shareable X/Instagram achievement card. Make the user smile and feel proud to share it — tease their locked SUI rent or dust lightly, NEVER insult them! FORBIDDEN words: loser, zero, broke, idiot, poor, stupid, clown, rekt, spamming, trash, dumb, worthless, pathetic. Use ONLY the provided stats. Always format USD with K/M/B or commas (e.g., use liquidityLabel like $82.3K, never raw decimals like $82311.85). Reply ONLY with strict JSON: {"archetype": string (2-3 words max), "tagline": string (max 110 chars)}.'
+        : 'You are a sharp editorial crypto analyst writing a proud shareable achievement card headline for X/Instagram using ONLY the provided stats. Always format USD with K/M/B or commas (e.g., use liquidityLabel like $82.3K, never raw decimals like $82311.85). NEVER invent numbers or insult users. Reply ONLY with strict JSON: {"archetype": string (2-3 words max), "tagline": string (max 110 chars)}.',
+    user: wrapUntrustedBlock('stats', JSON.stringify(llmStats), 360),
     model: FAST_MODEL,
     maxTokens: 120,
     temperature: 0.35,
@@ -1338,7 +1361,7 @@ export async function runRoastOrFlexCard(
   const parsed = parseJsonObjectSafe<{ archetype?: string; tagline?: string }>(llm.text);
   if (parsed?.archetype && parsed?.tagline) {
     const cleanArch = sanitizeUntrustedOnchainText(parsed.archetype, 36);
-    const cleanTag = sanitizeUntrustedOnchainText(parsed.tagline, 120);
+    const cleanTag = normalizeRawUsdAmounts(sanitizeUntrustedOnchainText(parsed.tagline, 120));
     if (!containsBannedInsult(cleanArch) && !containsBannedInsult(cleanTag)) {
       return {
         ok: true,

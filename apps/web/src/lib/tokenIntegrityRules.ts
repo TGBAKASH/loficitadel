@@ -115,3 +115,67 @@ export function evaluateTokenLpConcentration(
     creatorHolderSharePct,
   });
 }
+
+/**
+ * Canonicalizes a trading pair label so reversed quotes (`SUI/USDC` vs `USDC / SUI`)
+ * and fee suffixes (`0.25%`) collapse to one deduplication key (`SUI/USDC`).
+ */
+export function canonicalizePairKey(rawPair: string): string {
+  const clean = rawPair.replace(/\s+\d+(\.\d+)?%$/, '').replace(/\s+/g, '').toUpperCase();
+  const parts = clean.split('/').filter(Boolean);
+  return parts.length === 2 ? parts.sort().join('/') : clean;
+}
+
+export interface CoinShareCardVerdictInput {
+  readonly hasActiveDenyCap: boolean;
+  readonly honeypot: {
+    readonly tested: boolean;
+    readonly tokensBought: number;
+    readonly retentionPct: number;
+    readonly verdict: string;
+  };
+  readonly packageModuleCount: number;
+  readonly authenticityStatus: string;
+  readonly asymmetricTaxCheck: { readonly status: 'OK' | 'HIGH_TAX' | 'HONEYPOT_RISK'; readonly retentionPct: number | null } | null;
+  readonly lpConcentrationCheck: { readonly severity: 'low' | 'mid' | 'high' } | null;
+  readonly vmDryRunStatus: 'IDLE' | 'RUNNING' | 'VALIDATOR_DRYRUN_PASS' | 'VALIDATOR_DRYRUN_BLOCKED';
+  readonly edgeVerdictCategory?: string | null;
+}
+
+/**
+ * Single source of truth for reactive coin Share Card verdict & exit retention %.
+ */
+export function deriveCoinShareCardVerdict(input: CoinShareCardVerdictInput): {
+  verdict: 'AVOID' | 'UNVERIFIED' | 'CAUTION' | 'CHECKED';
+  exitRetentionPct: number | null;
+} {
+  const exitRetentionPct =
+    input.honeypot.tested &&
+    input.honeypot.tokensBought > 0 &&
+    Number.isFinite(input.honeypot.retentionPct)
+      ? input.honeypot.retentionPct
+      : (input.asymmetricTaxCheck?.retentionPct ?? null);
+
+  if (
+    input.hasActiveDenyCap ||
+    input.honeypot.verdict === 'HONEYPOT_RISK' ||
+    input.asymmetricTaxCheck?.status === 'HONEYPOT_RISK' ||
+    input.lpConcentrationCheck?.severity === 'high' ||
+    input.vmDryRunStatus === 'VALIDATOR_DRYRUN_BLOCKED' ||
+    input.authenticityStatus === 'impersonator_suspect' ||
+    input.edgeVerdictCategory === 'HIGH_RISK'
+  ) {
+    return { verdict: 'AVOID', exitRetentionPct };
+  }
+  if (input.packageModuleCount === 0) {
+    return { verdict: 'UNVERIFIED', exitRetentionPct };
+  }
+  if (
+    input.edgeVerdictCategory === 'CAUTION' ||
+    input.asymmetricTaxCheck?.status === 'HIGH_TAX' ||
+    input.lpConcentrationCheck?.severity === 'mid'
+  ) {
+    return { verdict: 'CAUTION', exitRetentionPct };
+  }
+  return { verdict: 'CHECKED', exitRetentionPct };
+}
