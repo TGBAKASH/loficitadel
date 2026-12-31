@@ -475,7 +475,8 @@ export const DeepBookPanel: React.FC = () => {
   const [ammVenueFilter, setAmmVenueFilter] = React.useState<string>('all');
   const [ammVisibleCount, setAmmVisibleCount] = React.useState<number>(25);
   const [ammFeedState, setAmmFeedState] = React.useState<'idle' | 'loading' | 'ok' | 'partial' | 'rate_limited'>('idle');
-  const [ammLoadedOnce, setAmmLoadedOnce] = React.useState(false);
+  const ammLoadedRef = React.useRef(false);
+  const ammAbortRef = React.useRef<AbortController | null>(null);
   const [amountDraft, setAmountDraft] = React.useState<string>('10');
   const [routingBusy, setRoutingBusy] = React.useState(false);
   const [routeErrorMsg, setRouteErrorMsg] = React.useState<string | null>(null);
@@ -911,12 +912,20 @@ export const DeepBookPanel: React.FC = () => {
     return () => window.clearInterval(id);
   }, [tab, depthCoin, routingBusy, bookBusy, routeRateLimited, bookStatus, fromToken, toToken, poolKey, candleInterval, runLiveMultiDex, handleRefreshLiveBook]);
 
-  // Lazy-hydrate 25+ live top Sui AMM coins when Orderbook & Pool Depth opens (verified canonical + live Gecko/DexScreener feeds)
+  // Lazy-hydrate 100+ verified live Sui AMM coins when Orderbook & Pool Depth opens
+  // Uses a ref (NOT state in deps!) so starting the fetch never triggers React cleanup `ac.abort()`.
   React.useEffect(() => {
-    if (tab !== 'canyon' || ammLoadedOnce) return;
-    setAmmLoadedOnce(true);
+    return () => {
+      ammAbortRef.current?.abort();
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (tab !== 'canyon' || ammLoadedRef.current) return;
+    ammLoadedRef.current = true;
     setAmmFeedState('loading');
     const ac = new AbortController();
+    ammAbortRef.current = ac;
 
     const clobBaseSymbols = new Set(
       allPools
@@ -1109,8 +1118,8 @@ export const DeepBookPanel: React.FC = () => {
       else setAmmFeedState('rate_limited');
     });
 
-    return () => ac.abort();
-  }, [tab, ammLoadedOnce, allPools, activePoolSet]);
+    return undefined;
+  }, [tab, allPools, activePoolSet]);
 
   const sortedPools = React.useMemo(() => {
     return [...allPools].sort((a, b) => {
@@ -1989,22 +1998,25 @@ export const DeepBookPanel: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-1.5">
                   {filteredAmmCoins.slice(0, poolSearch.trim() ? 60 : ammVisibleCount).map((entry) => {
                     const selected = depthCoin?.token.coinType.toLowerCase() === entry.token.coinType.toLowerCase();
-                    const risk =
+                    const risk: 'low' | 'mid' | 'high' | null =
                       entry.riskLevel ??
-                      ((entry.liquidityUsd ?? 0) >= 250_000 && (entry.volume24hUsd ?? 0) >= 25_000
-                        ? 'low'
-                        : (entry.liquidityUsd ?? 0) >= 25_000
-                          ? 'mid'
-                          : 'high');
-                    const riskLabel = risk === 'low' ? 'Low' : risk === 'mid' ? 'Mid' : 'High';
+                      (entry.liquidityUsd === null
+                        ? null
+                        : entry.liquidityUsd >= 250_000 && (entry.volume24hUsd ?? 0) >= 25_000
+                          ? 'low'
+                          : entry.liquidityUsd >= 25_000
+                            ? 'mid'
+                            : 'high');
+                    const riskLabel = risk === 'low' ? 'Low' : risk === 'mid' ? 'Mid' : risk === 'high' ? 'High' : null;
                     const riskColor = risk === 'low' ? 'var(--ok)' : risk === 'mid' ? 'var(--warn)' : 'var(--danger)';
                     return (
                       <button
                         key={entry.normKey}
                         type="button"
-                        aria-label={`${entry.token.symbol} — Live AMM depth curve (${riskLabel} risk)`}
+                        aria-label={`${entry.token.symbol} — Live AMM depth curve${riskLabel ? ` (${riskLabel} risk)` : ''}`}
                         title={
-                          `${entry.token.symbol} · Liquidity risk: ${riskLabel}` +
+                          `${entry.token.symbol}` +
+                          (riskLabel ? ` · Liquidity risk: ${riskLabel}` : ' · Hydrating liquidity…') +
                           (entry.venues?.length ? ` · Venues: ${entry.venues.join(', ')}` : '') +
                           (entry.hasClobPool || liveClobBaseSymbols.has(entry.token.symbol.toUpperCase())
                             ? ' (also on DeepBook CLOB above)'
@@ -2026,15 +2038,17 @@ export const DeepBookPanel: React.FC = () => {
                       >
                         <TokenAvatar symbol={entry.token.symbol} coinType={entry.token.coinType} iconUrl={entry.iconUrl} size={15} />
                         <span>{entry.token.symbol}</span>
-                        <span
-                          className="rounded px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide"
-                          style={{
-                            color: selected ? 'var(--accent-ink)' : riskColor,
-                            background: selected ? 'rgba(255,255,255,0.18)' : 'var(--surface)',
-                          }}
-                        >
-                          {riskLabel}
-                        </span>
+                        {riskLabel && (
+                          <span
+                            className="rounded px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide"
+                            style={{
+                              color: selected ? 'var(--accent-ink)' : riskColor,
+                              background: selected ? 'rgba(255,255,255,0.18)' : 'var(--surface)',
+                            }}
+                          >
+                            {riskLabel}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
