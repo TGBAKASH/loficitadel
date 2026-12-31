@@ -1,4 +1,5 @@
 import type { SuiNetwork } from '../clients/dualNetwork.js';
+import { getManyCoinMetadataLive, normalizeCoinTypeLookupKey } from '../transport/coinMetadataRegistry.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
 
 /**
@@ -16,8 +17,10 @@ export interface TxBalanceDelta {
   readonly owner: string;
   readonly coinType: string;
   readonly symbol: string;
+  readonly decimals: number | null;
   readonly amountRaw: string;
-  readonly formatted: number;
+  readonly formatted: number | null;
+  readonly formattedLabel: string;
   readonly direction: 'IN' | 'OUT' | 'ZERO';
 }
 
@@ -39,12 +42,6 @@ export interface TxForensicReport {
   readonly riskFlags: Array<{ severity: 'info' | 'warn' | 'fail'; title: string; detail: string }>;
   readonly plainEnglish: string[];
   readonly error?: string;
-}
-
-function inferDecimals(coinType: string): number {
-  const lower = coinType.toLowerCase();
-  if (lower.endsWith('::usdc::usdc') || lower.endsWith('::usdt::usdt') || lower.endsWith('::deep::deep')) return 6;
-  return 9;
 }
 
 function coinSym(coinType: string): string {
@@ -166,16 +163,34 @@ export async function inspectTxDigestLive(
     const statusRaw = (tx.effects?.status ?? '').toUpperCase();
     const status: TxForensicReport['status'] = statusRaw === 'SUCCESS' ? 'SUCCESS' : 'FAILURE';
 
-    const balanceDeltas: TxBalanceDelta[] = (tx.effects?.balanceChanges?.nodes ?? []).map((b) => {
+    const rawBalanceNodes = tx.effects?.balanceChanges?.nodes ?? [];
+    const uniqueCoinTypes = Array.from(
+      new Set(rawBalanceNodes.map((b) => b.coinType?.repr?.trim() ?? '').filter((ct) => ct.includes('::'))),
+    );
+    const metaMap = uniqueCoinTypes.length > 0
+      ? await getManyCoinMetadataLive(uniqueCoinTypes, network).catch(() => new Map())
+      : new Map();
+
+    const balanceDeltas: TxBalanceDelta[] = rawBalanceNodes.map((b) => {
       const coinType = b.coinType?.repr ?? 'unknown::COIN';
       const raw = BigInt(b.amount ?? '0');
-      const dec = inferDecimals(coinType);
+      const meta = metaMap.get(normalizeCoinTypeLookupKey(coinType));
+      const verified = Boolean(meta && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed'));
+      const dec = verified ? meta!.decimals : null;
+      const sym = (verified && meta!.symbol) ? meta!.symbol : coinSym(coinType);
+      const formatted = dec !== null ? Number((Number(raw) / 10 ** dec).toFixed(6)) : null;
+      const formattedLabel =
+        formatted !== null
+          ? `${formatted.toLocaleString()} ${sym}`
+          : `${raw.toString()} raw units (decimals unverified) ${sym}`;
       return {
         owner: b.owner?.address ?? '',
         coinType,
-        symbol: coinSym(coinType),
+        symbol: sym,
+        decimals: dec,
         amountRaw: raw.toString(),
-        formatted: Number((Number(raw) / 10 ** dec).toFixed(6)),
+        formatted,
+        formattedLabel,
         direction: raw < 0n ? 'OUT' : raw > 0n ? 'IN' : 'ZERO',
       };
     });
@@ -214,8 +229,20 @@ export async function inspectTxDigestLive(
     const plainEnglish: string[] = [];
     plainEnglish.push(`Status: ${status} on Sui ${network.toUpperCase()} (net gas ${netGasSui >= 0 ? '-' : '+'}${Math.abs(netGasSui).toFixed(6)} SUI).`);
     for (const d of senderDeltas) {
-      if (d.direction === 'OUT') plainEnglish.push(`Sender paid ${Math.abs(d.formatted).toLocaleString()} ${d.symbol}.`);
-      if (d.direction === 'IN') plainEnglish.push(`Sender received +${d.formatted.toLocaleString()} ${d.symbol}.`);
+      if (d.direction === 'OUT') {
+        plainEnglish.push(
+          d.formatted !== null
+            ? `Sender paid ${Math.abs(d.formatted).toLocaleString()} ${d.symbol}.`
+            : `Sender paid ${d.amountRaw.replace(/^-/, '')} raw units (decimals unverified) ${d.symbol}.`,
+        );
+      }
+      if (d.direction === 'IN') {
+        plainEnglish.push(
+          d.formatted !== null
+            ? `Sender received +${d.formatted.toLocaleString()} ${d.symbol}.`
+            : `Sender received +${d.amountRaw} raw units (decimals unverified) ${d.symbol}.`,
+        );
+      }
     }
     if (moveCalls.length > 0) {
       plainEnglish.push(`Executed ${moveCalls.length} Move call(s): ${moveCalls.slice(0, 3).join(', ')}.`);

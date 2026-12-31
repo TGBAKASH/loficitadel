@@ -691,7 +691,7 @@ describe('Worker /api/edge/sui-graphql read-only guard & upgradeWatchConfig', ()
       });
       const cetus = report.pools.find((p) => p.poolId === '0xcetus0001');
       const bluefin = report.pools.find((p) => p.poolId === '0xbluefin0001');
-      expect(cetus?.riskVerdict).toBe('HEALTHY_DEPTH');
+      expect(cetus?.riskVerdict).toBe('UNVERIFIED');
       expect(cetus?.riskNote).toContain('USD price unavailable');
       expect(bluefin?.isPaused).toBe(true);
       expect(bluefin?.riskVerdict).toBe('PAUSED');

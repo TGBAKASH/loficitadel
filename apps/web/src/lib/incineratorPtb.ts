@@ -375,7 +375,8 @@ export function buildIncineratorPtb(plan: IncineratorSelectionPlan):
     if (withdrawnCoin) tx.transferObjects([withdrawnCoin], ownerNorm);
     commandCount += 2;
     deletedEstimate += 2;
-    expectedGrossRebateMist += BigInt(ek.storageRebateMist);
+    // Match live Sui Mainnet protocolConfigs storage_rebate_rate = 9999 bps (99.99%)!
+    expectedGrossRebateMist += (BigInt(ek.storageRebateMist) * 9999n) / 10000n;
   }
 
   // 5. Optional opt-in clean-water legacy split (0% default; max 5%)
@@ -545,33 +546,45 @@ export async function dryRunIncineratorBatches(
   plan: IncineratorSelectionPlan,
   senderAddress: string,
   network: SuiNetwork,
-): Promise<IncineratorBatchDryRunSummary> {
+  simulateFn: (
+    p: IncineratorSelectionPlan,
+    addr: string,
+    net: SuiNetwork,
+  ) => Promise<IncineratorDryRunReceipt> = dryRunIncineratorPtb,
+): Promise<IncineratorBatchDryRunSummary & { skippedObjects: SkippedIncineratorObject[] }> {
   const chunks = chunkIncineratorPlan(plan);
   if (chunks.length === 0) {
-    const single = await dryRunIncineratorPtb(plan, senderAddress, network);
+    const isolated = await dryRunIncineratorWithIsolation(plan, senderAddress, network, simulateFn);
+    const ok = isolated.receipt.ok;
     return {
-      batches: [single],
+      batches: [isolated.receipt],
+      skippedObjects: isolated.skippedObjects,
       totalBatches: 1,
-      totalDeletedEstimate: single.deletedEstimate,
-      totalNetProfitSui: single.netProfitSui,
-      totalStorageRebateSui: single.storageRebateSui,
-      totalGasGrossSui: single.gasFeeGrossSui,
-      allOk: single.ok,
+      totalDeletedEstimate: ok ? isolated.receipt.deletedEstimate : 0,
+      totalNetProfitSui: ok ? isolated.receipt.netProfitSui : 0,
+      totalStorageRebateSui: ok ? isolated.receipt.storageRebateSui : 0,
+      totalGasGrossSui: ok ? isolated.receipt.gasFeeGrossSui : 0,
+      allOk: ok,
     };
   }
 
   const results: IncineratorDryRunReceipt[] = [];
+  const skippedAll: SkippedIncineratorObject[] = [];
   for (const chunk of chunks) {
-    results.push(await dryRunIncineratorPtb(chunk, senderAddress, network));
+    const isolated = await dryRunIncineratorWithIsolation(chunk, senderAddress, network, simulateFn);
+    results.push(isolated.receipt);
+    skippedAll.push(...isolated.skippedObjects);
   }
 
+  const okBatches = results.filter((b) => b.ok);
   return {
     batches: results,
+    skippedObjects: skippedAll,
     totalBatches: results.length,
-    totalDeletedEstimate: results.reduce((a, b) => a + b.deletedEstimate, 0),
-    totalNetProfitSui: Number(results.reduce((a, b) => a + b.netProfitSui, 0).toFixed(6)),
-    totalStorageRebateSui: Number(results.reduce((a, b) => a + b.storageRebateSui, 0).toFixed(6)),
-    totalGasGrossSui: Number(results.reduce((a, b) => a + b.gasFeeGrossSui, 0).toFixed(6)),
+    totalDeletedEstimate: okBatches.reduce((a, b) => a + b.deletedEstimate, 0),
+    totalNetProfitSui: Number(okBatches.reduce((a, b) => a + b.netProfitSui, 0).toFixed(6)),
+    totalStorageRebateSui: Number(okBatches.reduce((a, b) => a + b.storageRebateSui, 0).toFixed(6)),
+    totalGasGrossSui: Number(okBatches.reduce((a, b) => a + b.gasFeeGrossSui, 0).toFixed(6)),
     allOk: results.every((b) => b.ok),
   };
 }

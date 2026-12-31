@@ -166,7 +166,8 @@ export interface PoolTradesInflowSnapshot {
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
   readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
-  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNSUPPORTED_DEX_TAPE' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly metricScope?: 'POOL_EXACT' | 'TOKEN_CLOB_PROXY';
   readonly stale?: boolean;
   readonly asOfIso?: string;
   readonly retryAfterSec?: number;
@@ -337,6 +338,21 @@ export async function fetchPoolTradesTapeOnly(
             writePoolTapeSnap(snap);
             return snap;
           }
+          if (edgeJson.status === 'UNSUPPORTED_DEX_TAPE') {
+            const snap: PoolTradesInflowSnapshot = {
+              poolAddress: clean,
+              buyVolumeUsd: 0,
+              sellVolumeUsd: 0,
+              netInflowUsd: 0,
+              totalTradesSampled: 0,
+              status: 'UNSUPPORTED_DEX_TAPE',
+              stale: false,
+              asOfIso: edgeAsOf,
+              fetchedAtMs: Date.now(),
+            };
+            writePoolTapeSnap(snap);
+            return snap;
+          }
           if (!edgeJson.rateLimited && Array.isArray(edgeJson.data)) {
             if (edgeJson.data.length === 0) {
               const snap: PoolTradesInflowSnapshot = {
@@ -373,9 +389,14 @@ export async function fetchPoolTradesTapeOnly(
           // Edge explicitly responded RATE_LIMITED — return stale snapshot or honest RATE_LIMITED
           // without hitting GeckoTerminal directly from the browser (its 429 omits CORS headers).
           return staleOrStatus('RATE_LIMITED', edgeJson.retryAfterSec ?? 45, 429);
+        } else if (edgeRes.status === 429) {
+          return staleOrStatus('RATE_LIMITED', parseGeckoRetryAfterSec(edgeRes), 429);
         }
       } catch {
-        // Dev server without Worker falls through to paced direct fetch
+        // Pure static local dev without Worker falls through below; production browsers never bypass Worker.
+      }
+      if (!(typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV)) {
+        return staleOrStatus('UPSTREAM_ERROR');
       }
     }
 
@@ -498,11 +519,11 @@ export async function fetchPoolInflowBatchLive(
   const edgeOutcomes = new Map<string, PoolTradesInflowSnapshot>();
   let needsDirect: Array<{ poolAddress: string; coinType?: string; symbol?: string }> = [];
 
-  // Chunk into clean waves of 8 to respect Cloudflare Free Tier's 50 subrequests/req limit
+  // Chunk into clean waves of 20 (matching Worker cap, cutting POSTs by 60% for shared-NAT users!)
   if (typeof window !== 'undefined') {
-    for (let i = 0; i < missing.length; i += 8) {
+    for (let i = 0; i < missing.length; i += 20) {
       if (options?.signal?.aborted) break;
-      const wave = missing.slice(i, i + 8);
+      const wave = missing.slice(i, i + 20);
       let waveOk = false;
       try {
         const edgeRes = await fetch('/api/edge/market/inflow-batch', {
@@ -521,7 +542,10 @@ export async function fetchPoolInflowBatchLive(
             const hit = results[entry.poolAddress];
             if (
               hit &&
-              (hit.totalTradesSampled > 0 || hit.status === 'QUIET_ZERO_TRADES' || hit.status === 'UNINDEXED')
+              (hit.totalTradesSampled > 0 ||
+                hit.status === 'QUIET_ZERO_TRADES' ||
+                hit.status === 'UNSUPPORTED_DEX_TAPE' ||
+                hit.status === 'UNINDEXED')
             ) {
               writePoolTapeSnap(hit);
               out.set(entry.poolAddress, hit);
@@ -968,7 +992,8 @@ export interface RealPoolInflowRow {
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
   readonly venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
-  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNSUPPORTED_DEX_TAPE' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  readonly metricScope?: 'POOL_EXACT' | 'TOKEN_CLOB_PROXY';
   readonly stale?: boolean;
   readonly asOfIso?: string;
   readonly washSuspect?: boolean;
@@ -1026,6 +1051,9 @@ export async function fetchGeckoTerminalPoolsLive(
       }
     }
     if (!res) {
+      if (typeof window !== 'undefined' && !(typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV)) {
+        return staleFallback();
+      }
       if (Date.now() < getGroupCooldownUntil('other')) return staleFallback();
       res = await scheduleGeckoDirectFetch(endpoint, signal);
     }
@@ -1134,10 +1162,7 @@ export async function fetchGeckoRealInflowLeaderboardLive(options?: {
     // ignore storage errors
   }
 
-  if (Date.now() < geckoCooldownUntil) {
-    return inflowMemCache?.data ?? { rows: [], rateLimited: true, fetchedAtMs: Date.now() };
-  }
-
+  // Always allow Worker `/api/edge/market/*` backups to answer even while client Gecko cooldown is active!
   const maxPools = Math.max(1, Math.min(10, options?.maxPools ?? 8));
   const topPools = await fetchGeckoTopVolumePoolsLive({ signal: options?.signal });
   const eligible = topPools
@@ -1264,13 +1289,7 @@ export async function fetchPoolTapeAndWashAnalysisLive(
   });
 
   if (!options?.coinType && !/^0x[0-9a-f]{16,64}$/.test(cleanPool)) return empty('No valid pool address.');
-  if (Date.now() < getGroupCooldownUntil('trades') && Date.now() < getGroupCooldownUntil('ohlcv')) {
-    if (cached && cached.data.live) {
-      return { ...cached.data, stale: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() };
-    }
-    return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
-  }
-
+  // Do NOT abort before calling `/api/edge/market/*`: Worker serves live keyless Sui GraphQL / backup tiers even during Gecko cooldown!
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 12_000);
   try {
     // Route browser tape lookups through the Worker first even when `poolAddress` is omitted
@@ -1287,11 +1306,14 @@ export async function fetchPoolTapeAndWashAnalysisLive(
             signal,
           });
           if (edgeRes.ok) return edgeRes;
+          if (edgeRes.status !== 404) return edgeRes;
         } catch {
-          // Vite-only local preview without Worker falls back below
+          // Pure static local dev without Worker falls back below
         }
       }
-      if (!hasPool) return null;
+      if (!hasPool || (typeof window !== 'undefined' && !(typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV))) {
+        return null;
+      }
       return scheduleGeckoDirectFetch(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`,
         signal,
@@ -1307,9 +1329,13 @@ export async function fetchPoolTapeAndWashAnalysisLive(
             { headers: { Accept: 'application/json' }, signal },
           );
           if (edgeRes.ok) return edgeRes;
+          if (edgeRes.status !== 404) return edgeRes;
         } catch {
-          // Vite-only local preview without Worker falls back below.
+          // Pure static local dev without Worker falls back below
         }
+      }
+      if (typeof window !== 'undefined' && !(typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV)) {
+        return null;
       }
       return scheduleGeckoDirectFetch(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`,

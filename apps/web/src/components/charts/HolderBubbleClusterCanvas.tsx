@@ -5,12 +5,18 @@ interface BubbleNode {
   address: string;
   label: string;
   suins?: string | null;
+  entityLabel?: string | null;
   balanceFormatted: number;
   displayPct: number;
   samplePct: number;
   isDeployer: boolean;
+  isZeroBalanceAnchor?: boolean;
   isPool: boolean;
   deployerCoFunded: boolean;
+  relationshipLabel?: string;
+  evidenceTier?: string;
+  reasonSummary?: string;
+  caveat?: string;
   proofTxDigest: string | null;
   x: number;
   y: number;
@@ -71,20 +77,49 @@ export const HolderBubbleClusterCanvas: React.FC<{
       const short = `${h.address.slice(0, 6)}…${h.address.slice(-4)}`;
       return {
         address: h.address,
-        label: h.suins ?? short,
+        label: h.entityLabel ?? h.suins ?? short,
         suins: h.suins,
+        entityLabel: h.entityLabel ?? null,
         balanceFormatted: h.balanceFormatted,
         displayPct,
         samplePct: h.shareOfSamplePct,
         isDeployer: h.isDeployer,
-        isPool: h.isPool,
-        deployerCoFunded: h.deployerCoFunded,
+        isPool: h.isPool || h.relationshipLabel === 'PROTOCOL_POOL_INFRA',
+        deployerCoFunded: h.relationshipLabel === 'DEPLOYER_FUNDED' || (!h.relationshipLabel && h.deployerCoFunded),
+        relationshipLabel: h.relationshipLabel,
+        evidenceTier: h.evidenceTier,
+        reasonSummary: h.relationshipExplanation?.reasonSummary,
+        caveat: h.relationshipExplanation?.caveat,
         proofTxDigest: h.proofTxDigest,
         x: cx + Math.cos(goldenAngle) * ringRadius * 1.15,
         y: cy + Math.sin(goldenAngle) * ringRadius * 0.9,
         r,
       };
     });
+
+    // Inject pinned 0%-held Creator Anchor ONLY for drawing provenance link lines (never counted in supply!)
+    const hasLinkedHolder = nodes.some((n) => n.deployerCoFunded);
+    if (report.deployerAddress && hasLinkedHolder && !nodes.some((n) => n.isDeployer)) {
+      nodes.unshift({
+        address: report.deployerAddress,
+        label: `Creator (0% Held)`,
+        balanceFormatted: 0,
+        displayPct: 0,
+        samplePct: 0,
+        isDeployer: true,
+        isZeroBalanceAnchor: true,
+        isPool: false,
+        deployerCoFunded: false,
+        relationshipLabel: 'CREATOR_PUBLISHER',
+        evidenceTier: 'DIRECTLY_VERIFIED',
+        reasonSummary: 'Creator holds 0 tokens currently; shown as provenance anchor for linked wallets.',
+        caveat: 'Zero-balance anchor is NOT counted as holder supply.',
+        proofTxDigest: null,
+        x: cx,
+        y: cy,
+        r: 19,
+      });
+    }
 
     for (let iter = 0; iter < 42; iter += 1) {
       for (let i = 0; i < nodes.length; i += 1) {
@@ -121,7 +156,7 @@ export const HolderBubbleClusterCanvas: React.FC<{
       }
     }
     return { nodes, links };
-  }, [report.holders, isRealSupply, size.w, size.h]);
+  }, [report.holders, report.deployerAddress, isRealSupply, size.w, size.h]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -217,15 +252,19 @@ export const HolderBubbleClusterCanvas: React.FC<{
         if (node.r >= 26) {
           ctx.fillStyle = muted;
           ctx.font = '600 8px Inter, sans-serif';
-          const shortTag = node.isDeployer
-            ? 'DEPLOYER'
-            : node.isPool
-              ? 'POOL'
-              : node.deployerCoFunded
-                ? 'TX LINKED'
-                : node.suins
-                  ? node.suins.slice(0, 8)
-                  : 'WALLET';
+          const shortTag = node.isZeroBalanceAnchor
+            ? 'CREATOR 0%'
+            : node.isDeployer
+              ? 'CREATOR'
+              : node.isPool
+                ? 'INFRA/POOL'
+                : node.deployerCoFunded
+                  ? 'FUNDED'
+                  : node.entityLabel
+                    ? node.entityLabel.slice(0, 8)
+                    : node.suins
+                      ? node.suins.slice(0, 8)
+                      : 'WALLET';
           ctx.fillText(shortTag, node.x, node.y + 8);
         }
       }
@@ -283,14 +322,15 @@ export const HolderBubbleClusterCanvas: React.FC<{
     URL.revokeObjectURL(url);
   };
 
-  const isPartialSample = isRealSupply && report.coverageOfTotalSupplyPct < 80;
+  // Preserve handoff transparency strictly: ANY coverage below 100% OR unknown total supply stays PARTIAL!
+  const isPartialSample = !isRealSupply || report.isPartialSample || report.coverageOfTotalSupplyPct < 100;
 
   return (
     <div ref={containerRef} className="relative select-none space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            {isRealSupply ? 'Real % of Total Supply' : 'Sampled Holders'} ({layout.nodes.length})
+            {isRealSupply ? 'Real % of Total Supply' : 'Sample Only (Total Supply Unverified)'} ({layout.nodes.filter((n) => !n.isZeroBalanceAnchor).length})
           </span>
           <span
             className="rounded-full px-2 py-0.5 text-[9.5px] font-medium"
@@ -302,23 +342,23 @@ export const HolderBubbleClusterCanvas: React.FC<{
           >
             {report.dataSource === 'indexed_plus_graphql' ? 'Indexed + GraphQL' : 'Public RPC Sample'}
           </span>
-          {isRealSupply && (
-            <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
-              style={{
-                background: isPartialSample ? 'var(--warn-bg)' : 'var(--ok-bg)',
-                border: `1px solid ${isPartialSample ? 'var(--warn)' : 'var(--ok)'}`,
-                color: isPartialSample ? 'var(--warn)' : 'var(--ok)',
-              }}
-              title="Public Sui GraphQL samples up to ~200 coin objects plus the deployer. Bubbles always divide by exact on-chain total supply so small holders never look falsely huge."
-            >
-              {isPartialSample ? 'PARTIAL SAMPLE · ' : ''}
-              {report.coverageOfTotalSupplyPct < 0.01 && report.coverageOfTotalSupplyPct > 0
-                ? '<0.01%'
-                : `${report.coverageOfTotalSupplyPct.toFixed(2)}%`}{' '}
-              of total supply mapped
-            </span>
-          )}
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
+            style={{
+              background: isPartialSample ? 'var(--warn-bg)' : 'var(--ok-bg)',
+              border: `1px solid ${isPartialSample ? 'var(--warn)' : 'var(--ok)'}`,
+              color: isPartialSample ? 'var(--warn)' : 'var(--ok)',
+            }}
+            title="Public Sui GraphQL samples up to ~200 coin objects plus the creator. Any coverage below 100% or unverified total supply stays explicitly labeled PARTIAL SAMPLE."
+          >
+            {isRealSupply
+              ? `${isPartialSample ? 'PARTIAL SAMPLE · ' : ''}${
+                  report.coverageOfTotalSupplyPct < 0.01 && report.coverageOfTotalSupplyPct > 0
+                    ? '<0.01%'
+                    : `${report.coverageOfTotalSupplyPct.toFixed(2)}%`
+                } of total supply mapped`
+              : 'PARTIAL SAMPLE · TOTAL SUPPLY UNVERIFIED'}
+          </span>
           {report.holders.length > 0 && (
             <button
               type="button"
@@ -391,16 +431,43 @@ export const HolderBubbleClusterCanvas: React.FC<{
                   color: hovered.isDeployer ? 'var(--danger)' : hovered.isPool ? 'var(--accent)' : hovered.deployerCoFunded ? 'var(--warn)' : 'var(--ok)',
                 }}
               >
-                {hovered.isDeployer ? 'Deployer' : hovered.isPool ? 'DEX Pool' : hovered.deployerCoFunded ? 'Tx-Linked' : 'Wallet'}
+                {hovered.isZeroBalanceAnchor
+                  ? 'Creator (0% Held)'
+                  : hovered.isDeployer
+                    ? 'Creator'
+                    : hovered.isPool
+                      ? 'Pool / Infra'
+                      : hovered.deployerCoFunded
+                        ? 'Deployer-Funded'
+                        : hovered.entityLabel
+                          ? 'Verified Entity'
+                          : 'Holder'}
               </span>
             </div>
             <p className="mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {hovered.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{' '}
-              <strong>
-                {hovered.displayPct < 0.01 && hovered.displayPct > 0 ? '<0.01%' : `${hovered.displayPct.toFixed(3)}%`}
-              </strong>{' '}
-              {isRealSupply ? 'of total supply' : 'of sample'}
+              {hovered.isZeroBalanceAnchor
+                ? '0 tokens currently held (anchor for provenance links)'
+                : (
+                  <>
+                    {hovered.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ·{' '}
+                    <strong>
+                      {hovered.displayPct < 0.01 && hovered.displayPct > 0 ? '<0.01%' : `${hovered.displayPct.toFixed(3)}%`}
+                    </strong>{' '}
+                    {isRealSupply ? 'of total supply' : 'of sample'}
+                  </>
+                )}
             </p>
+            {hovered.reasonSummary && (
+              <p className="mt-0.5 text-[9.5px]" style={{ color: 'var(--text-secondary)' }}>
+                {hovered.reasonSummary}
+              </p>
+            )}
+            {hovered.evidenceTier && (
+              <p className="mt-0.5 text-[9px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                Evidence: {hovered.evidenceTier.replace(/_/g, ' ')}
+                {hovered.caveat ? ` · ${hovered.caveat}` : ''}
+              </p>
+            )}
             {hovered.proofTxDigest && (
               <p className="tabular-mono mt-0.5 text-[9.5px]" style={{ color: 'var(--warn)' }}>
                 Proof tx: {hovered.proofTxDigest.slice(0, 12)}… (in table below)

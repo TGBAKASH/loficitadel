@@ -642,57 +642,80 @@ export async function fetchNativeAmmDirectory(
   };
 }
 
+/**
+ * Builds pool-exact screener rows from the native 5-DEX directory.
+ * Integrity rules (`HEL-01` / `ISS-04`):
+ *   - NEVER packs token-wide multi-DEX aggregate TVL/volume into a single `topPoolAddress` row!
+ *     Uses the individual pool's `tvlUsd` and `volume24hUsd` directly.
+ *   - Emits `null` (never fake `0`) for unknown `price_change_percentage` and `transactions.h24`.
+ *   - Returns `null` for `new_pools` because native directory lacks verified `pool_created_at`.
+ */
 export function buildScreenerFromNativeDirectory(
   dir: NativeAmmDirectoryResult,
   feed: 'trending_pools' | 'new_pools' | 'top_volume',
-): { data: unknown[]; included: unknown[]; source: 'native_5dex_directory'; asOfIso: string } | null {
-  if (dir.tokens.length === 0) return null;
-  let rows = [...dir.tokens];
+): { data: unknown[]; included: unknown[]; source: 'native_5dex_directory'; metricScope: 'POOL_EXACT'; asOfIso: string } | null {
+  if (feed === 'new_pools') return null;
+  if (dir.pools.length === 0) return null;
+
+  // Deduplicate to best single pool per canonical base coin using THAT pool's own TVL/volume
+  const bestPoolByCoin = new Map<string, NativeAmmPoolRow>();
+  for (const p of dir.pools) {
+    const prev = bestPoolByCoin.get(p.baseCoinTypeNorm);
+    if (!prev || p.effectiveDepthScore > prev.effectiveDepthScore) {
+      bestPoolByCoin.set(p.baseCoinTypeNorm, p);
+    }
+  }
+  let rows = Array.from(bestPoolByCoin.values());
   if (feed === 'trending_pools') {
     rows = rows.sort(
       (a, b) =>
-        Math.abs(b.change24hPct || 1) * Math.log10(Math.max(10, b.totalVolume24hUsd)) -
-        Math.abs(a.change24hPct || 1) * Math.log10(Math.max(10, a.totalVolume24hUsd)),
+        Math.abs(b.change24hPct ?? 1) * Math.log10(Math.max(10, b.volume24hUsd)) -
+        Math.abs(a.change24hPct ?? 1) * Math.log10(Math.max(10, a.volume24hUsd)),
     );
   } else {
-    rows = rows.sort((a, b) => b.totalVolume24hUsd - a.totalVolume24hUsd);
+    rows = rows.sort((a, b) => b.volume24hUsd - a.volume24hUsd);
   }
   rows = rows.slice(0, 24);
+  if (rows.length === 0) return null;
+
   const data: unknown[] = [];
   const included: unknown[] = [];
   const seenInc = new Set<string>();
   for (const r of rows) {
-    const baseId = `sui-network_${r.coinType}`;
-    const dexId = `dex_${r.topVenue.toLowerCase().replace(/\s+/g, '_')}`;
+    const baseId = `sui-network_${r.baseCoinType}`;
+    const dexId = `dex_${r.venueLabel.toLowerCase().replace(/\s+/g, '_')}`;
     if (!seenInc.has(baseId)) {
       seenInc.add(baseId);
       included.push({
         id: baseId,
         type: 'token',
         attributes: {
-          address: r.coinType,
-          name: r.name,
-          symbol: r.symbol,
-          image_url: r.iconUrl,
+          address: r.baseCoinType,
+          name: r.baseName,
+          symbol: r.baseSymbol,
+          image_url: r.baseIconUrl,
         },
       });
     }
     if (!seenInc.has(dexId)) {
       seenInc.add(dexId);
-      included.push({ id: dexId, type: 'dex', attributes: { name: r.topVenue } });
+      included.push({ id: dexId, type: 'dex', attributes: { name: r.venueLabel } });
     }
     data.push({
-      id: `sui-network_${r.topPoolAddress}`,
+      id: `sui-network_${r.poolAddress}`,
       type: 'pool',
       attributes: {
-        address: r.topPoolAddress,
-        name: `${r.symbol} / ${r.quoteSymbol}`,
+        address: r.poolAddress,
+        name: `${r.baseSymbol} / ${r.quoteSymbol}`,
         base_token_price_usd: String(r.priceUsd),
-        reserve_in_usd: String(r.totalTvlUsd),
-        volume_usd: { h24: String(r.totalVolume24hUsd) },
-        price_change_percentage: { h1: '0', h24: String(r.change24hPct) },
+        reserve_in_usd: String(r.tvlUsd),
+        volume_usd: { h24: String(r.volume24hUsd) },
+        price_change_percentage: {
+          h1: null,
+          h24: typeof r.change24hPct === 'number' && Number.isFinite(r.change24hPct) ? String(r.change24hPct) : null,
+        },
         pool_created_at: null,
-        transactions: { h24: { buys: 0, sells: 0 } },
+        transactions: { h24: null },
       },
       relationships: {
         base_token: { data: { id: baseId, type: 'token' } },
@@ -700,5 +723,5 @@ export function buildScreenerFromNativeDirectory(
       },
     });
   }
-  return { data, included, source: 'native_5dex_directory', asOfIso: dir.asOfIso };
+  return { data, included, source: 'native_5dex_directory', metricScope: 'POOL_EXACT', asOfIso: dir.asOfIso };
 }

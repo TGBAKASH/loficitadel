@@ -165,7 +165,8 @@ export async function executeAgentDagLive(
   const tCap = rep.capOwnership.find((c) => c.capType === 'TreasuryCap');
   const dCap = rep.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
   const hasDanger = auth.status === 'impersonator_suspect' || rep.honeypot.verdict === 'HONEYPOT_RISK';
-  const hasWarn = Boolean(dCap && dCap.ownerKind !== 'Immutable') || Boolean(tCap && tCap.ownerKind !== 'Immutable');
+  const hasActiveDenyCap = Boolean(dCap && dCap.ownerKind !== 'Immutable');
+  const hasWarn = hasActiveDenyCap || Boolean(tCap && tCap.ownerKind !== 'Immutable');
 
   steps.push({
     id: 'dag_sentinel_caps',
@@ -180,7 +181,7 @@ export async function executeAgentDagLive(
         : hasDanger
           ? `VETO: High-risk contract or honeypot behavior`
           : `UpgradeCap & Move ABI scanned (${rep.packageInfo.moduleCount} modules)`,
-    summarySimple: `Supply: ${!tCap || tCap.ownerKind === 'Immutable' ? 'Locked' : tCap.ownerKind} · Freeze: ${!dCap ? 'None' : dCap.capType} · Honeypot retention: ${rep.honeypot.retentionPct}%`,
+    summarySimple: `Supply: ${!tCap || tCap.ownerKind === 'Immutable' ? 'Locked' : tCap.ownerKind} · Freeze: ${!dCap ? 'None' : hasActiveDenyCap ? `${dCap.capType} (FREEZE_AUTHORITY_ACTIVE)` : `${dCap.capType} (Immutable)`} · Quote retention: ${rep.honeypot.retentionPct}% (quote-only)`,
     summaryPro: `pkg=${rep.packageId} ver=${rep.packageInfo.version} ageDays=${rep.packageInfo.deployAgeDays ?? 'n/a'}`,
     toolName: 'inspectMoveBytecodeLive',
     durationMs: scanLat,
@@ -240,11 +241,17 @@ export async function executeAgentDagLive(
     to: 'all',
     kind: 'verdict',
     status: verdict === 'VETO' ? 'veto' : 'verified',
-    headline: `Final Verdict: ${verdict} (0% protocol fee default)`,
+    headline: hasActiveDenyCap && !hasDanger
+      ? `Final Verdict: CAUTION — Freeze Authority Active (${dCap?.capType})`
+      : `Final Verdict: ${verdict} (0% protocol fee default)`,
     summarySimple:
       verdict === 'VETO'
         ? 'Blocked automatic execution. Inspect Sentinel findings before interacting.'
-        : 'Safe to simulate swaps, set DeepBook limits, or pin proof to Walrus.',
+        : hasActiveDenyCap
+          ? `Active ${dCap?.capType} freeze authority detected — issuer can pause/deny accounts. Verify issuer legitimacy (e.g. regulated stablecoin vs unverified token) before trading.`
+          : hasWarn
+            ? 'Mutable authority cap detected. Review Sentinel details before trading.'
+            : 'No blocking cap flags found. Safe to simulate swaps, set DeepBook limits, or pin proof to Walrus.',
     summaryPro: `verdict=${verdict} network=${network}`,
     toolName: 'tribunal_policy_gate',
     durationMs: 4,

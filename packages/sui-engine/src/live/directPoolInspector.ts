@@ -1,24 +1,43 @@
 import type { SuiNetwork } from '../clients/dualNetwork.js';
 import { sharedSuiTransport } from '../transport/suiTransportPool.js';
+import {
+  classifyPoolLifecycleState,
+  getDeprecatedDexInfo,
+  type PoolLifecycleState,
+} from './poolIntegrityGuard.js';
 import { padSuiHex64 } from './protocolRegistry.js';
 
 /**
  * Glacier First-Party Direct-Chain CLMM Pool & Fake-Liquidity X-Ray (`directPoolInspector.ts`).
  *
  * Talks DIRECTLY to official Sui validators (`graphql.mainnet.sui.io`) — zero DexScreener
- * or GeckoTerminal dependency! Detects the #1 rug trap on Sui Concentrated Liquidity DEXes:
- *   - Scammer sets a tight tick so paper token reserves look like "$120K Liquidity",
- *     while the pool actually holds only "$800" of real withdrawable SUI/USDC cash
- *     and 1 single LP position that the dev can pull in 1 click!
+ * or GeckoTerminal dependency! Verified live Mainnet struct shapes (`2026-12-31`):
+ *   - Cetus CLMM:    Pool<A, B> — coin_a, coin_b, current_sqrt_price, fee_rate (ppm), is_pause, position_manager.positions.size
+ *   - Bluefin Spot:  Pool<A, B> — coin_a, coin_b, current_sqrt_price, fee_rate (ppm), is_paused, top-level position_index (cumulative minted LP count)
+ *   - Momentum v3:   Pool<X, Y> — reserve_x, reserve_y, sqrt_price, swap_fee_rate (ppm), liquidity
+ *   - Turbos CLMM:   Pool<A, B, FeeType> — coin_a, coin_b, sqrt_price, fee (ppm), unlocked (!unlocked = locked), DEPRECATED (Dec 28, 2026 wind-down; withdrawals close Feb 26, 2027)
  */
 
 const SUI_NORM = padSuiHex64('0x2') + '::sui::SUI';
 const USDC_MAINNET = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
 
-const POOL_STRUCT_PREFIXES: ReadonlyArray<{ dex: string; structType: string }> = [
-  { dex: 'Cetus CLMM', structType: '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool' },
-  { dex: 'Bluefin Spot', structType: '0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267::pool::Pool' },
-  { dex: 'Turbos CLMM', structType: '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::pool::Pool' },
+type DexProtocolId = 'cetus' | 'bluefin' | 'momentum' | 'turbos';
+
+const POOL_STRUCT_SPECS: ReadonlyArray<{ id: DexProtocolId; dex: string; structType: string; thirdTypeArgs?: readonly string[] }> = [
+  { id: 'cetus', dex: 'Cetus CLMM', structType: '0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool' },
+  { id: 'bluefin', dex: 'Bluefin Spot', structType: '0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267::pool::Pool' },
+  { id: 'momentum', dex: 'Momentum CLMM', structType: '0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860::pool::Pool' },
+  {
+    id: 'turbos',
+    dex: 'Turbos CLMM',
+    structType: '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::pool::Pool',
+    thirdTypeArgs: [
+      '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::fee100bps::FEE100BPS',
+      '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::fee500bps::FEE500BPS',
+      '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::fee3000bps::FEE3000BPS',
+      '0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::fee10000bps::FEE10000BPS',
+    ],
+  },
 ];
 
 export interface DirectPoolXrayEntry {
@@ -36,8 +55,10 @@ export interface DirectPoolXrayEntry {
   readonly spotPriceUsd: number;
   readonly feeRateBps: number;
   readonly lpPositionCount: number | null;
+  readonly lpPositionBasis?: 'active_positions' | 'cumulative_minted_index' | null;
   readonly isPaused: boolean;
-  readonly riskVerdict: 'HEALTHY_DEPTH' | 'THIN_CASH' | 'SINGLE_LP_RUG_RISK' | 'PAUSED';
+  readonly lifecycleState: PoolLifecycleState;
+  readonly riskVerdict: 'HEALTHY_DEPTH' | 'THIN_CASH' | 'SINGLE_LP_RUG_RISK' | 'PAUSED' | 'DEPRECATED' | 'ZERO_LIQUIDITY' | 'UNVERIFIED';
   readonly riskNote: string;
 }
 
@@ -57,9 +78,183 @@ export interface DirectPoolXrayReport {
   readonly poolsFound: number;
   readonly totalRealQuoteUsd: number;
   readonly totalPaperTokenUsd: number;
-  readonly overallVerdict: 'REAL_DEPTH' | 'THIN_DEPTH' | 'FAKE_DEPTH_RISK' | 'NO_DIRECT_POOL';
+  readonly overallVerdict:
+    | 'REAL_DEPTH'
+    | 'THIN_DEPTH'
+    | 'FAKE_DEPTH_RISK'
+    | 'NO_DIRECT_POOL'
+    | 'PAUSED_OR_DEPRECATED_ONLY'
+    | 'ZERO_LIQUIDITY'
+    | 'UNVERIFIED_ORACLE_UNAVAILABLE';
   readonly pools: DirectPoolXrayEntry[];
   readonly recentOnChainSwaps: DirectPoolSwapRow[];
+}
+
+export interface RawDirectPoolJson {
+  coin_a?: string | number;
+  coin_b?: string | number;
+  reserve_x?: string | number;
+  reserve_y?: string | number;
+  liquidity?: string | number;
+  fee_rate?: string | number;
+  swap_fee_rate?: string | number;
+  fee?: string | number;
+  current_sqrt_price?: string | number;
+  sqrt_price?: string | number;
+  is_pause?: boolean;
+  is_paused?: boolean;
+  unlocked?: boolean;
+  position_index?: string | number;
+  position_manager?: { positions?: { size?: string | number } };
+  positions_count?: string | number;
+}
+
+/**
+ * Pure parser for one Mainnet CLMM pool Move struct (`Cetus`, `Bluefin`, `Momentum`, `Turbos`).
+ * Exported for deterministic unit testing of protocol-specific structs and lifecycle states.
+ */
+export function parseDirectPoolStruct(params: {
+  poolId: string;
+  dex: string;
+  protocolId: DexProtocolId;
+  json: RawDirectPoolJson;
+  tokenDecimals: number;
+  quoteSymbol: 'SUI' | 'USDC';
+  quoteDecimals: number;
+  quoteUsd: number;
+  tokenFirst: boolean;
+}): DirectPoolXrayEntry | null {
+  const { json: j } = params;
+  const rawA = Number(params.protocolId === 'momentum' ? (j.reserve_x ?? j.coin_a ?? 0) : (j.coin_a ?? j.reserve_x ?? 0)) || 0;
+  const rawB = Number(params.protocolId === 'momentum' ? (j.reserve_y ?? j.coin_b ?? 0) : (j.coin_b ?? j.reserve_y ?? 0)) || 0;
+  const decA = params.tokenFirst ? params.tokenDecimals : params.quoteDecimals;
+  const decB = params.tokenFirst ? params.quoteDecimals : params.tokenDecimals;
+  const resA = rawA / Math.pow(10, decA);
+  const resB = rawB / Math.pow(10, decB);
+  const tokenReserve = params.tokenFirst ? resA : resB;
+  const quoteReserve = params.tokenFirst ? resB : resA;
+
+  // Ignore completely empty never-funded objects only when liquidity is also missing/0
+  const liqRawStr = j.liquidity !== undefined && j.liquidity !== null ? String(j.liquidity).trim() : null;
+  if (quoteReserve < 0.0001 && tokenReserve < 0.01 && (!liqRawStr || liqRawStr === '0')) {
+    return null;
+  }
+
+  const sqrtRaw = j.current_sqrt_price ?? j.sqrt_price;
+  const priceBperA = q64SqrtPriceToPrice(sqrtRaw, decA, decB);
+  const spotPriceInQuote =
+    priceBperA > 0
+      ? params.tokenFirst
+        ? priceBperA
+        : 1 / priceBperA
+      : quoteReserve > 0 && tokenReserve > 0
+        ? quoteReserve / tokenReserve
+        : 0;
+
+  const oracleAvailable = params.quoteUsd > 0;
+  const quoteReserveUsd = oracleAvailable ? quoteReserve * params.quoteUsd : 0;
+  const spotPriceUsd = oracleAvailable ? spotPriceInQuote * params.quoteUsd : 0;
+  const paperTokenSideUsd = oracleAvailable ? tokenReserve * spotPriceUsd : 0;
+  const totalCombined = quoteReserveUsd + paperTokenSideUsd;
+  const realCashSharePct =
+    oracleAvailable && totalCombined > 0 ? Number(((quoteReserveUsd / totalCombined) * 100).toFixed(1)) : 0;
+
+  let lpPositionCount: number | null = null;
+  let lpPositionBasis: DirectPoolXrayEntry['lpPositionBasis'] = null;
+  if (j.position_manager?.positions?.size !== undefined && j.position_manager.positions.size !== null) {
+    const n = Number(j.position_manager.positions.size);
+    if (Number.isFinite(n) && n >= 0) {
+      lpPositionCount = n;
+      lpPositionBasis = 'active_positions';
+    }
+  } else if (j.positions_count !== undefined && j.positions_count !== null) {
+    const n = Number(j.positions_count);
+    if (Number.isFinite(n) && n >= 0) {
+      lpPositionCount = n;
+      lpPositionBasis = 'active_positions';
+    }
+  } else if (j.position_index !== undefined && j.position_index !== null) {
+    // Verified live on Bluefin Spot: top-level `position_index` is the cumulative LP NFT counter.
+    // If `<= 1`, at most 1 LP position has ever existed (definitely single-LP if active).
+    const n = Number(j.position_index);
+    if (Number.isFinite(n) && n >= 0) {
+      lpPositionCount = n;
+      lpPositionBasis = 'cumulative_minted_index';
+    }
+  }
+
+  const isPaused = Boolean(j.is_pause ?? j.is_paused ?? (j.unlocked === false));
+  const depInfo = getDeprecatedDexInfo(params.protocolId) ?? getDeprecatedDexInfo(params.dex);
+  const feeRaw = Number(j.fee_rate ?? j.swap_fee_rate ?? j.fee ?? 0) || 0;
+  // Cetus/Bluefin/Momentum/Turbos report fee in millionths (ppm): 2000 = 20 bps, 10000 = 100 bps
+  const feeRateBps = feeRaw > 0 ? Number((feeRaw / 100).toFixed(2)) : 0;
+
+  const lifecycleState = classifyPoolLifecycleState({
+    existsOnChain: true,
+    dexId: params.protocolId,
+    isPaused: Boolean(j.is_pause ?? j.is_paused),
+    unlocked: j.unlocked ?? null,
+    quoteReserveUsd: oracleAvailable ? quoteReserveUsd : null,
+    liquidityUsd: oracleAvailable ? totalCombined : null,
+    liquidityRaw: liqRawStr,
+    oracleUnavailable: !oracleAvailable,
+  });
+
+  let riskVerdict: DirectPoolXrayEntry['riskVerdict'] = 'HEALTHY_DEPTH';
+  let riskNote = oracleAvailable
+    ? `Balanced on-chain reserves with ${quoteReserve.toFixed(1)} ${params.quoteSymbol} real exit cash.`
+    : `On-chain reserves show ${quoteReserve.toFixed(1)} ${params.quoteSymbol} (${params.quoteSymbol} USD price unavailable — USD depth thresholds skipped).`;
+
+  if (depInfo) {
+    riskVerdict = 'DEPRECATED';
+    riskNote = depInfo.notice;
+  } else if (lifecycleState === 'TRADING_DISABLED') {
+    riskVerdict = 'PAUSED';
+    riskNote = 'Pool trading is locked/disabled on-chain (unlocked=false) — swaps are halted.';
+  } else if (isPaused) {
+    riskVerdict = 'PAUSED';
+    riskNote = 'Pool is PAUSED on-chain — swaps/exits are currently frozen.';
+  } else if (lifecycleState === 'ZERO_LIQUIDITY') {
+    riskVerdict = 'ZERO_LIQUIDITY';
+    riskNote = 'Active liquidity is 0 on-chain — pool holds no executable LP liquidity.';
+  } else if (!oracleAvailable) {
+    riskVerdict = 'UNVERIFIED';
+  } else if (
+    lpPositionCount !== null &&
+    lpPositionCount <= 1 &&
+    quoteReserveUsd < 50_000
+  ) {
+    riskVerdict = 'SINGLE_LP_RUG_RISK';
+    riskNote =
+      lpPositionBasis === 'cumulative_minted_index'
+        ? `At most ${lpPositionCount} LP position has ever been minted (position_index=${lpPositionCount}) — a single owner controls this pool.`
+        : `Only ${lpPositionCount} active LP position controls this pool — a single owner can remove all cash in 1 transaction.`;
+  } else if (realCashSharePct < 20 || quoteReserveUsd < 1000) {
+    riskVerdict = 'THIN_CASH';
+    riskNote = `One-sided / thin pool: real ${params.quoteSymbol} cash is only ${realCashSharePct}% of visible reserves.`;
+  }
+
+  return {
+    poolId: params.poolId,
+    dex: params.dex,
+    pairLabel: `Token / ${params.quoteSymbol}`,
+    quoteSymbol: params.quoteSymbol,
+    tokenSideFirst: params.tokenFirst,
+    tokenReserve,
+    quoteReserve,
+    quoteReserveUsd,
+    paperTokenSideUsd,
+    realCashSharePct,
+    spotPriceInQuote,
+    spotPriceUsd,
+    feeRateBps,
+    lpPositionCount,
+    lpPositionBasis,
+    isPaused,
+    lifecycleState,
+    riskVerdict,
+    riskNote,
+  };
 }
 
 function normCoinFull(raw: string): string {
@@ -95,61 +290,67 @@ export async function inspectDirectOnChainPoolsLive(params: {
 
   const found: DirectPoolXrayEntry[] = [];
 
-  const queries: Array<{ dex: string; quote: (typeof quoteTargets)[number]; fullType: string; tokenFirst: boolean }> = [];
-  for (const proto of POOL_STRUCT_PREFIXES) {
+  const queries: Array<{ protocolId: DexProtocolId; dex: string; quote: (typeof quoteTargets)[number]; fullType: string; tokenFirst: boolean }> = [];
+  for (const proto of POOL_STRUCT_SPECS) {
     for (const q of quoteTargets) {
       if (coinFull.toLowerCase() === q.coinType.toLowerCase()) continue;
-      queries.push({ dex: proto.dex, quote: q, fullType: `${proto.structType}<${coinFull}, ${q.coinType}>`, tokenFirst: true });
-      queries.push({ dex: proto.dex, quote: q, fullType: `${proto.structType}<${q.coinType}, ${coinFull}>`, tokenFirst: false });
+      if (proto.thirdTypeArgs && proto.thirdTypeArgs.length > 0) {
+        for (const feeType of proto.thirdTypeArgs) {
+          queries.push({ protocolId: proto.id, dex: proto.dex, quote: q, fullType: `${proto.structType}<${coinFull}, ${q.coinType}, ${feeType}>`, tokenFirst: true });
+          queries.push({ protocolId: proto.id, dex: proto.dex, quote: q, fullType: `${proto.structType}<${q.coinType}, ${coinFull}, ${feeType}>`, tokenFirst: false });
+        }
+      } else {
+        queries.push({ protocolId: proto.id, dex: proto.dex, quote: q, fullType: `${proto.structType}<${coinFull}, ${q.coinType}>`, tokenFirst: true });
+        queries.push({ protocolId: proto.id, dex: proto.dex, quote: q, fullType: `${proto.structType}<${q.coinType}, ${coinFull}>`, tokenFirst: false });
+      }
     }
   }
 
   try {
-    // Collapse all 12 DEX x pair-order lookups into ONE single aliased GraphQL query
-    // (12x fewer HTTP round trips and zero burst rate-limiting on public Sui validators).
-    const varDecls = queries.map((_, i) => `$t${i}: String!`).join(', ');
-    const aliasFields = queries
-      .map(
-        (_, i) =>
-          `p${i}: objects(first: 5, filter: { type: $t${i} }) { nodes { address asMoveObject { contents { json } } } }`,
-      )
-      .join('\n');
-    const vars: Record<string, unknown> = {};
-    queries.forEach((item, i) => {
-      vars[`t${i}`] = item.fullType;
-    });
-
+    // Batch into <=2 aliased GraphQL POSTs (each strictly <=14 aliases, inside Worker's <=16 alias cap!)
+    // Covers Cetus, Bluefin, Momentum mmt_v3, AND Turbos 3-arg canonical fee tiers (100/500/3000/10000 bps).
     type PoolNode = {
       address?: string;
       asMoveObject?: {
         contents?: {
-          json?: {
-            coin_a?: string | number;
-            coin_b?: string | number;
-            fee_rate?: string | number;
-            current_sqrt_price?: string | number;
-            is_pause?: boolean;
-            is_paused?: boolean;
-            position_manager?: { positions?: { size?: string | number } };
-            positions_count?: string | number;
-          };
+          json?: RawDirectPoolJson;
         };
       };
     };
 
-    let responses: Array<{ item: (typeof queries)[number]; nodes: PoolNode[] }> = [];
-    if (queries.length > 0) {
-      const res = await sharedSuiTransport.graphql<Record<string, { nodes?: PoolNode[] } | undefined>>(
-        network,
-        `query DirectPoolsBatch(${varDecls}) {\n${aliasFields}\n}`,
-        vars,
-        { timeoutMs: 7000, maxRetries: 1 },
-      );
-      responses = queries.map((item, i) => ({
-        item,
-        nodes: res.data?.[`p${i}`]?.nodes ?? [],
-      }));
+    const chunkSize = Math.ceil(queries.length / 2) || 1;
+    const batches: Array<typeof queries> = [];
+    for (let i = 0; i < queries.length; i += Math.min(14, chunkSize)) {
+      batches.push(queries.slice(i, i + Math.min(14, chunkSize)));
     }
+
+    const batchResults = await Promise.all(
+      batches.map(async (batch) => {
+        const varDecls = batch.map((_, i) => `$t${i}: String!`).join(', ');
+        const aliasFields = batch
+          .map(
+            (_, i) =>
+              `p${i}: objects(first: 5, filter: { type: $t${i} }) { nodes { address asMoveObject { contents { json } } } }`,
+          )
+          .join('\n');
+        const vars: Record<string, unknown> = {};
+        batch.forEach((item, i) => {
+          vars[`t${i}`] = item.fullType;
+        });
+        const res = await sharedSuiTransport.graphql<Record<string, { nodes?: PoolNode[] } | undefined>>(
+          network,
+          `query DirectPoolsBatch(${varDecls}) {\n${aliasFields}\n}`,
+          vars,
+          { timeoutMs: 7000, maxRetries: 1 },
+        );
+        return batch.map((item, i) => ({
+          item,
+          nodes: res.data?.[`p${i}`]?.nodes ?? [],
+        }));
+      }),
+    );
+
+    const responses = batchResults.flat();
 
     const seenIds = new Set<string>();
     for (const { item, nodes } of responses) {
@@ -159,94 +360,33 @@ export async function inspectDirectOnChainPoolsLive(params: {
         if (!poolId || !j || seenIds.has(poolId.toLowerCase())) continue;
         seenIds.add(poolId.toLowerCase());
 
-        const rawA = Number(j.coin_a ?? 0) || 0;
-        const rawB = Number(j.coin_b ?? 0) || 0;
-        const decA = item.tokenFirst ? params.decimals : item.quote.dec;
-        const decB = item.tokenFirst ? item.quote.dec : params.decimals;
-        const resA = rawA / Math.pow(10, decA);
-        const resB = rawB / Math.pow(10, decB);
-        const tokenReserve = item.tokenFirst ? resA : resB;
-        const quoteReserve = item.tokenFirst ? resB : resA;
-
-        // Ignore completely dead dust pools
-        if (quoteReserve < 0.1 && tokenReserve < 1) continue;
-
-        const priceBperA = q64SqrtPriceToPrice(j.current_sqrt_price, decA, decB);
-        const spotPriceInQuote =
-          priceBperA > 0
-            ? item.tokenFirst
-              ? priceBperA
-              : 1 / priceBperA
-            : quoteReserve > 0 && tokenReserve > 0
-              ? quoteReserve / tokenReserve
-              : 0;
-
-        const quoteReserveUsd = quoteReserve * item.quote.usd;
-        const spotPriceUsd = spotPriceInQuote * item.quote.usd;
-        const paperTokenSideUsd = tokenReserve * spotPriceUsd;
-        const totalCombined = quoteReserveUsd + paperTokenSideUsd;
-        const realCashSharePct =
-          totalCombined > 0 ? Number(((quoteReserveUsd / totalCombined) * 100).toFixed(1)) : 0;
-
-        const rawLpSize = j.position_manager?.positions?.size ?? j.positions_count;
-        const lpPositionCount =
-          rawLpSize !== undefined && rawLpSize !== null ? Number(rawLpSize) : null;
-        const isPaused = Boolean(j.is_pause ?? j.is_paused);
-        const feeRaw = Number(j.fee_rate ?? 0) || 0;
-        // Cetus fee_rate is in millionths (20000 = 200 bps = 2.00%)
-        const feeRateBps = feeRaw > 0 ? Number((feeRaw / 100).toFixed(2)) : 0;
-
-        let riskVerdict: DirectPoolXrayEntry['riskVerdict'] = 'HEALTHY_DEPTH';
-        let riskNote =
-          item.quote.usd > 0
-            ? `Balanced on-chain reserves with ${quoteReserve.toFixed(1)} ${item.quote.sym} real exit cash.`
-            : `On-chain reserves show ${quoteReserve.toFixed(1)} ${item.quote.sym} (${item.quote.sym} USD price unavailable — USD depth thresholds skipped).`;
-        if (isPaused) {
-          riskVerdict = 'PAUSED';
-          riskNote = 'Pool is PAUSED on-chain — swaps/exits are currently frozen.';
-        } else if (
-          lpPositionCount !== null &&
-          lpPositionCount <= 1 &&
-          item.quote.usd > 0 &&
-          quoteReserveUsd < 50_000
-        ) {
-          riskVerdict = 'SINGLE_LP_RUG_RISK';
-          riskNote = `Only ${lpPositionCount} LP position controls this pool — a single owner can remove all cash in 1 transaction.`;
-        } else if (item.quote.usd > 0 && (realCashSharePct < 20 || quoteReserveUsd < 1000)) {
-          riskVerdict = 'THIN_CASH';
-          riskNote = `One-sided / thin pool: real ${item.quote.sym} cash is only ${realCashSharePct}% of visible reserves.`;
-        }
-
-        found.push({
+        const parsed = parseDirectPoolStruct({
           poolId,
           dex: item.dex,
-          pairLabel: `Token / ${item.quote.sym}`,
+          protocolId: item.protocolId,
+          json: j,
+          tokenDecimals: params.decimals,
           quoteSymbol: item.quote.sym,
-          tokenSideFirst: item.tokenFirst,
-          tokenReserve,
-          quoteReserve,
-          quoteReserveUsd,
-          paperTokenSideUsd,
-          realCashSharePct,
-          spotPriceInQuote,
-          spotPriceUsd,
-          feeRateBps,
-          lpPositionCount,
-          isPaused,
-          riskVerdict,
-          riskNote,
+          quoteDecimals: item.quote.dec,
+          quoteUsd: item.quote.usd,
+          tokenFirst: item.tokenFirst,
         });
+        if (parsed) found.push(parsed);
       }
     }
 
-    found.sort((a, b) => b.quoteReserveUsd - a.quoteReserveUsd);
-    const totalRealQuoteUsd = found.reduce((acc, p) => acc + p.quoteReserveUsd, 0);
-    const totalPaperTokenUsd = found.reduce((acc, p) => acc + p.paperTokenSideUsd, 0);
+    found.sort((a, b) => b.quoteReserveUsd - a.quoteReserveUsd || b.quoteReserve - a.quoteReserve);
+    const activePools = found.filter(
+      (p) => p.lifecycleState === 'ACTIVE_TRADABLE' || p.lifecycleState === 'ACTIVE_LOW_LIQUIDITY',
+    );
+    const totalRealQuoteUsd = activePools.reduce((acc, p) => acc + p.quoteReserveUsd, 0);
+    const totalPaperTokenUsd = activePools.reduce((acc, p) => acc + p.paperTokenSideUsd, 0);
 
-    // Fetch direct on-chain recent tx activity on the biggest pool (works even when GeckoTerminal is down!)
+    // Fetch direct on-chain recent tx activity on the biggest active pool (or top found pool if none active)
     const recentOnChainSwaps: DirectPoolSwapRow[] = [];
-    if (found[0]) {
-      const top = found[0];
+    const txTarget = activePools[0] ?? found[0];
+    if (txTarget) {
+      const top = txTarget;
       try {
         const txRes = await sharedSuiTransport.graphql<{
           transactions?: {
@@ -309,17 +449,7 @@ export async function inspectDirectOnChainPoolsLive(params: {
       }
     }
 
-    let overallVerdict: DirectPoolXrayReport['overallVerdict'] = 'NO_DIRECT_POOL';
-    if (found.length > 0) {
-      const cashRatio = totalRealQuoteUsd / Math.max(1, totalRealQuoteUsd + totalPaperTokenUsd);
-      if (found.some((p) => p.riskVerdict === 'SINGLE_LP_RUG_RISK' && p.poolId === found[0]?.poolId) || cashRatio < 0.15) {
-        overallVerdict = 'FAKE_DEPTH_RISK';
-      } else if (totalRealQuoteUsd < 2500 || cashRatio < 0.3) {
-        overallVerdict = 'THIN_DEPTH';
-      } else {
-        overallVerdict = 'REAL_DEPTH';
-      }
-    }
+    const overallVerdict = computeDirectPoolsOverallVerdict(found, suiUsd);
 
     return {
       live: true,
@@ -347,4 +477,39 @@ export async function inspectDirectOnChainPoolsLive(params: {
       recentOnChainSwaps: [],
     };
   }
+}
+
+export function computeDirectPoolsOverallVerdict(
+  pools: readonly DirectPoolXrayEntry[],
+  suiUsd: number,
+): DirectPoolXrayReport['overallVerdict'] {
+  if (pools.length === 0) return 'NO_DIRECT_POOL';
+
+  const activePools = pools.filter(
+    (p) => p.lifecycleState === 'ACTIVE_TRADABLE' || p.lifecycleState === 'ACTIVE_LOW_LIQUIDITY',
+  );
+  if (activePools.length === 0) {
+    if (pools.every((p) => p.lifecycleState === 'ZERO_LIQUIDITY')) return 'ZERO_LIQUIDITY';
+    if (pools.every((p) => p.lifecycleState === 'UNKNOWN_UNVERIFIED') && suiUsd <= 0) {
+      return 'UNVERIFIED_ORACLE_UNAVAILABLE';
+    }
+    return 'PAUSED_OR_DEPRECATED_ONLY';
+  }
+
+  const totalRealQuoteUsd = activePools.reduce((acc, p) => acc + p.quoteReserveUsd, 0);
+  const totalPaperTokenUsd = activePools.reduce((acc, p) => acc + p.paperTokenSideUsd, 0);
+  if (suiUsd <= 0 && activePools.every((p) => p.quoteSymbol === 'SUI')) {
+    return 'UNVERIFIED_ORACLE_UNAVAILABLE';
+  }
+
+  const cashRatio = totalRealQuoteUsd / Math.max(1, totalRealQuoteUsd + totalPaperTokenUsd);
+  const topActive = [...activePools].sort((a, b) => b.quoteReserveUsd - a.quoteReserveUsd)[0];
+  if (
+    (topActive && topActive.riskVerdict === 'SINGLE_LP_RUG_RISK') ||
+    (totalRealQuoteUsd + totalPaperTokenUsd > 0 && cashRatio < 0.15)
+  ) {
+    return 'FAKE_DEPTH_RISK';
+  }
+  if (totalRealQuoteUsd < 2500 || cashRatio < 0.3) return 'THIN_DEPTH';
+  return 'REAL_DEPTH';
 }

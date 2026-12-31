@@ -47,8 +47,10 @@ async function gql<T>(
 }
 
 // Strictly pin verified burn-only wrapper types by normalized original package ID (never trust arbitrary type names!).
+// Verified live on Sui Mainnet (`object 0x032abf89...1ffe`, package `0xdeeb7a46...c270`, module `deep`):
+// only `public burn(&mut ProtectedTreasury, Coin<DEEP>)` and `public total_supply(&ProtectedTreasury)` are public.
 const VERIFIED_BURN_ONLY_WRAPPER_TYPES = new Set<string>([
-  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::protected_treasury::protectedtreasury',
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::protectedtreasury',
 ]);
 
 function isVerifiedBurnOnlyWrapperType(rawType: string): boolean {

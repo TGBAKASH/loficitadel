@@ -292,9 +292,32 @@ export interface OnChainPoolSwapsResult {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
+  /** True only when the DEX pool event schema is supported by this parser (Cetus/Bluefin/Turbos/Momentum/FlowX v2/DeepBook). */
+  readonly parserSupported: boolean;
+  /** True when both coinA/coinB decimals resolved from verified registry or on-chain CoinMetadata. */
+  readonly metadataResolved: boolean;
   readonly washSuspect?: boolean;
   readonly washReason?: string;
   readonly asOfIso: string;
+}
+
+const SUPPORTED_SWAP_PKG_RE = /(0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb|0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267|0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1|0x0c6b6b0ec858d76381f7f5f787eb8cd6479d65df24ca6f726e9ae246d4ace339|0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860|0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c192a191c00a|0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809)/i;
+
+/** Isolate-scoped cache for resolved on-chain `CoinMetadata.decimals` (up to 500 coins). */
+const isolateDecimalsCache = new Map<string, number>();
+
+function rememberDecimals(ctNorm: string, dec: number): void {
+  if (!ctNorm || !Number.isInteger(dec) || dec < 0 || dec > 18) return;
+  isolateDecimalsCache.set(ctNorm, dec);
+  if (isolateDecimalsCache.size > 500) {
+    const oldest = isolateDecimalsCache.keys().next().value;
+    if (oldest) isolateDecimalsCache.delete(oldest);
+  }
+}
+
+export function isSupportedSwapPoolType(poolTypeRepr: string | null | undefined): boolean {
+  if (!poolTypeRepr || typeof poolTypeRepr !== 'string') return false;
+  return SUPPORTED_SWAP_PKG_RE.test(poolTypeRepr);
 }
 
 const KNOWN_QUOTE_PRIORITY = [
@@ -374,6 +397,7 @@ export function parseOnChainPoolSwapTransactions(
   const rawArgs = extractGenericTypeArgs(poolTypeRepr).filter((a) => COIN_TYPE_RE.test(a));
   const normArgs = rawArgs.map((a) => normalizeHex64CoinType(a)).filter(Boolean);
   const asOfIso = new Date().toISOString();
+  const parserSupported = isSupportedSwapPoolType(poolTypeRepr);
 
   if (normArgs.length < 2) {
     return {
@@ -384,6 +408,8 @@ export function parseOnChainPoolSwapTransactions(
       sellVolumeUsd: 0,
       netInflowUsd: 0,
       totalTradesSampled: 0,
+      parserSupported: false,
+      metadataResolved: false,
       asOfIso,
     };
   }
@@ -397,12 +423,15 @@ export function parseOnChainPoolSwapTransactions(
   const getDecimals = (ctNorm: string): number | null => {
     const ext = decimalsByNorm?.get(ctNorm);
     if (typeof ext === 'number' && Number.isInteger(ext) && ext >= 0 && ext <= 18) return ext;
+    const cached = isolateDecimalsCache.get(ctNorm);
+    if (typeof cached === 'number') return cached;
     const known = VERIFIED_SUI_TOKEN_BY_NORM.get(ctNorm);
     if (known) return known.decimals;
     return null;
   };
   const decA = getDecimals(coinANorm);
   const decB = getDecimals(coinBNorm);
+  const metadataResolved = decA !== null && decB !== null;
   const swaps: DecodedOnChainSwap[] = [];
   let buyUsd = 0;
   let sellUsd = 0;
@@ -544,6 +573,8 @@ export function parseOnChainPoolSwapTransactions(
     sellVolumeUsd: Number(sellUsd.toFixed(2)),
     netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
     totalTradesSampled: swaps.length,
+    parserSupported: parserSupported && metadataResolved && quoteUsd > 0,
+    metadataResolved,
     ...(washCheck.suspect ? { washSuspect: true, washReason: washCheck.reason } : {}),
     asOfIso,
   };
@@ -620,9 +651,52 @@ export async function batchFetchOnChainPoolSwaps(
       metaCoins.forEach((ct, i) => {
         const meta = json.data?.[`c${i}`] as { decimals?: number } | null | undefined;
         if (meta && typeof meta.decimals === 'number' && Number.isInteger(meta.decimals)) {
-          decimalsByNorm.set(normalizeHex64CoinType(ct), meta.decimals);
+          const n = normalizeHex64CoinType(ct);
+          decimalsByNorm.set(n, meta.decimals);
+          rememberDecimals(n, meta.decimals);
         }
       });
+
+      // Dynamically fetch missing CoinMetadata for ANY unseeded pool coins discovered in `o{i}`!
+      const missingCoinTypes: string[] = [];
+      const seenMissing = new Set<string>();
+      chunk.forEach((c, i) => {
+        const obj = json.data?.[`o${i}`] as { asMoveObject?: { contents?: { type?: { repr?: string } } } | null } | null | undefined;
+        const typeRepr = obj?.asMoveObject?.contents?.type?.repr ?? c.poolTypeHint ?? null;
+        const rawArgs = extractGenericTypeArgs(typeRepr).filter((a) => COIN_TYPE_RE.test(a));
+        for (const ct of rawArgs.slice(0, 2)) {
+          const n = normalizeHex64CoinType(ct);
+          if (!n || decimalsByNorm.has(n) || isolateDecimalsCache.has(n) || VERIFIED_SUI_TOKEN_BY_NORM.has(n) || seenMissing.has(n)) continue;
+          seenMissing.add(n);
+          missingCoinTypes.push(ct);
+        }
+      });
+      if (missingCoinTypes.length > 0) {
+        const extra = missingCoinTypes.slice(0, 12);
+        const extraQuery = `{ ${extra.map((ct, i) => `m${i}: coinMetadata(coinType: "${ct}") { decimals }`).join(' ')} }`;
+        try {
+          const mRes = await fetchFn(SUI_GQL_MAINNET_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ query: extraQuery }),
+            signal: AbortSignal.timeout(4_500),
+            redirect: 'manual',
+          });
+          if (mRes.ok) {
+            const mJson = (await mRes.json()) as { data?: Record<string, { decimals?: number } | null> };
+            extra.forEach((ct, i) => {
+              const dec = mJson.data?.[`m${i}`]?.decimals;
+              if (typeof dec === 'number' && Number.isInteger(dec) && dec >= 0 && dec <= 18) {
+                const n = normalizeHex64CoinType(ct);
+                decimalsByNorm.set(n, dec);
+                rememberDecimals(n, dec);
+              }
+            });
+          }
+        } catch {
+          // Leave unresolved honestly so parserSupported stays false rather than guessing 9 decimals!
+        }
+      }
       chunk.forEach((c, i) => {
         const obj = json.data?.[`o${i}`] as { asMoveObject?: { contents?: { type?: { repr?: string } } } | null } | null | undefined;
         const typeRepr = obj?.asMoveObject?.contents?.type?.repr ?? c.poolTypeHint ?? null;
@@ -711,10 +785,45 @@ export async function fetchOnChainPoolSwaps(
     const poolTypeRepr = json.data?.poolObj?.asMoveObject?.contents?.type?.repr ?? options.poolTypeHint ?? null;
     const decimalsByNorm = new Map<string, number>();
     if (rawCoins[0] && typeof json.data?.m0?.decimals === 'number') {
-      decimalsByNorm.set(normalizeHex64CoinType(rawCoins[0]), json.data.m0.decimals);
+      const n = normalizeHex64CoinType(rawCoins[0]);
+      decimalsByNorm.set(n, json.data.m0.decimals);
+      rememberDecimals(n, json.data.m0.decimals);
     }
     if (rawCoins[1] && typeof json.data?.m1?.decimals === 'number') {
-      decimalsByNorm.set(normalizeHex64CoinType(rawCoins[1]), json.data.m1.decimals);
+      const n = normalizeHex64CoinType(rawCoins[1]);
+      decimalsByNorm.set(n, json.data.m1.decimals);
+      rememberDecimals(n, json.data.m1.decimals);
+    }
+    // Dynamic CoinMetadata resolution when caller omitted `rawCoinTypesHint` (>19 unseeded tokens!)
+    const discoveredArgs = extractGenericTypeArgs(poolTypeRepr).filter((a) => COIN_TYPE_RE.test(a)).slice(0, 2);
+    const missingTypes = discoveredArgs.filter((ct) => {
+      const n = normalizeHex64CoinType(ct);
+      return Boolean(n && !decimalsByNorm.has(n) && !isolateDecimalsCache.has(n) && !VERIFIED_SUI_TOKEN_BY_NORM.has(n));
+    });
+    if (missingTypes.length > 0) {
+      try {
+        const mQuery = `{ ${missingTypes.map((ct, i) => `m${i}: coinMetadata(coinType: "${ct}") { decimals }`).join(' ')} }`;
+        const mRes = await fetchFn(SUI_GQL_MAINNET_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ query: mQuery }),
+          signal: AbortSignal.timeout(4_500),
+          redirect: 'manual',
+        });
+        if (mRes.ok) {
+          const mJson = (await mRes.json()) as { data?: Record<string, { decimals?: number } | null> };
+          missingTypes.forEach((ct, i) => {
+            const dec = mJson.data?.[`m${i}`]?.decimals;
+            if (typeof dec === 'number' && Number.isInteger(dec) && dec >= 0 && dec <= 18) {
+              const n = normalizeHex64CoinType(ct);
+              decimalsByNorm.set(n, dec);
+              rememberDecimals(n, dec);
+            }
+          });
+        }
+      } catch {
+        // Honest degradation: never guess 9 decimals
+      }
     }
     const nodes = json.data?.transactions?.nodes ?? [];
     return parseOnChainPoolSwapTransactions(cleanPool, poolTypeRepr, nodes, options.quoteUsdByNorm, decimalsByNorm);
@@ -739,7 +848,7 @@ export function normalizeSwapsToGeckoTrades(result: OnChainPoolSwapsResult) {
       },
     })),
     source: 'sui_graphql_onchain',
-    status: result.swaps.length > 0 ? 'OK' : 'QUIET_ZERO_TRADES',
+    status: result.swaps.length > 0 ? 'OK' : result.parserSupported ? 'QUIET_ZERO_TRADES' : 'UNSUPPORTED_DEX_TAPE',
     asOfIso: result.asOfIso,
     buyVolumeUsd: result.buyVolumeUsd,
     sellVolumeUsd: result.sellVolumeUsd,
@@ -785,12 +894,19 @@ export async function fetchBackupOhlcv(
   coinType: string,
   tf: string,
   fetchFn: (url: string, init: RequestInit) => Promise<Response> = fetch,
-): Promise<{ ohlcvList: number[][]; source: 'defillama_chart' | 'gate_spot_backup'; asOfIso: string } | null> {
+): Promise<{
+  ohlcvList: number[][];
+  source: 'defillama_chart' | 'gate_spot_backup';
+  candleScope: 'TOKEN_REFERENCE_PRICE' | 'CEX_REFERENCE_MARKET';
+  volumeAvailable: boolean;
+  venueLabel: string;
+  asOfIso: string;
+} | null> {
   if (!COIN_TYPE_RE.test(coinType)) return null;
   const norm = normalizeHex64CoinType(coinType);
   const asOfIso = new Date().toISOString();
 
-  // Tier 2: DefiLlama chart (exact coinType key)
+  // Tier 2: DefiLlama chart (exact coinType key, confidence >= 0.85, token-level reference ONLY — no pool volume!)
   try {
     const period = tf === '1d' ? '1d' : tf === '4h' ? '4h' : tf === '15m' ? '15m' : tf === '5m' ? '5m' : '1h';
     const spanSec = period === '1d' ? 72 * 86_400 : period === '4h' ? 72 * 14_400 : period === '15m' ? 72 * 900 : period === '5m' ? 72 * 300 : 72 * 3_600;
@@ -801,10 +917,12 @@ export async function fetchBackupOhlcv(
     );
     if (r.ok) {
       const j = (await r.json()) as {
-        coins?: Record<string, { prices?: Array<{ timestamp?: number; price?: number }> }>;
+        coins?: Record<string, { confidence?: number; prices?: Array<{ timestamp?: number; price?: number }> }>;
       };
-      const prices = Object.values(j.coins ?? {})[0]?.prices ?? [];
-      if (Array.isArray(prices) && prices.length >= 2) {
+      const entry = Object.values(j.coins ?? {})[0];
+      const conf = typeof entry?.confidence === 'number' ? entry.confidence : 1;
+      const prices = entry?.prices ?? [];
+      if (conf >= 0.85 && Array.isArray(prices) && prices.length >= 2) {
         const list = prices
           .filter((p) => Number(p.timestamp) > 0 && Number(p.price) > 0)
           .map((p, idx, arr) => {
@@ -812,14 +930,23 @@ export async function fetchBackupOhlcv(
             const open = idx > 0 ? Number(arr[idx - 1]!.price) : close;
             return [Number(p.timestamp), open, Math.max(open, close), Math.min(open, close), close, 0];
           });
-        if (list.length >= 2) return { ohlcvList: list, source: 'defillama_chart', asOfIso };
+        if (list.length >= 2) {
+          return {
+            ohlcvList: list,
+            source: 'defillama_chart',
+            candleScope: 'TOKEN_REFERENCE_PRICE',
+            volumeAvailable: false,
+            venueLabel: 'DefiLlama Reference Price (Off-Pool)',
+            asOfIso,
+          };
+        }
       }
     }
   } catch {
     // Fall through to Gate.io backup
   }
 
-  // Tier 3: Gate.io exact canonical CA -> verified spot pair
+  // Tier 3: Gate.io exact canonical CA -> verified spot pair (CEX reference market, NOT Sui pool depth!)
   const tok = VERIFIED_SUI_TOKEN_BY_NORM.get(norm);
   if (tok?.gatePair) {
     try {
@@ -843,7 +970,16 @@ export async function fetchBackupOhlcv(
               Number(row[1]) || 0,
             ])
             .filter((rNums) => rNums[0]! > 0 && rNums[4]! > 0);
-          if (list.length >= 2) return { ohlcvList: list, source: 'gate_spot_backup', asOfIso };
+          if (list.length >= 2) {
+            return {
+              ohlcvList: list,
+              source: 'gate_spot_backup',
+              candleScope: 'CEX_REFERENCE_MARKET',
+              volumeAvailable: true,
+              venueLabel: `Gate.io Spot ${tok.gatePair} (CEX Reference)`,
+              asOfIso,
+            };
+          }
         }
       }
     } catch {
@@ -968,13 +1104,37 @@ export async function buildScreenerBackupFromDexScreener(
       }
     }
 
-    // Deduplicate to best executable-depth non-wrapper, non-zombie, non-impostor pool per base coin
+    // Compute per-coin clean sibling consensus prices (Rule 5 anchor) before evaluating pool integrity!
+    const validSiblingPrices = new Map<string, number[]>();
+    for (const p of pairs) {
+      if (p.chainId !== 'sui' || !p.pairAddress || !p.baseToken?.address) continue;
+      const liq = Number(p.liquidity?.usd ?? 0) || 0;
+      const vol = Number(p.volume?.h24 ?? 0) || 0;
+      const px = Number(p.priceUsd ?? 0) || 0;
+      if (px <= 0 || liq < 5_000 || vol < 250) continue;
+      const k = normalizeHex64CoinType(p.baseToken.address);
+      if (!k) continue;
+      const arr = validSiblingPrices.get(k) ?? [];
+      arr.push(px);
+      validSiblingPrices.set(k, arr);
+    }
+    const medianPriceByCoin = new Map<string, number>();
+    for (const [k, arr] of validSiblingPrices.entries()) {
+      const sorted = [...arr].sort((a, b) => a - b);
+      medianPriceByCoin.set(k, sorted[Math.floor(sorted.length / 2)]!);
+    }
+
+    // Deduplicate to best executable-depth non-wrapper, non-zombie, non-impostor, non-deprecated, non-outlier pool per base coin
     const bestByCoin = new Map<string, { pair: DexScreenerBackupPair; score: number }>();
     for (const p of pairs) {
       if (p.chainId !== 'sui' || !p.pairAddress || !p.baseToken?.address) continue;
       const liq = Number(p.liquidity?.usd ?? 0) || 0;
       const vol = Number(p.volume?.h24 ?? 0) || 0;
-      if (!Number(p.priceUsd) || liq < 1_000) continue;
+      const px = Number(p.priceUsd ?? 0) || 0;
+      if (px <= 0 || liq < 1_000) continue;
+      const k = normalizeHex64CoinType(p.baseToken.address);
+      if (!k) continue;
+      const consensusPriceUsd = medianPriceByCoin.get(k) ?? null;
       const ev = evaluatePoolIntegrity({
         poolAddress: p.pairAddress.toLowerCase(),
         dexId: p.dexId ?? null,
@@ -984,10 +1144,14 @@ export async function buildScreenerBackupFromDexScreener(
         quoteSymbol: p.quoteToken?.symbol ?? null,
         liquidityUsd: liq,
         volume24hUsd: vol,
+        priceUsd: px,
+        consensusPriceUsd,
+        txCount24h:
+          p.txns?.h24
+            ? (Number(p.txns.h24.buys ?? 0) || 0) + (Number(p.txns.h24.sells ?? 0) || 0)
+            : null,
       });
       if (!ev.eligible) continue;
-      const k = normalizeHex64CoinType(p.baseToken.address);
-      if (!k) continue;
       const prev = bestByCoin.get(k);
       if (!prev || ev.effectiveDepthScore > prev.score) {
         bestByCoin.set(k, { pair: p, score: ev.effectiveDepthScore });
@@ -996,8 +1160,9 @@ export async function buildScreenerBackupFromDexScreener(
 
     let rows = Array.from(bestByCoin.values()).map((e) => e.pair);
     if (feed === 'new_pools') {
+      const sevenDaysAgoMs = Date.now() - 7 * 86_400_000;
       rows = rows
-        .filter((r) => typeof r.pairCreatedAt === 'number' && r.pairCreatedAt > 0)
+        .filter((r) => typeof r.pairCreatedAt === 'number' && r.pairCreatedAt >= sevenDaysAgoMs)
         .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0));
     } else if (feed === 'trending_pools') {
       rows = rows.sort(

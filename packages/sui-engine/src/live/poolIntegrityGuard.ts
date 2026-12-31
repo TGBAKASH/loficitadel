@@ -17,6 +17,109 @@
  *  10. Phantom-APR dust pool clamp (`isPhantomAprDustPool`)
  */
 
+export type PoolLifecycleState =
+  | 'ACTIVE_TRADABLE'
+  | 'ACTIVE_LOW_LIQUIDITY'
+  | 'ZERO_LIQUIDITY'
+  | 'PAUSED'
+  | 'TRADING_DISABLED'
+  | 'INACTIVE'
+  | 'MIGRATED'
+  | 'DEPRECATED'
+  | 'CLOSED_OR_REMOVED'
+  | 'UNKNOWN_UNVERIFIED';
+
+export interface DeprecatedDexInfo {
+  readonly id: string;
+  readonly label: string;
+  readonly announcedDate: string;
+  readonly exitDeadline: string;
+  readonly notice: string;
+}
+
+/**
+ * Verified winding-down / deprecated Sui DEX protocols (`2026-12-31` primary-source check).
+ * Turbos Finance announced an orderly wind-down on Dec 28, 2026 (swaps/deposits/launches disabled;
+ * self-service LP withdrawals remain open on `app.turbos.finance` through Feb 26, 2027).
+ */
+export const DEPRECATED_DEX_PROTOCOLS: Readonly<Record<string, DeprecatedDexInfo>> = {
+  turbos: {
+    id: 'turbos',
+    label: 'Turbos',
+    announcedDate: '2026-12-28',
+    exitDeadline: '2027-02-26',
+    notice: 'Turbos Finance announced an orderly wind-down on Dec 28, 2026. Swaps and deposits are disabled; LP withdrawals remain available until Feb 26, 2027.',
+  },
+  suiswap: {
+    id: 'suiswap',
+    label: 'Suiswap',
+    announcedDate: '2025-01-01',
+    exitDeadline: 'N/A',
+    notice: 'Legacy Suiswap v1 pool — verify withdrawal availability before interacting.',
+  },
+};
+
+export function getDeprecatedDexInfo(dexIdOrType: string | null | undefined): DeprecatedDexInfo | null {
+  const s = String(dexIdOrType ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (s.includes('turbos') || s.includes('0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1')) {
+    return DEPRECATED_DEX_PROTOCOLS.turbos!;
+  }
+  if (s.includes('suiswap')) {
+    return DEPRECATED_DEX_PROTOCOLS.suiswap!;
+  }
+  return null;
+}
+
+export function classifyPoolLifecycleState(input: {
+  existsOnChain?: boolean | null;
+  dexId?: string | null;
+  poolTypeRepr?: string | null;
+  isPaused?: boolean | null;
+  unlocked?: boolean | null;
+  tradingDisabled?: boolean | null;
+  liquidityUsd?: number | null;
+  quoteReserveUsd?: number | null;
+  liquidityRaw?: string | number | null;
+  volume24hUsd?: number | null;
+  txCount24h?: number | null;
+  hasActiveStrongerSibling?: boolean;
+  oracleUnavailable?: boolean;
+  parserSupported?: boolean;
+}): PoolLifecycleState {
+  if (input.existsOnChain === false) return 'CLOSED_OR_REMOVED';
+  if (getDeprecatedDexInfo(input.dexId) || getDeprecatedDexInfo(input.poolTypeRepr)) {
+    return 'DEPRECATED';
+  }
+  if (input.unlocked === false || input.tradingDisabled === true) return 'TRADING_DISABLED';
+  if (input.isPaused === true) return 'PAUSED';
+  if (input.oracleUnavailable === true) return 'UNKNOWN_UNVERIFIED';
+  if (input.parserSupported === false && (input.liquidityUsd ?? null) === null) return 'UNKNOWN_UNVERIFIED';
+
+  const liqRawStr = input.liquidityRaw !== undefined && input.liquidityRaw !== null ? String(input.liquidityRaw).trim() : '';
+  const liqUsd = typeof input.liquidityUsd === 'number' && Number.isFinite(input.liquidityUsd) ? input.liquidityUsd : null;
+  const quoteUsd = typeof input.quoteReserveUsd === 'number' && Number.isFinite(input.quoteReserveUsd) ? input.quoteReserveUsd : null;
+  if (liqRawStr === '0' || (liqUsd !== null && liqUsd < 50) || (quoteUsd !== null && quoteUsd === 0 && (liqUsd === null || liqUsd < 50))) {
+    return 'ZERO_LIQUIDITY';
+  }
+
+  const vol24 = typeof input.volume24hUsd === 'number' && Number.isFinite(input.volume24hUsd) ? input.volume24hUsd : null;
+  const txns24 = typeof input.txCount24h === 'number' && Number.isFinite(input.txCount24h) ? input.txCount24h : null;
+  if (input.hasActiveStrongerSibling && ((vol24 !== null && vol24 < 1) || txns24 === 0 || (liqUsd !== null && liqUsd < 1_000))) {
+    return 'MIGRATED';
+  }
+  if (vol24 !== null && vol24 < 1 && (txns24 === null || txns24 === 0)) {
+    return 'INACTIVE';
+  }
+  if (liqUsd === null && quoteUsd === null) {
+    return 'UNKNOWN_UNVERIFIED';
+  }
+  if ((liqUsd !== null && liqUsd < 2_500) || (quoteUsd !== null && quoteUsd < 1_000)) {
+    return 'ACTIVE_LOW_LIQUIDITY';
+  }
+  return 'ACTIVE_TRADABLE';
+}
+
 export type PoolIntegrityFlag =
   | 'SPOOFED_ONE_SIDED_LP'
   | 'WRAPPER_OR_ZOMBIE_POOL'
@@ -25,7 +128,8 @@ export type PoolIntegrityFlag =
   | 'WASH_VOLUME_SUSPECT'
   | 'ASYMMETRIC_EXIT_TAX'
   | 'SINGLE_LP_CONCENTRATION'
-  | 'PHANTOM_APR_DUST';
+  | 'PHANTOM_APR_DUST'
+  | 'DEPRECATED_DEX_VENUE';
 
 export interface PoolIntegrityEvaluation {
   readonly eligible: boolean;
@@ -33,6 +137,7 @@ export interface PoolIntegrityEvaluation {
   readonly reasons: readonly string[];
   readonly effectiveDepthScore: number;
   readonly cleanVenueName: string;
+  readonly lifecycleState: PoolLifecycleState;
 }
 
 export function normalizePoolCoinType64(raw: string | null | undefined): string {
@@ -101,7 +206,12 @@ export function checkImpostorTicker(symbol: string | null | undefined, coinType:
   canonicalCoinTypes?: readonly string[];
   reason?: string;
 } {
-  const sym = String(symbol ?? '').trim().toUpperCase().replace(/^\$/, '');
+  const sym = String(symbol ?? '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim()
+    .toUpperCase()
+    .replace(/^\$/, '');
   if (!sym) return { isImpostor: false };
   const canonicals = CANONICAL_RESERVED_TICKERS[sym];
   if (!canonicals) return { isImpostor: false };
@@ -379,22 +489,35 @@ export interface PoolCandidateInput {
   readonly priceUsd?: number | null;
   readonly consensusPriceUsd?: number | null;
   readonly isPaused?: boolean;
+  readonly unlocked?: boolean | null;
+  readonly txCount24h?: number | null;
   readonly liquidityRaw?: string | number | null;
   readonly swapSamples?: readonly WashTradeSampleItem[];
   readonly totalAprPct?: number | null;
+  readonly allowDeprecated?: boolean;
 }
 
 /**
- * Unified 10-rule evaluator returning eligibility, exact triggered flags, reasons, and depth score.
+ * Unified 10-rule evaluator returning eligibility, exact triggered flags, reasons, lifecycle state, and depth score.
  */
 export function evaluatePoolIntegrity(input: PoolCandidateInput): PoolIntegrityEvaluation {
   const flags: PoolIntegrityFlag[] = [];
   const reasons: string[] = [];
   const cleanVenueName = formatCleanVenueName(input.dexId);
+  const depInfo = getDeprecatedDexInfo(input.dexId) ?? getDeprecatedDexInfo(input.poolTypeRepr);
 
-  if (input.isPaused || String(input.liquidityRaw ?? '') === '0') {
+  if (depInfo) {
+    flags.push('DEPRECATED_DEX_VENUE');
+    reasons.push(depInfo.notice);
+  }
+
+  if (input.isPaused || input.unlocked === false || String(input.liquidityRaw ?? '') === '0') {
     flags.push('WRAPPER_OR_ZOMBIE_POOL');
-    reasons.push('Pool is paused or has zero active liquidity.');
+    reasons.push(
+      input.unlocked === false
+        ? 'Pool is locked/disabled on-chain (unlocked=false).'
+        : 'Pool is paused or has zero active liquidity.',
+    );
   } else if (isWrapperOrReceiptPool(input)) {
     flags.push('WRAPPER_OR_ZOMBIE_POOL');
     reasons.push(`Wrapper/receipt pool (${cleanVenueName}) excluded from canonical rankings.`);
@@ -436,13 +559,26 @@ export function evaluatePoolIntegrity(input: PoolCandidateInput): PoolIntegrityE
     reasons.push('Sub-$2.5K dust pool with >500% phantom APR excluded from default rankings.');
   }
 
+  const lifecycleState = classifyPoolLifecycleState({
+    dexId: input.dexId,
+    poolTypeRepr: input.poolTypeRepr,
+    isPaused: input.isPaused,
+    unlocked: input.unlocked,
+    liquidityUsd: input.liquidityUsd,
+    quoteReserveUsd: input.quoteReserveUsd,
+    liquidityRaw: input.liquidityRaw,
+    volume24hUsd: input.volume24hUsd,
+    txCount24h: input.txCount24h ?? null,
+  });
+
   const hardBlocked =
     flags.includes('SPOOFED_ONE_SIDED_LP') ||
     flags.includes('WRAPPER_OR_ZOMBIE_POOL') ||
     flags.includes('IMPOSTOR_TICKER') ||
     flags.includes('PRICE_OUTLIER_POOL') ||
     flags.includes('WASH_VOLUME_SUSPECT') ||
-    flags.includes('PHANTOM_APR_DUST');
+    flags.includes('PHANTOM_APR_DUST') ||
+    (!input.allowDeprecated && flags.includes('DEPRECATED_DEX_VENUE'));
 
   const effectiveDepthScore = hardBlocked
     ? 0
@@ -454,6 +590,7 @@ export function evaluatePoolIntegrity(input: PoolCandidateInput): PoolIntegrityE
     reasons,
     effectiveDepthScore,
     cleanVenueName,
+    lifecycleState,
   };
 }
 

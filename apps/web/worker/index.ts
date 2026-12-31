@@ -152,6 +152,12 @@ const PAID_RATE_LIMIT = { maxRequests: 30, windowMs: 60_000 };
 const URL_AUDIT_RATE_LIMIT = { maxRequests: 20, windowMs: 60_000 };
 const AI_RATE_LIMIT = { maxRequests: 12, windowMs: 60_000 };
 const PUBLIC_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 };
+const MARKET_READ_RATE_LIMIT = { maxRequests: 360, windowMs: 60_000 };
+const GRAPHQL_RPC_RATE_LIMIT = { maxRequests: 90, windowMs: 60_000 };
+const COMPUTE_HEAVY_RATE_LIMIT = { maxRequests: 18, windowMs: 60_000 };
+const MAX_STALE_FALLBACK_SEC = 900;
+const MAX_GRAPHQL_ALIASES = 16;
+const MAX_GRAPHQL_DEPTH = 12;
 const MAX_RATE_BUCKETS = 2_048;
 // Aligned 1:1 with `@lofi-citadel/ptb-checker` PTB_MAX_BYTES (128 KiB raw bytes).
 const MAX_PTB_DRYRUN_B64_CHARS = Math.ceil((128 * 1024 * 4) / 3) + 16;
@@ -264,11 +270,50 @@ interface PackedInflowEntry {
   stale?: boolean;
   retryAfterSec?: number;
   venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
-  status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
+  metricScope?: 'POOL_EXACT' | 'TOKEN_CLOB_PROXY';
+  status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNSUPPORTED_DEX_TAPE' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
   copycatRejected?: boolean;
   washSuspect?: boolean;
   washReason?: string;
   upstreamStatus?: number;
+}
+
+const inflightPoolInflow = new Map<string, Promise<PackedInflowEntry>>();
+
+export function validateReadOnlyGraphqlQuery(rawQuery: string): { ok: boolean; status?: 400 | 403; error?: string } {
+  const stripped = rawQuery
+    .replace(/#[^\n]*/g, ' ')
+    .replace(/"""[\s\S]*?"""/g, '""')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+
+  if (/\b(mutation|subscription)\b/i.test(stripped)) {
+    return { ok: false, status: 403, error: 'read_only_proxy' };
+  }
+
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let maxBraceDepth = 0;
+  let aliasCount = 0;
+  for (let i = 0; i < stripped.length; i += 1) {
+    const ch = stripped[i]!;
+    if (ch === '(') parenDepth += 1;
+    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+    else if (ch === '{') {
+      braceDepth += 1;
+      if (braceDepth > maxBraceDepth) maxBraceDepth = braceDepth;
+    } else if (ch === '}') {
+      braceDepth = Math.max(0, braceDepth - 1);
+    } else if (ch === ':' && parenDepth === 0) {
+      aliasCount += 1;
+    }
+  }
+  if (maxBraceDepth > MAX_GRAPHQL_DEPTH) {
+    return { ok: false, status: 400, error: 'GRAPHQL_QUERY_COMPLEXITY_EXCEEDED' };
+  }
+  if (aliasCount > MAX_GRAPHQL_ALIASES) {
+    return { ok: false, status: 400, error: 'GRAPHQL_QUERY_COMPLEXITY_EXCEEDED' };
+  }
+  return { ok: true };
 }
 
 let packedInflowMem: Record<string, PackedInflowEntry> = {};
@@ -542,17 +587,45 @@ function buildStaleResponse(
   requestOrigin: string | null,
   extraHeaders?: Record<string, string>,
 ): Response {
+  const ageSec = Math.max(0, Math.floor((Date.now() - Date.parse(stale.asOfIso)) / 1000));
+  let finalBody = stale.body;
+  try {
+    const parsed = JSON.parse(stale.body) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const prevMeta = (parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {}) as Record<string, unknown>;
+      parsed.meta = { ...prevMeta, isStale: true, staleAgeSec: Number.isFinite(ageSec) ? ageSec : 0, provenance: 'STALE_CACHE' };
+      parsed.stale = true;
+      finalBody = JSON.stringify(parsed);
+    }
+  } catch {
+    // Keep original body if non-JSON
+  }
   const headers = baseSecurityHeaders(false);
   headers.set('Content-Type', stale.contentType || 'application/json; charset=utf-8');
   headers.set('Cache-Control', 'public, max-age=15');
   headers.set('Vary', 'Origin');
   headers.set('X-Glacier-Stale', '1');
+  headers.set('X-Glacier-Stale-Age', String(Number.isFinite(ageSec) ? ageSec : 0));
   headers.set('X-Glacier-As-Of', stale.asOfIso);
   if (requestOrigin) headers.set('Access-Control-Allow-Origin', requestOrigin);
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
   }
-  return new Response(stale.body, { status: 200, headers });
+  return new Response(finalBody, { status: 200, headers });
+}
+
+async function readFreshBoundedStaleResponse(
+  cacheKeyUrl: string,
+  env: Env | undefined,
+  maxStaleSec: number,
+  requestOrigin: string | null,
+  extraHeaders?: Record<string, string>,
+): Promise<Response | null> {
+  const stale = await readStaleUpstream(cacheKeyUrl, env);
+  if (!stale) return null;
+  const ageMs = Date.now() - Date.parse(stale.asOfIso);
+  if (!Number.isFinite(ageMs) || ageMs > maxStaleSec * 1000) return null;
+  return buildStaleResponse(stale, requestOrigin, extraHeaders);
 }
 
 function createWorkerSemaphore(maxConcurrency: number) {
@@ -620,6 +693,8 @@ async function cachedCoalescedUpstreamJson(
     maxBytes?: number;
     transform?: (rawBody: string, asOfIso: string) => string;
     ctx?: { waitUntil: (promise: Promise<unknown>) => void };
+    deferStaleForLiveBackup?: boolean;
+    maxStaleSec?: number;
   },
 ): Promise<Response> {
   const cacheStore = getCacheStore();
@@ -629,16 +704,18 @@ async function cachedCoalescedUpstreamJson(
     if (cached) return withCorsHeaders(cached, requestOrigin);
   }
 
+  const deferStale = Boolean(options?.deferStaleForLiveBackup);
+  const maxStaleSec = options?.maxStaleSec ?? MAX_STALE_FALLBACK_SEC;
   const breakerKey = upstreamHostKey(upstreamUrl);
   const breaker = getOpenBreaker(breakerKey);
   if (breaker.open) {
-    const stale = await readStaleUpstream(cacheKeyUrl, env);
-    if (stale) {
-      return buildStaleResponse(stale, requestOrigin, {
+    if (!deferStale) {
+      const bounded = await readFreshBoundedStaleResponse(cacheKeyUrl, env, maxStaleSec, requestOrigin, {
         'X-Glacier-Circuit-Open': '1',
         ...(breaker.lastStatus === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
         'Retry-After': String(breaker.retryAfterSec),
       });
+      if (bounded) return bounded;
     }
     const errStatus = breaker.lastStatus === 429 ? 429 : 503;
     return edgeJsonResponse(
@@ -648,7 +725,7 @@ async function cachedCoalescedUpstreamJson(
       },
       errStatus,
       requestOrigin,
-      `public, max-age=${Math.min(20, breaker.retryAfterSec)}`,
+      'no-store',
       {
         'X-Glacier-Circuit-Open': '1',
         ...(errStatus === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
@@ -709,37 +786,46 @@ async function cachedCoalescedUpstreamJson(
   try {
     fetched = await promise;
   } catch (err) {
-    const stale = await readStaleUpstream(cacheKeyUrl, env);
-    if (stale) return buildStaleResponse(stale, requestOrigin);
+    if (!deferStale) {
+      const bounded = await readFreshBoundedStaleResponse(cacheKeyUrl, env, maxStaleSec, requestOrigin);
+      if (bounded) return bounded;
+    }
     throw err;
   }
 
   if (fetched.status >= 200 && fetched.status < 300) {
-    lastGoodUpstream.set(cacheKeyUrl, {
-      body: fetched.body,
-      contentType: fetched.contentType,
-      asOfIso: fetched.asOfIso,
-    });
-    await recordPackedStaleSnapshot(cacheKeyUrl, fetched.body, fetched.asOfIso, env, options?.ctx);
-    const headers = baseSecurityHeaders(false);
-    headers.set('Content-Type', 'application/json; charset=utf-8');
-    headers.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
-    headers.set('Vary', 'Origin');
-    headers.set('X-Glacier-As-Of', fetched.asOfIso);
-    const cacheable = new Response(fetched.body, { status: fetched.status, headers });
-    if (cacheStore) await cacheStore.put(reqKey, cacheable.clone());
-    return withCorsHeaders(cacheable, requestOrigin);
+    let validJsonPayload = true;
+    try {
+      const parsedCheck = JSON.parse(fetched.body) as unknown;
+      if (parsedCheck === null || parsedCheck === undefined) validJsonPayload = false;
+    } catch {
+      validJsonPayload = false;
+    }
+    if (validJsonPayload) {
+      lastGoodUpstream.set(cacheKeyUrl, {
+        body: fetched.body,
+        contentType: fetched.contentType,
+        asOfIso: fetched.asOfIso,
+      });
+      await recordPackedStaleSnapshot(cacheKeyUrl, fetched.body, fetched.asOfIso, env, options?.ctx);
+      const headers = baseSecurityHeaders(false);
+      headers.set('Content-Type', 'application/json; charset=utf-8');
+      headers.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
+      headers.set('Vary', 'Origin');
+      headers.set('X-Glacier-As-Of', fetched.asOfIso);
+      const cacheable = new Response(fetched.body, { status: fetched.status, headers });
+      if (cacheStore) await cacheStore.put(reqKey, cacheable.clone());
+      return withCorsHeaders(cacheable, requestOrigin);
+    }
+    fetched = { ...fetched, status: 502 };
   }
 
-  // On 429 / 5xx, serve last-good snapshot tagged honestly as stale instead of dropping UI panels!
-  if (fetched.status === 429 || fetched.status >= 500) {
-    const stale = await readStaleUpstream(cacheKeyUrl, env);
-    if (stale) {
-      return buildStaleResponse(stale, requestOrigin, {
-        ...(fetched.status === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
-        ...(fetched.retryAfterSec ? { 'Retry-After': String(fetched.retryAfterSec) } : {}),
-      });
-    }
+  if (!deferStale && (fetched.status === 429 || fetched.status >= 500)) {
+    const bounded = await readFreshBoundedStaleResponse(cacheKeyUrl, env, maxStaleSec, requestOrigin, {
+      ...(fetched.status === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+      ...(fetched.retryAfterSec ? { 'Retry-After': String(fetched.retryAfterSec) } : {}),
+    });
+    if (bounded) return bounded;
   }
 
   const errCode =
@@ -793,7 +879,7 @@ export function _resetEdgeRateLimiterForTests(): void {
 
 export function checkEdgeRateLimit(
   clientIp: string,
-  bucketName: 'paid' | 'public' | 'url_audit' | 'ai',
+  bucketName: 'paid' | 'public' | 'url_audit' | 'ai' | 'market_read' | 'graphql_rpc' | 'compute_heavy',
   nowMs = Date.now(),
 ): { allowed: boolean; retryAfterSec: number } {
   const cfg =
@@ -803,7 +889,13 @@ export function checkEdgeRateLimit(
         ? URL_AUDIT_RATE_LIMIT
         : bucketName === 'ai'
           ? AI_RATE_LIMIT
-          : PUBLIC_RATE_LIMIT;
+          : bucketName === 'market_read'
+            ? MARKET_READ_RATE_LIMIT
+            : bucketName === 'graphql_rpc'
+              ? GRAPHQL_RPC_RATE_LIMIT
+              : bucketName === 'compute_heavy'
+                ? COMPUTE_HEAVY_RATE_LIMIT
+                : PUBLIC_RATE_LIMIT;
   const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
   const key = `${bucketName}:${safeIp}`;
   if (rateBuckets.size > MAX_RATE_BUCKETS) {
@@ -841,15 +933,17 @@ export function checkEdgeRateLimit(
 async function checkGlobalRateLimit(
   env: Env,
   clientIp: string,
-  bucketName: 'paid' | 'public' | 'url_audit' | 'ai',
+  bucketName: 'paid' | 'public' | 'url_audit' | 'ai' | 'market_read' | 'graphql_rpc' | 'compute_heavy',
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  if (env.RATE_LIMITER_DO && (bucketName === 'url_audit' || bucketName === 'ai' || bucketName === 'paid')) {
+  if (env.RATE_LIMITER_DO && (bucketName === 'url_audit' || bucketName === 'ai' || bucketName === 'paid' || bucketName === 'compute_heavy')) {
     const cfg =
       bucketName === 'ai'
         ? AI_RATE_LIMIT
         : bucketName === 'paid'
           ? PAID_RATE_LIMIT
-          : URL_AUDIT_RATE_LIMIT;
+          : bucketName === 'compute_heavy'
+            ? COMPUTE_HEAVY_RATE_LIMIT
+            : URL_AUDIT_RATE_LIMIT;
     const safeIp = clientIp && clientIp !== 'unknown' ? clientIp : `anon:${bucketName}`;
     try {
       const id = env.RATE_LIMITER_DO.idFromName(`${bucketName}:${safeIp}`);
@@ -1215,8 +1309,13 @@ export default {
       const isAiBucketRoute =
         url.pathname.startsWith('/api/edge/ai/') || url.pathname === '/api/edge/v1/agent-check';
       if (url.pathname !== '/api/edge/health' && url.pathname !== '/api/edge/metrics/summary' && !isAiBucketRoute) {
-        const isUrlAudit =
-          url.pathname === '/api/edge/intel/url-audit' || url.pathname === '/api/edge/v1/url-audit';
+        const isComputeHeavy =
+          url.pathname === '/api/edge/intel/url-audit' ||
+          url.pathname === '/api/edge/v1/url-audit' ||
+          url.pathname === '/api/edge/walrus/upload';
+        const isGraphqlRpc = url.pathname === '/api/edge/sui-graphql';
+        const isMarketRead =
+          url.pathname.startsWith('/api/edge/market/') || url.pathname === '/api/edge/intel/perps';
         const isPaid =
           url.pathname === '/api/edge/intel/wallet/balances-at' ||
           url.pathname === '/api/edge/intel/protocols' ||
@@ -1226,8 +1325,17 @@ export default {
           url.pathname === '/api/edge/v1/coin-xray' ||
           url.pathname === '/api/edge/v1/ptb-dryrun' ||
           url.pathname === '/api/edge/v1/blocklist-check';
+        const bucket = isComputeHeavy
+          ? 'compute_heavy'
+          : isGraphqlRpc
+            ? 'graphql_rpc'
+            : isMarketRead
+              ? 'market_read'
+              : isPaid
+                ? 'paid'
+                : 'public';
         const clientIp = request.headers.get('CF-Connecting-IP') ?? 'local';
-        const rl = await checkGlobalRateLimit(env, clientIp, isUrlAudit ? 'url_audit' : isPaid ? 'paid' : 'public');
+        const rl = await checkGlobalRateLimit(env, clientIp, bucket);
         if (!rl.allowed) {
           return edgeJsonResponse(
             { error: 'rate_limited', retryAfterSec: rl.retryAfterSec },
@@ -2664,9 +2772,28 @@ export default {
           }
         }
 
-        // Tier 2: Active DeepBook v3 pool trades — STRICT canonical `coinType === base_asset_id` check!
-        // Works even when GeckoTerminal circuit breaker is OPEN (rescues SUI, DEEP, WAL, SEND, IKA, etc.).
-        if (cand.coinType && cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
+        const batchSwapHit = preDecodedSwapsMap.get(addr);
+        if (batchSwapHit && batchSwapHit.totalTradesSampled > 0) {
+          return {
+            poolAddress: addr,
+            matchedPoolAddress: addr,
+            buyVolumeUsd: batchSwapHit.buyVolumeUsd,
+            sellVolumeUsd: batchSwapHit.sellVolumeUsd,
+            netInflowUsd: batchSwapHit.netInflowUsd,
+            totalTradesSampled: batchSwapHit.totalTradesSampled,
+            fetchedAtMs: Date.now(),
+            asOfIso: batchSwapHit.asOfIso,
+            stale: false,
+            venueSource: 'sui_graphql_onchain',
+            metricScope: 'POOL_EXACT',
+            status: 'OK',
+            ...(batchSwapHit.washSuspect ? { washSuspect: true, washReason: batchSwapHit.washReason } : {}),
+          };
+        }
+
+        const isDeepBookPoolOrUnindexed =
+          !onChainVer?.exists || Boolean(onChainVer.typeRepr?.toLowerCase().includes('2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809'));
+        if (isDeepBookPoolOrUnindexed && cand.coinType && cand.symbol && !['USDC', 'USDT', 'USDSUI', 'AUSD'].includes(cand.symbol)) {
           const candCoinNorm = normalizeCanonicalCoinType(cand.coinType);
           const dbMeta = await loadDeepBookFallbackMeta();
           const matchingPairs = Array.from(dbMeta.activeMap.entries())
@@ -2707,6 +2834,7 @@ export default {
                       asOfIso: new Date(fetchedAtMs).toISOString(),
                       stale: false,
                       venueSource: 'deepbook_v3',
+                      metricScope: 'TOKEN_CLOB_PROXY',
                       status: 'OK',
                       upstreamStatus: trRes.status,
                     };
@@ -2759,26 +2887,6 @@ export default {
           }
         }
 
-        // Tier 3b: Pre-decoded aliased Sui Mainnet GraphQL On-Chain AMM swaps
-        // (already fetched in <=3 subrequests for ALL 25 pools — zero chokepoint budget cap!)
-        const batchSwapHit = preDecodedSwapsMap.get(addr);
-        if (batchSwapHit && batchSwapHit.totalTradesSampled > 0) {
-          return {
-            poolAddress: addr,
-            matchedPoolAddress: addr,
-            buyVolumeUsd: batchSwapHit.buyVolumeUsd,
-            sellVolumeUsd: batchSwapHit.sellVolumeUsd,
-            netInflowUsd: batchSwapHit.netInflowUsd,
-            totalTradesSampled: batchSwapHit.totalTradesSampled,
-            fetchedAtMs: Date.now(),
-            asOfIso: batchSwapHit.asOfIso,
-            stale: false,
-            venueSource: 'sui_graphql_onchain',
-            status: 'OK',
-            ...(batchSwapHit.washSuspect ? { washSuspect: true, washReason: batchSwapHit.washReason } : {}),
-          };
-        }
-
         // Tier 3c: If candidate pool is a dead wrapper / returned 0 swaps and coinType is known,
         // rescue via DexScreener `/token-pairs/v1/sui/{coinType}` filtered by `poolIntegrityGuard`!
         if (cand.coinType && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
@@ -2826,7 +2934,6 @@ export default {
           };
         }
 
-        // If on-chain GraphQL verified the pool genuinely exists and returned 0 swaps -> honest QUIET (not Limit!)
         if (onChainVer?.exists && batchSwapHit && batchSwapHit.totalTradesSampled === 0) {
           const fetchedAtMs = Date.now();
           return {
@@ -2840,7 +2947,8 @@ export default {
             asOfIso: batchSwapHit.asOfIso,
             stale: false,
             venueSource: 'sui_graphql_onchain',
-            status: 'QUIET_ZERO_TRADES',
+            metricScope: 'POOL_EXACT',
+            status: batchSwapHit.parserSupported ? 'QUIET_ZERO_TRADES' : 'UNSUPPORTED_DEX_TAPE',
           };
         }
 
@@ -2867,19 +2975,24 @@ export default {
         };
       };
 
-      // Pass 2: Process ALL up to INFLOW_LIVE_WAVE_CAP (25) candidates cleanly in parallel waves of 4
-      // (zero per-pool Cache API ops; packed into ONE Cache API entry below!)
       const toFetch = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
       for (let i = 0; i < toFetch.length; i += 4) {
         const chunk = toFetch.slice(i, i + 4);
         await Promise.all(
           chunk.map(async (cand) => {
-            const snap = await fetchAndResolveCandidate(cand);
+            const coalesceKey = inflowCacheKeyFor(cand);
+            let pending = inflightPoolInflow.get(coalesceKey);
+            if (!pending) {
+              pending = fetchAndResolveCandidate(cand).finally(() => {
+                inflightPoolInflow.delete(coalesceKey);
+              });
+              inflightPoolInflow.set(coalesceKey, pending);
+            }
+            const snap = await pending;
+            if (snap.status === 'RATE_LIMITED') hasAnyRateLimit = true;
             results[cand.poolAddress] = snap;
-            // CRITICAL: Never poison packed Cache API or KV with transient RATE_LIMITED / UPSTREAM_ERROR / stale results!
-            if (snap.stale || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
-            const packedKey = inflowCacheKeyFor(cand);
-            packedInflowMem[packedKey] = snap;
+            if (snap.stale || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR' || snap.status === 'UNSUPPORTED_DEX_TAPE') return;
+            packedInflowMem[coalesceKey] = snap;
             cachePackDirty = true;
             if (snap.status === 'OK') {
               packedInflowDirty = true;
@@ -2942,8 +3055,9 @@ export default {
           ok: true,
           results,
           stale: hasAnyStale,
-          rateLimited: hasAnyRateLimit || geckBreaker.open,
-          ...(geckBreaker.open ? { retryAfterSec: geckBreaker.retryAfterSec } : {}),
+          rateLimited: hasAnyRateLimit,
+          geckoBreakerOpen: geckBreaker.open,
+          ...(hasAnyRateLimit && geckBreaker.open ? { retryAfterSec: geckBreaker.retryAfterSec } : {}),
           ...(hasAnyStale && Number.isFinite(oldestStaleAsOfMs) ? { oldestAsOfIso: new Date(oldestStaleAsOfMs).toISOString() } : {}),
           timestampIso: new Date().toISOString(),
         },
@@ -2954,8 +3068,8 @@ export default {
           'X-Glacier-Subrequests': String(subrequestsUsed),
           ...(hasAnyStale ? { 'X-Glacier-Stale': '1' } : {}),
           ...(hasAnyStale && Number.isFinite(oldestStaleAsOfMs) ? { 'X-Glacier-As-Of': new Date(oldestStaleAsOfMs).toISOString() } : {}),
-          ...(hasAnyRateLimit || geckBreaker.open ? { 'X-Glacier-Rate-Limited': '1' } : {}),
-          ...(geckBreaker.open ? { 'X-Glacier-Circuit-Open': '1', 'Retry-After': String(geckBreaker.retryAfterSec) } : {}),
+          ...(hasAnyRateLimit ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+          ...(geckBreaker.open ? { 'X-Glacier-Circuit-Open': '1' } : {}),
         },
       );
     }
@@ -3038,12 +3152,16 @@ export default {
         }
       }
       if (!targetPool || !SUI_ADDR_RE.test(targetPool)) {
-        // Still try DefiLlama / Gate.io exact-CA OHLCV backup when coinType is known
         if (COIN_TYPE_RE.test(coinType)) {
           const bk = await fetchBackupOhlcv(coinType, tfRaw);
           if (bk) {
             return edgeJsonResponse(
-              { data: { attributes: { ohlcv_list: bk.ohlcvList } }, source: bk.source, asOfIso: bk.asOfIso },
+              {
+                data: { attributes: { ohlcv_list: bk.ohlcvList } },
+                source: bk.source,
+                asOfIso: bk.asOfIso,
+                meta: { candleScope: bk.candleScope, volumeAvailable: bk.volumeAvailable, venueLabel: bk.venueLabel },
+              },
               200,
               originHeader,
               'public, max-age=60, s-maxage=60',
@@ -3064,36 +3182,16 @@ export default {
           60,
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
+          { deferStaleForLiveBackup: true, maxStaleSec: MAX_STALE_FALLBACK_SEC },
         );
         if (!res.ok) {
-          // 4-tier failover on ANY non-OK (404, 429, 500, 502, 503 circuit-open):
-          // DefiLlama chart -> Gate.io exact-CA spot -> Sui GraphQL on-chain swap synthesis
-          let coinTypeForBackup = COIN_TYPE_RE.test(coinType) ? coinType : '';
-          let verPool: OnChainPoolVerification | undefined;
-          if (!coinTypeForBackup) {
-            const verMap = await batchVerifyPoolsOnChain([targetPool]);
-            verPool = verMap?.get(targetPool);
-            const nonStable = verPool?.rawCoinTypes.find(
-              (c) => !VERIFIED_SUI_TOKEN_BY_NORM.get(normalizeCanonicalCoinType(c))?.isStable && normalizeCanonicalCoinType(c) !== '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
-            );
-            coinTypeForBackup = nonStable ?? verPool?.rawCoinTypes[0] ?? '';
-          }
-          if (coinTypeForBackup) {
-            const bk = await fetchBackupOhlcv(coinTypeForBackup, tfRaw);
-            if (bk) {
-              const outBk = edgeJsonResponse(
-                { data: { attributes: { ohlcv_list: bk.ohlcvList } }, source: bk.source, asOfIso: bk.asOfIso },
-                200,
-                originHeader,
-                'public, max-age=60, s-maxage=60',
-              );
-              const cs = getCacheStore();
-              if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), outBk.clone()).catch(() => {});
-              return outBk;
-            }
-          }
-          // Tier 4: Synthesize candles from live executed Sui Mainnet GraphQL pool swaps
+          // Tier 2 (POOL_EXACT): Synthesize candles from live executed Sui Mainnet GraphQL pool swaps FIRST!
+          const verMap = await batchVerifyPoolsOnChain([targetPool]).catch(() => null);
+          const verPool = verMap?.get(targetPool);
           const quoteUsdMap = new Map<string, number>();
+          for (const tok of VERIFIED_SUI_TOKENS) {
+            if (tok.isStable) quoteUsdMap.set(normalizeCanonicalCoinType(tok.coinType), 1);
+          }
           try {
             const lr = await fetch(
               `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',')}`,
@@ -3119,13 +3217,54 @@ export default {
             const synth = synthesizeOhlcvFromSwaps(swapsRes.swaps, tfRaw);
             if (synth.length >= 1) {
               return edgeJsonResponse(
-                { data: { attributes: { ohlcv_list: synth } }, source: 'sui_graphql_synthesized', asOfIso: swapsRes.asOfIso },
+                {
+                  data: { attributes: { ohlcv_list: synth } },
+                  source: 'sui_graphql_synthesized',
+                  asOfIso: swapsRes.asOfIso,
+                  meta: { candleScope: 'POOL_EXACT', volumeAvailable: true, venueLabel: 'On-Chain Pool Swaps (Recent Sample)' },
+                },
                 200,
                 originHeader,
                 'public, max-age=30, s-maxage=30',
               );
             }
           }
+          // Tier 3 (OFF-POOL REFERENCE): DefiLlama / Gate.io cached under SEPARATE ref-ohlcv key!
+          let coinTypeForBackup = COIN_TYPE_RE.test(coinType) ? coinType : '';
+          if (!coinTypeForBackup) {
+            const nonStable = verPool?.rawCoinTypes.find(
+              (c) => !VERIFIED_SUI_TOKEN_BY_NORM.get(normalizeCanonicalCoinType(c))?.isStable && normalizeCanonicalCoinType(c) !== '0x0000000000000000000000000000000000000000000000000000000000000002::sui::sui',
+            );
+            coinTypeForBackup = nonStable ?? verPool?.rawCoinTypes[0] ?? '';
+          }
+          if (coinTypeForBackup) {
+            const bk = await fetchBackupOhlcv(coinTypeForBackup, tfRaw);
+            if (bk) {
+              const refKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/ref-ohlcv', [
+                ['ct', normalizeCanonicalCoinType(coinTypeForBackup)],
+                ['tf', tfRaw],
+              ]);
+              const outBk = edgeJsonResponse(
+                {
+                  data: { attributes: { ohlcv_list: bk.ohlcvList } },
+                  source: bk.source,
+                  asOfIso: bk.asOfIso,
+                  meta: { candleScope: bk.candleScope, volumeAvailable: bk.volumeAvailable, venueLabel: bk.venueLabel },
+                },
+                200,
+                originHeader,
+                'public, max-age=60, s-maxage=60',
+              );
+              const cs = getCacheStore();
+              if (cs) await cs.put(new Request(refKeyUrl, { method: 'GET' }), outBk.clone()).catch(() => {});
+              return outBk;
+            }
+          }
+          // Tier 4: Bounded <=15m stale pool OHLCV only after live backups fail
+          const boundedStaleOhlcv = await readFreshBoundedStaleResponse(keyUrl, env, MAX_STALE_FALLBACK_SEC, originHeader, {
+            ...(res.status === 429 ? { 'X-Glacier-Rate-Limited': '1' } : {}),
+          });
+          if (boundedStaleOhlcv) return boundedStaleOhlcv;
 
           // Never `cs.put()` degraded RATE_LIMITED / UNINDEXED stubs into Edge Cache!
           if (res.status === 429) {
@@ -3167,6 +3306,7 @@ export default {
           45,
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
+          { deferStaleForLiveBackup: true, maxStaleSec: MAX_STALE_FALLBACK_SEC },
         );
         if (!res.ok) {
           // Live on-chain backup on ANY non-OK (404, 429, 500, 502, 503 circuit-open):
@@ -3207,6 +3347,16 @@ export default {
             const cs = getCacheStore();
             if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
             return bkRes;
+          }
+          const boundedStaleTrades = await readFreshBoundedStaleResponse(keyUrl, env, MAX_STALE_FALLBACK_SEC, originHeader);
+          if (boundedStaleTrades) return boundedStaleTrades;
+          if (swapsRes && !swapsRes.parserSupported) {
+            return edgeJsonResponse(
+              { data: [], status: 'UNSUPPORTED_DEX_TAPE', source: 'sui_graphql_onchain' },
+              200,
+              originHeader,
+              'no-store',
+            );
           }
           // Never `cs.put()` degraded stubs into Edge Cache!
           if (res.status === 429) {
@@ -3256,9 +3406,16 @@ export default {
           60,
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
+          { deferStaleForLiveBackup: true, maxStaleSec: MAX_STALE_FALLBACK_SEC },
         );
-        // On ANY non-OK (429, 5xx, 503 circuit-open): Tier-2 Native 5-DEX Directory -> Tier-3 DexScreener!
         if (!res.ok) {
+          const dsBackup = await buildScreenerBackupFromDexScreener(feed).catch(() => null);
+          if (dsBackup && dsBackup.data.length > 0) {
+            const bkRes = edgeJsonResponse(dsBackup, 200, originHeader, 'public, max-age=45, s-maxage=45');
+            const cs = getCacheStore();
+            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
+            return bkRes;
+          }
           if (feed !== 'new_pools') {
             const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
             const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, feed) : null;
@@ -3269,20 +3426,15 @@ export default {
               return bkRes;
             }
           }
-          const dsBackup = await buildScreenerBackupFromDexScreener(feed).catch(() => null);
-          if (dsBackup) {
-            const bkRes = edgeJsonResponse(dsBackup, 200, originHeader, 'public, max-age=45, s-maxage=45');
-            const cs = getCacheStore();
-            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
-            return bkRes;
-          }
-          // Last resort for new_pools if DexScreener also failed: native directory
+          const boundedStaleScreener = await readFreshBoundedStaleResponse(keyUrl, env, MAX_STALE_FALLBACK_SEC, originHeader);
+          if (boundedStaleScreener) return boundedStaleScreener;
           if (feed === 'new_pools') {
-            const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
-            const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, feed) : null;
-            if (nativeBk && nativeBk.data.length > 0) {
-              return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
-            }
+            return edgeJsonResponse(
+              { data: [], included: [], meta: { status: 'UNAVAILABLE_NEW_POOLS_FEED' }, source: 'unavailable' },
+              200,
+              originHeader,
+              'no-store',
+            );
           }
           if (res.status === 429) {
             const waitSec = parseRetryAfterSec(res);
@@ -3352,9 +3504,9 @@ export default {
       if (!gqlQuery || gqlQuery.length > 10_000) {
         return edgeJsonResponse({ error: 'invalid_query' }, 400, originHeader);
       }
-      // Strict read-only guard: block mutations and subscriptions
-      if (/\b(mutation|subscription)\b/i.test(gqlQuery.replace(/#[^\n]*/g, '').replace(/"(?:\\.|[^"\\])*"/g, ''))) {
-        return edgeJsonResponse({ error: 'read_only_proxy' }, 403, originHeader);
+      const gqlCheck = validateReadOnlyGraphqlQuery(gqlQuery);
+      if (!gqlCheck.ok) {
+        return edgeJsonResponse({ error: gqlCheck.error ?? 'read_only_proxy' }, gqlCheck.status ?? 403, originHeader);
       }
       const net = url.searchParams.get('network') === 'testnet' ? 'testnet' : 'mainnet';
       const upstream = net === 'testnet' ? 'https://graphql.testnet.sui.io/graphql' : 'https://graphql.mainnet.sui.io/graphql';
@@ -3393,9 +3545,13 @@ export default {
             90,
             { headers: { Accept: 'application/json;version=20230203' } },
             env,
-            { ctx },
+            { ctx, deferStaleForLiveBackup: true, maxStaleSec: MAX_STALE_FALLBACK_SEC },
           );
           if (!res.ok) {
+            const dsBk = await buildScreenerBackupFromDexScreener('top_volume').catch(() => null);
+            if (dsBk && dsBk.data.length > 0) {
+              return edgeJsonResponse(dsBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
+            }
             const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
             const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, 'top_volume') : null;
             if (nativeBk && nativeBk.data.length > 0) {
@@ -3403,12 +3559,8 @@ export default {
               await recordPackedStaleSnapshot(keyUrl, bkBody, nativeBk.asOfIso, env, ctx);
               return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=60, s-maxage=60');
             }
-            const dsBk = await buildScreenerBackupFromDexScreener('top_volume').catch(() => null);
-            if (dsBk && dsBk.data.length > 0) {
-              return edgeJsonResponse(dsBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
-            }
-            const stale = await readStaleUpstream(keyUrl, env);
-            if (stale) return buildStaleResponse(stale, originHeader);
+            const boundedStaleTop = await readFreshBoundedStaleResponse(keyUrl, env, MAX_STALE_FALLBACK_SEC, originHeader);
+            if (boundedStaleTop) return boundedStaleTop;
             if (res.status === 429) {
               return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'no-store', { 'X-Glacier-Rate-Limited': '1' });
             }
@@ -3435,10 +3587,9 @@ export default {
           90,
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
-          { ctx },
+          { ctx, deferStaleForLiveBackup: true, maxStaleSec: MAX_STALE_FALLBACK_SEC },
         );
         if (!res.ok) {
-          // On-chain GraphQL swap backup so gecko-inflow?poolAddress=... never returns dead empty on 429/5xx!
           const quoteUsdMap = new Map<string, number>();
           for (const tok of VERIFIED_SUI_TOKENS) {
             if (tok.isStable) quoteUsdMap.set(normalizeCanonicalCoinType(tok.coinType), 1);
@@ -3458,9 +3609,26 @@ export default {
           } catch {
             // Continue honestly with canonical stable marks
           }
-          const sw = await fetchOnChainPoolSwaps(poolAddress, { quoteUsdByNorm: quoteUsdMap, limit: 20 }).catch(() => null);
+          const verMap = await batchVerifyPoolsOnChain([poolAddress.toLowerCase()]).catch(() => null);
+          const verPool = verMap?.get(poolAddress.toLowerCase());
+          const sw = await fetchOnChainPoolSwaps(poolAddress, {
+            quoteUsdByNorm: quoteUsdMap,
+            poolTypeHint: verPool?.typeRepr ?? null,
+            rawCoinTypesHint: verPool?.rawCoinTypes,
+            limit: 20,
+          }).catch(() => null);
           if (sw && sw.swaps.length > 0) {
             return edgeJsonResponse(normalizeSwapsToGeckoTrades(sw), 200, originHeader, 'public, max-age=30, s-maxage=30');
+          }
+          const boundedStaleInflow = await readFreshBoundedStaleResponse(keyUrl, env, MAX_STALE_FALLBACK_SEC, originHeader);
+          if (boundedStaleInflow) return boundedStaleInflow;
+          if (sw && !sw.parserSupported) {
+            return edgeJsonResponse(
+              { data: [], status: 'UNSUPPORTED_DEX_TAPE', source: 'sui_graphql_onchain' },
+              200,
+              originHeader,
+              'no-store',
+            );
           }
           if (res.status === 429) {
             const waitSec = parseRetryAfterSec(res);
@@ -3847,6 +4015,7 @@ export default {
           service: 'glacier-edge',
           runtime: 'cloudflare-workers',
           buildVersion: buildVersion || 'local-dev',
+          geckoBreakerOpen: getOpenBreaker('geckoterminal').open,
           timestampIso: new Date().toISOString(),
         },
         200,

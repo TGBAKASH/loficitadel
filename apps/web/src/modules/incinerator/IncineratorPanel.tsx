@@ -230,7 +230,7 @@ export const IncineratorPanel: React.FC = () => {
   const selectedGrossMist = React.useMemo(() => {
     const zSum = selectedPlan.zeroCoins.reduce((a, z) => a + BigInt(z.estimatedRefundMist), 0n);
     const mSum = selectedPlan.mergeGroups.reduce((a, g) => a + BigInt(g.estimatedRefundMist), 0n);
-    const kSum = (selectedPlan.emptyKiosks ?? []).reduce((a, k) => a + BigInt(k.storageRebateMist), 0n);
+    const kSum = (selectedPlan.emptyKiosks ?? []).reduce((a, k) => a + (BigInt(k.storageRebateMist) * 9999n) / 10000n, 0n);
     return zSum + mSum + kSum;
   }, [selectedPlan]);
 
@@ -255,17 +255,19 @@ export const IncineratorPanel: React.FC = () => {
       if (chunks.length > 1) {
         const summary = await dryRunIncineratorBatches(selectedPlan, report.address, report.network);
         setBatchSummary(summary);
+        setSkippedObjects(summary.skippedObjects ?? []);
         const primary = summary.batches[0];
         if (primary) setDryRunReceipt(primary);
         acousticDirector.playUiClick(summary.allOk ? 'confirm' : 'warn');
+        const firstFailed = summary.batches.find((b) => !b.ok);
         pushToast({
           tone: summary.allOk ? (summary.totalNetProfitSui > 0 ? 'success' : 'warning') : 'error',
           title: summary.allOk
             ? `${summary.totalBatches} batches verified: +${summary.totalNetProfitSui.toFixed(6)} SUI`
-            : 'Simulation failed on one or more batches',
+            : `${summary.batches.filter((b) => b.ok).length}/${summary.totalBatches} batches verified (partial failure)`,
           message: summary.allOk
             ? `Refund ${summary.totalStorageRebateSui.toFixed(6)} SUI · Gas ${summary.totalGasGrossSui.toFixed(6)} SUI`
-            : primary?.error ?? 'Could not simulate transaction.',
+            : firstFailed?.error ?? primary?.error ?? 'Could not simulate transaction.',
         });
       } else {
         const isolated = await dryRunIncineratorWithIsolation(selectedPlan, report.address, report.network);
@@ -274,10 +276,10 @@ export const IncineratorPanel: React.FC = () => {
         setBatchSummary({
           batches: [isolated.receipt],
           totalBatches: 1,
-          totalDeletedEstimate: isolated.receipt.deletedEstimate,
-          totalNetProfitSui: isolated.receipt.netProfitSui,
-          totalStorageRebateSui: isolated.receipt.storageRebateSui,
-          totalGasGrossSui: isolated.receipt.gasFeeGrossSui,
+          totalDeletedEstimate: isolated.receipt.ok ? isolated.receipt.deletedEstimate : 0,
+          totalNetProfitSui: isolated.receipt.ok ? isolated.receipt.netProfitSui : 0,
+          totalStorageRebateSui: isolated.receipt.ok ? isolated.receipt.storageRebateSui : 0,
+          totalGasGrossSui: isolated.receipt.ok ? isolated.receipt.gasFeeGrossSui : 0,
           allOk: isolated.receipt.ok,
         });
         acousticDirector.playUiClick(isolated.receipt.ok ? 'confirm' : 'warn');

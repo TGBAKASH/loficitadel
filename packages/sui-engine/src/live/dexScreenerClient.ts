@@ -23,6 +23,7 @@ export interface DexScreenerPoolInfo {
   readonly baseSymbol: string;
   readonly baseName: string;
   readonly baseAddress: string;
+  readonly quoteAddress?: string;
   readonly quoteSymbol: string;
   readonly iconUrl?: string;
   readonly priceUsd: number;
@@ -63,6 +64,8 @@ export interface DexScreenerTokenSummary {
   readonly stale?: boolean;
   readonly asOfIso?: string;
   readonly rateLimited?: boolean;
+  readonly excludedPoolsCount?: number;
+  readonly poolIntegrityFlags?: readonly string[];
 }
 
 export interface DexScreenerPoolVenue {
@@ -141,6 +144,7 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
     baseSymbol: String(p.baseToken?.symbol ?? 'COIN'),
     baseName: String(p.baseToken?.name ?? p.baseToken?.symbol ?? 'Coin'),
     baseAddress: addr,
+    ...(p.quoteToken?.address ? { quoteAddress: p.quoteToken.address } : {}),
     quoteSymbol: String(p.quoteToken?.symbol ?? 'SUI'),
     iconUrl: rawImg || undefined,
     priceUsd: Number(p.priceUsd ?? 0) || 0,
@@ -158,8 +162,83 @@ function toPoolInfo(p: RawDexScreenerPair): DexScreenerPoolInfo | null {
   };
 }
 
-function summarizePools(pools: DexScreenerPoolInfo[]): DexScreenerTokenSummary {
-  pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+function summarizePools(rawPools: DexScreenerPoolInfo[]): DexScreenerTokenSummary {
+  // Enforce Pool Integrity Guard (Rules 1-5, 7, 10) across ALL DexScreener single/batch callers!
+  // Compute clean sibling median price anchor for Rule 5 outlier filtering first.
+  const anchorPrices = rawPools
+    .filter((p) => p.priceUsd > 0 && p.liquidityUsd >= 5_000 && p.volume24hUsd >= 250)
+    .map((p) => p.priceUsd)
+    .sort((a, b) => a - b);
+  const consensusPriceUsd = anchorPrices.length > 0 ? anchorPrices[Math.floor(anchorPrices.length / 2)]! : null;
+
+  const evaluated = rawPools.map((p) => ({
+    pool: p,
+    eval: evaluatePoolIntegrity({
+      poolAddress: p.pairAddress,
+      dexId: p.dexId,
+      baseCoinType: p.baseAddress,
+      quoteCoinType: p.quoteAddress,
+      baseSymbol: p.baseSymbol,
+      quoteSymbol: p.quoteSymbol,
+      liquidityUsd: p.liquidityUsd,
+      volume24hUsd: p.volume24hUsd,
+      priceUsd: p.priceUsd > 0 ? p.priceUsd : null,
+      consensusPriceUsd,
+      txCount24h: p.buys24h + p.sells24h,
+    }),
+  }));
+
+  const eligible = evaluated
+    .filter((e) => e.eval.eligible)
+    .sort((a, b) => b.eval.effectiveDepthScore - a.eval.effectiveDepthScore);
+
+  const hasCleanSibling = eligible.length > 0;
+  // Preserve sole-pool quiet/wrapper/deprecated tokens ONLY as WARN_ONLY (never spoofed/impostor/outlier!)
+  const demotedSole =
+    !hasCleanSibling
+      ? evaluated
+          .filter(
+            (e) =>
+              !e.eval.flags.includes('SPOOFED_ONE_SIDED_LP') &&
+              !e.eval.flags.includes('IMPOSTOR_TICKER') &&
+              !e.eval.flags.includes('PRICE_OUTLIER_POOL'),
+          )
+          .sort((a, b) => b.pool.liquidityUsd - a.pool.liquidityUsd)
+      : [];
+
+  const chosen = hasCleanSibling ? eligible : demotedSole;
+  const pools = chosen.map((e) => e.pool);
+  const excludedCount = evaluated.length - pools.length;
+  const integrityFlags = Array.from(new Set(evaluated.flatMap((e) => e.eval.flags)));
+
+  if (pools.length === 0) {
+    const rawTop = [...rawPools].sort((a, b) => b.liquidityUsd - a.liquidityUsd)[0]!;
+    return {
+      found: true,
+      coinType: rawTop.baseAddress,
+      symbol: rawTop.baseSymbol,
+      name: rawTop.baseName,
+      iconUrl: rawPools.find((p) => p.iconUrl)?.iconUrl,
+      topPoolAddress: rawTop.pairAddress || undefined,
+      priceUsd: 0,
+      priceChange1h: 0,
+      priceChange24h: 0,
+      totalLiquidityUsd: 0,
+      totalVolume24hUsd: 0,
+      buys1h: 0,
+      sells1h: 0,
+      buys24h: 0,
+      sells24h: 0,
+      fdvUsd: 0,
+      topDex: rawTop.dexId,
+      topPairUrl: rawTop.url,
+      pools: [],
+      queriedAtMs: Date.now(),
+      excludedPoolsCount: excludedCount,
+      poolIntegrityFlags: integrityFlags,
+    };
+  }
+
   const top = pools[0]!;
   const iconUrl = pools.find((p) => p.iconUrl)?.iconUrl;
   return {
@@ -183,6 +262,8 @@ function summarizePools(pools: DexScreenerPoolInfo[]): DexScreenerTokenSummary {
     topPairUrl: top.url,
     pools: pools.slice(0, 8),
     queriedAtMs: Date.now(),
+    excludedPoolsCount: excludedCount,
+    poolIntegrityFlags: integrityFlags,
   };
 }
 

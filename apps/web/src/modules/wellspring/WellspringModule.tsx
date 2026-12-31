@@ -34,8 +34,6 @@ export const WellspringPanel: React.FC = () => {
   const setSelectedSiteId = useCitadelStore((s) => s.setSelectedSiteId);
   const donations = useCitadelStore((s) => s.donations);
   const cumulativeLiters = useCitadelStore((s) => s.cumulativeWaterLiters);
-  const recordDonation = useCitadelStore((s) => s.recordDonation);
-  const pinArtifact = useCitadelStore((s) => s.pinArtifact);
   const pushToast = useCitadelStore((s) => s.pushToast);
 
   const [donateSui, setDonateSui] = React.useState(25);
@@ -172,33 +170,12 @@ export const WellspringPanel: React.FC = () => {
       });
       return;
     }
-    const suiEquivalent =
-      donateCoin === 'SUI'
-        ? donateSui
-        : donateCoin === 'USDC' && liveSuiUsd > 0
-          ? donateSui / liveSuiUsd
-          : donateCoin === 'LOFI' && liveSuiUsd > 0 && liveLofiUsd > 0
-            ? (donateSui * liveLofiUsd) / liveSuiUsd
-            : 0;
-    recordDonation({
-      siteId: site.id,
-      amountSui: Number(suiEquivalent.toFixed(4)),
-      litersFunded: liters,
-      source: 'direct',
-      donorLabel: 'anonymous-donor',
-    });
-    const blobId = `wat_${site.id.replace('-', '')}_${Date.now().toString(36)}`;
-    pinArtifact({
-      blobId,
-      title: `${liters.toLocaleString()} L Water Cert (${site.country})`,
-      kind: 'certificate',
-      entropyScore: 0.61,
-    });
+    // SIMULATED_PREVIEW: NEVER recordDonation() or pinArtifact() for unsigned/unexecuted estimates!
     downloadCertificateSvg();
     pushToast({
-      tone: 'success',
-      title: 'Estimate Certificate Downloaded',
-      message: `${donateSui} ${donateCoin} estimate for ${site.country} (~${liters.toLocaleString()} L) — not an on-chain receipt.`,
+      tone: 'warning',
+      title: 'Estimate Preview Downloaded (Not On-Chain)',
+      message: `${donateSui} ${donateCoin} simulated preview for ${site.country} (~${liters.toLocaleString()} L) — NOT executed or recorded as a donation receipt.`,
     });
   };
 
@@ -266,7 +243,7 @@ export const WellspringPanel: React.FC = () => {
               accent="gold"
               caption={
                 liveLedger && Number.isFinite(Number(liveLedger.usdcBalance))
-                  ? `+$${Number(liveLedger.usdcBalance).toFixed(2)} USDC · ex. wWAL`
+                  ? `+$${Number(liveLedger.usdcBalance).toFixed(2)} USDC · ${liveLedger.allBalances?.length ?? 3} asset(s) enumerated`
                   : undefined
               }
             />

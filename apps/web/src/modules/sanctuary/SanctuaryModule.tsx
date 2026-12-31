@@ -141,6 +141,7 @@ interface ScreenerRow {
 type InflowStatusExtended =
   | 'OK'
   | 'QUIET_ZERO_TRADES'
+  | 'UNSUPPORTED_DEX_TAPE'
   | 'UNINDEXED'
   | 'RATE_LIMITED'
   | 'UPSTREAM_ERROR';
@@ -223,7 +224,7 @@ const SanctuaryOverviewInner: React.FC<{
         const clean = parsed.entries.filter(([, v]) => {
           if (!v) return false;
           if (v.rateLimited || v.status === 'RATE_LIMITED' || v.status === 'UPSTREAM_ERROR') return false;
-          return v.totalTradesSampled > 0 || v.status === 'QUIET_ZERO_TRADES' || v.status === 'UNINDEXED';
+          return v.totalTradesSampled > 0 || v.status === 'QUIET_ZERO_TRADES' || v.status === 'UNSUPPORTED_DEX_TAPE' || v.status === 'UNINDEXED';
         });
         return new Map(clean);
       }
@@ -927,7 +928,7 @@ const SanctuaryOverviewInner: React.FC<{
         case 'netInflow': {
           const snap = resolveInflowForRow(row);
           if (!snap || snap.totalTradesSampled <= 0) return null;
-          if (snap.rateLimited || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR' || snap.status === 'UNINDEXED' || snap.status === 'QUIET_ZERO_TRADES') {
+          if (snap.rateLimited || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR' || snap.status === 'UNINDEXED' || snap.status === 'UNSUPPORTED_DEX_TAPE' || snap.status === 'QUIET_ZERO_TRADES') {
             return null;
           }
           return Number.isFinite(snap.netInflowUsd) ? snap.netInflowUsd : null;
@@ -1820,6 +1821,14 @@ const SanctuaryOverviewInner: React.FC<{
                               title="Verified 0 executed trades in the recent sampling window"
                             >
                               Quiet
+                            </span>
+                          ) : matchedInflow?.status === 'UNSUPPORTED_DEX_TAPE' ? (
+                            <span
+                              className="block text-center text-[10.5px]"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="Pool DEX swap tape is not parsed by the on-chain fallback and no primary trade tape was available"
+                            >
+                              No tape
                             </span>
                           ) : matchedInflow?.rateLimited || matchedInflow?.status === 'RATE_LIMITED' || fetchStatus === 'rate_limited' ? (
                             <span

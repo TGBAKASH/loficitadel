@@ -33,8 +33,8 @@ const VENUE_TABS: readonly { id: YieldVenueTab; label: string }[] = [
   { id: 'all', label: 'Other DEXs' },
   { id: 'cetus_dlmm', label: 'Cetus DLMM' },
   { id: 'bluefin', label: 'Bluefin' },
-  { id: 'turbos', label: 'Turbos' },
   { id: 'momentum', label: 'Momentum' },
+  { id: 'turbos', label: 'Turbos (Exit-Only)' },
 ];
 
 function descNullsLast(a: number | null | undefined, b: number | null | undefined): number {
@@ -415,6 +415,18 @@ export const YieldAndLpPanel: React.FC = () => {
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {venueTab === 'turbos' && (
+        <div
+          className="flex items-start gap-2 rounded-lg p-3 text-[11.5px]"
+          style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1px solid var(--warn)' }}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            <strong>Deprecated Venue (Exit-Only):</strong> Turbos Finance announced an orderly wind-down on Dec 28, 2026. Swaps, new deposits, and launches are disabled; LP withdrawals remain open on app.turbos.finance until Feb 26, 2027. Turbos is excluded from default Other DEXs rankings.
+          </span>
         </div>
       )}
 

@@ -55,7 +55,7 @@ describe('Plan 2 — ProtectedTreasury burn-only fix ($DEEP regression)', () => 
           ownerKind: 'ObjectOwner',
           ownerAddress: '0x032a999988881ffe',
           wrappedImmutableBurnOnly: true,
-          wrapperType: '0xdeeb::protected_treasury::ProtectedTreasury',
+          wrapperType: '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::ProtectedTreasury',
         },
       ],
       honeypot: CLEAN_HONEYPOT,

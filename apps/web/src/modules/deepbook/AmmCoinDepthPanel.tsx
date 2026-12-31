@@ -87,15 +87,6 @@ export const AmmCoinDepthPanel: React.FC<{
   const seqRef = React.useRef(0);
 
   const loadOhlcv = React.useCallback(async (poolAddr: string, coinType: string, tf: CandleInterval, seq: number) => {
-    const tfMap: Record<CandleInterval, { path: string; agg: string }> = {
-      '1m': { path: 'minute', agg: '1' },
-      '5m': { path: 'minute', agg: '5' },
-      '15m': { path: 'minute', agg: '15' },
-      '1h': { path: 'hour', agg: '1' },
-      '4h': { path: 'hour', agg: '4' },
-      '1d': { path: 'day', agg: '1' },
-    };
-    const spec = tfMap[tf];
     type OhlcvPayload = {
       data?: { attributes?: { ohlcv_list?: number[][] } };
       unindexed?: boolean;
@@ -104,9 +95,15 @@ export const AmmCoinDepthPanel: React.FC<{
       stale?: boolean;
       asOfIso?: string | null;
       source?: string;
+      meta?: {
+        candleScope?: 'POOL_EXACT' | 'TOKEN_REFERENCE_PRICE' | 'CEX_REFERENCE_MARKET';
+        volumeAvailable?: boolean;
+        venueLabel?: string;
+        isStale?: boolean;
+        staleAgeSec?: number;
+      };
     };
     let rawJson: OhlcvPayload | null = null;
-    let usedBackupDirect = false;
     let edgeBlockedRateLimit = false;
     try {
       const qs = poolAddr
@@ -124,32 +121,18 @@ export const AmmCoinDepthPanel: React.FC<{
         const body = (await edgeRes.json()) as OhlcvPayload;
         rawJson = {
           ...body,
-          stale: hdrStale || Boolean(body.stale),
+          stale: hdrStale || Boolean(body.stale) || Boolean(body.meta?.isStale),
           asOfIso: hdrAsOf || body.asOfIso || null,
         };
       }
     } catch {
-      // Static Vite dev without Worker falls through below
+      rawJson = null;
     }
-    if (!rawJson && !edgeBlockedRateLimit && poolAddr) {
-      try {
-        const directRes = await fetch(
-          `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(poolAddr)}/ohlcv/${spec.path}?aggregate=${spec.agg}&limit=72`,
-          { headers: { Accept: 'application/json;version=20230203' } },
-        );
-        usedBackupDirect = true;
-        if (directRes.ok) {
-          rawJson = (await directRes.json()) as OhlcvPayload;
-        } else if (directRes.status === 404) {
-          rawJson = { unindexed: true, status: 'UNINDEXED' };
-        } else if (directRes.status === 429) {
-          rawJson = { rateLimited: true };
-        }
-      } catch {
-        // leave empty cleanly
-      }
+    if (!rawJson && !edgeBlockedRateLimit) {
+      rawJson = { status: 'UNAVAILABLE' };
     }
     if (seqRef.current !== seq) return;
+    const hideRefVolume = rawJson?.meta?.volumeAvailable === false;
     const rows = rawJson?.data?.attributes?.ohlcv_list ?? [];
     const parsed: OhlcvCandle[] = rows
       .filter((r) => Array.isArray(r) && r.length >= 6)
@@ -159,7 +142,7 @@ export const AmmCoinDepthPanel: React.FC<{
         high: Number(r[2] ?? 0),
         low: Number(r[3] ?? 0),
         close: Number(r[4] ?? 0),
-        volumeBase: Number(r[5] ?? 0),
+        volumeBase: hideRefVolume ? 0 : Number(r[5] ?? 0),
         buyVolumeBase: 0,
         sellVolumeBase: 0,
         tradeCount: 0,
@@ -170,7 +153,7 @@ export const AmmCoinDepthPanel: React.FC<{
     if (parsed.length === 0) {
       if (rawJson?.rateLimited) {
         setCandleStatus('rate_limited');
-        setCandleSource('Upstream feed throttled — click Refresh to reload');
+        setCandleSource('Upstream market feed cooling down — click Refresh to retry');
       } else if (rawJson?.unindexed || rawJson?.status === 'UNINDEXED') {
         setCandleStatus('unindexed');
         setCandleSource('UNINDEXED — pool not tracked on GeckoTerminal');
@@ -179,20 +162,36 @@ export const AmmCoinDepthPanel: React.FC<{
         setCandleSource('No live AMM candles returned right now');
       }
     } else if (rawJson?.stale) {
-      const age = formatAgeShort(rawJson.asOfIso);
+      const staleMin =
+        typeof rawJson.meta?.staleAgeSec === 'number' && Number.isFinite(rawJson.meta.staleAgeSec)
+          ? `${Math.max(1, Math.round(rawJson.meta.staleAgeSec / 60))}m ago`
+          : formatAgeShort(rawJson.asOfIso);
       setCandleStatus('stale');
-      setCandleSource(`Stale${age ? ` (cached ${age})` : ''} · AMM Candles (${tf})`);
-    } else if (usedBackupDirect || rawJson?.source === 'backup' || rawJson?.source === 'defillama_chart' || rawJson?.source === 'gate_spot_backup' || rawJson?.source === 'sui_graphql_synthesized') {
+      setCandleSource(`Cached ${staleMin ?? 'recently'} · AMM Candles (${tf})`);
+    } else if (
+      rawJson?.meta?.candleScope === 'TOKEN_REFERENCE_PRICE' ||
+      rawJson?.meta?.candleScope === 'CEX_REFERENCE_MARKET'
+    ) {
+      setCandleStatus('backup');
+      setCandleSource(
+        `Reference Token Price Series (Off-Pool · ${rawJson.meta.venueLabel ?? rawJson.source ?? 'Backup'}) · ${tf}`,
+      );
+    } else if (
+      rawJson?.source === 'backup' ||
+      rawJson?.source === 'defillama_chart' ||
+      rawJson?.source === 'gate_spot_backup' ||
+      rawJson?.source === 'sui_graphql_synthesized'
+    ) {
       setCandleStatus('backup');
       const bkLabel =
         rawJson?.source === 'defillama_chart'
-          ? 'DefiLlama Chart Backup'
+          ? 'Reference Token Price Series (Off-Pool · DefiLlama)'
           : rawJson?.source === 'gate_spot_backup'
-            ? 'Gate.io Spot Backup'
+            ? 'Reference CEX Market (Off-Pool · Gate.io)'
             : rawJson?.source === 'sui_graphql_synthesized'
-              ? 'Sui On-Chain Swaps Backup'
+              ? 'Sui On-Chain Pool Swaps'
               : 'Backup source active';
-      setCandleSource(`${bkLabel} · AMM Candles (${tf})`);
+      setCandleSource(`${bkLabel} · ${tf}`);
     } else {
       setCandleStatus('ok');
       setCandleSource(`Live AMM Candles (${tf} · Edge cached)`);
@@ -285,7 +284,6 @@ export const AmmCoinDepthPanel: React.FC<{
         const cleanPool = resolvedPool.toLowerCase();
         const fetchTape = async () => {
           let trRes: Response | null = null;
-          let usedBackupDirect = false;
           try {
             trRes = await fetch(
               `/api/edge/market/pool-trades?poolAddress=${encodeURIComponent(cleanPool)}${coin.coinType ? `&coinType=${encodeURIComponent(coin.coinType)}` : ''}`,
@@ -302,21 +300,11 @@ export const AmmCoinDepthPanel: React.FC<{
             return;
           }
           if (!trRes || !trRes.ok) {
-            usedBackupDirect = true;
-            trRes = await fetch(
-              `https://api.geckoterminal.com/api/v2/networks/sui-network/pools/${encodeURIComponent(cleanPool)}/trades`,
-              { headers: { Accept: 'application/json;version=20230203' } },
-            ).catch(() => null);
-          }
-          if (!trRes) return;
-          const hdrStale = trRes.headers.get('X-Glacier-Stale') === '1';
-          const hdrAsOf = trRes.headers.get('X-Glacier-As-Of');
-          if (!trRes.ok) {
-            if (seqRef.current !== seq) return;
-            if (trRes.status === 404) setTradesStatus('unindexed');
-            else if (trRes.status === 429) setTradesStatus('rate_limited');
+            if (seqRef.current === seq) setTradesStatus('empty');
             return;
           }
+          const hdrStale = trRes.headers.get('X-Glacier-Stale') === '1';
+          const hdrAsOf = trRes.headers.get('X-Glacier-As-Of');
           const j = (await trRes.json()) as {
             unindexed?: boolean;
             status?: string;
@@ -340,7 +328,7 @@ export const AmmCoinDepthPanel: React.FC<{
             setTradesStatus('rate_limited');
             return;
           }
-          if (j.unindexed || j.status === 'UNINDEXED') {
+          if (j.unindexed || j.status === 'UNINDEXED' || j.status === 'UNSUPPORTED_DEX_TAPE') {
             setTradesStatus('unindexed');
             return;
           }
@@ -418,7 +406,7 @@ export const AmmCoinDepthPanel: React.FC<{
               });
             }
             if (hdrStale || j.stale) setTradesStatus('stale');
-            else if (usedBackupDirect || j.source === 'sui_graphql_onchain') setTradesStatus('backup');
+            else if (j.source === 'sui_graphql_onchain') setTradesStatus('backup');
             else setTradesStatus('ok');
           }
         };

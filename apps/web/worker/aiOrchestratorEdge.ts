@@ -25,6 +25,7 @@ import {
   checkMystenBlocklists,
 } from '../../../packages/edge-intel/src/index.js';
 import { analyzeNormalizedMoveModules } from '../../../packages/sui-engine/src/forensics/moveBytecodePure.js';
+import { evaluatePoolIntegrity } from '../../../packages/sui-engine/src/live/poolIntegrityGuard.js';
 
 export interface WorkersAiLike {
   run: (
@@ -540,9 +541,22 @@ export async function gatherLiveCoinEvidence(
   const query = isCoin
     ? `query AiEvidence($ct: String!, $pkg: SuiAddress!, $t: String!, $d: String!, $d2: String!) {
         coinMetadata(coinType: $ct) { name symbol description }
-        treasury: objects(first: 5, filter: { type: $t }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-        deny: objects(first: 5, filter: { type: $d }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
-        denyV2: objects(first: 5, filter: { type: $d2 }) { nodes { address owner { __typename ... on AddressOwner { address { address } } } } }
+        treasury: objects(first: 5, filter: { type: $t }) {
+          nodes {
+            address
+            owner {
+              __typename
+              ... on AddressOwner { address { address } }
+              ... on ObjectOwner { address { address } }
+            }
+          }
+        }
+        deny: objects(first: 5, filter: { type: $d }) {
+          nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } }
+        }
+        denyV2: objects(first: 5, filter: { type: $d2 }) {
+          nodes { address owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } }
+        }
         object(address: $pkg) { version asMovePackage { modules(first: 18) { pageInfo { hasNextPage } nodes { name fileFormatVersion structs(first: 20) { pageInfo { hasNextPage } nodes { name abilities fields { name type { repr } } } } functions(first: 30) { pageInfo { hasNextPage } nodes { name isEntry visibility parameters { repr } return { repr } } } } } } }
       }`
     : `query AiPkgEvidence($pkg: SuiAddress!) {
@@ -622,12 +636,73 @@ export async function gatherLiveCoinEvidence(
           ev.injectionDetected = true;
         }
       }
+      // 3-hop ObjectOwner walk for verified DEEP burn-only ProtectedTreasury (`0xdeeb...::deep::ProtectedTreasury`) — parity with deepCoinSecurity.ts!
+      const rawTreasuryNodes = gJson.data?.treasury?.nodes ?? [];
+      const normalizeWrapperType = (rawType: string): string => {
+        const parts = rawType.trim().split('<')[0]!.split('::');
+        if (parts.length !== 3) return '';
+        const hex = parts[0]!.replace(/^0x/i, '').toLowerCase();
+        if (!/^[0-9a-f]{1,64}$/.test(hex)) return '';
+        return `0x${hex.padStart(64, '0')}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+      };
+      const VERIFIED_BURN_ONLY_WRAPPERS = new Set([
+        '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::protectedtreasury',
+      ]);
+      const resolvedTreasuryCaps = await Promise.all(
+        rawTreasuryNodes.map(async (n) => {
+          let ownerKind = n.owner?.__typename ?? 'Unknown';
+          let ownerAddress = n.owner?.address?.address ?? null;
+          let walkAddr = ownerKind === 'ObjectOwner' ? ownerAddress : null;
+          for (let hop = 0; hop < 3 && walkAddr; hop += 1) {
+            try {
+              const pRes = await fetch(gqlUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                  query: `query CapHop($id: SuiAddress!) { object(address: $id) { owner { __typename ... on AddressOwner { address { address } } ... on ObjectOwner { address { address } } } asMoveObject { contents { type { repr } } } } }`,
+                  variables: { id: walkAddr },
+                }),
+                signal: AbortSignal.timeout(4_000),
+                redirect: 'manual',
+              });
+              if (!pRes.ok) break;
+              const pJson = (await pRes.json()) as {
+                data?: {
+                  object?: {
+                    owner?: { __typename?: string; address?: { address?: string } };
+                    asMoveObject?: { contents?: { type?: { repr?: string } } };
+                  } | null;
+                };
+              };
+              const obj = pJson.data?.object;
+              if (!obj) break;
+              const tRepr = String(obj.asMoveObject?.contents?.type?.repr ?? '');
+              const nextKind = obj.owner?.__typename ?? '';
+              const nextAddr = obj.owner?.address?.address ?? null;
+              if (nextKind === 'Immutable') {
+                ownerKind = 'Immutable';
+                ownerAddress = walkAddr;
+                break;
+              }
+              if (nextKind === 'Shared' && VERIFIED_BURN_ONLY_WRAPPERS.has(normalizeWrapperType(tRepr))) {
+                ownerKind = 'Immutable';
+                ownerAddress = walkAddr;
+                break;
+              }
+              walkAddr = nextKind === 'ObjectOwner' && nextAddr && nextAddr !== walkAddr ? nextAddr : null;
+            } catch {
+              break;
+            }
+          }
+          return {
+            capType: 'TreasuryCap',
+            ownerKind,
+            ownerAddress,
+          };
+        }),
+      );
       ev.caps = [
-        ...(gJson.data?.treasury?.nodes ?? []).map((n) => ({
-          capType: 'TreasuryCap',
-          ownerKind: n.owner?.__typename ?? 'Unknown',
-          ownerAddress: n.owner?.address?.address ?? null,
-        })),
+        ...resolvedTreasuryCaps,
         ...(gJson.data?.deny?.nodes ?? []).map((n) => ({
           capType: 'DenyCap',
           ownerKind: n.owner?.__typename ?? 'Unknown',
@@ -698,17 +773,52 @@ export async function gatherLiveCoinEvidence(
       const dj = dexTask.value as {
         pairs?: Array<{
           chainId?: string;
+          dexId?: string;
+          pairAddress?: string;
           priceUsd?: string | number;
+          baseToken?: { address?: string; symbol?: string };
+          quoteToken?: { address?: string; symbol?: string };
           liquidity?: { usd?: number };
           volume?: { h24?: number };
+          txns?: { h24?: { buys?: number; sells?: number } };
         }>;
       };
       const suiPairs = (dj.pairs ?? []).filter((p) => p.chainId === 'sui');
       if (suiPairs.length > 0) {
-        ev.liquidityUsd = suiPairs.reduce((a, p) => a + (Number(p.liquidity?.usd ?? 0) || 0), 0);
-        ev.volume24hUsd = suiPairs.reduce((a, p) => a + (Number(p.volume?.h24 ?? 0) || 0), 0);
-        const top = suiPairs.sort((a, b) => Number(b.liquidity?.usd ?? 0) - Number(a.liquidity?.usd ?? 0))[0];
-        ev.priceUsd = Number(top?.priceUsd ?? 0) || null;
+        const anchors = suiPairs
+          .filter((p) => (Number(p.priceUsd ?? 0) || 0) > 0 && (Number(p.liquidity?.usd ?? 0) || 0) >= 5_000 && (Number(p.volume?.h24 ?? 0) || 0) >= 250)
+          .map((p) => Number(p.priceUsd))
+          .sort((a, b) => a - b);
+        const consensusPriceUsd = anchors.length > 0 ? anchors[Math.floor(anchors.length / 2)]! : null;
+        const checked = suiPairs.map((p) => ({
+          pair: p,
+          ev: evaluatePoolIntegrity({
+            poolAddress: String(p.pairAddress ?? ''),
+            dexId: p.dexId ?? null,
+            baseCoinType: p.baseToken?.address ?? coinType,
+            quoteCoinType: p.quoteToken?.address ?? null,
+            baseSymbol: p.baseToken?.symbol ?? ev.symbol,
+            quoteSymbol: p.quoteToken?.symbol ?? null,
+            liquidityUsd: Number(p.liquidity?.usd ?? 0) || 0,
+            volume24hUsd: Number(p.volume?.h24 ?? 0) || 0,
+            priceUsd: Number(p.priceUsd ?? 0) || null,
+            consensusPriceUsd,
+            txCount24h: p.txns?.h24 ? (Number(p.txns.h24.buys ?? 0) || 0) + (Number(p.txns.h24.sells ?? 0) || 0) : null,
+          }),
+        }));
+        const cleanPairs = checked
+          .filter((c) => c.ev.eligible)
+          .sort((a, b) => b.ev.effectiveDepthScore - a.ev.effectiveDepthScore)
+          .map((c) => c.pair);
+        if (cleanPairs.length > 0) {
+          ev.liquidityUsd = cleanPairs.reduce((a, p) => a + (Number(p.liquidity?.usd ?? 0) || 0), 0);
+          ev.volume24hUsd = cleanPairs.reduce((a, p) => a + (Number(p.volume?.h24 ?? 0) || 0), 0);
+          ev.priceUsd = Number(cleanPairs[0]?.priceUsd ?? 0) || null;
+        } else {
+          ev.liquidityUsd = 0;
+          ev.volume24hUsd = 0;
+          ev.priceUsd = null;
+        }
       }
     } catch {
       // non-fatal

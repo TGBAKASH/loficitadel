@@ -567,9 +567,10 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     return evaluateTokenExitTax({
       honeypot: result.report.honeypot,
       hasActiveDenyCap: Boolean(dCap && dCap.ownerKind !== 'Immutable'),
+      vmDryRunBlocked: vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED',
       exitCliff,
     });
-  }, [result, exitCliff]);
+  }, [result, exitCliff, vmDryRun.status]);
 
   const lpConcentrationCheck = React.useMemo(() => {
     if (!result || result.kind !== 'coin') return null;
@@ -749,8 +750,11 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             const effectiveTaxRetention =
               asymmetricTaxCheck?.retentionPct ?? sellRetentionPct;
             const exitIsTrap =
-              rep.honeypot.verdict === 'HONEYPOT_RISK' || asymmetricTaxCheck?.status === 'HONEYPOT_RISK';
-            const exitIsHighTax = !exitIsTrap && asymmetricTaxCheck?.status === 'HIGH_TAX';
+              asymmetricTaxCheck?.basis === 'CONFIRMED_EXECUTION_RESTRICTION';
+            const exitIsQuoteWarn =
+              !exitIsTrap &&
+              (rep.honeypot.verdict === 'HONEYPOT_RISK' || asymmetricTaxCheck?.status === 'HONEYPOT_RISK');
+            const exitIsHighTax = !exitIsTrap && !exitIsQuoteWarn && asymmetricTaxCheck?.status === 'HIGH_TAX';
             const liqText = result.market?.found ? formatUsdCompact(result.market.totalLiquidityUsd) : 'No indexed pool';
             const isVerifiedOfficial = result.authenticity.status === 'verified_official';
             const upgradeWarning =
@@ -769,13 +773,15 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                     ? 'a shared object'
                     : tCap?.ownerKind;
             explanation = exitIsTrap
-              ? `Warning: our live buy → sell simulation suggests you may NOT be able to exit cleanly (${effectiveTaxRetention}% retained). ${asymmetricTaxCheck?.reason ?? 'Review contract permissions before interacting.'}`
+              ? `Confirmed execution restriction detected (${effectiveTaxRetention}% retained). ${asymmetricTaxCheck?.reason ?? 'Review contract permissions before interacting.'}`
               : `${isVerifiedOfficial ? `Official ${result.authenticity.protocolName} contract. ` : ''}${
-                  exitIsHighTax
-                    ? `${asymmetricTaxCheck!.reason} `
-                    : canSell
-                      ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). `
-                      : `No live swap route returned right now (${liqText}). `
+                  exitIsQuoteWarn
+                    ? `${asymmetricTaxCheck?.reason ?? `Quote-only test showed asymmetric exit (${effectiveTaxRetention}% retained) — verify pool liquidity (not a confirmed bytecode lock).`} `
+                    : exitIsHighTax
+                      ? `${asymmetricTaxCheck!.reason} `
+                      : canSell
+                        ? `You can buy and sell normally (${sellRetentionPct}% retained in live exit test across ${liqText} liquidity). `
+                        : `No live swap route returned right now (${liqText}). `
                 }${tCap?.wrappedImmutableBurnOnly ? 'Supply is locked inside an immutable burn-only ProtectedTreasury.' : supplyLocked ? 'Supply is permanently locked.' : `Note: ${ownerLabel} still holds TreasuryCap (mint authority).`}${upgradeWarning}`;
 
             const execLayerLabel =
@@ -790,18 +796,20 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 value: sellTested
                   ? `${
                       exitIsTrap
-                        ? `Exit Trap (${effectiveTaxRetention}%)`
-                        : exitIsHighTax
-                          ? `High Tax (${effectiveTaxRetention}%)`
-                          : canSell
-                            ? `Yes (${sellRetentionPct}%)`
-                            : 'Blocked / Low'
+                        ? `Restricted (${effectiveTaxRetention}%)`
+                        : exitIsQuoteWarn
+                          ? `Quote Asymmetry (${effectiveTaxRetention}%)`
+                          : exitIsHighTax
+                            ? `High Drag (${effectiveTaxRetention}%)`
+                            : canSell
+                              ? `Yes (${sellRetentionPct}%)`
+                              : 'No Route'
                     } · ${execLayerLabel}`
                   : 'Unquoted',
                 tone:
                   vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' || exitIsTrap
                     ? 'risk'
-                    : exitIsHighTax
+                    : exitIsQuoteWarn || exitIsHighTax
                       ? 'warn'
                       : canSell
                         ? 'ok'
@@ -852,26 +860,34 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             }
 
             if (asymmetricTaxCheck?.status === 'HONEYPOT_RISK') {
-              tone = 'risk';
-              badge = 'AVOID — Honeypot / Exit Tax';
+              if (asymmetricTaxCheck.basis === 'CONFIRMED_EXECUTION_RESTRICTION') {
+                tone = 'risk';
+                badge = 'AVOID — Confirmed Exit Restriction';
+              } else if (tone !== 'risk') {
+                tone = 'caution';
+                badge = 'CAUTION — Quote Asymmetry (Quote-Only)';
+              }
               if (!explanation.includes(asymmetricTaxCheck.reason)) explanation += ` ${asymmetricTaxCheck.reason}`;
             } else if (asymmetricTaxCheck?.status === 'HIGH_TAX') {
               if (tone !== 'risk') {
                 tone = 'caution';
-                badge = 'CAUTION — High Exit Tax';
+                badge = 'CAUTION — High Exit Drag (Quote-Only)';
               }
               if (!explanation.includes(asymmetricTaxCheck.reason)) explanation += ` ${asymmetricTaxCheck.reason}`;
             }
 
             if (lpConcentrationCheck?.concentrated) {
-              if (lpConcentrationCheck.severity === 'high') {
+              if (lpConcentrationCheck.singleLpConcentrated && lpConcentrationCheck.severity === 'high') {
                 if (tone !== 'risk') {
                   tone = 'risk';
-                  badge = 'AVOID — Concentrated LP / Creator';
+                  badge = 'AVOID — Single-LP Pool Risk';
                 }
+              } else if (lpConcentrationCheck.creatorSupplyConcentrated && (tone === 'verified' || tone === 'tradeable')) {
+                tone = 'caution';
+                badge = 'CAUTION — Creator / Funded Supply';
               } else if (tone === 'verified' || tone === 'tradeable') {
                 tone = 'caution';
-                badge = 'CAUTION — Concentrated Creator';
+                badge = 'CAUTION — Concentrated LP';
               }
               if (!explanation.includes(lpConcentrationCheck.reason)) explanation += ` ${lpConcentrationCheck.reason}`;
             }

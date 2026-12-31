@@ -10,6 +10,12 @@
  * Strictly read-only, zero custody, zero fake fallback numbers.
  */
 
+import {
+  getDeprecatedDexInfo,
+  isPhantomAprDustPool,
+  type PoolLifecycleState,
+} from './poolIntegrityGuard.js';
+
 export type MultiDexYieldVenue = 'cetus_dlmm' | 'bluefin' | 'turbos' | 'momentum';
 
 export interface MultiDexYieldPoolRow {
@@ -32,6 +38,9 @@ export interface MultiDexYieldPoolRow {
   readonly activeRewardSymbols: readonly string[];
   readonly poolUrl: string;
   readonly methodologyNote: string;
+  readonly deprecated?: boolean;
+  readonly lifecycleState?: PoolLifecycleState;
+  readonly sunsetNotice?: string;
 }
 
 export interface MultiDexYieldSnapshot {
@@ -226,6 +235,7 @@ export function parseTurbosPools(payload: unknown): MultiDexYieldPoolRow[] {
       .map((r) => symbolFromType(r.vault_coin_type));
     const sh = shares(feeAprPct, rewardAprPct);
 
+    const depInfo = getDeprecatedDexInfo('turbos');
     rows.push({
       id: `turbos:${addr.toLowerCase()}`,
       venue: 'turbos',
@@ -245,7 +255,10 @@ export function parseTurbosPools(payload: unknown): MultiDexYieldPoolRow[] {
       hasVault: Boolean(p.is_vault),
       activeRewardSymbols,
       poolUrl: `https://suiscan.xyz/mainnet/object/${addr}`,
-      methodologyNote: '24h Turbos CLMM APR (reported %; fee in ppm)',
+      methodologyNote: 'EXIT-ONLY — Turbos wind-down (Dec 28, 2026); withdrawals close Feb 26, 2027',
+      deprecated: Boolean(depInfo),
+      lifecycleState: 'DEPRECATED',
+      ...(depInfo ? { sunsetNotice: depInfo.notice } : {}),
     });
   }
   return rows.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
@@ -307,10 +320,9 @@ export function parseMomentumPools(payload: unknown): MultiDexYieldPoolRow[] {
   return rows.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0)).slice(0, 40);
 }
 
-import { isPhantomAprDustPool } from './poolIntegrityGuard.js';
-
 export async function fetchMultiDexYieldPoolsLive(options?: {
   venue?: MultiDexYieldVenue | 'all';
+  includeDeprecated?: boolean;
   signal?: AbortSignal;
 }): Promise<MultiDexYieldSnapshot> {
   const venue = options?.venue ?? 'all';
@@ -367,9 +379,20 @@ export async function fetchMultiDexYieldPoolsLive(options?: {
     const isRateLimited = Boolean(json.rateLimited || res.headers.get('X-Glacier-Rate-Limited') === '1');
     const headerAsOf = res.headers.get('X-Glacier-As-Of');
     const asOfIso = typeof json.asOfIso === 'string' ? json.asOfIso : headerAsOf || new Date().toISOString();
-    const filteredPools = (Array.isArray(json.pools) ? json.pools : []).filter(
-      (p) => !isPhantomAprDustPool(p.tvlUsd, p.totalAprPct),
-    );
+    const includeDeprecated = Boolean(options?.includeDeprecated || venue === 'turbos');
+    const filteredPools = (Array.isArray(json.pools) ? json.pools : [])
+      .filter((p) => !isPhantomAprDustPool(p.tvlUsd, p.totalAprPct))
+      .map((p) => {
+        const dep = getDeprecatedDexInfo(p.venue);
+        if (!dep) return p;
+        return {
+          ...p,
+          deprecated: true,
+          lifecycleState: 'DEPRECATED' as const,
+          sunsetNotice: dep.notice,
+        };
+      })
+      .filter((p) => includeDeprecated || !p.deprecated);
     const snapshot: MultiDexYieldSnapshot = {
       pools: filteredPools,
       venuesOk: Array.isArray(json.venuesOk) ? json.venuesOk : [],

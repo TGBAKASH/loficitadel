@@ -5,8 +5,14 @@ import {
   SUI_COIN_TYPE,
   USDC_MAINNET_TYPE,
   FOUNDATION_SITES,
+  normalizeSuiCoinType,
 } from '@lofi-citadel/shared-types';
-import { sharedSuiTransport } from '@lofi-citadel/sui-engine';
+import {
+  fetchDexScreenerBatchLive,
+  getManyCoinMetadataLive,
+  normalizeCoinTypeLookupKey,
+  sharedSuiTransport,
+} from '@lofi-citadel/sui-engine';
 
 /**
  * Live Mainnet & Testnet Clean-Water Foundation Client (`waterDonationLive.ts`).
@@ -30,16 +36,29 @@ export interface VerifiedFoundationDonation {
   readonly dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET';
 }
 
+export interface TreasuryAssetBalance {
+  readonly coinType: string;
+  readonly symbol: string;
+  readonly decimals: number | null;
+  readonly balanceRaw: string;
+  readonly balanceFormatted: number | null;
+  readonly usdPrice: number | null;
+  readonly usdValue: number | null;
+  readonly valuationBasis: 'current_spot_reference' | 'unpriced';
+}
+
 export interface FoundationLiveSnapshot {
   readonly network: 'mainnet' | 'testnet';
   readonly treasuryAddress: string;
   readonly suiBalance: string;
   readonly lofiBalance: string;
   readonly usdcBalance: string;
+  readonly allBalances: readonly TreasuryAssetBalance[];
   readonly suiPriceUsd: number;
   readonly lofiPriceUsd: number;
   readonly recentDonations: readonly VerifiedFoundationDonation[];
   readonly totalObservedSui: number;
+  readonly valuationNote: string;
   readonly fetchedAtIso: string;
   readonly dataOrigin: 'LIVE_MAINNET' | 'LIVE_TESTNET';
   readonly error?: string;
@@ -64,15 +83,19 @@ export function estimateWaterLitersFromLivePrices(
 
 interface GraphqlTxListResponse {
   address?: {
-    balance?: { totalBalance?: string } | null;
-    lofiBalance?: { totalBalance?: string } | null;
-    usdcBalance?: { totalBalance?: string } | null;
+    balances?: {
+      nodes?: Array<{
+        coinType?: { repr?: string } | null;
+        totalBalance?: string;
+      }>;
+    } | null;
   } | null;
   transactions?: {
     nodes?: Array<{
       digest?: string;
       sender?: { address?: string } | null;
       effects?: {
+        status?: string;
         timestamp?: string;
         balanceChanges?: {
           nodes?: Array<{
@@ -103,21 +126,22 @@ export async function fetchLiveFoundationLedger(
   const lofiPriceUsd = livePrices?.lofiUsd && livePrices.lofiUsd > 0 ? livePrices.lofiUsd : 0;
   const query = `query FoundationLedger(
     $treasury: SuiAddress!,
-    $suiType: String!,
-    $lofiType: String!,
-    $usdcType: String!,
     $limit: Int!
   ) {
     address(address: $treasury) {
-      balance(coinType: $suiType) { totalBalance }
-      lofiBalance: balance(coinType: $lofiType) { totalBalance }
-      usdcBalance: balance(coinType: $usdcType) { totalBalance }
+      balances(first: 50) {
+        nodes {
+          coinType { repr }
+          totalBalance
+        }
+      }
     }
     transactions(last: $limit, filter: { affectedAddress: $treasury }) {
       nodes {
         digest
         sender { address }
         effects {
+          status
           timestamp
           balanceChanges {
             nodes {
@@ -137,18 +161,63 @@ export async function fetchLiveFoundationLedger(
       query,
       {
         treasury: LOFI_FOUNDATION_TREASURY,
-        suiType: SUI_COIN_TYPE,
-        lofiType: LOFI_COIN_TYPE,
-        usdcType: USDC_MAINNET_TYPE,
         limit: Math.min(25, Math.max(4, limit)),
       },
       { timeoutMs: 9000 },
     );
     const data = res.data;
 
-    const suiMist = BigInt(data.address?.balance?.totalBalance ?? '0');
-    const lofiRaw = BigInt(data.address?.lofiBalance?.totalBalance ?? '0');
-    const usdcRaw = BigInt(data.address?.usdcBalance?.totalBalance ?? '0');
+    const rawBalanceNodes = (data.address?.balances?.nodes ?? []).filter(
+      (n) => typeof n.coinType?.repr === 'string' && /^\d+$/.test(String(n.totalBalance ?? '0')) && BigInt(String(n.totalBalance ?? '0')) > 0n,
+    );
+    const nonZeroCoinTypes = rawBalanceNodes.map((n) => n.coinType!.repr!);
+    const metaMap = nonZeroCoinTypes.length > 0
+      ? await getManyCoinMetadataLive(nonZeroCoinTypes, network).catch(() => new Map())
+      : new Map();
+    const dexBatch = network === 'mainnet' && nonZeroCoinTypes.length > 0
+      ? await fetchDexScreenerBatchLive(nonZeroCoinTypes).catch(() => new Map())
+      : new Map();
+
+    let suiMist = 0n;
+    let lofiRaw = 0n;
+    let usdcRaw = 0n;
+    const allBalances: TreasuryAssetBalance[] = [];
+    for (const node of rawBalanceNodes) {
+      const ct = node.coinType!.repr!;
+      const ctLower = ct.toLowerCase();
+      const raw = BigInt(String(node.totalBalance ?? '0'));
+      if (/^0x0*2::sui::sui$/i.test(ctLower)) suiMist = raw;
+      if (ctLower === LOFI_COIN_TYPE.toLowerCase()) lofiRaw = raw;
+      if (ctLower === USDC_MAINNET_TYPE.toLowerCase()) usdcRaw = raw;
+      const normKey = normalizeCoinTypeLookupKey(ct);
+      const meta = metaMap.get(normKey);
+      const decimalsVerified = meta && (meta.resolvedFrom === 'graphql_live' || meta.resolvedFrom === 'seed');
+      const decimals = decimalsVerified ? meta.decimals : null;
+      const sym = (decimalsVerified ? meta.symbol : ct.split('::').pop()) || 'COIN';
+      const balanceFormatted = decimals !== null ? Number(raw) / Math.pow(10, decimals) : null;
+      const dsSum = dexBatch.get(normalizeSuiCoinType(ct)) ?? dexBatch.get(normKey);
+      const spotPx =
+        /^0x0*2::sui::sui$/i.test(ctLower) && suiPriceUsd > 0
+          ? suiPriceUsd
+          : ctLower === LOFI_COIN_TYPE.toLowerCase() && lofiPriceUsd > 0
+            ? lofiPriceUsd
+            : ctLower === USDC_MAINNET_TYPE.toLowerCase()
+              ? 1
+              : dsSum?.priceUsd && dsSum.priceUsd > 0
+                ? dsSum.priceUsd
+                : null;
+      allBalances.push({
+        coinType: ct,
+        symbol: sym,
+        decimals,
+        balanceRaw: raw.toString(),
+        balanceFormatted,
+        usdPrice: spotPx,
+        usdValue: spotPx !== null && balanceFormatted !== null ? Number((balanceFormatted * spotPx).toFixed(2)) : null,
+        valuationBasis: spotPx !== null && balanceFormatted !== null ? 'current_spot_reference' : 'unpriced',
+      });
+    }
+    allBalances.sort((a, b) => (b.usdValue ?? -1) - (a.usdValue ?? -1));
 
     const recentDonations: VerifiedFoundationDonation[] = [];
     let totalObservedSui = 0;
@@ -158,6 +227,7 @@ export async function fetchLiveFoundationLedger(
       const digest = tx.digest ?? '';
       const sender = tx.sender?.address ?? '';
       if (!digest || !sender || sender.toLowerCase() === LOFI_FOUNDATION_TREASURY.toLowerCase()) continue;
+      if (tx.effects?.status && tx.effects.status.toUpperCase() !== 'SUCCESS') continue;
 
       const changes = tx.effects?.balanceChanges?.nodes ?? [];
       for (const ch of changes) {
@@ -202,10 +272,12 @@ export async function fetchLiveFoundationLedger(
       suiBalance: (Number(suiMist) / 1e9).toFixed(4),
       lofiBalance: (Number(lofiRaw) / 1e9).toLocaleString(undefined, { maximumFractionDigits: 2 }),
       usdcBalance: (Number(usdcRaw) / 1e6).toFixed(2),
+      allBalances,
       suiPriceUsd,
       lofiPriceUsd,
       recentDonations,
       totalObservedSui,
+      valuationNote: 'USD estimates valued at current spot reference',
       fetchedAtIso: new Date().toISOString(),
       dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
     };
@@ -216,10 +288,12 @@ export async function fetchLiveFoundationLedger(
       suiBalance: '0.0000',
       lofiBalance: '0',
       usdcBalance: '0.00',
+      allBalances: [],
       suiPriceUsd,
       lofiPriceUsd,
       recentDonations: [],
       totalObservedSui: 0,
+      valuationNote: 'USD estimates valued at current spot reference',
       fetchedAtIso: new Date().toISOString(),
       dataOrigin: network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
       error: err instanceof Error ? err.message : 'foundation_ledger_fetch_failed',
