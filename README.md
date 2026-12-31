@@ -1,8 +1,14 @@
-# LOFI CITADEL
+# GLACIER (LOFI CITADEL)
 
-**Studio-Grade 3D WebGL2, Post-Quantum Security & Full-Stack Operating System for Sui, Walrus, DeepBook v3, Move Security & Clean Water.**
+**Non-Custodial Sui Mainnet Token Forensics, Multi-DEX Market Terminal & Pre-Sign Transaction Safety Suite.**
 
-Built for **CLAY Hackathon III** (`Track 2: AI Product`, `hackathon.lofitheyeti.com`), uniting **55 Blender 4.2 LTS `.glb` assets (`29/55` full-baked 1024px PBR + Cycles studio HDRI)**, **14 custom GLSL shaders**, **8 Sui Move 2024 packages (`33/33` passing tests on `sui 1.86.1`, `yeti_pass.move` on Display V2, `citadel_core` LIVE on Sui Testnet)**, **real NIST FIPS 203/204/205 post-quantum cryptography (`AEGIS-Q`)**, **real GF(2⁸) 2D Walrus Red Stuff erasure coding**, **incremental SSE `ML-DSA-65` hash-chained `YETI SQUAD` 5-agent 3D swarm** (Gemini `gemini-3.5-flash-lite` + free offline `Ollama` + deterministic fallback), **7 verifiable cross-district Missions**, **real `@mysten/sui` v3.2 GraphQL transaction builder**, and **Cloudflare Workers Static Assets / Pages deployment (`wrangler.jsonc`)**.
+> **Current Production Status (`2026-12-31` · Track A Live / Track B Deferred):**
+> - **Track A (Live Zero-Custody Mainnet App & Edge Worker):** https://loficitadel.tgbakash64.workers.dev · Public repo: https://github.com/TGBAKASH/loficitadel
+> - **Real Mainnet Proof #1 — 0%-Fee Storage Rent Reclaim:** [`BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`](https://suiscan.xyz/mainnet/tx/BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM) (`+887,901 MIST` net reclaimed, `0%` protocol fee)
+> - **Real Mainnet Proof #2 — Swap Output Parity:** [`7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`](https://suiscan.xyz/mainnet/tx/7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe) (`99.7779%` swap output / `99.6588%` all-in after gas)
+> - **Track B (`move/glacier_guard` v2):** **`74/74` Sui Move unit tests passing** — strictly **`DEFERRED_AUDIT_MULTISIG`** (never hot-wallet published; held pending external audit + 2-of-3 hardware multisig). All 9 legacy experimental Move packages stay `QUARANTINED_PROTOTYPE`.
+
+Built for **CLAY Hackathon III** (`hackathon.lofitheyeti.com`), uniting **10-rule Pool Integrity Guard** (`poolIntegrityGuard.ts` filtering spoofed 1-sided LP, wrapper/zombie pools, impostor tickers, and wash loops), **4-tier `$0` keyless backup routing** (Native 5-DEX Directory, DeepBook v3, aliased Sui GraphQL swap decoding, DexScreener, Hyperliquid/Gate.io perps, DefiLlama), **all 27 DeepBook v3 CLOB orderbooks + 80–120+ verified AMM assets**, **Plain-English `/info` Glossary**, **Theme-True `/tribunal` Pre-Sign Check Simulator**, **real NIST FIPS 203/204/205 post-quantum cryptography (`AEGIS-Q`)**, **Walrus storage receipts**, and **direct Clean Water donations**.
 
 ## Live On-Chain Proof (Sui Testnet · Epoch 1322)
 - **`citadel_core` Package:** [`0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6`](https://suiscan.xyz/testnet/object/0x116b99aef1f7f187ebe8d7a7a007befc6e1ba7f125aaa99407eec37f080fdba6) (Tx [`5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6`](https://suiscan.xyz/testnet/tx/5Q67wmk1cobTpf4yZEjwM1Jwg7wHq184PysK19HJNDy6), `1.160364 SUI` gas)

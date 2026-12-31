@@ -8,13 +8,22 @@ export const BootSplashController: React.FC = () => {
   React.useEffect(() => {
     const el = document.getElementById('boot-loader');
     if (!el) return;
+    const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      el.remove();
+      return;
+    }
+    let removeTimer = 0;
     const t = window.setTimeout(() => {
       el.classList.add('is-done');
-      window.setTimeout(() => {
+      removeTimer = window.setTimeout(() => {
         el.remove();
-      }, 280);
-    }, 60);
-    return () => window.clearTimeout(t);
+      }, 220);
+    }, 480);
+    return () => {
+      window.clearTimeout(t);
+      if (removeTimer) window.clearTimeout(removeTimer);
+    };
   }, []);
 
   return null;

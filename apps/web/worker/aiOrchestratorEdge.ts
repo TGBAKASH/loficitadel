@@ -1081,13 +1081,16 @@ export function createSquadDebateSseStream(
         });
 
         const tSentinel = Date.now();
+        const isRedTeam = preset === 'red_team';
         const sentinelDefault = isVeto
           ? `Prosecution: ${sym} triggers severe safety flags (Mysten blocklist=${ev.mystenBlocked}, active freeze=${ev.hasActiveDenyCap}, oracle/flash ABI flags=${ev.unauthedOracleMutatorFns.length + ev.publicFlashWithoutReceiptFns.length}). Recommending hard VETO.`
           : verdictClass === 'UNVERIFIED'
             ? `Prosecution: Unable to verify ${sym} on Sui ${network} (0 modules / no package version returned). Treat as unverified until confirmed on SuiScan.`
-            : isCaution
-            ? `Prosecution: ${sym} retains privileged authority (mutable TreasuryCap=${ev.hasMutableTreasuryCap}, admin withdraw=${ev.adminEmergencyWithdrawFns.length}, mutable getters=${ev.mutableGetterFns.length}).`
-            : `Prosecution: Zero active freeze/mint caps, zero Mysten blocklist hits, and zero critical Nemo/Typus ABI triggers across ${ev.sampledModuleCount} sampled module(s) of ${sym}.`;
+            : isRedTeam
+              ? `Red-Team Stress Test (SIMULATED_RED_TEAM): Attempted spoofed approve, drain, and cap-transfer attacks against ${sym}'s ${ev.sampledModuleCount} sampled module(s). Real token posture remains ${verdict} — pre-sign checks isolate adversarial paths without mislabeling clean contracts.`
+              : isCaution
+                ? `Prosecution: ${sym} retains privileged authority (mutable TreasuryCap=${ev.hasMutableTreasuryCap}, admin withdraw=${ev.adminEmergencyWithdrawFns.length}, mutable getters=${ev.mutableGetterFns.length}).`
+                : `Prosecution: Zero active freeze/mint caps, zero Mysten blocklist hits, and zero critical Nemo/Typus ABI triggers across ${ev.sampledModuleCount} sampled module(s) of ${sym}.`;
 
         const sentinelPost = {
           id: `sse_sentinel_${tSentinel}`,
@@ -1096,10 +1099,14 @@ export function createSquadDebateSseStream(
           to: 'archivist',
           kind: isVeto ? 'veto' : 'challenge',
           status: isVeto ? 'veto' : isCaution ? 'needs_you' : 'verified',
-          headline: isVeto ? `Prosecutor flags critical risk on ${sym}` : `Prosecutor examined ${sym} caps & Move ABI`,
+          headline: isVeto
+            ? `Prosecutor flags critical risk on ${sym}`
+            : isRedTeam
+              ? `Red-team attack replay tested ${sym} defenses`
+              : `Prosecutor examined ${sym} caps & Move ABI`,
           summarySimple: sentinelDefault,
-          summaryPro: `mysten=${ev.mystenBlocked} deny=${ev.hasActiveDenyCap} mint=${ev.hasMutableTreasuryCap} modules=${ev.sampledModuleCount}${ev.modulesTruncated ? '+' : ''}`,
-          toolName: 'sui_graphql_cap_and_abi_scan',
+          summaryPro: `preset=${preset} mysten=${ev.mystenBlocked} deny=${ev.hasActiveDenyCap} mint=${ev.hasMutableTreasuryCap} modules=${ev.sampledModuleCount}${ev.modulesTruncated ? '+' : ''}`,
+          toolName: isRedTeam ? 'glacier_red_team_replay' : 'sui_graphql_cap_and_abi_scan',
           durationMs: Math.max(1, tSentinel - t0),
           xmlWrapped: true,
           timestampMs: tSentinel,
@@ -1205,6 +1212,7 @@ export function createSquadDebateSseStream(
 
         const allPosts = [sentinelPost, forensicsPost, routerPost, judgePost];
         const transcriptCanonical = JSON.stringify({
+          preset,
           target: ev.target,
           verdict,
           network,
@@ -1216,16 +1224,17 @@ export function createSquadDebateSseStream(
           mission: {
             missionId: `ai_debate_${tJudge.toString(36)}`,
             preset,
-            title: `Live Debate: ${sym}`,
+            title: isRedTeam ? `Red-Team Simulation: ${sym}` : `Live Debate: ${sym}`,
             targetLabel: ev.target,
             verdict,
             vetoed: isVeto,
             summarySimple: judgeText,
-            summaryPro: `provider=${debateLlm.provenance} model=${debateLlm.model} sha256=${dagSha256.slice(0, 16)}`,
+            summaryPro: `preset=${preset} origin=${isRedTeam ? 'SIMULATED_RED_TEAM' : network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} provider=${debateLlm.provenance} model=${debateLlm.model} sha256=${dagSha256.slice(0, 16)}`,
             posts: allPosts,
             dagSha256,
             walrusBlobId: `unpinned_${dagSha256.slice(0, 18)}`,
             source: network === 'mainnet' ? 'mainnet_live' : 'testnet_live',
+            dataOrigin: isRedTeam ? 'SIMULATED_RED_TEAM' : network === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
             recommendedAction: {
               label: isVeto ? 'Inspect Proof in Check' : 'Compare Quotes in Markets',
               district: isVeto ? 'shield' : 'deepbook',

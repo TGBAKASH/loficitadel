@@ -68,12 +68,13 @@ export const VerdictSummaryCard: React.FC<{
 
   return (
     <div
-      className={`animate-citadel-in border-l-2 ${compact ? 'px-3.5 py-3 backdrop-blur-md' : 'py-2 pl-5 pr-1'} ${className}`}
+      className={`animate-citadel-in border-l-2 ${compact ? 'border px-3.5 py-3 backdrop-blur-md' : 'py-2 pl-5 pr-1'} ${className}`}
       style={{
+        borderColor: compact ? 'var(--line)' : undefined,
         borderLeftColor: p.accentBar,
-        background: compact ? 'rgba(7, 16, 29, 0.84)' : 'transparent',
-        borderRadius: compact ? '3px' : '0px',
-        color: compact ? '#f1f5fa' : undefined,
+        background: compact ? 'var(--surface)' : 'transparent',
+        borderRadius: compact ? '4px' : '0px',
+        color: 'var(--text-primary)',
       }}
     >
       <div className="space-y-2.5">
@@ -81,14 +82,14 @@ export const VerdictSummaryCard: React.FC<{
           <Icon />
           <span
             className="text-[10.5px] font-semibold uppercase tracking-[0.14em]"
-            style={{ color: compact && tone !== 'risk' ? '#e59a3c' : p.fg }}
+            style={{ color: p.fg }}
           >
             {badge}
           </span>
-          <span className="h-3 w-px" style={{ background: compact ? 'rgba(255,255,255,0.2)' : 'var(--line-strong)' }} aria-hidden="true" />
+          <span className="h-3 w-px" style={{ background: 'var(--line-strong)' }} aria-hidden="true" />
           <h3
             className={`font-editorial leading-none ${compact ? 'text-[20px]' : 'text-[26px]'}`}
-            style={{ color: compact ? '#f6f8fb' : 'var(--text-primary)' }}
+            style={{ color: 'var(--text-primary)' }}
           >
             {title}
           </h3>
@@ -96,7 +97,7 @@ export const VerdictSummaryCard: React.FC<{
 
         <p
           className={`max-w-3xl leading-relaxed ${compact ? 'text-[12px]' : 'text-[13.5px]'}`}
-          style={{ color: compact ? '#b8cade' : 'var(--text-secondary)' }}
+          style={{ color: 'var(--text-secondary)' }}
         >
           {explanation}
         </p>
@@ -104,7 +105,7 @@ export const VerdictSummaryCard: React.FC<{
         {pills && pills.length > 0 && (
           <dl
             className="grid grid-cols-1 gap-2 border-y py-2.5 sm:flex sm:flex-wrap sm:gap-0 sm:divide-x sm:py-0"
-            style={{ borderColor: compact ? 'rgba(255,255,255,0.14)' : 'var(--line)' }}
+            style={{ borderColor: 'var(--line)' }}
           >
             {pills.map((pill) => {
               const color =
@@ -114,16 +115,14 @@ export const VerdictSummaryCard: React.FC<{
                     ? 'var(--hearth-amber)'
                     : pill.tone === 'risk'
                       ? 'var(--danger)'
-                      : compact
-                        ? '#f1f5fa'
-                        : 'var(--text-primary)';
+                      : 'var(--text-primary)';
               return (
                 <div
                   key={pill.label}
                   className="flex items-baseline justify-between gap-3 sm:block sm:min-w-[120px] sm:px-4 sm:py-2 sm:first:pl-0 sm:last:pr-0"
-                  style={{ borderColor: compact ? 'rgba(255,255,255,0.14)' : 'var(--line)' }}
+                  style={{ borderColor: 'var(--line)' }}
                 >
-                  <dt className="text-[10px] font-semibold uppercase tracking-[0.11em]" style={{ color: compact ? '#8ea4bc' : 'var(--text-muted)' }}>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.11em]" style={{ color: 'var(--text-muted)' }}>
                     {pill.label}
                   </dt>
                   <dd className="text-[13px] font-semibold tabular-nums sm:mt-0.5" style={{ color }}>

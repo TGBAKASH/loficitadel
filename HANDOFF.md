@@ -1,9 +1,9 @@
 # LOFI CITADEL — Complete Engineering, 3D & Truth Handoff
 
 > [!IMPORTANT]
-> **Mainnet Production Status (Track A Live / Track B Deferred):**
-> - **Track A (Zero-Custody Mainnet App & Edge Worker):** Default network is `mainnet`. Swaps, coin/URL/PTB checks, storage-rent reclaim, shared Kiosk detection, live Workers AI Squad SSE, dual-network Walrus archive, and clean-water treasury donations are all non-custodial. Two Mainnet proof transactions are verified on-chain (`BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`, `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`).
-> - **Track B (`move/glacier_guard` Custody Vault):** Held as `DEFERRED_AUDIT_MULTISIG` on Testnet until external Move security audit and 2-of-3 hardware multisig setup; all 9 experimental Move packages remain `QUARANTINED_PROTOTYPE`.
+> **Mainnet Production Status (`2026-12-31` · Track A Live / Track B Deferred):**
+> - **Track A (Zero-Custody Mainnet App & Edge Worker):** Default network is `mainnet`. Swaps, 10-rule `poolIntegrityGuard.ts`, 4-tier `$0` keyless backups (Native 5-DEX Directory + DeepBook v3 + aliased Sui GraphQL swaps + DexScreener/DefiLlama/Hyperliquid/Gate.io), coin/URL/PTB checks, storage-rent reclaim, shared Kiosk detection, live Workers AI Squad SSE, dual-network Walrus archive, `/info` glossary, and clean-water treasury donations are all non-custodial. Two Mainnet proof transactions are verified on-chain: [`BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`](https://suiscan.xyz/mainnet/tx/BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM) (`+887,901 MIST`, `0%` fee) and [`7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`](https://suiscan.xyz/mainnet/tx/7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe) (`99.7779%` swap output / `99.6588%` all-in after gas).
+> - **Track B (`move/glacier_guard` Custody Vault):** **`74/74` Move tests passing**. Held as `DEFERRED_AUDIT_MULTISIG` on Testnet until external Move security audit and 2-of-3 hardware multisig setup; all 9 experimental Move packages remain `QUARANTINED_PROTOTYPE`.
 
 > [!NOTE]
 > **Post-Transformation Update (2026-12-23T10:44+05:30):** The 10-phase transformation recorded in [IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md), [ARCHITECTURE_AFTER_TRANSFORMATION.md](docs/ARCHITECTURE_AFTER_TRANSFORMATION.md), and [NEXT_SESSION_HANDOFF.md](docs/NEXT_SESSION_HANDOFF.md) is **complete and verified** on top of the baseline audit preserved below:

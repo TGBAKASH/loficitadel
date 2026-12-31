@@ -98,7 +98,7 @@ export const YieldAndLpPanel: React.FC = () => {
     } catch (err) {
       if (!signal?.aborted) {
         const msg = err instanceof Error ? err.message : 'Unable to load Cetus pools right now.';
-        setError(/429|rate.?limit/i.test(msg) ? 'Rate-limited — retrying shortly.' : msg);
+        setError(/429|rate.?limit/i.test(msg) ? 'Upstream yield feed throttled — click Refresh to reload.' : msg);
       }
     } finally {
       if (!signal?.aborted) setBusy(false);
@@ -114,7 +114,7 @@ export const YieldAndLpPanel: React.FC = () => {
     } catch (err) {
       if (!signal?.aborted) {
         const msg = err instanceof Error ? err.message : 'Unable to load multi-DEX LP pools right now.';
-        setError(/429|rate.?limit/i.test(msg) ? 'Rate-limited — retrying shortly.' : msg);
+        setError(/429|rate.?limit/i.test(msg) ? 'Upstream yield feed throttled — click Refresh to reload.' : msg);
       }
     } finally {
       if (!signal?.aborted) setBusy(false);

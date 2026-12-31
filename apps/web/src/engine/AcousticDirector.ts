@@ -27,6 +27,7 @@ const DISTRICT_AMBIENT_FREQ: Record<CitadelDistrictId, { freq: number; q: number
   trials: { freq: 220, q: 2.5, droneHz: 58.27 },
   sdk: { freq: 380, q: 1.6, droneHz: 87.31 },
   ops: { freq: 460, q: 2.0, droneHz: 77.78 },
+  info: { freq: 360, q: 1.4, droneHz: 65.41 },
 };
 
 const SQUAD_AGENT_NOTES: Record<SquadAgentId, number> = {

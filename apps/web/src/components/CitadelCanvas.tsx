@@ -54,6 +54,7 @@ const CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, number, numb
   trials: { pos: [0.0, 5.0, 14.2], target: [0.0, 1.7, 0] },
   sdk: { pos: [0.0, 8.6, 19.2], target: [0.0, 1.8, 0] },
   ops: { pos: [0.0, 12.4, 18.8], target: [0.0, 1.4, 0] },
+  info: { pos: [0.0, 3.6, 14.6], target: [0.0, 2.4, 0.5] },
 };
 
 function liveReportToAuditGraph(report: DeepCoinSecurityReport, fallback: MoveCapabilityAudit): MoveCapabilityAudit {
@@ -126,10 +127,11 @@ const MOBILE_CAMERA_BY_DISTRICT: Record<CitadelDistrictId, { pos: [number, numbe
   trials: { pos: [0, 6.2, 21.0], target: [0, -0.2, 0] },
   sdk: { pos: [0, 9.5, 26.5], target: [0, -0.4, 0] },
   ops: { pos: [0, 13.5, 25.0], target: [0, -0.6, 0] },
+  info: { pos: [0, 8.6, 29.5], target: [0, -0.8, 0] },
 };
 
 function toEnvDistrict(d: CitadelDistrictId): DistrictId {
-  if (d === 'sdk' || d === 'ops' || d === 'squad') return 'sanctuary';
+  if (d === 'sdk' || d === 'ops' || d === 'squad' || d === 'info') return 'sanctuary';
   return d;
 }
 

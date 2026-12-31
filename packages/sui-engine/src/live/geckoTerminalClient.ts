@@ -1266,42 +1266,33 @@ export async function fetchPoolTapeAndWashAnalysisLive(
 
   const { signal, cleanup } = mergeAbort(options?.signal, options?.timeoutMs ?? 12_000);
   try {
-    // Skip redundant `/tokens/{ct}/pools` when caller already gave a valid indexed pool address.
-    let targetPool = cleanPool;
-    if (!/^0x[0-9a-f]{16,64}$/.test(targetPool) && options?.coinType && options.coinType.includes('::')) {
-      const poolsRes = await scheduleGeckoDirectFetch(
-        `${GECKOTERMINAL_API_BASE}/networks/sui-network/tokens/${encodeURIComponent(options.coinType.trim())}/pools`,
+    // Route browser tape lookups through the Worker first even when `poolAddress` is omitted
+    // (Worker resolves via DexScreener + Native Directory + DefiLlama + GraphQL with zero browser-direct 429!)
+    const targetPool = cleanPool;
+    const coinQs = options?.coinType ? `&coinType=${encodeURIComponent(options.coinType.trim())}` : '';
+    const hasPool = /^0x[0-9a-f]{16,64}$/.test(targetPool);
+    const fetchOhlcvViaEdgeOrDirect = async (): Promise<Response | null> => {
+      if (typeof window !== 'undefined') {
+        try {
+          const qs = hasPool ? `poolAddress=${encodeURIComponent(targetPool)}&tf=1h${coinQs}` : `tf=1h${coinQs}`;
+          const edgeRes = await fetch(`/api/edge/market/pool-ohlcv?${qs}`, {
+            headers: { Accept: 'application/json' },
+            signal,
+          });
+          if (edgeRes.ok) return edgeRes;
+        } catch {
+          // Vite-only local preview without Worker falls back below
+        }
+      }
+      if (!hasPool) return null;
+      return scheduleGeckoDirectFetch(
+        `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`,
         signal,
       );
-      if (!poolsRes || poolsRes.status === 429) {
-        if (cached && cached.data.live) {
-          return { ...cached.data, stale: true, asOfIso: cached.data.asOfIso ?? new Date(cached.at).toISOString() };
-        }
-        return empty('GeckoTerminal temporarily rate-limited — direct Sui pool inspection remains live below.', 'RATE_LIMITED');
-      }
-      if (poolsRes.ok) {
-        const poolsJson = (await poolsRes.json()) as {
-          data?: Array<{ attributes?: { address?: string; volume_usd?: { h24?: string | number }; reserve_in_usd?: string | number } }>;
-        };
-        const ranked = (poolsJson.data ?? [])
-          .filter((p) => p.attributes?.address)
-          .sort((a, b) => (Number(b.attributes?.volume_usd?.h24 ?? 0) || 0) - (Number(a.attributes?.volume_usd?.h24 ?? 0) || 0));
-        if (ranked[0]?.attributes?.address) {
-          targetPool = ranked[0].attributes.address.toLowerCase();
-        } else {
-          const miss = empty('No recent executed trades indexed for this token on GeckoTerminal.');
-          tapeCache.set(cacheKey, { at: Date.now(), data: miss });
-          return miss;
-        }
-      } else {
-        const miss = empty('GeckoTerminal pool lookup unavailable right now.');
-        tapeCache.set(cacheKey, { at: Date.now(), data: miss });
-        return miss;
-      }
-    }
+    };
 
-    const coinQs = options?.coinType ? `&coinType=${encodeURIComponent(options.coinType.trim())}` : '';
     const fetchTradesViaEdgeOrDirect = async (): Promise<Response | null> => {
+      if (!hasPool) return null;
       if (typeof window !== 'undefined') {
         try {
           const edgeRes = await fetch(
@@ -1310,29 +1301,11 @@ export async function fetchPoolTapeAndWashAnalysisLive(
           );
           if (edgeRes.ok) return edgeRes;
         } catch {
-          // Vite-only local preview without Worker falls back to paced direct call below.
+          // Vite-only local preview without Worker falls back below.
         }
       }
       return scheduleGeckoDirectFetch(
         `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/trades`,
-        signal,
-      );
-    };
-
-    const fetchOhlcvViaEdgeOrDirect = async (): Promise<Response | null> => {
-      if (typeof window !== 'undefined') {
-        try {
-          const edgeRes = await fetch(
-            `/api/edge/market/pool-ohlcv?poolAddress=${encodeURIComponent(targetPool)}&tf=1h${coinQs}`,
-            { headers: { Accept: 'application/json' }, signal },
-          );
-          if (edgeRes.ok) return edgeRes;
-        } catch {
-          // Vite-only local preview without Worker falls back to paced direct call below.
-        }
-      }
-      return scheduleGeckoDirectFetch(
-        `${GECKOTERMINAL_API_BASE}/networks/sui-network/pools/${targetPool}/ohlcv/hour?limit=24`,
         signal,
       );
     };

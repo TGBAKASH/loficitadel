@@ -46,6 +46,7 @@ import {
 import {
   VERIFIED_SUI_TOKENS,
   VERIFIED_SUI_TOKEN_BY_NORM,
+  batchFetchOnChainPoolSwaps,
   batchVerifyPoolsOnChain,
   buildScreenerBackupFromDexScreener,
   fetchBackupOhlcv,
@@ -55,6 +56,10 @@ import {
   synthesizeOhlcvFromSwaps,
   type OnChainPoolVerification,
 } from './onchainPoolSwaps.js';
+import {
+  buildScreenerFromNativeDirectory,
+  fetchNativeAmmDirectory,
+} from './nativeAmmDirectory.js';
 
 export interface GlacierKvLike {
   get: (key: string) => Promise<string | null>;
@@ -135,7 +140,7 @@ export interface Env {
 }
 
 const EDGE_CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://mainnet.suiet.app https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.kraken.com https://api.gateio.ws https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://fullnode.mainnet.sui.io https://fullnode.testnet.sui.io https://graphql.mainnet.sui.io https://graphql.testnet.sui.io https://deepbook-indexer.mainnet.mystenlabs.com https://deepbook-indexer.testnet.mystenlabs.com https://api-sui.cetus.zone https://aftermath.finance https://open-api.naviprotocol.io https://sdk.api.scallop.io https://api.llama.fi https://coins.llama.fi https://api.coinbase.com https://api.coingecko.com https://api.kraken.com https://api.gateio.ws https://api.dexscreener.com https://api.geckoterminal.com https://aggregator.walrus.space https://aggregator.walrus-mainnet.walrus.space https://wal-aggregator-mainnet.staketab.org https://walrus-mainnet-publisher-1.staketab.org https://upload-relay.mainnet.walrus.space https://publisher.walrus-testnet.walrus.space https://aggregator.walrus-testnet.walrus.space https://wal-aggregator-testnet.staketab.org https://wal-publisher-testnet.staketab.org https://walrus-testnet-publisher.nodes.guru https://walrus-testnet-aggregator.nodes.guru https://*.walrus.space https://fonts.googleapis.com https://fonts.gstatic.com blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
 const JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const HSTS_HEADER = 'max-age=31536000; includeSubDomains';
@@ -174,8 +179,10 @@ const METRICS_KV_KEY = 'glacier:metrics:v1';
 const OI_HISTORY_KV_PREFIX = 'glacier:oi:v1:';
 const OI_HISTORY_ALL_KV_KEY = 'glacier:oi:v1:all';
 const STALE_ALL_KV_KEY = 'glacier:stale:v1:all';
+const STALE_HEAVY_KV_KEY = 'glacier:stale:heavy:v1';
 const INFLOW_ALL_KV_KEY = 'glacier:inflow:v1:all';
 const STALE_KV_WRITE_MIN_MS = 10 * 60_000;
+const STALE_HEAVY_KV_WRITE_MIN_MS = 30 * 60_000; // <= 48 global KV writes/day
 const INFLOW_KV_WRITE_MIN_MS = 10 * 60_000;
 const INFLOW_KV_READ_MIN_MS = 30_000;
 const INFLOW_STALE_MAX_AGE_MS = 24 * 3_600_000;
@@ -183,9 +190,11 @@ const INFLOW_MAX_PACKED_ENTRIES = 120;
 const STALE_MAX_PACKED_ENTRIES = 40;
 const STALE_MAX_ENTRY_CHARS = 24_000;
 const STALE_MAX_PACKED_CHARS = 450_000;
+const STALE_HEAVY_MAX_ENTRY_CHARS = 220_000;
+const STALE_HEAVY_MAX_PACKED_CHARS = 900_000;
 const METRICS_KV_WRITE_MIN_MS = 5 * 60_000; // <= 288 KV writes/day
 const INFLOW_MAX_SUBREQUESTS = 36; // Safe margin below Cloudflare Free Tier 50 subrequests/req cap
-const INFLOW_LIVE_WAVE_CAP = 8;
+const INFLOW_LIVE_WAVE_CAP = 25;
 const CIRCUIT_5XX_THRESHOLD = 3;
 const CIRCUIT_5XX_WINDOW_MS = 60_000;
 const CIRCUIT_5XX_OPEN_MS = 30_000;
@@ -238,6 +247,11 @@ let packedStaleLoaded = false;
 let packedStaleDirty = false;
 let lastPackedStaleKvWriteAt = 0;
 
+let packedHeavyMem: Record<string, PackedStaleRecord> | null = null;
+let packedHeavyLoaded = false;
+let packedHeavyDirty = false;
+let lastPackedHeavyKvWriteAt = 0;
+
 interface PackedInflowEntry {
   poolAddress: string;
   matchedPoolAddress?: string;
@@ -252,6 +266,8 @@ interface PackedInflowEntry {
   venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
   status?: 'OK' | 'QUIET_ZERO_TRADES' | 'UNINDEXED' | 'RATE_LIMITED' | 'UPSTREAM_ERROR';
   copycatRejected?: boolean;
+  washSuspect?: boolean;
+  washReason?: string;
   upstreamStatus?: number;
 }
 
@@ -359,6 +375,10 @@ export function _resetEdgeCircuitBreakersForTests(): void {
   packedStaleLoaded = false;
   packedStaleDirty = false;
   lastPackedStaleKvWriteAt = 0;
+  packedHeavyMem = null;
+  packedHeavyLoaded = false;
+  packedHeavyDirty = false;
+  lastPackedHeavyKvWriteAt = 0;
   packedInflowMem = {};
   lastPackedInflowKvReadAt = 0;
   lastPackedInflowKvWriteAt = 0;
@@ -389,6 +409,29 @@ async function ensurePackedStaleLoaded(env?: Env): Promise<Record<string, Packed
   return packedStaleMem;
 }
 
+async function ensurePackedHeavyLoaded(env?: Env): Promise<Record<string, PackedStaleRecord>> {
+  if (!packedHeavyMem) packedHeavyMem = {};
+  if (!packedHeavyLoaded && env?.GLACIER_KV) {
+    packedHeavyLoaded = true;
+    try {
+      const raw = await env.GLACIER_KV.get(STALE_HEAVY_KV_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, PackedStaleRecord>;
+        if (parsed && typeof parsed === 'object') {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (v && typeof v.body === 'string' && typeof v.asOfIso === 'string') {
+              packedHeavyMem[k] = v;
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+  return packedHeavyMem;
+}
+
 async function recordPackedStaleSnapshot(
   cacheKeyUrl: string,
   body: string,
@@ -396,9 +439,37 @@ async function recordPackedStaleSnapshot(
   env?: Env,
   ctx?: { waitUntil: (promise: Promise<unknown>) => void },
 ): Promise<void> {
-  if (!env?.GLACIER_KV || body.length > STALE_MAX_ENTRY_CHARS) return;
-  const store = await ensurePackedStaleLoaded(env);
+  if (!env?.GLACIER_KV) return;
   const now = Date.now();
+  if (body.length > STALE_MAX_ENTRY_CHARS) {
+    if (body.length > STALE_HEAVY_MAX_ENTRY_CHARS) return;
+    const hStore = await ensurePackedHeavyLoaded(env);
+    hStore[cacheKeyUrl] = { body, asOfIso, savedAtMs: now };
+    packedHeavyDirty = true;
+    if (packedHeavyDirty && now - lastPackedHeavyKvWriteAt >= STALE_HEAVY_KV_WRITE_MIN_MS) {
+      const hEntries = Object.entries(hStore)
+        .sort((a, b) => b[1].savedAtMs - a[1].savedAtMs)
+        .slice(0, 12);
+      const hTrim: Record<string, PackedStaleRecord> = {};
+      let hChars = 2;
+      for (const [k, v] of hEntries) {
+        const est = k.length + v.body.length + 64;
+        if (hChars + est > STALE_HEAVY_MAX_PACKED_CHARS) break;
+        hTrim[k] = v;
+        hChars += est;
+      }
+      packedHeavyMem = hTrim;
+      packedHeavyDirty = false;
+      lastPackedHeavyKvWriteAt = now;
+      const hPut = env.GLACIER_KV
+        .put(STALE_HEAVY_KV_KEY, JSON.stringify(hTrim), { expirationTtl: 86_400 })
+        .catch(() => {});
+      if (ctx) ctx.waitUntil(hPut);
+      else void hPut;
+    }
+    return;
+  }
+  const store = await ensurePackedStaleLoaded(env);
   const prevWrite = lastStaleKvWriteAt.get(cacheKeyUrl) ?? 0;
   if (now - prevWrite < STALE_KV_WRITE_MIN_MS && store[cacheKeyUrl]) return;
   lastStaleKvWriteAt.set(cacheKeyUrl, now);
@@ -439,6 +510,11 @@ async function readStaleUpstream(cacheKeyUrl: string, env?: Env): Promise<{ body
   const packedHit = packed[cacheKeyUrl];
   if (packedHit) {
     return { body: packedHit.body, contentType: 'application/json; charset=utf-8', asOfIso: packedHit.asOfIso };
+  }
+  const heavy = await ensurePackedHeavyLoaded(env);
+  const heavyHit = heavy[cacheKeyUrl];
+  if (heavyHit) {
+    return { body: heavyHit.body, contentType: 'application/json; charset=utf-8', asOfIso: heavyHit.asOfIso };
   }
   try {
     // Graceful read-only fallback for legacy per-URL stale keys written by earlier deploys
@@ -534,7 +610,11 @@ async function cachedCoalescedUpstreamJson(
   ttlSec: number,
   init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {},
   env?: Env,
-  options?: { maxBytes?: number; transform?: (rawBody: string, asOfIso: string) => string },
+  options?: {
+    maxBytes?: number;
+    transform?: (rawBody: string, asOfIso: string) => string;
+    ctx?: { waitUntil: (promise: Promise<unknown>) => void };
+  },
 ): Promise<Response> {
   const cacheStore = getCacheStore();
   const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
@@ -634,7 +714,7 @@ async function cachedCoalescedUpstreamJson(
       contentType: fetched.contentType,
       asOfIso: fetched.asOfIso,
     });
-    await recordPackedStaleSnapshot(cacheKeyUrl, fetched.body, fetched.asOfIso, env);
+    await recordPackedStaleSnapshot(cacheKeyUrl, fetched.body, fetched.asOfIso, env, options?.ctx);
     const headers = baseSecurityHeaders(false);
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('Cache-Control', `public, max-age=${ttlSec}, s-maxage=${ttlSec}`);
@@ -1117,6 +1197,7 @@ export default {
         url.pathname === '/api/edge/v1/blocklist-check' ||
         url.pathname === '/api/edge/v1/agent-check' ||
         url.pathname === '/api/edge/market/inflow-batch' ||
+        url.pathname === '/api/edge/sui-graphql' ||
         url.pathname === '/api/edge/ai/interrogate' ||
         url.pathname === '/api/edge/ai/intent-ptb' ||
         url.pathname === '/api/edge/ai/squad-stream' ||
@@ -2051,17 +2132,28 @@ export default {
         }
       } else {
         const rawPools = (url.searchParams.get('pools') ?? '').trim();
+        const rawCoins = (url.searchParams.get('coinTypes') ?? '').split(',');
+        const rawSyms = (url.searchParams.get('symbols') ?? '').split(',');
         candidates = rawPools
           .split(',')
-          .map((p) => p.trim().toLowerCase())
-          .filter((p) => SUI_ADDR_RE.test(p))
-          .map((poolAddress) => ({ poolAddress }));
+          .map((p, idx) => {
+            const addr = p.trim().toLowerCase();
+            if (!SUI_ADDR_RE.test(addr)) return null;
+            const ct = rawCoins[idx]?.trim() ?? '';
+            const sym = rawSyms[idx]?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) ?? '';
+            return {
+              poolAddress: addr,
+              coinType: COIN_TYPE_RE.test(ct) ? ct : undefined,
+              symbol: sym || undefined,
+            };
+          })
+          .filter((x): x is InflowCandidate => x !== null);
       }
       const dedup = new Map<string, InflowCandidate>();
       for (const c of candidates) {
         if (!dedup.has(c.poolAddress)) dedup.set(c.poolAddress, c);
       }
-      const poolList = Array.from(dedup.values()).slice(0, 24);
+      const poolList = Array.from(dedup.values()).slice(0, 25);
       if (poolList.length === 0) {
         return edgeJsonResponse({ error: 'invalid_pools' }, 400, originHeader);
       }
@@ -2111,34 +2203,32 @@ export default {
         }
       }
 
-      // Pass 1: Read Edge Cache + packed KV memory in parallel (instant <15ms!)
-      const pass1Hits = await Promise.all(
-        poolList.map(async (cand) => {
-          const packedKey = inflowCacheKeyFor(cand);
-          const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
-            ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
-            ['pool', cand.poolAddress],
-          ]);
-          const reqKey = new Request(cacheUrl, { method: 'GET' });
-          let hit: InflowSnap | undefined;
-          if (cacheStore) {
-            const cached = await cacheStore.match(reqKey);
-            if (cached && cached.ok) {
-              try {
-                hit = (await cached.json()) as InflowSnap;
-              } catch {
-                // ignore bad cache entry
+      // Pass 1: Read ONE packed Edge Cache entry + isolate packed KV memory (1 subrequest instead of 25!)
+      const inflowPackCacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-pack-v4', []);
+      const inflowPackReq = new Request(inflowPackCacheUrl, { method: 'GET' });
+      let cachePackDirty = false;
+      if (cacheStore) {
+        const packHit = await cacheStore.match(inflowPackReq);
+        if (packHit && packHit.ok) {
+          try {
+            const packJson = (await packHit.json()) as Record<string, InflowSnap>;
+            if (packJson && typeof packJson === 'object') {
+              for (const [k, v] of Object.entries(packJson)) {
+                if (v && typeof v.fetchedAtMs === 'number') {
+                  if (!packedInflowMem[k] || v.fetchedAtMs > packedInflowMem[k]!.fetchedAtMs) {
+                    packedInflowMem[k] = v;
+                  }
+                }
               }
             }
+          } catch {
+            // Ignore malformed pack cache entry
           }
-          const memHit = packedInflowMem[packedKey];
-          if (memHit && (!hit || memHit.fetchedAtMs > hit.fetchedAtMs)) {
-            hit = memHit;
-          }
-          return { cand, hit };
-        }),
-      );
-      for (const { cand, hit } of pass1Hits) {
+        }
+      }
+      for (const cand of poolList) {
+        const packedKey = inflowCacheKeyFor(cand);
+        const hit = packedInflowMem[packedKey];
         if (hit && hit.status !== 'RATE_LIMITED' && hit.status !== 'UPSTREAM_ERROR') {
           const ageMs = nowMs - (hit.fetchedAtMs || 0);
           const freshTtlMs = hit.status === 'OK' ? 120_000 : 60_000;
@@ -2429,56 +2519,22 @@ export default {
         return resolved;
       };
 
-      const poolVerifyMap = new Map<string, OnChainPoolVerification>();
-      const verifyUncached: string[] = [];
-      const toVerifyCandidates = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
-      for (const cand of toVerifyCandidates) {
-        if (cacheStore) {
-          const vKey = buildCanonicalCacheKey(url.origin, '/api/edge/market/pool-verify-v1', [['p', cand.poolAddress]]);
-          const hitV = await cacheStore.match(new Request(vKey, { method: 'GET' }));
-          if (hitV && hitV.ok) {
-            try {
-              poolVerifyMap.set(cand.poolAddress, (await hitV.json()) as OnChainPoolVerification);
-              continue;
-            } catch {
-              // re-verify below
-            }
-          }
-        }
-        verifyUncached.push(cand.poolAddress);
-      }
-      if (verifyUncached.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
-        const batchVer = await batchVerifyPoolsOnChain(verifyUncached, countedFetch, 6_000);
-        if (batchVer) {
-          for (const [addr, info] of batchVer.entries()) {
-            poolVerifyMap.set(addr, info);
-            if (cacheStore) {
-              const vKey = buildCanonicalCacheKey(url.origin, '/api/edge/market/pool-verify-v1', [['p', addr]]);
-              const h = baseSecurityHeaders(false);
-              h.set('Content-Type', 'application/json; charset=utf-8');
-              h.set('Cache-Control', 'public, max-age=600, s-maxage=600');
-              await cacheStore.put(new Request(vKey, { method: 'GET' }), new Response(JSON.stringify(info), { status: 200, headers: h })).catch(() => {});
-            }
-          }
-        }
-      }
-
-      let onChainSwapBudgetLeft = 4;
+      // Seed shared USD quote marks (DeepBook *_USDC mids + DefiLlama canonical quotes for DEEP/WAL/CETUS/NS/SEND/IKA)
       let quoteUsdMapCache: Map<string, number> | null = null;
       const loadQuoteUsdMap = async (): Promise<Map<string, number>> => {
         if (quoteUsdMapCache) return quoteUsdMapCache;
         const map = new Map<string, number>();
         const dbMeta = await loadDeepBookFallbackMeta();
         for (const tok of VERIFIED_SUI_TOKENS) {
+          if (tok.isStable) map.set(normalizeCanonicalCoinType(tok.coinType), 1);
           const symPx = dbMeta.quoteUsdBySym.get(tok.symbol.toUpperCase());
           if (typeof symPx === 'number' && symPx > 0) {
             map.set(normalizeCanonicalCoinType(tok.coinType), symPx);
           }
         }
-        // Only fall back to DefiLlama for canonical quote coins if missing from DeepBook
-        const missingStables = VERIFIED_SUI_TOKENS.filter((t) => !map.has(normalizeCanonicalCoinType(t.coinType)));
-        if (missingStables.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
-          const keys = missingStables.slice(0, 10).map((t) => `sui:${t.coinType}`).join(',');
+        const missingQuotes = VERIFIED_SUI_TOKENS.filter((t) => !map.has(normalizeCanonicalCoinType(t.coinType)));
+        if (missingQuotes.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 1) {
+          const keys = missingQuotes.slice(0, 14).map((t) => `sui:${t.coinType}`).join(',');
           try {
             const lr = await countedFetch(`https://coins.llama.fi/prices/current/${keys}`, {
               headers: { Accept: 'application/json' },
@@ -2495,12 +2551,39 @@ export default {
               }
             }
           } catch {
-            // Keep DeepBook-derived marks only
+            // Keep DeepBook + canonical stable marks
           }
         }
         quoteUsdMapCache = map;
         return map;
       };
+
+      // SINGLE aliased Sui GraphQL batch (chunked <=10 pools/POST, <=3 subrequests for 25 pools!)
+      // Simultaneously verifies pool existence, detects wrapper/copycat pools, AND decodes recent swaps!
+      const poolVerifyMap = new Map<string, OnChainPoolVerification>();
+      const preDecodedSwapsMap = new Map<string, Awaited<ReturnType<typeof fetchOnChainPoolSwaps>>>();
+      const toBatchCandidates = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
+      if (toBatchCandidates.length > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 3) {
+        const quoteUsdMap = await loadQuoteUsdMap();
+        const batchOut = await batchFetchOnChainPoolSwaps(
+          toBatchCandidates.map((c) => ({
+            poolAddress: c.poolAddress,
+            rawCoinTypesHint: c.coinType ? [c.coinType] : undefined,
+          })),
+          {
+            quoteUsdByNorm: quoteUsdMap,
+            fetchFn: countedFetch,
+            limitPerPool: 15,
+            timeoutMs: 7_500,
+          },
+        );
+        for (const [addr, ver] of batchOut.verifyByPool.entries()) {
+          poolVerifyMap.set(addr, ver);
+        }
+        for (const [addr, sw] of batchOut.swapsByPool.entries()) {
+          preDecodedSwapsMap.set(addr, sw);
+        }
+      }
 
       const fetchAndResolveCandidate = async (cand: InflowCandidate): Promise<InflowSnap> => {
         const addr = cand.poolAddress;
@@ -2670,37 +2753,55 @@ export default {
           }
         }
 
-        // Tier 3b: Direct Sui Mainnet GraphQL On-Chain AMM Swap Parser (rescues AMM-only coins like
-        // LOFI, CETUS, MAGMA, MMT, HAEDAL, etc. even when GeckoTerminal returns HTTP 429!)
-        if (onChainSwapBudgetLeft > 0 && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 1) {
-          onChainSwapBudgetLeft -= 1;
-          try {
-            const quoteUsdMap = await loadQuoteUsdMap();
-            const onChainSwaps = await fetchOnChainPoolSwaps(addr, {
-              quoteUsdByNorm: quoteUsdMap,
+        // Tier 3b: Pre-decoded aliased Sui Mainnet GraphQL On-Chain AMM swaps
+        // (already fetched in <=3 subrequests for ALL 25 pools — zero chokepoint budget cap!)
+        const batchSwapHit = preDecodedSwapsMap.get(addr);
+        if (batchSwapHit && batchSwapHit.totalTradesSampled > 0) {
+          return {
+            poolAddress: addr,
+            matchedPoolAddress: addr,
+            buyVolumeUsd: batchSwapHit.buyVolumeUsd,
+            sellVolumeUsd: batchSwapHit.sellVolumeUsd,
+            netInflowUsd: batchSwapHit.netInflowUsd,
+            totalTradesSampled: batchSwapHit.totalTradesSampled,
+            fetchedAtMs: Date.now(),
+            asOfIso: batchSwapHit.asOfIso,
+            stale: false,
+            venueSource: 'sui_graphql_onchain',
+            status: 'OK',
+            ...(batchSwapHit.washSuspect ? { washSuspect: true, washReason: batchSwapHit.washReason } : {}),
+          };
+        }
+
+        // Tier 3c: If candidate pool is a dead wrapper / returned 0 swaps and coinType is known,
+        // rescue via DexScreener `/token-pairs/v1/sui/{coinType}` filtered by `poolIntegrityGuard`!
+        if (cand.coinType && subrequestsUsed < INFLOW_MAX_SUBREQUESTS - 2) {
+          const betterPool = await resolveTopPoolViaDexScreener(cand.coinType, countedFetch).catch(() => null);
+          if (betterPool && betterPool !== addr && SUI_ADDR_RE.test(betterPool)) {
+            const qUsdMap = await loadQuoteUsdMap();
+            const rescued = await fetchOnChainPoolSwaps(betterPool, {
+              quoteUsdByNorm: qUsdMap,
               fetchFn: countedFetch,
-              poolTypeHint: onChainVer?.typeRepr ?? null,
-              rawCoinTypesHint: onChainVer?.rawCoinTypes,
-              limit: 20,
-              timeoutMs: 6_500,
-            });
-            if (onChainSwaps && onChainSwaps.totalTradesSampled > 0) {
+              rawCoinTypesHint: [cand.coinType],
+              limit: 15,
+              timeoutMs: 6_000,
+            }).catch(() => null);
+            if (rescued && rescued.totalTradesSampled > 0) {
               return {
-                poolAddress: addr,
-                matchedPoolAddress: addr,
-                buyVolumeUsd: onChainSwaps.buyVolumeUsd,
-                sellVolumeUsd: onChainSwaps.sellVolumeUsd,
-                netInflowUsd: onChainSwaps.netInflowUsd,
-                totalTradesSampled: onChainSwaps.totalTradesSampled,
+                poolAddress: addr, // Keep origKey intact so UI row matches!
+                matchedPoolAddress: betterPool,
+                buyVolumeUsd: rescued.buyVolumeUsd,
+                sellVolumeUsd: rescued.sellVolumeUsd,
+                netInflowUsd: rescued.netInflowUsd,
+                totalTradesSampled: rescued.totalTradesSampled,
                 fetchedAtMs: Date.now(),
-                asOfIso: onChainSwaps.asOfIso,
+                asOfIso: rescued.asOfIso,
                 stale: false,
                 venueSource: 'sui_graphql_onchain',
                 status: 'OK',
+                ...(rescued.washSuspect ? { washSuspect: true, washReason: rescued.washReason } : {}),
               };
             }
-          } catch {
-            // Fall through cleanly to stale KV snapshot or honest status
           }
         }
 
@@ -2716,6 +2817,24 @@ export default {
             asOfIso,
             ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}),
             ...(lastHttpStatus ? { upstreamStatus: lastHttpStatus } : {}),
+          };
+        }
+
+        // If on-chain GraphQL verified the pool genuinely exists and returned 0 swaps -> honest QUIET (not Limit!)
+        if (onChainVer?.exists && batchSwapHit && batchSwapHit.totalTradesSampled === 0) {
+          const fetchedAtMs = Date.now();
+          return {
+            poolAddress: addr,
+            matchedPoolAddress: addr,
+            buyVolumeUsd: 0,
+            sellVolumeUsd: 0,
+            netInflowUsd: 0,
+            totalTradesSampled: 0,
+            fetchedAtMs,
+            asOfIso: batchSwapHit.asOfIso,
+            stale: false,
+            venueSource: 'sui_graphql_onchain',
+            status: 'QUIET_ZERO_TRADES',
           };
         }
 
@@ -2742,35 +2861,43 @@ export default {
         };
       };
 
-      // Pass 2: Process up to INFLOW_LIVE_WAVE_CAP (8) uncached candidates in waves of 2
-      // (strictly below Cloudflare's 50 subrequests/req cap and GeckoTerminal's 30/min burst limit).
+      // Pass 2: Process ALL up to INFLOW_LIVE_WAVE_CAP (25) candidates cleanly in parallel waves of 4
+      // (zero per-pool Cache API ops; packed into ONE Cache API entry below!)
       const toFetch = uncached.slice(0, INFLOW_LIVE_WAVE_CAP);
-      for (let i = 0; i < toFetch.length; i += 2) {
-        const chunk = toFetch.slice(i, i + 2);
+      for (let i = 0; i < toFetch.length; i += 4) {
+        const chunk = toFetch.slice(i, i + 4);
         await Promise.all(
           chunk.map(async (cand) => {
             const snap = await fetchAndResolveCandidate(cand);
             results[cand.poolAddress] = snap;
-            // CRITICAL: Never poison Cache API or packed KV with transient RATE_LIMITED / UPSTREAM_ERROR / stale results!
+            // CRITICAL: Never poison packed Cache API or KV with transient RATE_LIMITED / UPSTREAM_ERROR / stale results!
             if (snap.stale || snap.status === 'RATE_LIMITED' || snap.status === 'UPSTREAM_ERROR') return;
-            const ttl = snap.status === 'OK' ? 120 : 60;
             const packedKey = inflowCacheKeyFor(cand);
-            const cacheUrl = buildCanonicalCacheKey(url.origin, '/api/edge/market/inflow-item-v3', [
-              ['ct', cand.coinType ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin'],
-              ['pool', cand.poolAddress],
-            ]);
-            if (cacheStore) {
-              const h = baseSecurityHeaders(false);
-              h.set('Content-Type', 'application/json; charset=utf-8');
-              h.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}`);
-              await cacheStore.put(new Request(cacheUrl, { method: 'GET' }), new Response(JSON.stringify(snap), { status: 200, headers: h }));
-            }
+            packedInflowMem[packedKey] = snap;
+            cachePackDirty = true;
             if (snap.status === 'OK') {
-              packedInflowMem[packedKey] = snap;
               packedInflowDirty = true;
             }
           }),
         );
+      }
+
+      if (cacheStore && cachePackDirty) {
+        const prunedPack: Record<string, InflowSnap> = {};
+        const sortedPack = Object.entries(packedInflowMem)
+          .filter(([, v]) => v && v.status !== 'RATE_LIMITED' && v.status !== 'UPSTREAM_ERROR' && Date.now() - v.fetchedAtMs < INFLOW_STALE_MAX_AGE_MS)
+          .sort((a, b) => b[1].fetchedAtMs - a[1].fetchedAtMs)
+          .slice(0, INFLOW_MAX_PACKED_ENTRIES);
+        for (const [k, v] of sortedPack) prunedPack[k] = v;
+        packedInflowMem = prunedPack;
+        const h = baseSecurityHeaders(false);
+        h.set('Content-Type', 'application/json; charset=utf-8');
+        h.set('Cache-Control', 'public, max-age=90, s-maxage=90');
+        const packPut = cacheStore
+          .put(inflowPackReq, new Response(JSON.stringify(prunedPack), { status: 200, headers: h }))
+          .catch(() => {});
+        if (ctx) ctx.waitUntil(packPut);
+        else await packPut;
       }
 
       // Overflow candidates beyond wave cap: serve stale KV snapshot if present, else honest null for next client wave
@@ -2894,16 +3021,14 @@ export default {
           try {
             const resolved = await task;
             if (resolved.poolAddress) targetPool = resolved.poolAddress;
-            else if (resolved.status === 429) {
-              // DexScreener fallback pool resolution (300 req/min, 10x Gecko limit)
-              const dsPool = await resolveTopPoolViaDexScreener(coinType);
-              if (dsPool && SUI_ADDR_RE.test(dsPool)) targetPool = dsPool;
-            }
           } catch {
             recordBreakerFailure('geckoterminal', 0);
-            const dsPool = await resolveTopPoolViaDexScreener(coinType);
-            if (dsPool && SUI_ADDR_RE.test(dsPool)) targetPool = dsPool;
           }
+        }
+        // Decoupled from Gecko's circuit breaker: always rescue via DexScreener `/token-pairs` (`poolIntegrityGuard`-filtered)!
+        if (!targetPool) {
+          const dsPool = await resolveTopPoolViaDexScreener(coinType).catch(() => null);
+          if (dsPool && SUI_ADDR_RE.test(dsPool)) targetPool = dsPool;
         }
       }
       if (!targetPool || !SUI_ADDR_RE.test(targetPool)) {
@@ -2934,8 +3059,9 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
-        if (res.status === 429 || res.status === 404) {
-          // 4-tier failover: DefiLlama chart -> Gate.io exact-CA spot -> Sui GraphQL on-chain swap synthesis
+        if (!res.ok) {
+          // 4-tier failover on ANY non-OK (404, 429, 500, 502, 503 circuit-open):
+          // DefiLlama chart -> Gate.io exact-CA spot -> Sui GraphQL on-chain swap synthesis
           let coinTypeForBackup = COIN_TYPE_RE.test(coinType) ? coinType : '';
           let verPool: OnChainPoolVerification | undefined;
           if (!coinTypeForBackup) {
@@ -2995,29 +3121,24 @@ export default {
             }
           }
 
+          // Never `cs.put()` degraded RATE_LIMITED / UNINDEXED stubs into Edge Cache!
           if (res.status === 429) {
             const waitSec = parseRetryAfterSec(res);
-            const stub = edgeJsonResponse(
+            return edgeJsonResponse(
               { data: { attributes: { ohlcv_list: [] } }, rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
               200,
               originHeader,
-              'public, max-age=20, s-maxage=20',
+              'no-store',
               { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
             );
-            const cs = getCacheStore();
-            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-            return stub;
           }
-          const stub = edgeJsonResponse(
+          return edgeJsonResponse(
             { data: { attributes: { ohlcv_list: [] } }, unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
             200,
             originHeader,
-            'public, max-age=120, s-maxage=120',
+            'no-store',
             { 'X-Glacier-Unindexed': '1' },
           );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
         }
         return res;
       } catch (err) {
@@ -3041,12 +3162,15 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
-        if (res.status === 429 || res.status === 404) {
-          // Live on-chain backup: parse executed AMM swaps directly from Sui Mainnet GraphQL!
+        if (!res.ok) {
+          // Live on-chain backup on ANY non-OK (404, 429, 500, 502, 503 circuit-open):
           const quoteUsdMap = new Map<string, number>();
+          for (const tok of VERIFIED_SUI_TOKENS) {
+            if (tok.isStable) quoteUsdMap.set(normalizeCanonicalCoinType(tok.coinType), 1);
+          }
           try {
             const lr = await fetch(
-              `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',')}`,
+              `https://coins.llama.fi/prices/current/${VERIFIED_SUI_TOKENS.filter((t) => !t.isStable).map((t) => `sui:${t.coinType}`).join(',')}`,
               { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4_500), redirect: 'manual' },
             );
             if (lr.ok) {
@@ -3057,7 +3181,7 @@ export default {
               }
             }
           } catch {
-            // continue honestly
+            // continue honestly with canonical stable marks
           }
           const verMap = await batchVerifyPoolsOnChain([poolAddress]);
           const verPool = verMap?.get(poolAddress);
@@ -3078,29 +3202,24 @@ export default {
             if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
             return bkRes;
           }
+          // Never `cs.put()` degraded stubs into Edge Cache!
           if (res.status === 429) {
             const waitSec = parseRetryAfterSec(res);
-            const stub = edgeJsonResponse(
+            return edgeJsonResponse(
               { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
               200,
               originHeader,
-              'public, max-age=20, s-maxage=20',
+              'no-store',
               { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
             );
-            const cs = getCacheStore();
-            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-            return stub;
           }
-          const stub = edgeJsonResponse(
+          return edgeJsonResponse(
             { data: [], unindexed: true, status: 'UNINDEXED', source: 'gecko_unindexed' },
             200,
             originHeader,
-            'public, max-age=120, s-maxage=120',
+            'no-store',
             { 'X-Glacier-Unindexed': '1' },
           );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
         }
         return res;
       } catch (err) {
@@ -3132,50 +3251,121 @@ export default {
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
         );
-        // When GeckoTerminal returns 429 with zero stale cache, return HTTP 200 empty fallback
-        // so browsers never emit noisy 429 console errors and immediately use DexScreener/DeepBook backups!
-        if (res.status === 429 || res.status >= 500) {
-          // Server-side live backup: DexScreener boosts + verified Sui pairs (300 req/min)
-          const dsBackup = await buildScreenerBackupFromDexScreener(feed);
+        // On ANY non-OK (429, 5xx, 503 circuit-open): Tier-2 Native 5-DEX Directory -> Tier-3 DexScreener!
+        if (!res.ok) {
+          if (feed !== 'new_pools') {
+            const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+            const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, feed) : null;
+            if (nativeBk && nativeBk.data.length > 0) {
+              const bkRes = edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=60, s-maxage=60');
+              const cs = getCacheStore();
+              if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
+              return bkRes;
+            }
+          }
+          const dsBackup = await buildScreenerBackupFromDexScreener(feed).catch(() => null);
           if (dsBackup) {
-            const bkRes = edgeJsonResponse(
-              dsBackup,
-              200,
-              originHeader,
-              'public, max-age=45, s-maxage=45',
-            );
+            const bkRes = edgeJsonResponse(dsBackup, 200, originHeader, 'public, max-age=45, s-maxage=45');
             const cs = getCacheStore();
             if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
             return bkRes;
           }
+          // Last resort for new_pools if DexScreener also failed: native directory
+          if (feed === 'new_pools') {
+            const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+            const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, feed) : null;
+            if (nativeBk && nativeBk.data.length > 0) {
+              return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
+            }
+          }
           if (res.status === 429) {
             const waitSec = parseRetryAfterSec(res);
-            const stub = edgeJsonResponse(
+            return edgeJsonResponse(
               { data: [], included: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
               200,
               originHeader,
-              'public, max-age=20, s-maxage=20',
+              'no-store',
               { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
             );
-            const cs = getCacheStore();
-            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-            return stub;
           }
         }
         return res;
       } catch (err) {
+        const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+        const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, feed) : null;
+        if (nativeBk && nativeBk.data.length > 0) {
+          return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
+        }
         const dsBackup = await buildScreenerBackupFromDexScreener(feed).catch(() => null);
         if (dsBackup) {
-          const bkRes = edgeJsonResponse(
-            dsBackup,
-            200,
-            originHeader,
-            'public, max-age=45, s-maxage=45',
-          );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), bkRes.clone()).catch(() => {});
-          return bkRes;
+          return edgeJsonResponse(dsBackup, 200, originHeader, 'public, max-age=45, s-maxage=45');
         }
+        const mapped = edgeErrorCode(err);
+        return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
+      }
+    }
+
+    if (url.pathname === '/api/edge/market/amm-directory') {
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
+      const cs = getCacheStore();
+      if (cs) {
+        const hit = await cs.match(new Request(keyUrl, { method: 'GET' }));
+        if (hit) return withCorsHeaders(hit, originHeader);
+      }
+      const dir = await fetchNativeAmmDirectory().catch(() => null);
+      if (dir && dir.tokens.length > 0) {
+        const body = JSON.stringify({ ok: true, ...dir });
+        await recordPackedStaleSnapshot(keyUrl, body, dir.asOfIso, env, ctx);
+        const res = edgeJsonResponse(
+          { ok: true, ...dir },
+          200,
+          originHeader,
+          'public, max-age=120, s-maxage=120',
+          { 'X-Glacier-As-Of': dir.asOfIso },
+        );
+        if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), res.clone()).catch(() => {});
+        return res;
+      }
+      const stale = await readStaleUpstream(keyUrl, env);
+      if (stale) return buildStaleResponse(stale, originHeader);
+      return edgeJsonResponse({ error: 'amm_directory_unavailable' }, 502, originHeader);
+    }
+
+    if (url.pathname === '/api/edge/sui-graphql' && request.method === 'POST') {
+      const rawText = await request.text();
+      if (rawText.length > 12_288) {
+        return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
+      }
+      let parsedBody: { query?: unknown; variables?: unknown } = {};
+      try {
+        parsedBody = JSON.parse(rawText) as { query?: unknown; variables?: unknown };
+      } catch {
+        return edgeJsonResponse({ error: 'invalid_json' }, 400, originHeader);
+      }
+      const gqlQuery = typeof parsedBody.query === 'string' ? parsedBody.query.trim() : '';
+      if (!gqlQuery || gqlQuery.length > 10_000) {
+        return edgeJsonResponse({ error: 'invalid_query' }, 400, originHeader);
+      }
+      // Strict read-only guard: block mutations and subscriptions
+      if (/\b(mutation|subscription)\b/i.test(gqlQuery.replace(/#[^\n]*/g, '').replace(/"(?:\\.|[^"\\])*"/g, ''))) {
+        return edgeJsonResponse({ error: 'read_only_proxy' }, 403, originHeader);
+      }
+      const net = url.searchParams.get('network') === 'testnet' ? 'testnet' : 'mainnet';
+      const upstream = net === 'testnet' ? 'https://graphql.testnet.sui.io/graphql' : 'https://graphql.mainnet.sui.io/graphql';
+      const digestBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${net}:${rawText}`));
+      const qHash = Array.from(new Uint8Array(digestBuf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+      const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['h', qHash]]);
+      try {
+        return await cachedCoalescedUpstreamJson(
+          keyUrl,
+          upstream,
+          originHeader,
+          10,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: rawText },
+          env,
+          { ctx },
+        );
+      } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
       }
@@ -3187,7 +3377,7 @@ export default {
         return edgeJsonResponse({ error: 'invalid_pool_address' }, 400, originHeader);
       }
       if (!poolAddress) {
-        // Default: return cached top-volume pools list so clients coalesce trade fetches cleanly
+        // Default: return cached top-volume pools list; on !res.ok fall back to Native 5-DEX Directory / DexScreener!
         const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, [['mode', 'top_pools']]);
         try {
           const res = await cachedCoalescedUpstreamJson(
@@ -3197,15 +3387,33 @@ export default {
             90,
             { headers: { Accept: 'application/json;version=20230203' } },
             env,
+            { ctx },
           );
-          if (res.status === 429) {
-            const stub = edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'public, max-age=20, s-maxage=20', { 'X-Glacier-Rate-Limited': '1' });
-            const cs = getCacheStore();
-            if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-            return stub;
+          if (!res.ok) {
+            const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+            const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, 'top_volume') : null;
+            if (nativeBk && nativeBk.data.length > 0) {
+              const bkBody = JSON.stringify(nativeBk);
+              await recordPackedStaleSnapshot(keyUrl, bkBody, nativeBk.asOfIso, env, ctx);
+              return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=60, s-maxage=60');
+            }
+            const dsBk = await buildScreenerBackupFromDexScreener('top_volume').catch(() => null);
+            if (dsBk && dsBk.data.length > 0) {
+              return edgeJsonResponse(dsBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
+            }
+            const stale = await readStaleUpstream(keyUrl, env);
+            if (stale) return buildStaleResponse(stale, originHeader);
+            if (res.status === 429) {
+              return edgeJsonResponse({ data: [], rateLimited: true, source: 'gecko_rate_limited' }, 200, originHeader, 'no-store', { 'X-Glacier-Rate-Limited': '1' });
+            }
           }
           return res;
         } catch (err) {
+          const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+          const nativeBk = nativeDir ? buildScreenerFromNativeDirectory(nativeDir, 'top_volume') : null;
+          if (nativeBk && nativeBk.data.length > 0) {
+            return edgeJsonResponse(nativeBk, 200, originHeader, 'public, max-age=45, s-maxage=45');
+          }
           const mapped = edgeErrorCode(err);
           return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
         }
@@ -3221,19 +3429,28 @@ export default {
           90,
           { headers: { Accept: 'application/json;version=20230203' } },
           env,
+          { ctx },
         );
-        if (res.status === 429) {
-          const waitSec = parseRetryAfterSec(res);
-          const stub = edgeJsonResponse(
-            { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
-            200,
-            originHeader,
-            'public, max-age=20, s-maxage=20',
-            { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
-          );
-          const cs = getCacheStore();
-          if (cs) await cs.put(new Request(keyUrl, { method: 'GET' }), stub.clone()).catch(() => {});
-          return stub;
+        if (!res.ok) {
+          // On-chain GraphQL swap backup so gecko-inflow?poolAddress=... never returns dead empty on 429/5xx!
+          const quoteUsdMap = new Map<string, number>();
+          for (const tok of VERIFIED_SUI_TOKENS) {
+            if (tok.isStable) quoteUsdMap.set(normalizeCanonicalCoinType(tok.coinType), 1);
+          }
+          const sw = await fetchOnChainPoolSwaps(poolAddress, { quoteUsdByNorm: quoteUsdMap, limit: 20 }).catch(() => null);
+          if (sw && sw.swaps.length > 0) {
+            return edgeJsonResponse(normalizeSwapsToGeckoTrades(sw), 200, originHeader, 'public, max-age=30, s-maxage=30');
+          }
+          if (res.status === 429) {
+            const waitSec = parseRetryAfterSec(res);
+            return edgeJsonResponse(
+              { data: [], rateLimited: true, status: 'RATE_LIMITED', retryAfterSec: waitSec, source: 'gecko_rate_limited' },
+              200,
+              originHeader,
+              'no-store',
+              { 'X-Glacier-Rate-Limited': '1', 'Retry-After': String(waitSec) },
+            );
+          }
         }
         return res;
       } catch (err) {
@@ -3992,7 +4209,7 @@ export default {
     if (url.pathname === '/api/edge/intel/perps') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://aftermath.finance/api/perpetuals/all-markets',
           originHeader,
@@ -4003,7 +4220,92 @@ export default {
             body: JSON.stringify({ collateralCoinType: AFTERMATH_USDC_TYPE }),
           },
           env,
+          { ctx },
         );
+        if (res.ok) return res;
+        // Tier-2 Backup: Hyperliquid `metaAndAssetCtxs` (`SUI` perp, live HTTP 200 keyless)
+        try {
+          const hlRes = await fetch('https://api.hyperliquid.xyz/info', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
+            signal: AbortSignal.timeout(6_000),
+            redirect: 'manual',
+          });
+          if (hlRes.ok) {
+            const hlJson = (await hlRes.json()) as [
+              { universe?: Array<{ name?: string }> },
+              Array<{ funding?: string; openInterest?: string; markPx?: string; dayNtlVlm?: string }>,
+            ];
+            const idx = hlJson?.[0]?.universe?.findIndex((u) => u.name === 'SUI') ?? -1;
+            const ctxRow = idx >= 0 ? hlJson?.[1]?.[idx] : undefined;
+            if (ctxRow && Number(ctxRow.markPx) > 0) {
+              return edgeJsonResponse(
+                {
+                  source: 'hyperliquid_backup',
+                  markets: [
+                    {
+                      marketId: 'hyperliquid:SUI-PERP',
+                      symbol: 'SUI-USD',
+                      markPrice: Number(ctxRow.markPx),
+                      fundingRateHourly: Number(ctxRow.funding ?? 0),
+                      openInterestBase: Number(ctxRow.openInterest ?? 0),
+                      openInterestUsd: Number(ctxRow.openInterest ?? 0) * Number(ctxRow.markPx),
+                      volume24hUsd: Number(ctxRow.dayNtlVlm ?? 0),
+                    },
+                  ],
+                  asOfIso: new Date().toISOString(),
+                },
+                200,
+                originHeader,
+                'public, max-age=30, s-maxage=30',
+              );
+            }
+          }
+        } catch {
+          // Fall through to Gate.io backup
+        }
+        // Tier-3 Backup: Gate.io `SUI_USDT` perpetual futures contract
+        try {
+          const gtRes = await fetch('https://api.gateio.ws/api/v4/futures/usdt/contracts/SUI_USDT', {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(6_000),
+            redirect: 'manual',
+          });
+          if (gtRes.ok) {
+            const gt = (await gtRes.json()) as {
+              mark_price?: string;
+              funding_rate?: string;
+              position_size?: number;
+              quanto_multiplier?: string;
+            };
+            const mark = Number(gt.mark_price ?? 0);
+            const size = Number(gt.position_size ?? 0) * (Number(gt.quanto_multiplier ?? 1) || 1);
+            if (mark > 0) {
+              return edgeJsonResponse(
+                {
+                  source: 'gate_futures_backup',
+                  markets: [
+                    {
+                      marketId: 'gateio:SUI_USDT',
+                      symbol: 'SUI-USDT',
+                      markPrice: mark,
+                      fundingRate8h: Number(gt.funding_rate ?? 0),
+                      openInterestUsd: size * mark,
+                    },
+                  ],
+                  asOfIso: new Date().toISOString(),
+                },
+                200,
+                originHeader,
+                'public, max-age=30, s-maxage=30',
+              );
+            }
+          }
+        } catch {
+          // Return original Aftermath status if all backups fail
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -4035,6 +4337,7 @@ export default {
           120,
           { headers: { Accept: 'application/json' } },
           env,
+          { ctx },
         );
       } catch (err) {
         const mapped = edgeErrorCode(err);
@@ -4191,14 +4494,43 @@ export default {
     if (url.pathname === '/api/edge/intel/navi-pools') {
       const keyUrl = buildCanonicalCacheKey(url.origin, url.pathname, []);
       try {
-        return await cachedCoalescedUpstreamJson(
+        const res = await cachedCoalescedUpstreamJson(
           keyUrl,
           'https://open-api.naviprotocol.io/api/navi/pools?env=prod',
           originHeader,
           60,
           {},
           env,
+          { ctx },
         );
+        if (res.ok) return res;
+        // Tier-2 Backup: DefiLlama Sui lending yields (`navi-lending`)
+        try {
+          const llRes = await fetch('https://yields.llama.fi/pools', {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(7_000),
+            redirect: 'manual',
+          });
+          if (llRes.ok) {
+            const llJson = (await llRes.json()) as {
+              data?: Array<{ chain?: string; project?: string; symbol?: string; tvlUsd?: number; apyBase?: number; apyReward?: number; apy?: number }>;
+            };
+            const naviRows = (llJson.data ?? []).filter(
+              (p) => String(p.chain ?? '').toLowerCase() === 'sui' && String(p.project ?? '').toLowerCase().includes('navi'),
+            );
+            if (naviRows.length > 0) {
+              return edgeJsonResponse(
+                { source: 'defillama_backup', data: naviRows, asOfIso: new Date().toISOString() },
+                200,
+                originHeader,
+                'public, max-age=120, s-maxage=120',
+              );
+            }
+          }
+        } catch {
+          // Return original response if DefiLlama backup also fails
+        }
+        return res;
       } catch (err) {
         const mapped = edgeErrorCode(err);
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);
@@ -4445,6 +4777,8 @@ export default {
    */
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     if (!env.GLACIER_KV) return;
+
+    // Phase 1 (independent): DeepBook v3 OI / margin snapshot -> `glacier:oi:v1:all`
     try {
       const [poolsRes, statesRes] = await Promise.all([
         fetch('https://deepbook-indexer.mainnet.mystenlabs.com/get_pools', {
@@ -4456,115 +4790,121 @@ export default {
           redirect: 'manual',
         }),
       ]);
-      if (!poolsRes.ok || !statesRes.ok) return;
-      const pools = (await poolsRes.json()) as Array<{ pool_id?: string; pool_name?: string }>;
-      const states = (await statesRes.json()) as Array<{
-        deepbook_pool_id?: string;
-        base_debt?: string;
-        quote_debt?: string;
-        base_pyth_price?: number;
-        base_pyth_decimals?: number;
-        quote_pyth_price?: number;
-        quote_pyth_decimals?: number;
-      }>;
-      if (!Array.isArray(pools) || !Array.isArray(states)) return;
-      const nameById = new Map<string, string>();
-      for (const p of pools) {
-        if (p.pool_id && p.pool_name) nameById.set(p.pool_id, p.pool_name);
-      }
-      const agg = new Map<string, { longDebtUsd: number; shortDebtUsd: number; positionCount: number }>();
-      for (const s of states) {
-        const pair = s.deepbook_pool_id ? nameById.get(s.deepbook_pool_id) : undefined;
-        if (!pair) continue;
-        const rawBDec = s.base_pyth_decimals;
-        const rawQDec = s.quote_pyth_decimals;
-        const hasBDec = typeof rawBDec === 'number' && Number.isInteger(rawBDec) && rawBDec >= 0 && rawBDec <= 18;
-        const hasQDec = typeof rawQDec === 'number' && Number.isInteger(rawQDec) && rawQDec >= 0 && rawQDec <= 18;
-        const bPx = hasBDec ? Number(s.base_pyth_price ?? 0) / 10 ** rawBDec : 0;
-        const qPx = hasQDec ? Number(s.quote_pyth_price ?? 0) / 10 ** rawQDec : 0;
-        const qDebt = Number(s.quote_debt ?? 0) || 0;
-        const bDebt = Number(s.base_debt ?? 0) || 0;
-        const hasValidQuotePrice = Number.isFinite(qPx) && qPx > 0;
-        const hasValidBasePrice = Number.isFinite(bPx) && bPx > 0;
-        if ((qDebt > 0 && !hasValidQuotePrice) || (bDebt > 0 && !hasValidBasePrice)) {
-          continue;
-        }
-        const cur = agg.get(pair) ?? { longDebtUsd: 0, shortDebtUsd: 0, positionCount: 0 };
-        cur.positionCount += 1;
-        if (qDebt > 0 && hasValidQuotePrice) cur.longDebtUsd += qDebt * qPx;
-        if (bDebt > 0 && hasValidBasePrice) cur.shortDebtUsd += bDebt * bPx;
-        agg.set(pair, cur);
-      }
-      const tsIso = new Date().toISOString();
-      // Pack all DeepBook OI snapshots into ONE KV key (96 writes/day instead of 1,000+/day across pools)
-      // to stay comfortably below Cloudflare Workers Free Tier's 1,000 KV writes/day cap.
-      const existingRaw = await env.GLACIER_KV.get(OI_HISTORY_ALL_KV_KEY);
-      const packed: Record<string, unknown[]> = existingRaw
-        ? (JSON.parse(existingRaw) as Record<string, unknown[]>)
-        : {};
-      for (const [pair, val] of agg.entries()) {
-        const key = pair.toUpperCase();
-        const prev = Array.isArray(packed[key]) ? packed[key] : [];
-        packed[key] = [
-          ...prev,
-          {
-            tsIso,
-            longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
-            shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
-            positionCount: val.positionCount,
-          },
-        ].slice(-96);
-      }
-      await env.GLACIER_KV.put(OI_HISTORY_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 7 * 86_400 });
-
-      // Pre-warm Net Flow for top Sui pools via DexScreener + Sui GraphQL on-chain swaps
-      // (reuses existing packed `glacier:inflow:v1:all` KV key -> +0 extra KV keys!).
-      try {
-        const topBk = await buildScreenerBackupFromDexScreener('top_volume');
-        const topItems = (topBk?.data ?? []).slice(0, 8) as Array<{
-          attributes?: { address?: string };
-          relationships?: { base_token?: { data?: { id?: string } } };
+      if (poolsRes.ok && statesRes.ok) {
+        const pools = (await poolsRes.json()) as Array<{ pool_id?: string; pool_name?: string }>;
+        const states = (await statesRes.json()) as Array<{
+          deepbook_pool_id?: string;
+          base_debt?: string;
+          quote_debt?: string;
+          base_pyth_price?: number;
+          base_pyth_decimals?: number;
+          quote_pyth_price?: number;
+          quote_pyth_decimals?: number;
         }>;
-        const stableKeys = VERIFIED_SUI_TOKENS.filter((t) => t.isStable || t.symbol === 'SUI').map((t) => `sui:${t.coinType}`).join(',');
-        const pxRes = await fetch(`https://coins.llama.fi/prices/current/${stableKeys}`, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(5_000),
-          redirect: 'manual',
-        }).catch(() => null);
-        const qMap = new Map<string, number>();
-        if (pxRes?.ok) {
-          const pj = (await pxRes.json()) as { coins?: Record<string, { price?: number }> };
-          for (const [k, v] of Object.entries(pj.coins ?? {})) {
-            const px = Number(v?.price ?? 0);
-            if (px > 0) qMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+        if (Array.isArray(pools) && Array.isArray(states)) {
+          const nameById = new Map<string, string>();
+          for (const p of pools) {
+            if (p.pool_id && p.pool_name) nameById.set(p.pool_id, p.pool_name);
           }
+          const agg = new Map<string, { longDebtUsd: number; shortDebtUsd: number; positionCount: number }>();
+          for (const s of states) {
+            const pair = s.deepbook_pool_id ? nameById.get(s.deepbook_pool_id) : undefined;
+            if (!pair) continue;
+            const rawBDec = s.base_pyth_decimals;
+            const rawQDec = s.quote_pyth_decimals;
+            const hasBDec = typeof rawBDec === 'number' && Number.isInteger(rawBDec) && rawBDec >= 0 && rawBDec <= 18;
+            const hasQDec = typeof rawQDec === 'number' && Number.isInteger(rawQDec) && rawQDec >= 0 && rawQDec <= 18;
+            const bPx = hasBDec ? Number(s.base_pyth_price ?? 0) / 10 ** rawBDec : 0;
+            const qPx = hasQDec ? Number(s.quote_pyth_price ?? 0) / 10 ** rawQDec : 0;
+            const qDebt = Number(s.quote_debt ?? 0) || 0;
+            const bDebt = Number(s.base_debt ?? 0) || 0;
+            const hasValidQuotePrice = Number.isFinite(qPx) && qPx > 0;
+            const hasValidBasePrice = Number.isFinite(bPx) && bPx > 0;
+            if ((qDebt > 0 && !hasValidQuotePrice) || (bDebt > 0 && !hasValidBasePrice)) {
+              continue;
+            }
+            const cur = agg.get(pair) ?? { longDebtUsd: 0, shortDebtUsd: 0, positionCount: 0 };
+            cur.positionCount += 1;
+            if (qDebt > 0 && hasValidQuotePrice) cur.longDebtUsd += qDebt * qPx;
+            if (bDebt > 0 && hasValidBasePrice) cur.shortDebtUsd += bDebt * bPx;
+            agg.set(pair, cur);
+          }
+          const tsIso = new Date().toISOString();
+          const existingRaw = await env.GLACIER_KV.get(OI_HISTORY_ALL_KV_KEY);
+          const packed: Record<string, unknown[]> = existingRaw
+            ? (JSON.parse(existingRaw) as Record<string, unknown[]>)
+            : {};
+          for (const [pair, val] of agg.entries()) {
+            const key = pair.toUpperCase();
+            const prev = Array.isArray(packed[key]) ? packed[key] : [];
+            packed[key] = [
+              ...prev,
+              {
+                tsIso,
+                longDebtUsd: Number(val.longDebtUsd.toFixed(2)),
+                shortDebtUsd: Number(val.shortDebtUsd.toFixed(2)),
+                positionCount: val.positionCount,
+              },
+            ].slice(-96);
+          }
+          await env.GLACIER_KV.put(OI_HISTORY_ALL_KV_KEY, JSON.stringify(packed), { expirationTtl: 7 * 86_400 });
         }
+      }
+    } catch {
+      // Independent phase: never abort Phase 2 Net Flow pre-warm if DeepBook blips!
+    }
+
+    // Phase 2 (independent): Pre-warm Net Flow via Native 5-DEX Directory + aliased Sui GraphQL swap batch
+    try {
+      const nativeDir = await fetchNativeAmmDirectory().catch(() => null);
+      const topCandidates =
+        nativeDir && nativeDir.tokens.length > 0
+          ? nativeDir.tokens.slice(0, 12).map((t) => ({ poolAddress: t.topPoolAddress, coinType: t.coinType }))
+          : (((await buildScreenerBackupFromDexScreener('top_volume'))?.data ?? []).slice(0, 10) as Array<{
+              attributes?: { address?: string };
+              relationships?: { base_token?: { data?: { id?: string } } };
+            }>)
+              .map((row) => ({
+                poolAddress: row.attributes?.address?.toLowerCase() ?? '',
+                coinType: row.relationships?.base_token?.data?.id?.replace(/^sui-network_/, '') ?? '',
+              }))
+              .filter((c) => SUI_ADDR_RE.test(c.poolAddress));
+
+      const qMap = new Map<string, number>();
+      for (const t of VERIFIED_SUI_TOKENS) {
+        if (t.isStable) qMap.set(normalizeCanonicalCoinType(t.coinType), 1);
+      }
+      const nonStableKeys = VERIFIED_SUI_TOKENS.filter((t) => !t.isStable).map((t) => `sui:${t.coinType}`).join(',');
+      const pxRes = await fetch(`https://coins.llama.fi/prices/current/${nonStableKeys}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(5_000),
+        redirect: 'manual',
+      }).catch(() => null);
+      if (pxRes?.ok) {
+        const pj = (await pxRes.json()) as { coins?: Record<string, { price?: number }> };
+        for (const [k, v] of Object.entries(pj.coins ?? {})) {
+          const px = Number(v?.price ?? 0);
+          if (px > 0) qMap.set(normalizeCanonicalCoinType(k.replace(/^sui:/i, '')), px);
+        }
+      }
+
+      if (topCandidates.length > 0) {
+        const batchOut = await batchFetchOnChainPoolSwaps(
+          topCandidates.map((c) => ({ poolAddress: c.poolAddress, rawCoinTypesHint: c.coinType ? [c.coinType] : undefined })),
+          { quoteUsdByNorm: qMap, limitPerPool: 15, timeoutMs: 6_500 },
+        );
         const existingInflowRaw = await env.GLACIER_KV.get(INFLOW_ALL_KV_KEY);
         const packedInflow: Record<string, PackedInflowEntry> = existingInflowRaw
           ? (JSON.parse(existingInflowRaw) as Record<string, PackedInflowEntry>)
           : {};
-        const topAddrs = topItems
-          .map((row) => row.attributes?.address?.toLowerCase() ?? '')
-          .filter((a) => SUI_ADDR_RE.test(a));
-        const topVerMap = topAddrs.length > 0 ? await batchVerifyPoolsOnChain(topAddrs) : null;
         let warmed = 0;
-        for (const row of topItems) {
-          const pAddr = row.attributes?.address?.toLowerCase();
-          const rawBase = row.relationships?.base_token?.data?.id?.replace(/^sui-network_/, '') ?? '';
-          if (!pAddr || !SUI_ADDR_RE.test(pAddr)) continue;
-          const verPool = topVerMap?.get(pAddr);
-          const sw = await fetchOnChainPoolSwaps(pAddr, {
-            quoteUsdByNorm: qMap,
-            poolTypeHint: verPool?.typeRepr ?? null,
-            rawCoinTypesHint: verPool?.rawCoinTypes,
-            limit: 15,
-            timeoutMs: 5_000,
-          });
+        for (const cand of topCandidates) {
+          const sw = batchOut.swapsByPool.get(cand.poolAddress);
           if (sw && sw.totalTradesSampled > 0) {
-            const ctNorm = COIN_TYPE_RE.test(rawBase) ? normalizeCanonicalCoinType(rawBase) : 'nocoin';
-            packedInflow[`${pAddr}:${ctNorm}`] = {
-              poolAddress: pAddr,
-              matchedPoolAddress: pAddr,
+            const ctNorm = COIN_TYPE_RE.test(cand.coinType) ? normalizeCanonicalCoinType(cand.coinType) : 'nocoin';
+            packedInflow[`${cand.poolAddress}:${ctNorm}`] = {
+              poolAddress: cand.poolAddress,
+              matchedPoolAddress: cand.poolAddress,
               buyVolumeUsd: sw.buyVolumeUsd,
               sellVolumeUsd: sw.sellVolumeUsd,
               netInflowUsd: sw.netInflowUsd,
@@ -4574,6 +4914,7 @@ export default {
               stale: false,
               venueSource: 'sui_graphql_onchain',
               status: 'OK',
+              ...(sw.washSuspect ? { washSuspect: true, washReason: sw.washReason } : {}),
             };
             warmed += 1;
           }
@@ -4587,11 +4928,9 @@ export default {
           for (const [k, v] of prunedEntries) pruned[k] = v;
           await env.GLACIER_KV.put(INFLOW_ALL_KV_KEY, JSON.stringify(pruned), { expirationTtl: 86_400 });
         }
-      } catch {
-        // Non-fatal Cron pre-warm error
       }
     } catch {
-      // Non-fatal scheduled snapshot failure — next Cron tick retries cleanly.
+      // Non-fatal Cron pre-warm error
     }
   },
 };

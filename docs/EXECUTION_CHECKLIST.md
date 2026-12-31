@@ -57,7 +57,7 @@
 ## Phase 5 — Move Consolidation (`move/glacier_guard`), Formal Specs & Multisig Runbook
 - [x] `P5.1` Lean auditable `move/glacier_guard` (`353` lines, `AdminCap`, `VaultOwnerCap`, `version: u64`, `migrate_registry()`, `Table`, checked `u128` math, events; untracked stray `.coverage_map.mvcov` & added `*.mvcov` to `.gitignore`)
 - [x] `P5.2` Moved 9 non-Mainnet hackathon extras into `move/experimental/` (preserved with `README.md`)
-- [x] `P5.3` Formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `67/67` tests passing at **`94.01%` coverage** (clears `>= 90%` runbook gate; `sui-prover` / `sui-fuzzer` & external audit still required before Mainnet publish)
+- [x] `P5.3` Formal invariant spec guide (`PROVER_AND_FUZZER_GUIDE.md`) + `74/74` `move/glacier_guard` tests passing (`DEFERRED_AUDIT_MULTISIG`; external audit + 2-of-3 multisig still required before Mainnet publish)
 - [x] `P5.4` `move/scripts/mainnet_multisig_publish.sh` & `docs/MAINNET_MULTISIG_RUNBOOK.md` (2-of-3 hardware multisig `UpgradeCap` + optional `GLACIER_KV` / 15m Cron setup)
 
 ## Phase 6 — Mainnet Proof Registry, Public Wallet/Agent SDK & Privacy-Safe Metrics

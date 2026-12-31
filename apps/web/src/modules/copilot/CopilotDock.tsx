@@ -88,6 +88,39 @@ function saveTranscript(entries: TranscriptEntry[]) {
   }
 }
 
+function formatAgoShort(tsMs: number): string {
+  const diffMin = Math.max(1, Math.round((Date.now() - tsMs) / 60_000));
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 48) return `${diffHr}h ago`;
+  return `${Math.round(diffHr / 24)}d ago`;
+}
+
+function statusToUnifiedVerdict(card: BotCard): 'SAFE' | 'CAUTION' | 'AVOID' | null {
+  if (card.kind !== 'coin_verdict') return null;
+  if (card.status === 'verified') return 'SAFE';
+  if (card.status === 'caution') return 'CAUTION';
+  return 'AVOID';
+}
+
+function findRiskDeltaNote(entries: readonly TranscriptEntry[], idx: number): string | null {
+  const cur = entries[idx];
+  if (!cur) return null;
+  const curV = statusToUnifiedVerdict(cur.card);
+  if (!curV) return null;
+  const qNorm = cur.query.trim().toLowerCase();
+  if (!qNorm) return null;
+  for (let i = idx - 1; i >= 0; i--) {
+    const prev = entries[i]!;
+    const prevV = statusToUnifiedVerdict(prev.card);
+    if (prevV && prev.query.trim().toLowerCase() === qNorm) {
+      if (prevV === curV) return `Last checked ${formatAgoShort(prev.timestampMs)}: unchanged (${curV})`;
+      return `Last checked ${formatAgoShort(prev.timestampMs)}: ${prevV} → ${curV}`;
+    }
+  }
+  return null;
+}
+
 const QUICK_STARTERS: ReadonlyArray<{ readonly label: string; readonly prompt: string }> = [
   { label: 'Is BLUB safe to buy?', prompt: 'Is BLUB safe to buy?' },
   { label: '/check LOFI', prompt: '/check LOFI' },
@@ -692,7 +725,9 @@ export const CopilotDock: React.FC = () => {
           </div>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-            {entries.map((entry) => (
+            {entries.map((entry, idx) => {
+              const deltaNote = findRiskDeltaNote(entries, idx);
+              return (
               <section key={entry.id} className="space-y-2 px-3 py-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="tabular-mono truncate text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -714,6 +749,11 @@ export const CopilotDock: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                {deltaNote && (
+                  <p className="tabular-mono text-[10px]" style={{ color: deltaNote.includes('→') ? 'var(--warn)' : 'var(--text-muted)' }}>
+                    Δ {deltaNote}
+                  </p>
+                )}
 
                 {entry.steps.length > 0 && (
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
@@ -781,7 +821,8 @@ export const CopilotDock: React.FC = () => {
                   </div>
                 )}
               </section>
-            ))}
+              );
+            })}
 
             {running && (
               <section className="space-y-1.5 px-3 py-3" aria-live="polite" aria-busy="true">

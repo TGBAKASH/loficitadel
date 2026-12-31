@@ -16,8 +16,10 @@ import {
   buildOfficialDexSwapUrl,
   fetchDeepBookMarketSummariesLive,
   fetchDeepBookRecentTradesLive,
+  formatCleanVenueName,
   formatTokenPriceUsd,
   formatUsdCompact,
+  isPoolEligibleForQuoteSideTvl,
   isPureStablePool,
   type DeepBookPoolSummary,
   type DeduplicatedDexTokenMatch,
@@ -142,8 +144,9 @@ type InflowStatusExtended =
   | 'RATE_LIMITED'
   | 'UPSTREAM_ERROR';
 
-type ScreenerInflowEntry = Omit<PoolTradesInflowSnapshot, 'status'> & {
+type ScreenerInflowEntry = Omit<PoolTradesInflowSnapshot, 'status' | 'venueSource'> & {
   status?: InflowStatusExtended;
+  venueSource?: 'gecko_primary' | 'deepbook_v3' | 'gecko_fallback_pool' | 'sui_graphql_onchain' | 'sui_graphql_verify';
   stale?: boolean;
   asOfIso?: string;
   error?: string;
@@ -662,7 +665,7 @@ const SanctuaryOverviewInner: React.FC<{
     setDistrict('deepbook');
   };
 
-  const navigateDistrict = (id: 'squad' | 'vault' | 'deepbook' | 'walrus' | 'wellspring' | 'sdk' | 'ops') => {
+  const navigateDistrict = (id: 'squad' | 'vault' | 'deepbook' | 'walrus' | 'wellspring' | 'sdk' | 'ops' | 'info') => {
     acousticDirector.playTabSlide();
     pushAppRoute({ district: id });
     setDistrict(id);
@@ -723,7 +726,7 @@ const SanctuaryOverviewInner: React.FC<{
         }
         const batch = missingItems.slice(offset, offset + BATCH_SIZE);
         const resolvedInBatch = new Set<string>();
-        let sawRateLimit = false;
+        const rateLimitedInBatch = new Set<string>();
 
         let batchMap: Map<string, PoolTradesInflowSnapshot>;
         try {
@@ -735,7 +738,8 @@ const SanctuaryOverviewInner: React.FC<{
               const snap = rawSnap as ScreenerInflowEntry;
               const key = snap.poolAddress.toLowerCase();
               if (snap.rateLimited || snap.status === 'RATE_LIMITED') {
-                sawRateLimit = true;
+                // Track rate-limit strictly per pool (NO batch-wide contagion onto siblings!)
+                rateLimitedInBatch.add(key);
                 settledInEffect.add(key);
                 setInflowRateLimited(true);
                 setInflowFetchState((prev) => {
@@ -773,7 +777,7 @@ const SanctuaryOverviewInner: React.FC<{
           const hit = batchMap.get(item.poolAddress) as ScreenerInflowEntry | undefined;
           if (hit) {
             if (hit.rateLimited || hit.status === 'RATE_LIMITED') {
-              sawRateLimit = true;
+              rateLimitedInBatch.add(item.poolAddress);
               settledInEffect.add(item.poolAddress);
             } else if (!resolvedInBatch.has(item.poolAddress)) {
               resolvedInBatch.add(item.poolAddress);
@@ -792,13 +796,13 @@ const SanctuaryOverviewInner: React.FC<{
           }
         }
 
-        if (sawRateLimit) setInflowRateLimited(true);
+        if (rateLimitedInBatch.size > 0) setInflowRateLimited(true);
         if (unresolved.length > 0 || resolvedInBatch.size > 0) {
           setInflowFetchState((prev) => {
             const next = new Map(prev);
             for (const key of resolvedInBatch) next.delete(key);
             for (const key of unresolved) {
-              next.set(key, sawRateLimit ? 'rate_limited' : 'unavailable');
+              next.set(key, rateLimitedInBatch.has(key) ? 'rate_limited' : 'unavailable');
             }
             return next;
           });
@@ -970,11 +974,32 @@ const SanctuaryOverviewInner: React.FC<{
     return (filtered.length > 0 ? filtered : clean).slice(0, 5);
   }, [geckoTrending, curatedRows, trendingMode]);
 
-  // 100% real executed USD (buyVolume - sellVolume), pure stable-to-stable pools excluded!
-  const discoveryInflow = React.useMemo(
-    () => realInflow.filter((r) => !isPureStablePool(r.pairLabel)).slice(0, 5),
-    [realInflow],
-  );
+  // Researched Net Flow UX (Nansen/Birdeye convention):
+  //   - Deduplicate per canonical pair label (zero double `SUI/USDC` across DeepBook & Cetus!)
+  //   - Exclude pure stable-to-stable and wrapper/zombie pools
+  //   - Sort descending by signed `netInflowUsd` so strongest inflows sit at top and outflows show clearly with `↘ -$X`
+  const discoveryInflow = React.useMemo(() => {
+    const byCanonicalPair = new Map<string, RealPoolInflowRow>();
+    for (const r of realInflow) {
+      if (isPureStablePool(r.pairLabel)) continue;
+      if (!isPoolEligibleForQuoteSideTvl({
+        poolAddress: r.poolAddress,
+        dexId: r.dexId,
+        baseCoinType: r.coinType,
+        baseSymbol: r.symbol,
+        liquidityUsd: Math.max(10_000, r.volume24hUsd),
+        volume24hUsd: r.volume24hUsd,
+      })) continue;
+      const canonicalPair = r.pairLabel.replace(/\s+\d+(\.\d+)?%$/, '').replace(/\s+/g, '').toUpperCase();
+      const prev = byCanonicalPair.get(canonicalPair);
+      if (!prev || r.totalTradesSampled > prev.totalTradesSampled || r.volume24hUsd > prev.volume24hUsd) {
+        byCanonicalPair.set(canonicalPair, r);
+      }
+    }
+    return Array.from(byCanonicalPair.values())
+      .sort((a, b) => b.netInflowUsd - a.netInflowUsd)
+      .slice(0, 5);
+  }, [realInflow]);
   const discoveryNew = React.useMemo(() => realNewLaunches.slice(0, 5), [realNewLaunches]);
   const discoveryPools = React.useMemo(() => {
     const quotePriceUsd = (sym: string): number => {
@@ -1072,17 +1097,39 @@ const SanctuaryOverviewInner: React.FC<{
                   Audit
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                <span>Try:</span>
-                <button type="button" onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
-                  <TokenAvatar symbol="LOFI" coinType={LOFI_COIN_TYPE} size={15} /> $LOFI
+              {/* Wave F.1: Compact 3-Step No-Wallet Judge Ribbon (zero clutter, real Mainnet proofs!) */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-semibold uppercase tracking-[0.06em]" style={{ color: 'var(--text-secondary)' }}>
+                  No wallet? Try:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => inspectTarget(LOFI_COIN_TYPE, 'mainnet')}
+                  className="inline-flex items-center gap-1 font-medium hover:underline"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <TokenAvatar symbol="LOFI" coinType={LOFI_COIN_TYPE} size={14} /> 1. Check $LOFI
                 </button>
-                <button type="button" onClick={() => inspectTarget('BLUB', 'mainnet')} className="inline-flex items-center gap-1.5 font-medium hover:underline" style={{ color: 'var(--text-primary)' }}>
-                  <TokenAvatar symbol="BLUB" size={15} /> BLUB
-                </button>
-                <button type="button" onClick={() => inspectTarget('https://cetus.zone.claim-airdrop.xyz', 'mainnet')} className="font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
-                  Phish URL
-                </button>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://suiscan.xyz/mainnet/tx/BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium hover:underline"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  2. 0%-Fee Rent Proof <ArrowUpRight className="h-3 w-3" />
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://suiscan.xyz/mainnet/tx/7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium hover:underline"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  3. 99.78% Swap Proof <ArrowUpRight className="h-3 w-3" />
+                </a>
               </div>
             </form>
 
@@ -1190,7 +1237,7 @@ const SanctuaryOverviewInner: React.FC<{
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                       {discoveryTrending.length === 0 ? (
                         <p className="py-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                          {loading ? 'Loading live trending pools…' : 'Live market feed unavailable — retrying shortly.'}
+                          {loading ? 'Loading live trending pools…' : 'Live market feed paused — click Refresh to reload.'}
                         </p>
                       ) : (
                         <>
@@ -1230,11 +1277,16 @@ const SanctuaryOverviewInner: React.FC<{
                   <SpotlightCard className="self-start space-y-3 py-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b pb-2.5" style={{ borderColor: 'var(--line)' }}>
                       <h2 className="font-editorial text-[24px] leading-none" style={{ color: 'var(--text-primary)' }}>
-                        Top Net Inflow
+                        Net Flow (24h)
                       </h2>
-                      <span className="eyebrow-label" title="Actual completed buy volume minus sell volume — positive means net buying, negative means net selling">
-                        Real Buys − Sells
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigateDistrict('info')}
+                        className="eyebrow-label hover:underline"
+                        title="Executed buy USD minus sell USD. Positive (↗ +$) = net inflow / buying. Negative (↘ -$) = net outflow / selling."
+                      >
+                        Buys − Sells ?
+                      </button>
                     </div>
                     <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
                       {discoveryInflow.length === 0 ? (
@@ -1242,17 +1294,19 @@ const SanctuaryOverviewInner: React.FC<{
                           {inflowLoading
                             ? 'Summing live executed buys − sells…'
                             : inflowRateLimited
-                              ? 'Rate-limited by GeckoTerminal — retrying shortly.'
+                              ? 'Upstream trade feed throttled — click Retry flow below or refresh.'
                               : 'No non-stable trade tape available right now.'}
                         </p>
                       ) : (
-                        discoveryInflow.map((r, i) => (
+                        discoveryInflow.map((r, i) => {
+                          const isInflow = r.netInflowUsd >= 0;
+                          return (
                           <button
                             key={r.poolAddress}
                             type="button"
                             onClick={() => inspectTarget(r.coinType, 'mainnet')}
                             onMouseEnter={() => acousticDirector.playHoverTick()}
-                            title={`${r.pairLabel} · Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)} (${r.totalTradesSampled} trades)${r.stale ? ` · Cached ${formatCacheTimestamp(r.asOfIso)}` : ''}`}
+                            title={`${r.pairLabel} · ${isInflow ? 'Net Inflow' : 'Net Outflow'} (Buys ${formatUsdCompact(r.buyVolumeUsd)} − Sells ${formatUsdCompact(r.sellVolumeUsd)}, ${r.totalTradesSampled} trades)${r.stale ? ` · Cached ${formatCacheTimestamp(r.asOfIso)}` : ''}`}
                             className="row-accent flex w-full items-center justify-between gap-2 px-1 py-2.5 text-left"
                           >
                             <span className="flex min-w-0 items-center gap-2.5">
@@ -1261,15 +1315,17 @@ const SanctuaryOverviewInner: React.FC<{
                               <span className="min-w-0">
                                 <span className="block truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{r.pairLabel.replace(/\s+\d+(\.\d+)?%$/, '')}</span>
                                 <span className="block truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                  {r.dexId.replace(/-sui$/i, '')} · {r.totalTradesSampled} trades{r.stale ? ' · Stale' : ''}
+                                  {formatCleanVenueName(r.dexId)} · {r.totalTradesSampled} trades · {isInflow ? 'Inflow' : 'Outflow'}{r.stale ? ' · Stale' : ''}
                                 </span>
                               </span>
                             </span>
-                            <span className="text-[12px] font-semibold tabular-nums" style={{ color: r.netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
+                            <span className="inline-flex items-center gap-0.5 text-[12px] font-semibold tabular-nums" style={{ color: isInflow ? 'var(--ok)' : 'var(--danger)' }}>
+                              <span aria-hidden="true">{isInflow ? '↗' : '↘'}</span>
                               {formatSignedUsd(r.netInflowUsd)}
                             </span>
                           </button>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </SpotlightCard>
@@ -1661,8 +1717,8 @@ const SanctuaryOverviewInner: React.FC<{
                                   </span>
                                 )}
                                 {row.dexId && (
-                                  <span className="hidden text-[10.5px] capitalize @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
-                                    · {row.dexId.replace(/-sui$/i, '')}
+                                  <span className="hidden text-[10.5px] @min-[680px]:inline" style={{ color: 'var(--text-muted)' }}>
+                                    · {formatCleanVenueName(row.dexId)}
                                   </span>
                                 )}
                               </div>
@@ -1696,7 +1752,7 @@ const SanctuaryOverviewInner: React.FC<{
                           {hasNumericInflow && matchedInflow && netInflowUsd !== null ? (
                             <div
                               className="mx-auto w-[104px] space-y-1"
-                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})${matchedInflow.stale ? ` · Cached snapshot from ${formatCacheTimestamp(matchedInflow.asOfIso, matchedInflow.fetchedAtMs)}` : ''}`}
+                              title={`Buys ${formatUsdCompact(matchedInflow.buyVolumeUsd)} · Sells ${formatUsdCompact(matchedInflow.sellVolumeUsd)} (${matchedInflow.totalTradesSampled} trades · ${matchedInflow.venueSource === 'deepbook_v3' ? 'DeepBook v3' : matchedInflow.venueSource === 'sui_graphql_onchain' ? 'Sui GraphQL (On-Chain)' : matchedInflow.venueSource === 'gecko_fallback_pool' ? 'Top indexed pool' : 'GeckoTerminal'})${matchedInflow.stale ? ` · Cached snapshot from ${formatCacheTimestamp(matchedInflow.asOfIso, matchedInflow.fetchedAtMs)}` : ''}`}
                             >
                               <div className="flex items-center justify-center gap-1 text-[11px] font-semibold tabular-nums" style={{ color: netInflowUsd >= 0 ? 'var(--hearth-amber)' : 'var(--danger)' }}>
                                 <span>{formatSignedUsd(netInflowUsd)}</span>
@@ -1726,7 +1782,7 @@ const SanctuaryOverviewInner: React.FC<{
                             <span
                               className="block text-center text-[10.5px]"
                               style={{ color: 'var(--warn)' }}
-                              title="Rate-limited by upstream API — retrying shortly"
+                              title="Upstream trade feed throttled — click Retry flow or refresh manually"
                             >
                               Limit
                             </span>
@@ -2009,6 +2065,9 @@ const SanctuaryOverviewInner: React.FC<{
               </button>
               <button type="button" onClick={() => navigateDistrict('ops')} className="hover:text-white hover:underline">
                 Status
+              </button>
+              <button type="button" onClick={() => navigateDistrict('info')} className="hover:text-white hover:underline">
+                Glossary
               </button>
             </div>
           </footer>

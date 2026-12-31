@@ -606,13 +606,14 @@ export function runLocalSquadMission(params: {
     });
     const blobSeed = sha256Hex(`${missionId}:${params.preset}:${exp.score}:${targetAddr}`);
     const walrusBlobId = `pqc_${blobSeed.slice(0, 28)}`;
-    verdict = isRedTeam ? 'AVOID' : exp.priority === 'IMMEDIATE' ? 'CAUTION' : 'READY';
-    vetoed = isRedTeam;
-    vetoReason = isRedTeam ? 'Red-team exploit path confirmed (DenyCap + exposed key).' : undefined;
+    // Never fabricate a hard AVOID verdict on clean coins in offline mode — mark SIMULATED_RED_TEAM honestly!
+    verdict = isRedTeam ? 'CAUTION' : exp.priority === 'IMMEDIATE' ? 'CAUTION' : 'READY';
+    vetoed = false;
+    vetoReason = undefined;
     summarySimple = isRedTeam
-      ? 'AVOID — SENTINEL broke the target during red-team simulation.'
+      ? 'SIMULATED_RED_TEAM (Offline Preview): Adversarial scenarios replayed locally. Connect to live Mainnet GraphQL for the real token verdict — never assume AVOID without live contract evidence.'
       : `Quantum Audit complete (${exp.score}/100). Rotate to Hybrid Ed25519 + ML-DSA-65 with zero address change.`;
-    summaryPro = `verdict=${verdict} score=${exp.score} fips=203/204/205`;
+    summaryPro = `preset=${params.preset} origin=${isRedTeam ? 'SIMULATED_RED_TEAM' : 'LOCAL_SANDBOX'} verdict=${verdict} score=${exp.score} fips=203/204/205`;
     push({
       from: 'glacier',
       to: 'user',
@@ -1025,26 +1026,32 @@ export async function runLiveSquadMission(params: {
     xmlWrapped: true,
   });
 
+  const isRedTeamPreset = params.preset === 'red_team';
+  const baseDigestSeed = sha256Hex(
+    `${missionId}:${params.preset}:${target}:${verdict}:${posts.map((p) => p.headline).join('|')}`,
+  );
   const base: SquadMissionResult = {
     missionId,
     preset: params.preset,
-    title: `LIVE: ${params.query.slice(0, 56)}`,
+    title: isRedTeamPreset ? `RED-TEAM SIMULATION: ${params.query.slice(0, 44)}` : `LIVE: ${params.query.slice(0, 56)}`,
     targetLabel: target.slice(0, 18),
     verdict,
     vetoed,
     vetoReason,
-    summarySimple: posts.at(-1)!.summarySimple,
-    summaryPro: posts.at(-1)!.summaryPro,
+    summarySimple: isRedTeamPreset
+      ? `SIMULATED_RED_TEAM replay complete. Real live ${pkgNet.toUpperCase()} verdict for ${target.slice(0, 12)}… stays ${verdict}.`
+      : posts.at(-1)!.summarySimple,
+    summaryPro: `preset=${params.preset} origin=${isRedTeamPreset ? 'SIMULATED_RED_TEAM' : pkgNet === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET'} ${posts.at(-1)!.summaryPro}`,
     posts,
-    dagSha256: digestSeed,
-    walrusBlobId: `msn_${digestSeed.slice(0, 28)}`,
+    dagSha256: baseDigestSeed,
+    walrusBlobId: `msn_${baseDigestSeed.slice(0, 28)}`,
     recommendedAction: {
       label: vetoed ? 'Inspect in Security Shield' : 'Open Live Multi-DEX Router',
       district: vetoed ? 'shield' : 'deepbook',
       kind: vetoed ? 'open_firewall' : 'pin_walrus',
     },
     source: pkgNet === 'mainnet' ? 'mainnet_live' : 'testnet_live',
-    dataOrigin: pkgNet === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
+    dataOrigin: isRedTeamPreset ? 'SIMULATED_RED_TEAM' : pkgNet === 'mainnet' ? 'LIVE_MAINNET' : 'LIVE_TESTNET',
   };
 
   return signSquadMissionPqc(base);

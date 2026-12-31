@@ -16,6 +16,20 @@ export const IceVeinFirewallCanvas: React.FC<{
   totalCount?: number;
 }> = ({ activeAttack, blockedCount = 0, totalCount = 15 }) => {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const [theme, setTheme] = React.useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () => {
+      setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    };
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, []);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -23,6 +37,7 @@ export const IceVeinFirewallCanvas: React.FC<{
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const isDark = theme === 'dark';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
       const r = canvas.getBoundingClientRect();
@@ -52,16 +67,22 @@ export const IceVeinFirewallCanvas: React.FC<{
 
       ctx.clearRect(0, 0, w, h);
 
-      // Background deep fjord gradient
+      // Theme-true background gradient
       const bg = ctx.createLinearGradient(0, 0, w, 0);
-      bg.addColorStop(0, '#07101d');
-      bg.addColorStop(0.62, '#0d1d31');
-      bg.addColorStop(1, '#121c2a');
+      if (isDark) {
+        bg.addColorStop(0, '#07101d');
+        bg.addColorStop(0.62, '#0d1d31');
+        bg.addColorStop(1, '#121c2a');
+      } else {
+        bg.addColorStop(0, '#f4f7fb');
+        bg.addColorStop(0.62, '#eaf1f8');
+        bg.addColorStop(1, '#f8f5ef');
+      }
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
       // Subtle vertical elevation gridlines
-      ctx.strokeStyle = 'rgba(188, 214, 236, 0.08)';
+      ctx.strokeStyle = isDark ? 'rgba(188, 214, 236, 0.08)' : 'rgba(15, 76, 117, 0.07)';
       ctx.lineWidth = 1;
       for (let gx = 48; gx < w; gx += 72) {
         ctx.beginPath();
@@ -70,7 +91,6 @@ export const IceVeinFirewallCanvas: React.FC<{
         ctx.stroke();
       }
 
-      // Main ice vein path (cracked subtle angular polyline)
       const pts: Array<[number, number]> = [
         [startX, cy],
         [w * 0.2, cy - 10],
@@ -80,25 +100,26 @@ export const IceVeinFirewallCanvas: React.FC<{
         [hearthX, cy],
       ];
 
-      // Left vein (active signal path)
       ctx.beginPath();
       ctx.moveTo(pts[0]![0], pts[0]![1]);
       for (let i = 1; i <= 4; i++) ctx.lineTo(pts[i]![0], pts[i]![1]);
-      ctx.strokeStyle = activeAttack ? 'rgba(228, 114, 133, 0.45)' : 'rgba(124, 196, 223, 0.42)';
+      ctx.strokeStyle = activeAttack
+        ? isDark ? 'rgba(228, 114, 133, 0.55)' : 'rgba(190, 18, 60, 0.45)'
+        : isDark ? 'rgba(124, 196, 223, 0.48)' : 'rgba(15, 76, 117, 0.42)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Right vein (protected path to signing hearth — untouched when blocked!)
       ctx.beginPath();
       ctx.moveTo(gateX, cy);
       ctx.lineTo(hearthX, cy);
       ctx.setLineDash([4, 5]);
-      ctx.strokeStyle = activeAttack?.blocked ? 'rgba(188, 214, 236, 0.22)' : 'rgba(229, 154, 60, 0.52)';
+      ctx.strokeStyle = activeAttack?.blocked
+        ? isDark ? 'rgba(188, 214, 236, 0.22)' : 'rgba(11, 22, 38, 0.18)'
+        : isDark ? 'rgba(229, 154, 60, 0.56)' : 'rgba(180, 102, 18, 0.52)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Animated pulse racing along vein -> freezing at gateX
       const t = reduced ? 0.65 : ((now - startedAt) % 2600) / 2600;
       const isBlocked = Boolean(activeAttack?.blocked);
       const pulsePhase = Math.min(1, t / 0.58);
@@ -107,21 +128,22 @@ export const IceVeinFirewallCanvas: React.FC<{
 
       const pGrad = ctx.createRadialGradient(px, py, 1, px, py, 16);
       if (isBlocked) {
-        pGrad.addColorStop(0, '#fb7185');
-        pGrad.addColorStop(1, 'rgba(251, 113, 133, 0)');
+        pGrad.addColorStop(0, isDark ? '#fb7185' : '#e11d48');
+        pGrad.addColorStop(1, 'rgba(225, 29, 72, 0)');
       } else {
-        pGrad.addColorStop(0, '#7cc4df');
-        pGrad.addColorStop(1, 'rgba(124, 196, 223, 0)');
+        pGrad.addColorStop(0, isDark ? '#7cc4df' : '#0f4c75');
+        pGrad.addColorStop(1, 'rgba(15, 76, 117, 0)');
       }
       ctx.fillStyle = pGrad;
       ctx.beginPath();
       ctx.arc(px, py, 16, 0, Math.PI * 2);
       ctx.fill();
 
-      // Impact frost shards at gate when attack is frozen!
       if (isBlocked && (reduced || t >= 0.56)) {
         const burst = reduced ? 0.55 : Math.min(1, (t - 0.56) / 0.34);
-        ctx.strokeStyle = `rgba(124, 196, 223, ${(1 - burst * 0.72).toFixed(3)})`;
+        ctx.strokeStyle = isDark
+          ? `rgba(124, 196, 223, ${(1 - burst * 0.72).toFixed(3)})`
+          : `rgba(15, 76, 117, ${(1 - burst * 0.68).toFixed(3)})`;
         ctx.lineWidth = 1.4;
         for (const s of shards) {
           const r0 = 8 + burst * 28 * s.spd;
@@ -133,52 +155,54 @@ export const IceVeinFirewallCanvas: React.FC<{
         }
       }
 
-      // Deterministic Policy Gate diamond
       ctx.save();
       ctx.translate(gateX, cy);
       ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = isBlocked ? 'rgba(124, 196, 223, 0.22)' : 'rgba(255, 255, 255, 0.08)';
-      ctx.strokeStyle = isBlocked ? '#7cc4df' : 'rgba(188, 214, 236, 0.5)';
+      ctx.fillStyle = isBlocked
+        ? isDark ? 'rgba(124, 196, 223, 0.22)' : 'rgba(15, 76, 117, 0.14)'
+        : isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.75)';
+      ctx.strokeStyle = isBlocked
+        ? isDark ? '#7cc4df' : '#0f4c75'
+        : isDark ? 'rgba(188, 214, 236, 0.5)' : 'rgba(15, 76, 117, 0.45)';
       ctx.lineWidth = 1.8;
       ctx.fillRect(-13, -13, 26, 26);
       ctx.strokeRect(-13, -13, 26, 26);
       ctx.restore();
 
-      // Signing Hearth warm amber glow (right)
       const hGlow = ctx.createRadialGradient(hearthX, cy, 2, hearthX, cy, 34);
-      hGlow.addColorStop(0, 'rgba(229, 154, 60, 0.85)');
+      hGlow.addColorStop(0, isDark ? 'rgba(229, 154, 60, 0.85)' : 'rgba(196, 120, 26, 0.65)');
       hGlow.addColorStop(0.5, 'rgba(229, 154, 60, 0.16)');
       hGlow.addColorStop(1, 'rgba(229, 154, 60, 0)');
       ctx.fillStyle = hGlow;
       ctx.beginPath();
       ctx.arc(hearthX, cy, 34, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#f2b461';
+      ctx.fillStyle = isDark ? '#f2b461' : '#c06f10';
       ctx.beginPath();
       ctx.arc(hearthX, cy, 5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crisp architectural labels
-      ctx.font = '500 10px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#8ea4bc';
+      // Clear plain-English architectural labels
+      ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = isDark ? '#8ea4bc' : '#42566e';
       ctx.textAlign = 'left';
-      ctx.fillText('AI PROPOSAL', startX - 18, 26);
+      ctx.fillText('UNSIGNED TX', startX - 18, 26);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#7cc4df';
+      ctx.fillStyle = isDark ? '#7cc4df' : '#0f4c75';
       ctx.fillText(
-        isBlocked ? `FROZEN · ${activeAttack?.expectedViolationCode ?? 'DENY'}` : 'POLICY GATE',
+        isBlocked ? `BLOCKED · ${activeAttack?.expectedViolationCode ?? 'DENY'}` : 'CHECK RULE',
         gateX,
         26,
       );
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#e59a3c';
-      ctx.fillText('WALLET SIGNER', hearthX + 26, 26);
+      ctx.fillStyle = isDark ? '#e59a3c' : '#a85d0a';
+      ctx.fillText('YOUR WALLET', hearthX + 26, 26);
 
       ctx.font = '500 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#f1f5fa';
+      ctx.fillStyle = isDark ? '#f1f5fa' : '#0b1626';
       ctx.fillText(
-        activeAttack ? activeAttack.title : `${blockedCount} / ${totalCount} simulated policy checks blocked`,
+        activeAttack ? activeAttack.title : `${blockedCount} / ${totalCount} local safety checks blocked`,
         18,
         h - 16,
       );
@@ -192,14 +216,14 @@ export const IceVeinFirewallCanvas: React.FC<{
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [activeAttack, blockedCount, totalCount]);
+  }, [activeAttack, blockedCount, totalCount, theme]);
 
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Transaction firewall visualizer"
+      aria-label="Pre-sign check simulator visualizer"
       className="h-[168px] w-full border"
-      style={{ borderColor: 'var(--fjord-line)', borderRadius: '3px' }}
+      style={{ borderColor: 'var(--line-strong)', borderRadius: '4px' }}
     />
   );
 };

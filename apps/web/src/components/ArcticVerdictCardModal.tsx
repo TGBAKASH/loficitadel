@@ -2,6 +2,7 @@ import React from 'react';
 import { Copy, Download, ExternalLink, RefreshCw, Share2, X } from 'lucide-react';
 import { formatUsdCompact } from '@lofi-citadel/sui-engine';
 import { drawQrOnCanvas } from '../lib/qrCanvas';
+import { publishWalrusBlobDirect } from '../lib/liveDataClient';
 import { useCitadelStore } from '../stores/useCitadelStore';
 
 export interface VerdictCardInput {
@@ -78,7 +79,42 @@ export const ArcticVerdictCardModal: React.FC<{
   const [tagline, setTagline] = React.useState('Checking live Sui data…');
   const [provenance, setProvenance] = React.useState<string>('CHECKING LIVE');
   const [copiedMsg, setCopiedMsg] = React.useState<string | null>(null);
+  const [anchoring, setAnchoring] = React.useState(false);
+  const [anchoredBlobId, setAnchoredBlobId] = React.useState<string | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+
+  const anchorReceiptToWalrus = React.useCallback(async () => {
+    if (!input || anchoring) return;
+    setAnchoring(true);
+    try {
+      const payload = JSON.stringify({
+        schema: 'glacier-check-receipt/v1',
+        kind: input.kind,
+        network: input.network ?? 'mainnet',
+        target: input.target,
+        label: input.label,
+        verdict: input.verdict ?? 'UNVERIFIED',
+        archetype,
+        liquidityUsd: input.liquidityUsd ?? null,
+        mystenBlocked: Boolean(input.mystenBlocked),
+        hasActiveDenyCap: Boolean(input.hasActiveDenyCap),
+        hasMutableTreasuryCap: Boolean(input.hasMutableTreasuryCap),
+        anchoredAtIso: new Date().toISOString(),
+      });
+      const bytes = new TextEncoder().encode(payload);
+      const res = await publishWalrusBlobDirect(bytes, 'application/json', 1);
+      if (res.live && res.blobId) {
+        setAnchoredBlobId(res.blobId);
+        setCopiedMsg(`Anchored to Walrus Testnet: ${res.blobId.slice(0, 14)}…`);
+      } else {
+        setCopiedMsg(res.error ?? 'Walrus Testnet publisher unavailable right now.');
+      }
+    } catch {
+      setCopiedMsg('Walrus Testnet anchor failed.');
+    } finally {
+      setAnchoring(false);
+    }
+  }, [input, anchoring, archetype]);
 
   const fetchSeqRef = React.useRef(0);
 
@@ -489,6 +525,15 @@ export const ArcticVerdictCardModal: React.FC<{
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void anchorReceiptToWalrus()}
+              disabled={anchoring}
+              className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium disabled:opacity-60"
+              title="Uploads a JSON check receipt (SHA-256) to Walrus Testnet storage"
+            >
+              {anchoring ? 'Anchoring…' : anchoredBlobId ? `Walrus: ${anchoredBlobId.slice(0, 8)}…` : 'Anchor Check Receipt (SHA-256 · Walrus Testnet)'}
+            </button>
             <button type="button" onClick={() => void copyImage()} className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium">
               <Copy className="h-3.5 w-3.5" /> Copy Image
             </button>

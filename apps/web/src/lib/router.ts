@@ -34,6 +34,7 @@ const PATH_BY_DISTRICT: Partial<Record<CitadelDistrictId, string>> = {
   wellspring: '/water',
   sdk: '/sdk',
   ops: '/ops',
+  info: '/info',
 };
 
 let routeDepth = 0;
@@ -131,6 +132,9 @@ export function parseRouteFromLocation(
       return { pathname: '/sdk', district: 'sdk' };
     case '/ops':
       return { pathname: '/ops', district: 'ops' };
+    case '/info':
+    case '/glossary':
+      return { pathname: '/info', district: 'info' };
     default:
       return { pathname: '/', district: 'sanctuary' };
   }

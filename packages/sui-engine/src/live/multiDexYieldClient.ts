@@ -307,6 +307,8 @@ export function parseMomentumPools(payload: unknown): MultiDexYieldPoolRow[] {
   return rows.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0)).slice(0, 40);
 }
 
+import { isPhantomAprDustPool } from './poolIntegrityGuard.js';
+
 export async function fetchMultiDexYieldPoolsLive(options?: {
   venue?: MultiDexYieldVenue | 'all';
   signal?: AbortSignal;
@@ -365,8 +367,11 @@ export async function fetchMultiDexYieldPoolsLive(options?: {
     const isRateLimited = Boolean(json.rateLimited || res.headers.get('X-Glacier-Rate-Limited') === '1');
     const headerAsOf = res.headers.get('X-Glacier-As-Of');
     const asOfIso = typeof json.asOfIso === 'string' ? json.asOfIso : headerAsOf || new Date().toISOString();
+    const filteredPools = (Array.isArray(json.pools) ? json.pools : []).filter(
+      (p) => !isPhantomAprDustPool(p.tvlUsd, p.totalAprPct),
+    );
     const snapshot: MultiDexYieldSnapshot = {
-      pools: Array.isArray(json.pools) ? json.pools : [],
+      pools: filteredPools,
       venuesOk: Array.isArray(json.venuesOk) ? json.venuesOk : [],
       venuesFailed: Array.isArray(json.venuesFailed) ? json.venuesFailed : [],
       staleVenues: Array.isArray(json.staleVenues) ? json.staleVenues : [],

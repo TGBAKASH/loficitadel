@@ -276,6 +276,11 @@ async function fetchDexJsonWithEdgeBackup(
  * - Deduplicates strictly by normalized 64-char hex `coinType`.
  * - Aggregates total liquidity, 24h volume, buys/sells, pool count, and sorted venues[] per unique coin.
  */
+import {
+  evaluatePoolIntegrity,
+  isPoolEligibleForQuoteSideTvl,
+} from './poolIntegrityGuard.js';
+
 export function deduplicateDexScreenerPairs(
   rawPairs: readonly RawDexScreenerPair[],
   query: string,
@@ -316,8 +321,34 @@ export function deduplicateDexScreenerPairs(
     const buys24h = Number(rp.txns?.h24?.buys ?? 0) || 0;
     const sells24h = Number(rp.txns?.h24?.sells ?? 0) || 0;
     const priceUsd = Number(rp.priceUsd ?? 0) || 0;
+    const priceNative = Number((rp as { priceNative?: string | number }).priceNative ?? 0) || 0;
     const change1h = Number(rp.priceChange?.h1 ?? 0) || 0;
     const change24h = Number(rp.priceChange?.h24 ?? 0) || 0;
+
+    // Rule 2: Evaluate pool integrity for quote-side TVL aggregation while keeping copycat
+    // tickers separated & visible when explicitly searching by ticker/CA (never hide copycats silently!).
+    const poolEval = evaluatePoolIntegrity({
+      poolAddress: pairAddress,
+      dexId,
+      baseCoinType: rp.baseToken?.address ?? null,
+      quoteCoinType: rp.quoteToken?.address ?? null,
+      baseSymbol: rp.baseToken?.symbol ?? null,
+      quoteSymbol: rp.quoteToken?.symbol ?? null,
+      liquidityUsd: liq,
+      volume24hUsd: vol,
+    });
+    const isWrapperOrZombie = poolEval.flags.includes('WRAPPER_OR_ZOMBIE_POOL') || poolEval.flags.includes('SPOOFED_ONE_SIDED_LP');
+    const poolEligible = isPoolEligibleForQuoteSideTvl({
+      poolAddress: pairAddress,
+      dexId,
+      baseCoinType: rp.baseToken?.address ?? null,
+      quoteCoinType: rp.quoteToken?.address ?? null,
+      baseSymbol: rp.baseToken?.symbol ?? null,
+      quoteSymbol: rp.quoteToken?.symbol ?? null,
+      liquidityUsd: liq,
+      volume24hUsd: vol,
+    });
+    if (isWrapperOrZombie && !isFullCoinType) continue;
 
     const candidates: Array<{
       side: 'base' | 'quote';
@@ -362,15 +393,23 @@ export function deduplicateDexScreenerPairs(
       seenPairPerToken.add(pairDedupeKey);
 
       const iconUrl = c.side === 'base' && rp.info?.imageUrl ? safeHttpsUrl(String(rp.info.imageUrl)) || undefined : undefined;
+      // Derive real quote-side USD price (`basePriceUsd / priceNative`) instead of blindly setting `0`!
+      const derivedQuotePriceUsd =
+        c.side === 'quote' && priceUsd > 0 && priceNative > 0 && Number.isFinite(priceUsd / priceNative)
+          ? priceUsd / priceNative
+          : 0;
+      const sidePriceUsd = c.side === 'base' ? priceUsd : derivedQuotePriceUsd;
       const venue: DexScreenerPoolVenue = {
         dexId,
         pairAddress,
         quoteSymbol: c.otherSymbol,
         liquidityUsd: liq,
         volume24hUsd: vol,
-        priceUsd: c.side === 'base' ? priceUsd : 0,
+        priceUsd: sidePriceUsd,
         url,
       };
+      // Rule 2: Never let an unverified base token's pool inflate a quote-side token's aggregated TVL!
+      const allowTvlAggregate = c.side === 'base' || poolEligible;
 
       const existing = map.get(norm);
       if (!existing) {
@@ -381,23 +420,26 @@ export function deduplicateDexScreenerPairs(
           name: c.name,
           iconUrl,
           topPoolAddress: pairAddress || undefined,
-          priceUsd: c.side === 'base' ? priceUsd : 0,
+          priceUsd: sidePriceUsd,
           priceChange1h: c.side === 'base' ? change1h : 0,
           priceChange24h: c.side === 'base' ? change24h : 0,
-          topLiq: liq,
-          totalLiquidityUsd: liq,
-          totalVolume24hUsd: vol,
+          topLiq: allowTvlAggregate ? liq : 0,
+          totalLiquidityUsd: allowTvlAggregate ? liq : 0,
+          totalVolume24hUsd: allowTvlAggregate ? vol : 0,
           buys24h,
           sells24h,
           venues: [venue],
         });
       } else {
-        existing.totalLiquidityUsd += liq;
-        existing.totalVolume24hUsd += vol;
+        if (allowTvlAggregate) {
+          existing.totalLiquidityUsd += liq;
+          existing.totalVolume24hUsd += vol;
+        }
         existing.buys24h += buys24h;
         existing.sells24h += sells24h;
         existing.venues.push(venue);
         if (iconUrl && !existing.iconUrl) existing.iconUrl = iconUrl;
+        if (sidePriceUsd > 0 && existing.priceUsd === 0) existing.priceUsd = sidePriceUsd;
         if (c.side === 'base' && (liq > existing.topLiq || existing.priceUsd === 0)) {
           existing.topLiq = liq;
           existing.topPoolAddress = pairAddress || existing.topPoolAddress;

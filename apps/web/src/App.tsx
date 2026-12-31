@@ -93,6 +93,9 @@ const SdkHubPanel = React.lazy(() =>
 const OpsConsolePanel = React.lazy(() =>
   import('./modules/ops/OpsConsoleModule').then((m) => ({ default: m.OpsConsolePanel })),
 );
+const InfoGlossaryPanel = React.lazy(() =>
+  import('./modules/info/InfoGlossaryModule').then((m) => ({ default: m.InfoGlossaryPanel })),
+);
 const CopilotDock = React.lazy(() =>
   import('./modules/copilot/CopilotDock').then((m) => ({ default: m.CopilotDock })),
 );
@@ -534,7 +537,7 @@ export const App: React.FC = () => {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       const lower = e.key.toLowerCase();
-      if (e.key === '4') { setSquadSubTab('tribunal'); setSurfaceMode('terminal'); pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' }); setDistrict('squad'); return; }
+      if (e.key === '9') { setSquadSubTab('tribunal'); setSurfaceMode('terminal'); pushAppRoute({ district: 'squad', squadSubTab: 'tribunal' }); setDistrict('squad'); return; }
       const navMatch = NAV_ITEMS.find((n) => n.shortcut === e.key);
       if (navMatch) { pushAppRoute({ district: navMatch.id }); setDistrict(navMatch.id); return; }
       if (lower === 'h') setCinemaMode(!cinemaMode);
@@ -1096,6 +1099,7 @@ export const App: React.FC = () => {
                         {district === 'wellspring' && <div className="mx-auto max-w-[1160px]"><WellspringPanel /></div>}
                         {district === 'sdk' && <div className="mx-auto max-w-[1120px]"><SdkHubPanel /></div>}
                         {district === 'ops' && <div className="mx-auto max-w-[1120px]"><OpsConsolePanel /></div>}
+                        {district === 'info' && <InfoGlossaryPanel />}
                       </div>
                     )}
                   </React.Suspense>

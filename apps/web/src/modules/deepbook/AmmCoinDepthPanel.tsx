@@ -170,7 +170,7 @@ export const AmmCoinDepthPanel: React.FC<{
     if (parsed.length === 0) {
       if (rawJson?.rateLimited) {
         setCandleStatus('rate_limited');
-        setCandleSource('Rate-limited — retrying shortly');
+        setCandleSource('Upstream feed throttled — click Refresh to reload');
       } else if (rawJson?.unindexed || rawJson?.status === 'UNINDEXED') {
         setCandleStatus('unindexed');
         setCandleSource('UNINDEXED — pool not tracked on GeckoTerminal');
@@ -513,7 +513,7 @@ export const AmmCoinDepthPanel: React.FC<{
               )}
               {(candleStatus === 'rate_limited' || tradesStatus === 'rate_limited') && (
                 <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
-                  Rate-limited — retrying shortly
+                  Upstream feed throttled — click Refresh to reload
                 </span>
               )}
               {candleStatus === 'unindexed' && (
@@ -653,7 +653,7 @@ export const AmmCoinDepthPanel: React.FC<{
           interval={interval}
           emptyLabel={
             candleStatus === 'rate_limited'
-              ? 'Rate-limited — retrying shortly'
+              ? 'Upstream trade feed throttled — click Refresh to reload'
               : candleStatus === 'unindexed'
                 ? 'Pool not indexed on GeckoTerminal (UNINDEXED)'
                 : candleStatus === 'empty'
@@ -673,7 +673,7 @@ export const AmmCoinDepthPanel: React.FC<{
           {tradesStatus === 'unindexed'
             ? 'Recent executed trade tape is not indexed on GeckoTerminal for this pool (UNINDEXED).'
             : tradesStatus === 'rate_limited'
-              ? 'Rate-limited — retrying shortly for recent executed trades.'
+              ? 'Upstream trade feed throttled — click Refresh to reload recent trades.'
               : 'No recent executed AMM trades returned for this pool right now.'}
         </div>
       )}

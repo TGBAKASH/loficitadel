@@ -1,5 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+
+// Line-1 theme sync (zero inline <script> in index.html — keeps strict 4-file CSP intact!)
+try {
+  const savedTheme = window.localStorage.getItem('glacier-theme-v1');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+} catch {
+  // Ignore private-browsing storage errors
+}
+
 import './design-system/tokens.css';
 import { App } from './App';
 import { isSentryEnabled, scrubClientErrorEvent } from './lib/sentryInit';

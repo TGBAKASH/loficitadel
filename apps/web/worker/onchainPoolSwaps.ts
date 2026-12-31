@@ -8,6 +8,13 @@
  *   - GraphQL/HTTP failures return `null` / empty so callers degrade honestly instead of inventing zeros.
  */
 
+import {
+  detectWashVolumeSuspect,
+  evaluatePoolIntegrity,
+  formatCleanVenueName,
+  selectCanonicalPoolForCoin,
+} from '../../../packages/sui-engine/src/live/poolIntegrityGuard.js';
+
 export const SUI_GQL_MAINNET_URL = 'https://graphql.mainnet.sui.io/graphql';
 const SUI_ADDR_RE = /^0x[0-9a-fA-F]{1,64}$/;
 const COIN_TYPE_RE = /^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/;
@@ -196,6 +203,11 @@ export const VERIFIED_SUI_TOKENS: readonly CanonicalSuiTokenInfo[] = [
     symbol: 'HASUI',
     decimals: 9,
   },
+  {
+    coinType: '0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa::ika::IKA',
+    symbol: 'IKA',
+    decimals: 9,
+  },
 ];
 
 export const VERIFIED_SUI_TOKEN_BY_NORM: ReadonlyMap<string, CanonicalSuiTokenInfo> = new Map(
@@ -269,6 +281,7 @@ export interface DecodedOnChainSwap {
   readonly priceUsd: number;
   readonly timestampIso: string;
   readonly venueHint: string;
+  readonly txFromAddress?: string;
 }
 
 export interface OnChainPoolSwapsResult {
@@ -279,6 +292,8 @@ export interface OnChainPoolSwapsResult {
   readonly sellVolumeUsd: number;
   readonly netInflowUsd: number;
   readonly totalTradesSampled: number;
+  readonly washSuspect?: boolean;
+  readonly washReason?: string;
   readonly asOfIso: string;
 }
 
@@ -329,6 +344,7 @@ function venueHintFromEventType(eventType: string): string {
 
 interface GqlPoolTxNode {
   digest?: string;
+  sender?: { address?: string };
   effects?: {
     status?: string;
     timestamp?: string;
@@ -399,10 +415,22 @@ export function parseOnChainPoolSwapTransactions(
     for (const node of txNodes) {
       if (!node?.digest || node.effects?.status?.toUpperCase() !== 'SUCCESS') continue;
       const tsIso = String(node.effects?.timestamp ?? asOfIso);
+      const txFromAddress =
+        typeof node.sender?.address === 'string' && SUI_ADDR_RE.test(node.sender.address)
+          ? node.sender.address.toLowerCase()
+          : undefined;
       const events = node.effects?.events?.nodes ?? [];
+      // Dedup Cetus `router::SwapEvent` when the same tx already emitted a native pool swap event for this pool.
+      const hasNativePoolSwapEvent = events.some((ev) => {
+        const t = String(ev.contents?.type?.repr ?? '');
+        const j = ev.contents?.json ?? {};
+        const p = typeof j.pool === 'string' ? j.pool : typeof j.pool_id === 'string' ? j.pool_id : '';
+        return Boolean(p && normalizeAddr64(p) === poolNorm && !/::router::SwapEvent/i.test(t));
+      });
 
       for (const ev of events) {
         const evType = String(ev.contents?.type?.repr ?? '');
+        if (hasNativePoolSwapEvent && /::router::SwapEvent/i.test(evType)) continue;
         const json = ev.contents?.json ?? {};
         const evPoolRaw = typeof json.pool === 'string' ? json.pool : typeof json.pool_id === 'string' ? json.pool_id : '';
         if (!evPoolRaw || normalizeAddr64(evPoolRaw) !== poolNorm) continue;
@@ -411,11 +439,18 @@ export function parseOnChainPoolSwapTransactions(
         let quoteHuman = 0;
         let side: 'buy' | 'sell' | null = null;
 
-        // Cetus CLMM / Bluefin CLMM / generic `atob` SwapEvent
-        if (typeof json.atob === 'boolean' && (json.amount_in !== undefined || json.amount_out !== undefined)) {
+        // Bluefin CLMM (`events::AssetSwap` / `events::FlashSwap` with `a2b` field)
+        // AND Cetus CLMM / generic (`atob` field)
+        const dirAtoB =
+          typeof json.atob === 'boolean'
+            ? json.atob
+            : typeof json.a2b === 'boolean'
+              ? json.a2b
+              : null;
+        if (dirAtoB !== null && (json.amount_in !== undefined || json.amount_out !== undefined)) {
           const inAmt = json.amount_in;
           const outAmt = json.amount_out;
-          if (json.atob) {
+          if (dirAtoB) {
             // Trader sends coinA -> receives coinB
             const aHuman = parsePositiveBigIntAsHuman(inAmt, decA);
             const bHuman = parsePositiveBigIntAsHuman(outAmt, decB);
@@ -491,10 +526,15 @@ export function parseOnChainPoolSwapTransactions(
           priceUsd: Number.isFinite(priceUsd) && priceUsd > 0 ? priceUsd : 0,
           timestampIso: tsIso,
           venueHint: venueHintFromEventType(evType),
+          ...(txFromAddress ? { txFromAddress } : {}),
         });
       }
     }
   }
+
+  const washCheck = detectWashVolumeSuspect(
+    swaps.map((s) => ({ sender: s.txFromAddress, volumeUsd: s.volumeUsd })),
+  );
 
   return {
     poolAddress: poolAddress.toLowerCase(),
@@ -504,8 +544,111 @@ export function parseOnChainPoolSwapTransactions(
     sellVolumeUsd: Number(sellUsd.toFixed(2)),
     netInflowUsd: Number((buyUsd - sellUsd).toFixed(2)),
     totalTradesSampled: swaps.length,
+    ...(washCheck.suspect ? { washSuspect: true, washReason: washCheck.reason } : {}),
     asOfIso,
   };
+}
+
+export interface BatchPoolSwapInput {
+  readonly poolAddress: string;
+  readonly poolTypeHint?: string | null;
+  readonly rawCoinTypesHint?: readonly string[];
+}
+
+/**
+ * Aliased Sui Mainnet GraphQL batch swap reader.
+ * Verified live against Sui Mainnet's 300-node AST cap: chunks cleanly at `<= 10` pools + `<= 8`
+ * `coinMetadata` aliases per POST (`<= 3` subrequests for 25 pools!).
+ */
+export async function batchFetchOnChainPoolSwaps(
+  pools: readonly BatchPoolSwapInput[],
+  options: {
+    quoteUsdByNorm: ReadonlyMap<string, number>;
+    fetchFn?: (url: string, init: RequestInit) => Promise<Response>;
+    limitPerPool?: number;
+    timeoutMs?: number;
+  },
+): Promise<{
+  swapsByPool: Map<string, OnChainPoolSwapsResult>;
+  verifyByPool: Map<string, OnChainPoolVerification>;
+}> {
+  const swapsByPool = new Map<string, OnChainPoolSwapsResult>();
+  const verifyByPool = new Map<string, OnChainPoolVerification>();
+  const dedup = new Map<string, BatchPoolSwapInput>();
+  for (const p of pools) {
+    const addr = p.poolAddress.trim().toLowerCase();
+    if (SUI_ADDR_RE.test(addr) && !dedup.has(addr)) dedup.set(addr, { ...p, poolAddress: addr });
+  }
+  const items = Array.from(dedup.values()).slice(0, 25);
+  if (items.length === 0) return { swapsByPool, verifyByPool };
+  const fetchFn = options.fetchFn ?? fetch;
+  const last = Math.max(5, Math.min(20, options.limitPerPool ?? 15));
+
+  for (let offset = 0; offset < items.length; offset += 10) {
+    const chunk = items.slice(offset, offset + 10);
+    const metaCoinsSet = new Set<string>();
+    for (const c of chunk) {
+      for (const ct of c.rawCoinTypesHint ?? []) {
+        if (COIN_TYPE_RE.test(ct) && !VERIFIED_SUI_TOKEN_BY_NORM.has(normalizeHex64CoinType(ct))) {
+          metaCoinsSet.add(ct);
+        }
+      }
+    }
+    const metaCoins = Array.from(metaCoinsSet).slice(0, 8);
+    const parts: string[] = [];
+    chunk.forEach((c, i) => {
+      parts.push(`o${i}: object(address: "${c.poolAddress}") { asMoveObject { contents { type { repr } } } }`);
+      parts.push(
+        `p${i}: transactions(last: ${last}, filter: { affectedObject: "${c.poolAddress}" }) { nodes { digest sender { address } effects { status timestamp events { nodes { contents { type { repr } json } } } } } }`,
+      );
+    });
+    metaCoins.forEach((ct, i) => {
+      parts.push(`c${i}: coinMetadata(coinType: "${ct}") { decimals }`);
+    });
+    try {
+      const res = await fetchFn(SUI_GQL_MAINNET_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query: `{ ${parts.join(' ')} }` }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 8_500),
+        redirect: 'manual',
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as { data?: Record<string, unknown> };
+      if (!json.data || typeof json.data !== 'object') continue;
+      const decimalsByNorm = new Map<string, number>();
+      metaCoins.forEach((ct, i) => {
+        const meta = json.data?.[`c${i}`] as { decimals?: number } | null | undefined;
+        if (meta && typeof meta.decimals === 'number' && Number.isInteger(meta.decimals)) {
+          decimalsByNorm.set(normalizeHex64CoinType(ct), meta.decimals);
+        }
+      });
+      chunk.forEach((c, i) => {
+        const obj = json.data?.[`o${i}`] as { asMoveObject?: { contents?: { type?: { repr?: string } } } | null } | null | undefined;
+        const typeRepr = obj?.asMoveObject?.contents?.type?.repr ?? c.poolTypeHint ?? null;
+        const rawArgs = extractGenericTypeArgs(typeRepr).filter((a) => COIN_TYPE_RE.test(a));
+        verifyByPool.set(c.poolAddress, {
+          poolAddress: c.poolAddress,
+          exists: obj !== null && obj !== undefined,
+          typeRepr,
+          genericCoinTypesNorm: rawArgs.map((a) => normalizeHex64CoinType(a)).filter(Boolean),
+          rawCoinTypes: rawArgs,
+        });
+        const txWrap = json.data?.[`p${i}`] as { nodes?: GqlPoolTxNode[] } | null | undefined;
+        const txNodes = Array.isArray(txWrap?.nodes) ? txWrap!.nodes! : [];
+        if (obj !== null && obj !== undefined && typeRepr) {
+          swapsByPool.set(
+            c.poolAddress,
+            parseOnChainPoolSwapTransactions(c.poolAddress, typeRepr, txNodes, options.quoteUsdByNorm, decimalsByNorm),
+          );
+        }
+      });
+    } catch {
+      // Keep partial chunk successes; never invent data
+    }
+  }
+
+  return { swapsByPool, verifyByPool };
 }
 
 /**
@@ -538,6 +681,7 @@ export async function fetchOnChainPoolSwaps(
     transactions(last: ${last}, filter: { affectedObject: $pool }) {
       nodes {
         digest
+        sender { address }
         effects {
           status
           timestamp
@@ -591,6 +735,7 @@ export function normalizeSwapsToGeckoTrades(result: OnChainPoolSwapsResult) {
         price_to_in_usd: s.side === 'buy' ? String(s.priceUsd) : undefined,
         price_from_in_usd: s.side === 'sell' ? String(s.priceUsd) : undefined,
         block_timestamp: s.timestampIso,
+        tx_from_address: s.txFromAddress,
       },
     })),
     source: 'sui_graphql_onchain',
@@ -600,6 +745,7 @@ export function normalizeSwapsToGeckoTrades(result: OnChainPoolSwapsResult) {
     sellVolumeUsd: result.sellVolumeUsd,
     netInflowUsd: result.netInflowUsd,
     totalTradesSampled: result.totalTradesSampled,
+    ...(result.washSuspect ? { washSuspect: true, washReason: result.washReason } : {}),
   };
 }
 
@@ -709,7 +855,9 @@ export async function fetchBackupOhlcv(
 }
 
 /**
- * Resolves the highest-24h-volume Sui pool for a coinType via DexScreener (`300 req/min`, 10x Gecko limit).
+ * Resolves the highest executable-depth valid Sui pool for a coinType via DexScreener
+ * (`300 req/min`, 10x Gecko limit), rejecting wrappers (`steamm`, `btoken`), paused, zombie, and
+ * impostor pools via `poolIntegrityGuard`.
  */
 export async function resolveTopPoolViaDexScreener(
   coinType: string,
@@ -724,14 +872,28 @@ export async function resolveTopPoolViaDexScreener(
     if (!r.ok) return null;
     const pairs = (await r.json()) as Array<{
       chainId?: string;
+      dexId?: string;
       pairAddress?: string;
+      baseToken?: { address?: string; symbol?: string };
+      quoteToken?: { address?: string; symbol?: string };
+      liquidity?: { usd?: number };
       volume?: { h24?: number };
     }>;
     if (!Array.isArray(pairs)) return null;
-    const best = pairs
+    const candidates = pairs
       .filter((p) => p.chainId === 'sui' && typeof p.pairAddress === 'string' && SUI_ADDR_RE.test(p.pairAddress))
-      .sort((a, b) => (Number(b.volume?.h24 ?? 0) || 0) - (Number(a.volume?.h24 ?? 0) || 0))[0];
-    return best?.pairAddress?.toLowerCase() ?? null;
+      .map((p) => ({
+        poolAddress: p.pairAddress!.toLowerCase(),
+        dexId: p.dexId ?? null,
+        baseCoinType: p.baseToken?.address ?? null,
+        quoteCoinType: p.quoteToken?.address ?? null,
+        baseSymbol: p.baseToken?.symbol ?? null,
+        quoteSymbol: p.quoteToken?.symbol ?? null,
+        liquidityUsd: Number(p.liquidity?.usd ?? 0) || 0,
+        volume24hUsd: Number(p.volume?.h24 ?? 0) || 0,
+      }));
+    const selected = selectCanonicalPoolForCoin(candidates);
+    return selected?.best.poolAddress ?? null;
   } catch {
     return null;
   }
@@ -806,20 +968,33 @@ export async function buildScreenerBackupFromDexScreener(
       }
     }
 
-    // Deduplicate to best-liquidity Sui pool per base coin
-    const bestByCoin = new Map<string, DexScreenerBackupPair>();
+    // Deduplicate to best executable-depth non-wrapper, non-zombie, non-impostor pool per base coin
+    const bestByCoin = new Map<string, { pair: DexScreenerBackupPair; score: number }>();
     for (const p of pairs) {
       if (p.chainId !== 'sui' || !p.pairAddress || !p.baseToken?.address) continue;
-      if (!Number(p.priceUsd) || !(Number(p.liquidity?.usd ?? 0) >= 1_000)) continue;
+      const liq = Number(p.liquidity?.usd ?? 0) || 0;
+      const vol = Number(p.volume?.h24 ?? 0) || 0;
+      if (!Number(p.priceUsd) || liq < 1_000) continue;
+      const ev = evaluatePoolIntegrity({
+        poolAddress: p.pairAddress.toLowerCase(),
+        dexId: p.dexId ?? null,
+        baseCoinType: p.baseToken.address,
+        quoteCoinType: p.quoteToken?.address ?? null,
+        baseSymbol: p.baseToken.symbol ?? null,
+        quoteSymbol: p.quoteToken?.symbol ?? null,
+        liquidityUsd: liq,
+        volume24hUsd: vol,
+      });
+      if (!ev.eligible) continue;
       const k = normalizeHex64CoinType(p.baseToken.address);
       if (!k) continue;
       const prev = bestByCoin.get(k);
-      if (!prev || Number(p.liquidity?.usd ?? 0) > Number(prev.liquidity?.usd ?? 0)) {
-        bestByCoin.set(k, p);
+      if (!prev || ev.effectiveDepthScore > prev.score) {
+        bestByCoin.set(k, { pair: p, score: ev.effectiveDepthScore });
       }
     }
 
-    let rows = Array.from(bestByCoin.values());
+    let rows = Array.from(bestByCoin.values()).map((e) => e.pair);
     if (feed === 'new_pools') {
       rows = rows
         .filter((r) => typeof r.pairCreatedAt === 'number' && r.pairCreatedAt > 0)
@@ -857,7 +1032,7 @@ export async function buildScreenerBackupFromDexScreener(
       }
       if (!seenInc.has(dexId)) {
         seenInc.add(dexId);
-        included.push({ id: dexId, type: 'dex', attributes: { name: r.dexId ?? 'dex' } });
+        included.push({ id: dexId, type: 'dex', attributes: { name: formatCleanVenueName(r.dexId ?? 'dex') } });
       }
       data.push({
         id: `sui-network_${r.pairAddress}`,

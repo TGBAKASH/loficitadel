@@ -10,12 +10,14 @@ export const TruthBadge: React.FC<{ origin: DataOriginBadge; className?: string 
     LIVE_TESTNET: 'var(--accent)',
     CLIENT_REAL_CRYPTO: 'var(--accent)',
     LOCAL_SANDBOX: 'var(--text-muted)',
+    SIMULATED_RED_TEAM: 'var(--warn)',
   };
   const labels: Record<DataOriginBadge, string> = {
     LIVE_MAINNET: 'Live Mainnet',
     LIVE_TESTNET: 'Live Testnet',
     CLIENT_REAL_CRYPTO: 'Real PQC',
     LOCAL_SANDBOX: 'Not connected',
+    SIMULATED_RED_TEAM: 'Simulated Red Team',
   };
   return (
     <span

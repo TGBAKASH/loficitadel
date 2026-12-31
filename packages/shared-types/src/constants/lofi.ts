@@ -944,6 +944,7 @@ export const CITADEL_DISTRICTS = [
   'trials',
   'sdk',
   'ops',
+  'info',
 ] as const;
 export type CitadelDistrictId = (typeof CITADEL_DISTRICTS)[number];
 
@@ -1052,7 +1053,8 @@ export type DataOriginBadge =
   | 'LIVE_MAINNET'
   | 'LIVE_TESTNET'
   | 'CLIENT_REAL_CRYPTO'
-  | 'LOCAL_SANDBOX';
+  | 'LOCAL_SANDBOX'
+  | 'SIMULATED_RED_TEAM';
 export type PqcPosture = 'classical' | 'hybrid_mldsa65' | 'cold_slhdsa';
 
 export interface ThreatCrystalRecord {

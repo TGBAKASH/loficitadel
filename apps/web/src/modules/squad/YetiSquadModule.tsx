@@ -1013,30 +1013,29 @@ export const YetiSquadPanel: React.FC<{
     );
   }
 
-  /* Mode B: Dedicated Dark-Fjord Yeti Tribunal Courtroom (`/tribunal`) */
+  /* Mode B: Theme-True Pre-Sign Check Simulator (`/tribunal`) — .fjord-band stripped */
   if (initialTribunal) {
     return (
-      <div className="fjord-band mx-auto flex w-full max-w-[1220px] flex-col gap-6 px-5 py-7 sm:px-8 sm:py-9">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--fjord-line)' }}>
+      <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-6 px-5 py-7 sm:px-8 sm:py-9">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
           <div className="space-y-1.5">
             <p className="eyebrow-label" style={{ color: 'var(--hearth-amber)' }}>
-              Exploit &amp; Policy Checks · /tribunal
+              Local Replay · No Funds Risked · /tribunal
             </p>
-            <h1 className="font-editorial text-[clamp(2.1rem,3.6vw,3.1rem)] leading-[1.02] text-[#f4f7fb]">
-              Policy Firewall
+            <h1 className="font-editorial text-[clamp(2.1rem,3.6vw,3.1rem)] leading-[1.02]" style={{ color: 'var(--text-primary)' }}>
+              Pre-Sign Check Simulator
             </h1>
             <p className="max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Five AI agents propose transactions; a deterministic firewall tries to break every proposal
-              before anything can ever reach a signer.
+              Test how Glacier&apos;s pre-sign rules react to spoofed recipients, bad slippage, and past Sui exploits before anything reaches your wallet.
             </p>
           </div>
           {onOpenChamber3D && (
             <button
               type="button"
               onClick={onOpenChamber3D}
-              className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12px] text-[#f1f5fa]"
+              className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12px]"
             >
-              <Radio className="h-3.5 w-3.5 text-[#7cc4df]" /> Open Debate Room
+              <Radio className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} /> Open Squad Room
             </button>
           )}
         </header>

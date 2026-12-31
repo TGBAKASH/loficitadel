@@ -1,10 +1,12 @@
-# LOFI CITADEL — CLAY Hackathon III Demo Script & Submission Pack
+# GLACIER (LOFI CITADEL) — CLAY Hackathon III Demo Script & Submission Pack
 
-- **Track:** Track 2 — AI Product (`https://hackathon.lofitheyeti.com`)
-- **Runtime Target:** `4:15` (strictly under the `5:00` YouTube limit)
-- **Live URL:** `[TBD upon Oracle deploy]`
-- **GitHub Repo:** `[TBD upon public repo push]`
-- **On-Chain Package IDs:** `[TBD upon sui client publish]`
+- **Track:** CLAY Hackathon III (`https://hackathon.lofitheyeti.com`)
+- **Runtime Target:** `< 5:00` (`~3:30–4:15` recommended)
+- **Live URL:** `https://loficitadel.tgbakash64.workers.dev`
+- **GitHub Repo:** `https://github.com/TGBAKASH/loficitadel`
+- **Mainnet Proof #1 (Rent Reclaim, 0% fee):** `BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM` (`+887,901 MIST`)
+- **Mainnet Proof #2 (Swap Output Parity):** `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe` (`99.7779%` swap output / `99.6588%` all-in after gas)
+- **Track B (`move/glacier_guard`):** `74/74` Move tests passing — strictly `DEFERRED_AUDIT_MULTISIG` (not hot-wallet published)
 
 ## Shot-by-Shot Storyboard (`4:15`)
 

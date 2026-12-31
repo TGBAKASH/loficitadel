@@ -428,7 +428,7 @@ export const LiquidationIntelPanel: React.FC = () => {
       setBackupFeeds(nextBackup);
 
       if (marginRes.status === 'rejected' && scallopRes.status === 'rejected' && naviRes.status === 'rejected') {
-        setError(rlHit ? 'Rate-limited — retrying shortly.' : 'Live margin and lending feeds did not respond right now.');
+        setError(rlHit ? 'Upstream feed throttled — click Refresh to reload.' : 'Live margin and lending feeds did not respond right now.');
       } else {
         setUpdatedAt(new Date().toLocaleTimeString());
       }
@@ -653,7 +653,7 @@ export const LiquidationIntelPanel: React.FC = () => {
           className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-[11px]"
           style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1px solid var(--line)' }}
         >
-          {anyRateLimited && <span className="font-semibold">Rate-limited — retrying shortly.</span>}
+          {anyRateLimited && <span className="font-semibold">Upstream feed throttled — click Refresh to reload.</span>}
           {staleFeeds.map((s) => {
             const age = formatCachedAgeShort(s.asOfIso);
             return (
@@ -904,7 +904,7 @@ export const LiquidationIntelPanel: React.FC = () => {
             scallopFallback ? (
               <div className="space-y-1.5 py-2 text-[11px]">
                 <p style={{ color: 'var(--warn)' }}>
-                  Scallop reserve API rate-limited — retrying shortly. Showing DefiLlama backup totals.
+                  Scallop reserve API throttled — showing DefiLlama backup totals. Click Refresh to update.
                 </p>
                 <div className="tabular-mono flex flex-wrap gap-4" style={{ color: 'var(--text-primary)' }}>
                   <span>TVL: <strong>{formatUsdCompact(scallopFallback.tvlUsd)}</strong></span>
@@ -918,7 +918,7 @@ export const LiquidationIntelPanel: React.FC = () => {
                 {busy
                   ? 'Loading Scallop market risk…'
                   : scallopRateLimited
-                    ? 'Rate-limited — retrying shortly.'
+                    ? 'Upstream feed throttled — click Refresh to reload.'
                     : 'Scallop feed unavailable right now.'}
               </p>
             )
@@ -954,7 +954,7 @@ export const LiquidationIntelPanel: React.FC = () => {
               {busy
                 ? 'Loading NAVI reserve parameters…'
                 : naviStatus === 'rate_limited'
-                  ? 'Rate-limited — retrying shortly.'
+                  ? 'Upstream feed throttled — click Refresh to reload.'
                   : 'NAVI reserve feed unavailable.'}
             </p>
           ) : (
@@ -1005,7 +1005,7 @@ export const LiquidationIntelPanel: React.FC = () => {
             {busy
               ? 'Loading live Aftermath Perps markets…'
               : aftermathStatus === 'rate_limited'
-                ? 'Rate-limited — retrying shortly.'
+                ? 'Upstream feed throttled — click Refresh to reload.'
                 : 'Aftermath Perps feed unavailable right now.'}
           </p>
         ) : (

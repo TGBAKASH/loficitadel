@@ -335,7 +335,7 @@ describe('Multi-source failover, Tier-0 anti-copycat & global Durable Object rat
     expect(r3.retryAfterSec).toBeGreaterThan(0);
   });
 
-  it('fails over SuiTransportPool.fetchBalanceWithFailover to mainnet.suiet.app when GraphQL and gRPC fail', async () => {
+  it('fails over SuiTransportPool.fetchBalanceWithFailover to official fullnode JSON-RPC when GraphQL and gRPC fail (dead mainnet.suiet.app removed)', async () => {
     const pool = new SuiTransportPool();
     vi.spyOn(pool, 'graphql').mockRejectedValueOnce(new Error('gql down'));
     vi.spyOn(pool, 'getGrpcClient').mockImplementationOnce(() => {
@@ -354,8 +354,9 @@ describe('Multi-source failover, Tier-0 anti-copycat & global Durable Object rat
       '0xf33a75cc150c87efdfb0c17c1df5ccc1c0f16c5024b59be2bdf242284b3ba8ff',
       '0x2::sui::SUI',
     );
+    expect(String(spy.mock.calls[0]?.[0] ?? '')).toContain('fullnode.mainnet.sui.io');
     spy.mockRestore();
-    expect(bal.source).toBe('suiet_backup');
+    expect(bal.source).toBe('jsonrpc_backup');
     expect(bal.totalBalance).toBe('2000000000');
     expect(bal.addressBalance).toBe('2000000000');
     expect(bal.coinBalance).toBe('0');

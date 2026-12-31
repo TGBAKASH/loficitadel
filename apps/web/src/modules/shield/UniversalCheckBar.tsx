@@ -17,6 +17,7 @@ import {
 import {
   SUPPORTED_SWAP_TOKENS,
   buildOfficialDexSwapUrl,
+  checkImpostorTicker,
   classifyForensicsViaEdge,
   compileAndSimulateSwapPtb,
   fetchWalletCoinInventory,
@@ -693,24 +694,36 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               },
             ];
 
-            // Reconcile top VerdictSummaryCard with late-arriving edge forensics & validator dry-run
-            // so users never see green "TRADEABLE" directly above a red "HIGH_RISK" verdict banner.
+            // Reconcile top VerdictSummaryCard with impostor ticker check, late-arriving edge forensics & validator dry-run
+            // so users never see green "SAFE" directly above a red "HIGH_RISK" verdict banner.
+            const activeCoinType = result?.kind === 'coin' ? result.report.coinType : undefined;
+            if (result?.kind === 'coin' && activeCoinType) {
+              const imp = checkImpostorTicker(result.report.metadata?.symbol, activeCoinType);
+              if (imp.isImpostor) {
+                tone = 'risk';
+                badge = 'AVOID — Impostor Ticker';
+                explanation = `${imp.reason} Never trust a token by ticker symbol alone — verify the full 0x… coinType on SuiScan.`;
+              }
+            }
+
             if (vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED') {
               tone = 'risk';
-              badge = 'High Risk — Dry-Run Blocked';
+              badge = 'AVOID — Dry-Run Blocked';
               explanation += ` Validator dry-run failed: ${vmDryRun.note}`;
             } else if (edgeVerdict?.category === 'HIGH_RISK' && tone !== 'risk') {
               tone = 'risk';
-              badge = 'High Risk — Review Flags';
+              badge = 'AVOID — Review Risk Flags';
               if (edgeVerdict.flags.length > 0) {
                 explanation += ` Risk flags: ${edgeVerdict.flags.join(' ')}`;
               }
             } else if (edgeVerdict?.category === 'CAUTION' && (tone === 'verified' || tone === 'tradeable')) {
               tone = 'caution';
-              badge = 'Tradeable · Review Flags';
+              badge = 'CAUTION — Review Flags';
               if (edgeVerdict.flags.length > 0) {
                 explanation += ` Caution flags: ${edgeVerdict.flags.join(' ')}`;
               }
+            } else if ((tone === 'verified' || tone === 'tradeable') && !/^SAFE\b/i.test(badge)) {
+              badge = `SAFE — ${badge}`;
             }
           } else if (result?.kind === 'wallet') {
             const reb = result.rebate;
