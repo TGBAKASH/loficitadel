@@ -9,6 +9,7 @@ import {
 import { sharedSuiTransport } from '../../packages/sui-engine/src/transport/suiTransportPool.js';
 import { inspectTxDigestLive } from '../../packages/sui-engine/src/live/txForensics.js';
 import { fetchLiveFoundationLedger } from '../../apps/web/src/lib/waterDonationLive.js';
+import { verifyCapsIndependently } from '../../apps/web/src/lib/independentVerifier.js';
 import {
   buildIncineratorPtb,
   dryRunIncineratorBatches,
@@ -411,10 +412,62 @@ describe('Live DEEP ProtectedTreasury parity regression', () => {
   it('aiOrchestratorEdge.ts pins the exact live Mainnet DEEP module (0xdeeb...::deep::protectedtreasury) and rejects spoofed 0x2::coin::ProtectedTreasury', () => {
     const edgeSrc = fs.readFileSync(path.join(process.cwd(), 'apps/web/worker/aiOrchestratorEdge.ts'), 'utf8');
     const secSrc = fs.readFileSync(path.join(process.cwd(), 'packages/sui-engine/src/live/deepCoinSecurity.ts'), 'utf8');
+    const verSrc = fs.readFileSync(path.join(process.cwd(), 'apps/web/src/lib/independentVerifier.ts'), 'utf8');
     const exactType = '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::protectedtreasury';
     expect(edgeSrc).toContain(exactType);
     expect(secSrc).toContain(exactType);
+    expect(verSrc).toContain(exactType);
     expect(edgeSrc).not.toContain('0x0*2::coin::ProtectedTreasury');
     expect(secSrc).not.toContain('::protected_treasury::protectedtreasury');
+  });
+
+  it('verifyCapsIndependently walks DEEP 2-hop dynamic_field -> Shared ProtectedTreasury and avoids false mismatch', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body ?? '{}')) as { query?: string; variables?: { id?: string } };
+      if (parsed.query?.includes('DirectVerify')) {
+        return new Response(JSON.stringify({
+          data: {
+            object: { version: 1 },
+            treasury: { nodes: [{ owner: { __typename: 'ObjectOwner', address: { address: '0x42c98e4c' } } }] },
+            deny: { nodes: [] },
+            denyV2: { nodes: [] },
+          },
+        }), { status: 200 });
+      }
+      if (parsed.variables?.id === '0x42c98e4c') {
+        return new Response(JSON.stringify({
+          data: {
+            object: {
+              owner: { __typename: 'ObjectOwner', address: { address: '0x032abf89' } },
+              asMoveObject: { contents: { type: { repr: '0x2::dynamic_field::Field<0x2::dynamic_object_field::Wrapper<0xdeeb::deep::TreasuryCapKey>,0x2::object::ID>' } } },
+            },
+          },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        data: {
+          object: {
+            owner: { __typename: 'Shared' },
+            asMoveObject: { contents: { type: { repr: '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::ProtectedTreasury' } } },
+          },
+        },
+      }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const res = await verifyCapsIndependently({
+        coinType: DEEP_CT,
+        packageId: '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270',
+        network: 'mainnet',
+        hasActiveDenyCap: false,
+        hasMutableTreasuryCap: false,
+        packageVersion: 1,
+      });
+      expect(res.code).toBe('VERIFIED_MATCH');
+      expect(res.verified).toBe(true);
+      expect(res.mismatches).toEqual([]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

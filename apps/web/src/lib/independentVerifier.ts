@@ -65,6 +65,19 @@ export function compareCapsWithDirect(
   };
 }
 
+// Strictly pin verified burn-only wrapper types by normalized original package ID (parity with deepCoinSecurity.ts & aiOrchestratorEdge.ts).
+const VERIFIED_BURN_ONLY_WRAPPERS = new Set<string>([
+  '0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::protectedtreasury',
+]);
+
+function normalizeWrapperType(rawType: string): string {
+  const parts = rawType.trim().split('<')[0]!.split('::');
+  if (parts.length !== 3) return '';
+  const hex = parts[0]!.replace(/^0x/i, '').toLowerCase();
+  if (!/^[0-9a-f]{1,64}$/.test(hex)) return '';
+  return `0x${hex.padStart(64, '0')}::${parts[1]!.toLowerCase()}::${parts[2]!.toLowerCase()}`;
+}
+
 export async function verifyCapsIndependently(
   worker: WorkerReportedCaps,
   signal?: AbortSignal,
@@ -75,7 +88,14 @@ export async function verifyCapsIndependently(
       : 'https://graphql.mainnet.sui.io/graphql';
   const query = `query DirectVerify($pkg: SuiAddress!, $t: String!, $d: String!, $d2: String!) {
     object(address: $pkg) { version }
-    treasury: objects(first: 3, filter: { type: $t }) { nodes { owner { __typename } } }
+    treasury: objects(first: 3, filter: { type: $t }) {
+      nodes {
+        owner {
+          __typename
+          ... on ObjectOwner { address { address } }
+        }
+      }
+    }
     deny: objects(first: 3, filter: { type: $d }) { nodes { owner { __typename } } }
     denyV2: objects(first: 3, filter: { type: $d2 }) { nodes { owner { __typename } } }
   }`;
@@ -100,16 +120,58 @@ export async function verifyCapsIndependently(
     const json = (await res.json()) as {
       data?: {
         object?: { version?: number } | null;
-        treasury?: { nodes?: Array<{ owner?: { __typename?: string } }> };
+        treasury?: { nodes?: Array<{ owner?: { __typename?: string; address?: { address?: string } } }> };
         deny?: { nodes?: Array<{ owner?: { __typename?: string } }> };
         denyV2?: { nodes?: Array<{ owner?: { __typename?: string } }> };
       };
     };
     const denyNodes = [...(json.data?.deny?.nodes ?? []), ...(json.data?.denyV2?.nodes ?? [])];
     const treasuryNodes = json.data?.treasury?.nodes ?? [];
+    const treasuryFlags = await Promise.all(
+      treasuryNodes.map(async (n): Promise<boolean> => {
+        const kind = n.owner?.__typename;
+        if (kind === 'Immutable') return false;
+        let walkAddr = kind === 'ObjectOwner' ? (n.owner?.address?.address ?? null) : null;
+        for (let hop = 0; hop < 3 && walkAddr; hop += 1) {
+          try {
+            const hRes = await fetch(gqlUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({
+                query: 'query CapHop($id: SuiAddress!) { object(address: $id) { owner { __typename ... on ObjectOwner { address { address } } } asMoveObject { contents { type { repr } } } } }',
+                variables: { id: walkAddr },
+              }),
+              signal: signal ?? AbortSignal.timeout(4_000),
+            });
+            if (!hRes.ok) break;
+            const hJson = (await hRes.json()) as {
+              data?: {
+                object?: {
+                  owner?: { __typename?: string; address?: { address?: string } };
+                  asMoveObject?: { contents?: { type?: { repr?: string } } };
+                } | null;
+              };
+            };
+            const obj = hJson.data?.object;
+            if (!obj) break;
+            const nextKind = obj.owner?.__typename;
+            const tRepr = String(obj.asMoveObject?.contents?.type?.repr ?? '');
+            if (nextKind === 'Immutable') return false;
+            if (nextKind === 'Shared' && VERIFIED_BURN_ONLY_WRAPPERS.has(normalizeWrapperType(tRepr))) {
+              return false;
+            }
+            const nextAddr = obj.owner?.address?.address ?? null;
+            walkAddr = nextKind === 'ObjectOwner' && nextAddr && nextAddr !== walkAddr ? nextAddr : null;
+          } catch {
+            break;
+          }
+        }
+        return true;
+      }),
+    );
     const direct = {
       hasActiveDenyCap: denyNodes.some((n) => n.owner?.__typename !== 'Immutable'),
-      hasMutableTreasuryCap: treasuryNodes.some((n) => n.owner?.__typename !== 'Immutable'),
+      hasMutableTreasuryCap: treasuryFlags.some(Boolean),
       packageVersion: typeof json.data?.object?.version === 'number' ? json.data.object.version : null,
     };
     return compareCapsWithDirect(worker, direct);
