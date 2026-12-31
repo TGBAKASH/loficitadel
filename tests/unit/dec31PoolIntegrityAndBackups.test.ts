@@ -20,6 +20,10 @@ import { normalizeRawNativePools } from '../../apps/web/worker/nativeAmmDirector
 import { GLACIER_MAINNET_WATCH_CONFIG } from '../../services/alert-webhooks/src/upgradeWatchConfig.js';
 import worker from '../../apps/web/worker/index.js';
 import { deduplicateDexScreenerPairs as dedupePairsReal } from '../../packages/sui-engine/src/live/dexScreenerClient.js';
+import {
+  evaluateTokenExitTax,
+  evaluateTokenLpConcentration,
+} from '../../apps/web/src/lib/tokenIntegrityRules.js';
 
 const SUI_CT = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
 const USDC_CT = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
@@ -65,7 +69,8 @@ describe('poolIntegrityGuard (10 deterministic domain checks)', () => {
     expect(p1).toBeCloseTo(1, 5);
   });
 
-  it('Rule 6: flags wash loops when >=6 swaps come from <=2 senders or >70% concentration', () => {
+  it('Rule 6: catches real wash loops while suppressing tiny legitimate dust samples (haSUI / BLUE)', () => {
+    // Classic 6-swap $600 2-wallet self-trade loop -> caught
     const wash = detectWashVolumeSuspect([
       { sender: '0xaaa', volumeUsd: 100 },
       { sender: '0xbbb', volumeUsd: 120 },
@@ -77,15 +82,82 @@ describe('poolIntegrityGuard (10 deterministic domain checks)', () => {
     expect(wash.suspect).toBe(true);
     expect(wash.uniqueSenders).toBe(2);
 
+    // Meaningful 10-swap $1,500 concentrated ring (3 wallets, top 2 = 73.3%) -> caught
+    const ring = detectWashVolumeSuspect([
+      { sender: '0xaaa', volumeUsd: 275 },
+      { sender: '0xaaa', volumeUsd: 275 },
+      { sender: '0xbbb', volumeUsd: 275 },
+      { sender: '0xbbb', volumeUsd: 275 },
+      { sender: '0xccc', volumeUsd: 80 },
+      { sender: '0xccc', volumeUsd: 80 },
+      { sender: '0xccc', volumeUsd: 60 },
+      { sender: '0xccc', volumeUsd: 60 },
+      { sender: '0xccc', volumeUsd: 60 },
+      { sender: '0xccc', volumeUsd: 60 },
+    ]);
+    expect(ring.suspect).toBe(true);
+    expect(ring.top2SharePct).toBeCloseTo(73.3, 1);
+
+    // Real live-observed haSUI sample: 9 swaps / $4.42 total / 71.0% top-2 wallets -> NOT flagged
+    const haSuiSample = detectWashVolumeSuspect([
+      { sender: '0x1', volumeUsd: 1.62 },
+      { sender: '0x2', volumeUsd: 1.52 },
+      { sender: '0x3', volumeUsd: 0.28 },
+      { sender: '0x4', volumeUsd: 0.25 },
+      { sender: '0x5', volumeUsd: 0.20 },
+      { sender: '0x6', volumeUsd: 0.18 },
+      { sender: '0x7', volumeUsd: 0.15 },
+      { sender: '0x8', volumeUsd: 0.12 },
+      { sender: '0x9', volumeUsd: 0.10 },
+    ]);
+    expect(haSuiSample.suspect).toBe(false);
+    expect(haSuiSample.top2SharePct).toBeCloseTo(71.0, 1);
+
+    // Real live-observed BLUE sample: 7 swaps / $19.60 total / 87.5% top-2 wallets -> NOT flagged
+    const blueSample = detectWashVolumeSuspect([
+      { sender: '0x1', volumeUsd: 10.15 },
+      { sender: '0x2', volumeUsd: 7.00 },
+      { sender: '0x3', volumeUsd: 0.70 },
+      { sender: '0x4', volumeUsd: 0.55 },
+      { sender: '0x5', volumeUsd: 0.45 },
+      { sender: '0x6', volumeUsd: 0.40 },
+      { sender: '0x7', volumeUsd: 0.35 },
+    ]);
+    expect(blueSample.suspect).toBe(false);
+    expect(blueSample.top2SharePct).toBeCloseTo(87.5, 1);
+
+    // Even 2 wallets doing tiny dust swaps ($19 total across 7 swaps) -> NOT flagged
+    const tinyTwoWallet = detectWashVolumeSuspect([
+      { sender: '0x1', volumeUsd: 3 },
+      { sender: '0x2', volumeUsd: 3 },
+      { sender: '0x1', volumeUsd: 3 },
+      { sender: '0x2', volumeUsd: 3 },
+      { sender: '0x1', volumeUsd: 2.5 },
+      { sender: '0x2', volumeUsd: 2.5 },
+      { sender: '0x1', volumeUsd: 2 },
+    ]);
+    expect(tinyTwoWallet.suspect).toBe(false);
+
+    // Organic balanced 6+ swap sample -> NOT flagged
     const organic = detectWashVolumeSuspect([
-      { sender: '0x1', volumeUsd: 100 },
-      { sender: '0x2', volumeUsd: 100 },
-      { sender: '0x3', volumeUsd: 100 },
-      { sender: '0x4', volumeUsd: 100 },
-      { sender: '0x5', volumeUsd: 100 },
-      { sender: '0x6', volumeUsd: 100 },
+      { sender: '0x1', volumeUsd: 200 },
+      { sender: '0x2', volumeUsd: 200 },
+      { sender: '0x3', volumeUsd: 200 },
+      { sender: '0x4', volumeUsd: 200 },
+      { sender: '0x5', volumeUsd: 200 },
+      { sender: '0x6', volumeUsd: 200 },
     ]);
     expect(organic.suspect).toBe(false);
+
+    // Invalid NaN/Infinity/empty-sender entries are ignored cleanly
+    const noisy = detectWashVolumeSuspect([
+      { sender: '0x1', volumeUsd: Number.NaN },
+      { sender: ' ', volumeUsd: 5000 },
+      { sender: '0x1', volumeUsd: Number.POSITIVE_INFINITY },
+      { sender: '0x2', volumeUsd: 0 },
+    ]);
+    expect(noisy.suspect).toBe(false);
+    expect(noisy.uniqueSenders).toBe(0);
   });
 
   it('Rule 7: selects highest executable-depth valid pool and formats clean venue names', () => {
@@ -120,6 +192,110 @@ describe('poolIntegrityGuard (10 deterministic domain checks)', () => {
     expect(evaluateSingleLpConcentration({ topLpSharePct: 92 }).severity).toBe('high');
     expect(isPhantomAprDustPool(1_200, 950)).toBe(true);
     expect(isPhantomAprDustPool(50_000, 120)).toBe(false);
+  });
+
+  it('Rules 8-9 live token-check adapters (tokenIntegrityRules.ts): zero extra calls, partial-sample safe', () => {
+    // Rule 8 via round-trip honeypot quote
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: 0 },
+        hasActiveDenyCap: false,
+      })?.status,
+    ).toBe('HONEYPOT_RISK');
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: 88 },
+        hasActiveDenyCap: true,
+      })?.status,
+    ).toBe('HONEYPOT_RISK');
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: 91 },
+        hasActiveDenyCap: false,
+      })?.status,
+    ).toBe('HIGH_TAX');
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 1000, retentionPct: 99.6 },
+        hasActiveDenyCap: false,
+      })?.status,
+    ).toBe('OK');
+
+    // Rule 8 falls back to already-fetched exitCliff ($250 preferred) when honeypot was unquoted
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: false, tokensBought: 0, retentionPct: 0 },
+        hasActiveDenyCap: false,
+        exitCliff: [
+          { usdSize: 25, ok: true, outputUsd: 24.5 },
+          { usdSize: 250, ok: true, outputUsd: 160 },
+        ],
+      })?.status,
+    ).toBe('HONEYPOT_RISK');
+    // Missing buy quote + unquoted exitCliff returns null (no false honeypot)
+    expect(
+      evaluateTokenExitTax({
+        honeypot: { tested: true, tokensBought: 0, retentionPct: 0 },
+        hasActiveDenyCap: false,
+        exitCliff: [{ usdSize: 250, ok: false, outputUsd: 0 }],
+      }),
+    ).toBeNull();
+
+    // Rule 9 flags single-LP pool (< $50K) as high severity
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: { live: true, pools: [{ lpPositionCount: 1, quoteReserveUsd: 12_000 }] },
+        holderReport: null,
+      })?.severity,
+    ).toBe('high');
+    // Does not falsely flag deep protocol pool (>= $50K) or multi-LP pool
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: { live: true, pools: [{ lpPositionCount: 1, quoteReserveUsd: 120_000 }] },
+        holderReport: null,
+      }),
+    ).toBeNull();
+
+    // Rule 9 aggregates creator + co-funded non-pool share strictly when supplyBasis === 'total_supply'
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: { live: true, pools: [{ lpPositionCount: 14, quoteReserveUsd: 80_000 }] },
+        holderReport: {
+          live: true,
+          supplyBasis: 'total_supply',
+          holders: [
+            { isPool: true, isDeployer: false, deployerCoFunded: false, shareOfTotalSupplyPct: 50 },
+            { isPool: false, isDeployer: true, deployerCoFunded: false, shareOfTotalSupplyPct: 18 },
+            { isPool: false, isDeployer: false, deployerCoFunded: true, shareOfTotalSupplyPct: 24 },
+          ],
+        },
+      })?.severity,
+    ).toBe('high');
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: null,
+        holderReport: {
+          live: true,
+          supplyBasis: 'total_supply',
+          holders: [
+            { isPool: false, isDeployer: true, deployerCoFunded: false, shareOfTotalSupplyPct: 22 },
+          ],
+        },
+      })?.severity,
+    ).toBe('mid');
+    // Never inflates partial sample_only holder percentages
+    expect(
+      evaluateTokenLpConcentration({
+        directPools: null,
+        holderReport: {
+          live: true,
+          supplyBasis: 'sample_only',
+          holders: [
+            { isPool: false, isDeployer: true, deployerCoFunded: false, shareOfTotalSupplyPct: 95 },
+          ],
+        },
+      }),
+    ).toBeNull();
   });
 });
 

@@ -20,6 +20,7 @@ import {
   searchUniqueSuiTokensDirect,
 } from './liveDataClient';
 import { classifyUniversalInput } from './universalInput';
+import { evaluateTokenExitTax } from './tokenIntegrityRules';
 import { acousticDirector } from '../engine';
 import { useCitadelStore, type SwarmPoolMetric } from '../stores/useCitadelStore';
 
@@ -382,10 +383,16 @@ export async function runSwarmInvestigation(
       url: p.url,
     }));
 
+    const hasActiveDenyCap = Boolean(dCap && dCap.ownerKind !== 'Immutable');
+    const exitTaxCheck = evaluateTokenExitTax({
+      honeypot: rep.honeypot,
+      hasActiveDenyCap,
+    });
     const hasRisk =
       auth.status === 'impersonator_suspect' ||
       rep.honeypot.verdict === 'HONEYPOT_RISK' ||
-      (dCap && dCap.ownerKind !== 'Immutable');
+      exitTaxCheck?.status === 'HONEYPOT_RISK' ||
+      hasActiveDenyCap;
     const coinLabel = rep.metadata
       ? dedupeTokenLabel(rep.metadata.symbol, rep.metadata.name)
       : preMarket?.found
@@ -400,11 +407,14 @@ export async function runSwarmInvestigation(
           ? 'Fixed supply (mint authority locked)'
           : `Mintable supply (TreasuryCap: ${tCap.ownerKind})`;
 
-    const freezeSummary = !dCap || dCap.ownerKind === 'Immutable' ? 'No freeze power' : `Freeze cap (${dCap.capType})`;
+    const freezeSummary = !hasActiveDenyCap ? 'No freeze power' : `Freeze cap (${dCap!.capType})`;
 
-    const exitSummary = rep.honeypot.tested
-      ? `${rep.honeypot.verdict === 'TRADEABLE' ? 'Tradeable' : rep.honeypot.verdict.replace('_', ' ')} · ${rep.honeypot.retentionPct}% round-trip exit`
-      : 'No live swap route returned';
+    const exitSummary =
+      exitTaxCheck && exitTaxCheck.status !== 'OK'
+        ? exitTaxCheck.reason
+        : rep.honeypot.tested
+          ? `${rep.honeypot.verdict === 'TRADEABLE' ? 'Tradeable' : rep.honeypot.verdict.replace('_', ' ')} · ${rep.honeypot.retentionPct}% round-trip exit`
+          : 'No live swap route returned';
 
     const liqSummary =
       preMarket && preMarket.found
@@ -448,9 +458,25 @@ export async function runSwarmInvestigation(
       from: 'ripple',
       to: 'all',
       topic: rep.honeypot.tested ? `${rep.honeypot.retentionPct}% sell-back exit` : 'Check complete',
-      detail: rep.honeypot.tested ? `Buy: ${rep.honeypot.buyVenue} → Sell: ${rep.honeypot.sellVenue}` : liqSummary,
-      badge: rep.honeypot.tested ? (rep.honeypot.sellable ? 'CAN SELL' : 'BLOCKED') : 'DONE',
-      status: hasRisk ? 'risk' : rep.honeypot.tested && rep.honeypot.sellable ? 'ok' : 'warn',
+      detail:
+        exitTaxCheck && exitTaxCheck.status !== 'OK'
+          ? exitTaxCheck.reason
+          : rep.honeypot.tested
+            ? `Buy: ${rep.honeypot.buyVenue} → Sell: ${rep.honeypot.sellVenue}`
+            : liqSummary,
+      badge:
+        exitTaxCheck?.status === 'HONEYPOT_RISK'
+          ? 'HONEYPOT'
+          : exitTaxCheck?.status === 'HIGH_TAX'
+            ? 'HIGH TAX'
+            : rep.honeypot.tested
+              ? (rep.honeypot.sellable ? 'CAN SELL' : 'BLOCKED')
+              : 'DONE',
+      status: hasRisk
+        ? 'risk'
+        : exitTaxCheck?.status === 'HIGH_TAX' || !(rep.honeypot.tested && rep.honeypot.sellable)
+          ? 'warn'
+          : 'ok',
     });
 
     store.pushSwarmEvent(runId, {
@@ -468,7 +494,11 @@ export async function runSwarmInvestigation(
         ? `Package unverified on Sui ${network} (0 modules returned)`
         : `Package v${rep.packageInfo.version} · ${rep.packageInfo.deployAgeDays !== null ? `${Math.floor(rep.packageInfo.deployAgeDays)}d on-chain` : 'age n/a'}`,
     });
-    store.pushSwarmEvent(runId, { agent: 'ripple', status: hasRisk ? 'risk' : 'ok', line: exitSummary });
+    store.pushSwarmEvent(runId, {
+      agent: 'ripple',
+      status: hasRisk ? 'risk' : exitTaxCheck?.status === 'HIGH_TAX' ? 'warn' : 'ok',
+      line: exitSummary,
+    });
 
     store.patchSwarmInvestigation(runId, {
       status: 'done',
@@ -476,7 +506,7 @@ export async function runSwarmInvestigation(
       network,
       verdict: hasRisk
         ? 'risk'
-        : pkgUnverified
+        : pkgUnverified || exitTaxCheck?.status === 'HIGH_TAX'
           ? 'caution'
           : auth.status === 'verified_official'
             ? 'verified'

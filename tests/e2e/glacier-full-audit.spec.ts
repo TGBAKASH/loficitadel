@@ -83,9 +83,9 @@ test.describe('Glacier Master Single-Pass Full Audit (Real Chrome)', () => {
 
   test('verifies /tribunal clears old BLOCKED suite banner when running Clean Authorized Proposal', async ({ page }) => {
     await page.goto('/tribunal', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /Run All 15 Policy Checks/i }).click();
+    await page.getByRole('button', { name: /Run All 15 Checks/i }).click();
     await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toBeVisible();
-    await page.getByRole('button', { name: /Run Authorized Proposal/i }).click();
+    await page.getByRole('button', { name: /Test Normal Swap/i }).click();
     await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toHaveCount(0);
   });
 

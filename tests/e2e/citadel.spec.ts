@@ -154,7 +154,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     } else {
       await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
     }
-    await expect(page.getByRole('heading', { name: 'Top Net Inflow' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Net Flow (24h)' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'DeepBook Pairs' })).toBeVisible();
     // Verify default theme is Bright Sunlit Arctic Snow & audio is strictly MUTED by default!
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -236,8 +236,8 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     await page.getByRole('button', { name: 'Policy Firewall', exact: true }).click();
     await expect(page).toHaveURL(/\/tribunal$/);
     await expect(page.getByRole('heading', { name: 'Policy Firewall' })).toBeVisible();
-    await expect(page.getByText(/TESTNET ONLY/i).first()).toBeVisible();
-    await page.getByRole('button', { name: /Run All 15 Policy Checks/i }).click();
+    await expect(page.getByText(/TESTNET (DEMO )?ONLY/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Run All 15 Checks/i }).click();
     await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toBeVisible();
     await page.screenshot({ path: `test-results/${prefix}03c-tribunal-arena.png` });
 

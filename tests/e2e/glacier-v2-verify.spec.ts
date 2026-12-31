@@ -107,7 +107,7 @@ test.describe('GLACIER v2 — 8-Point Scroll Contrast, AMM Depth & Verdict Card 
     await page.waitForTimeout(800);
     await page.getByRole('button', { name: /Any Sui Coin \/ CA/i }).waitFor({ state: 'visible', timeout: 10000 });
     await page.getByText(/Hydrating live Sui pools/i).waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
-    const lofiAmmBtn = page.locator('button').filter({ hasText: /^LOFI$/ }).first();
+    const lofiAmmBtn = page.getByRole('button', { name: /^LOFI — Live AMM depth curve/i }).first();
     await lofiAmmBtn.scrollIntoViewIfNeeded();
     await lofiAmmBtn.click({ timeout: 25000 });
     await page.waitForTimeout(3000);

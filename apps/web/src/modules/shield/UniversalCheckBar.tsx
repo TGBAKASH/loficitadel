@@ -67,6 +67,10 @@ import {
   runSwarmInvestigation,
   type UnifiedInvestigationReport,
 } from '../../lib/swarmController';
+import {
+  evaluateTokenExitTax,
+  evaluateTokenLpConcentration,
+} from '../../lib/tokenIntegrityRules';
 import { WalletMirrorCard } from './WalletMirrorCard';
 import { CetusPositionsCard } from './CetusPositionsCard';
 import { useCitadelStore } from '../../stores/useCitadelStore';
@@ -553,6 +557,33 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
 
   const suiTok = SUPPORTED_SWAP_TOKENS.find((t) => t.symbol === 'SUI')!;
 
+  const asymmetricTaxCheck = React.useMemo(() => {
+    if (!result || result.kind !== 'coin') return null;
+    const dCap = result.report.capOwnership.find(
+      (c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2',
+    );
+    return evaluateTokenExitTax({
+      honeypot: result.report.honeypot,
+      hasActiveDenyCap: Boolean(dCap && dCap.ownerKind !== 'Immutable'),
+      exitCliff,
+    });
+  }, [result, exitCliff]);
+
+  const lpConcentrationCheck = React.useMemo(() => {
+    if (!result || result.kind !== 'coin') return null;
+    return evaluateTokenLpConcentration({
+      directPools,
+      holderReport,
+    });
+  }, [result, directPools, holderReport]);
+
+  const integrityFlags = React.useMemo(() => {
+    const extra: string[] = [];
+    if (asymmetricTaxCheck && asymmetricTaxCheck.status !== 'OK') extra.push(asymmetricTaxCheck.reason);
+    if (lpConcentrationCheck?.concentrated) extra.push(lpConcentrationCheck.reason);
+    return extra;
+  }, [asymmetricTaxCheck, lpConcentrationCheck]);
+
   return (
     <div className="space-y-4 text-xs">
       {/* Unified Search Form */}
@@ -722,7 +753,34 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               if (edgeVerdict.flags.length > 0) {
                 explanation += ` Caution flags: ${edgeVerdict.flags.join(' ')}`;
               }
-            } else if ((tone === 'verified' || tone === 'tradeable') && !/^SAFE\b/i.test(badge)) {
+            }
+
+            if (asymmetricTaxCheck?.status === 'HONEYPOT_RISK') {
+              tone = 'risk';
+              badge = 'AVOID — Honeypot / Exit Tax';
+              if (!explanation.includes(asymmetricTaxCheck.reason)) explanation += ` ${asymmetricTaxCheck.reason}`;
+            } else if (asymmetricTaxCheck?.status === 'HIGH_TAX') {
+              if (tone !== 'risk') {
+                tone = 'caution';
+                badge = 'CAUTION — High Exit Tax';
+              }
+              if (!explanation.includes(asymmetricTaxCheck.reason)) explanation += ` ${asymmetricTaxCheck.reason}`;
+            }
+
+            if (lpConcentrationCheck?.concentrated) {
+              if (lpConcentrationCheck.severity === 'high') {
+                if (tone !== 'risk') {
+                  tone = 'risk';
+                  badge = 'AVOID — Concentrated LP / Creator';
+                }
+              } else if (tone === 'verified' || tone === 'tradeable') {
+                tone = 'caution';
+                badge = 'CAUTION — Concentrated Creator';
+              }
+              if (!explanation.includes(lpConcentrationCheck.reason)) explanation += ` ${lpConcentrationCheck.reason}`;
+            }
+
+            if ((tone === 'verified' || tone === 'tradeable') && !/^SAFE\b/i.test(badge)) {
               badge = `SAFE — ${badge}`;
             }
           } else if (result?.kind === 'wallet') {
@@ -809,8 +867,8 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
         );
       })()}
 
-      {/* Edge Server Categorical Verdict + Live Validator VM Dry-Run Feedback */}
-      {result?.kind === 'coin' && (edgeVerdict || vmDryRun.status !== 'IDLE') && (
+      {/* Edge Server Categorical Verdict + Pool Integrity Rules 8–9 + Live Validator VM Dry-Run Feedback */}
+      {result?.kind === 'coin' && (edgeVerdict || vmDryRun.status !== 'IDLE' || integrityFlags.length > 0) && (
         <div
           className="space-y-1.5 rounded-lg px-3.5 py-2.5 text-[11px]"
           style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}
@@ -840,15 +898,19 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                 Confidence: {edgeVerdict.confidenceLabel}
               </span>
               <span style={{ color: 'var(--text-secondary)' }}>{edgeVerdict.note}</span>
-              {edgeVerdict.flags.length > 0 && (
-                <ul className="w-full list-disc space-y-0.5 pl-4 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
-                  {edgeVerdict.flags.map((f) => (
-                    <li key={f}>{f}</li>
-                  ))}
-                </ul>
-              )}
             </div>
           )}
+          {(() => {
+            const mergedFlags = Array.from(new Set([...(edgeVerdict?.flags ?? []), ...integrityFlags]));
+            if (mergedFlags.length === 0) return null;
+            return (
+              <ul className="w-full list-disc space-y-0.5 pl-4 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
+                {mergedFlags.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            );
+          })()}
           {vmDryRun.status !== 'IDLE' && (
             <p
               className="tabular-mono text-[10.5px]"
@@ -967,13 +1029,17 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       verdict:
                         hasActiveDenyCap ||
                         rep.honeypot.verdict === 'HONEYPOT_RISK' ||
+                        asymmetricTaxCheck?.status === 'HONEYPOT_RISK' ||
+                        lpConcentrationCheck?.severity === 'high' ||
                         vmDryRun.status === 'VALIDATOR_DRYRUN_BLOCKED' ||
                         result.authenticity.status === 'impersonator_suspect' ||
                         edgeVerdict?.category === 'HIGH_RISK'
                           ? 'AVOID'
                           : rep.packageInfo.moduleCount === 0
                             ? 'UNVERIFIED'
-                            : edgeVerdict?.category === 'CAUTION'
+                            : edgeVerdict?.category === 'CAUTION' ||
+                                asymmetricTaxCheck?.status === 'HIGH_TAX' ||
+                                lpConcentrationCheck?.severity === 'mid'
                               ? 'CAUTION'
                               : 'CHECKED',
                     });

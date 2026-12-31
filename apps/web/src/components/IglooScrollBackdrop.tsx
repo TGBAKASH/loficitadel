@@ -107,6 +107,17 @@ export const IglooScrollBackdrop: React.FC<{
           transition: isAmbient ? 'opacity 300ms ease-out' : undefined,
         }}
       />
+
+      {/* Mobile-only dark readability veil so hero copy and live tickers remain crisp over the glowing igloo */}
+      {!isAmbient && isDark && (
+        <div
+          className="absolute inset-0 lg:hidden"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(5, 11, 22, 0.48) 0%, rgba(5, 11, 22, 0.68) 52%, rgba(4, 9, 18, 0.80) 100%)',
+          }}
+        />
+      )}
     </div>
   );
 };

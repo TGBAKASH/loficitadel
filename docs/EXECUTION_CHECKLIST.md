@@ -3,14 +3,16 @@
 > **Baseline Commit:** `b67ddf1`
 > **Decisions Locked:**
 > 1. `LICENSE`: **Apache-2.0**
-> 2. Move Mainnet Scope: **1 lean auditable `move/glacier_guard` package**; legacy hackathon extras moved to `move/experimental/`
+> 2. Move Mainnet Scope: **1 lean auditable `move/glacier_guard` package (`74/74` Move tests passing, `DEFERRED_AUDIT_MULTISIG`)**; 9 legacy hackathon extras quarantined under `move/experimental/` (`50/50` tests passing, `QUARANTINED_PROTOTYPE`)
 > 3. Funding Lead Order: **Hydropower Accelerator (DeFAI Pre-Sign Firewall) + Sui \$10M Security Fund (HackenProof) + Milestone RFP Packet**
-> 4. **DEFERRED BY USER (REMIND USER LATER):**
->    - [ ] `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN`) and deploy latest `main` to `https://loficitadel.tgbakash64.workers.dev`
->    - [ ] Execute 2 tiny (`~1–2 SUI` working capital) Mainnet proof transactions and record digests in `packages/sui-engine/src/proofs/mainnetProofRegistry.ts`:
->      - 1 real Mainnet **Storage-Rebate Rent Reclaim** tx digest
->      - 1 real Mainnet **`~1 SUI -> LOFI -> SUI` Round-Trip Swap** tx digest
->    - [ ] (Optional, when ready for Mainnet contract launch) Publish `move/glacier_guard` via 2-of-3 hardware multisig runbook (`docs/MAINNET_MULTISIG_RUNBOOK.md`)
+> 4. **Status of Prior Deferred Items (`2026-12-31`):**
+>    - [x] Live Worker deployed at `https://loficitadel.tgbakash64.workers.dev` (Track A live)
+>    - [x] Two real Mainnet proof transactions executed and stamped in `packages/sui-engine/src/proofs/mainnetProofRegistry.ts`:
+>      - **Rent Reclaim (`0%` fee):** `BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM` (`+887,901 MIST` net reclaimed)
+>      - **Swap Output Parity:** `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe` (`99.7779%` swap output / `99.6588%` all-in after gas)
+>    - [ ] Optional Worker `GLACIER_KV` + `*/15 * * * *` Cron binding for persistent OI history across cold starts
+>    - [ ] Post-audit 2-of-3 hardware multisig publish of `move/glacier_guard` v2 (`docs/MAINNET_MULTISIG_RUNBOOK.md` — `DEFERRED_AUDIT_MULTISIG`)
+>    - [ ] Grant / accelerator submissions requiring KYC/KYB (`docs/grants/`)
 > 5. Execute **Phase 0 -> Phase 8** sequentially with atomic verified commits.
 
 ---
@@ -80,10 +82,10 @@
 ---
 
 ## Closure Phases (`C1 -> C7` — Completing Every Remaining Gap)
-- [x] `C1` Generated & POSIX-normalized `move/glacier_guard/Move.lock`; migrated `glacier_guard_tests.move` to `clock::borrow()` + `set_clock_timestamp()` (**27/27 PASS, 0 warnings**); fixed all `knip` deps (`gsap`/`idb-keyval`/unused workspace refs removed, `@noble/hashes` declared explicitly)
+- [x] `C1` Generated & POSIX-normalized `move/glacier_guard/Move.lock`; migrated `glacier_guard_tests.move` to `clock::borrow()` + `set_clock_timestamp()` (initially `27/27`, expanded to **`74/74` PASS**); fixed all `knip` deps (`gsap`/`idb-keyval`/unused workspace refs removed, `@noble/hashes` declared explicitly)
 - [x] `C2` Added `.github/workflows/security-scanners.yml` (SHA-256 verified `gitleaks v8.30.1`, `osv-scanner v2.8.1`, `trivy v0.77.0 --offline-scan`, `semgrep --metrics=off`, blocking `knip --files --dependencies`, `verify-ci-workflows.mjs`) + `.github/workflows/scorecard.yml` (SHA-pinned `ossf/scorecard-action@4eaacf05...` v2.4.3)
 - [x] `C3` Added `.github/workflows/dast.yml` (local `wrangler dev` + `run-dast-contract-suite.mjs` + official OWASP ZAP baseline `-config telemetry.enabled=false` + `verify-webcrack-clean.mjs` `webcrack@2.16.0` + local filesystem-only `lighthouserc.json`)
 - [x] `C4` Added `.github/workflows/move-formal.yml` (coverage + `sui move disassemble` surface artifact), `move/glacier_guard/sui-fuzzer.config.json`, and updated `PROVER_AND_FUZZER_GUIDE.md` with verified upstream SHAs
 - [x] `C5` Created & ran live `tools/provider-audit/verify-dex-quote-parity.mjs` (`docs/evidence/dex_quote_parity.json` — **0 bps delta** across `SUI/USDC`, `SUI/LOFI`, `SUI/DEEP`, `SUI/WAL`!); wired live on-chain DeepBook v3 `MarginRegistry` `getLiquidationRiskRatio()` into `deepbookIndexerV2.ts` + `LiquidationIntelPanel.tsx`; added `tests/integration/urlAuditServer.test.ts` & Worker coalescing/stale-on-429 tests in `tests/unit/edgeHardeningDeep.test.ts`
 - [x] `C6` Added `services/alert-webhooks/src/upgradeWatchConfig.ts`, optional PII-scrubbing `apps/web/src/lib/sentryInit.ts`, `tests/unit/closureC6Helpers.test.ts`, and `docs/LOCAL_SECURITY_TOOLKIT_SETUP.md`
-- [ ] `C7` **DEFERRED (Decision 4 + Live GH Run):** Confirm all 6 GitHub Actions workflows green on `origin/main`, then user completes `wrangler login`/deploy, `GLACIER_KV`/Cron, 2 Mainnet proof txs, post-audit multisig publish, and KYC/KYB grant submissions
+- [x] `C7` **Track A Live + Round 2 Hardening (`2026-12-31`):** Worker live (`https://loficitadel.tgbakash64.workers.dev`), 2 Mainnet proof txs stamped (`BJSpWr6BwNXTBdd8LiqwCTA6AeTkK9C8f88EWFSG8KkM`, `7VtBdM8bLBa1G6cxyo7TwKvEZWBXekfPCUNhsiTjRyfe`), Waves A–G + Round 2 complete (Rules 8 & 9 wired via `tokenIntegrityRules.ts`, Rule 6 `detectWashVolumeSuspect` dust guards tightened, stale E2E selectors fixed, core docs synced). Remaining optional/external items: `GLACIER_KV`/Cron, post-audit multisig `glacier_guard` publish (`DEFERRED_AUDIT_MULTISIG`), and KYC/KYB grant submissions.

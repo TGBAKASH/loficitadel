@@ -211,7 +211,13 @@ export function detectWashVolumeSuspect(swaps: readonly WashTradeSampleItem[]): 
   top2SharePct: number;
   reason?: string;
 } {
-  const valid = swaps.filter((s) => typeof s.sender === 'string' && s.sender.trim().length > 0 && s.volumeUsd > 0);
+  const valid = swaps.filter(
+    (s) =>
+      typeof s.sender === 'string' &&
+      s.sender.trim().length > 0 &&
+      Number.isFinite(s.volumeUsd) &&
+      s.volumeUsd > 0,
+  );
   if (valid.length < 6) {
     const uniq = new Set(valid.map((s) => s.sender!.trim().toLowerCase())).size;
     return { suspect: false, uniqueSenders: uniq, top2SharePct: 0 };
@@ -227,23 +233,26 @@ export function detectWashVolumeSuspect(swaps: readonly WashTradeSampleItem[]): 
   const sorted = Array.from(byWallet.values()).sort((a, b) => b - a);
   const top2 = (sorted[0] ?? 0) + (sorted[1] ?? 0);
   const top2SharePct = total > 0 ? (top2 / total) * 100 : 0;
-  if (uniqueSenders <= 2) {
+  const roundedTop2 = Number(top2SharePct.toFixed(1));
+  // Require meaningful USD volume / sample size to avoid false positives on tiny legitimate swaps
+  // (e.g. haSUI 9 swaps / $4.42 / 71.0% top-2, BLUE 7 swaps / $19.60 / 87.5% top-2).
+  if (uniqueSenders <= 2 && total >= 250) {
     return {
       suspect: true,
       uniqueSenders,
-      top2SharePct: Number(top2SharePct.toFixed(1)),
-      reason: `Wash suspect: ${valid.length} sampled swaps came from only ${uniqueSenders} wallet(s).`,
+      top2SharePct: roundedTop2,
+      reason: `Wash suspect: ${valid.length} sampled swaps ($${total.toFixed(0)}) came from only ${uniqueSenders} wallet(s).`,
     };
   }
-  if (total > 0 && top2 / total > 0.7) {
+  if (valid.length >= 10 && total >= 1_000 && top2 / total > 0.7) {
     return {
       suspect: true,
       uniqueSenders,
-      top2SharePct: Number(top2SharePct.toFixed(1)),
-      reason: `Wash suspect: top 2 wallets account for ${top2SharePct.toFixed(1)}% of sampled swap volume.`,
+      top2SharePct: roundedTop2,
+      reason: `Wash suspect: top 2 wallets account for ${roundedTop2.toFixed(1)}% of $${total.toFixed(0)} sampled swap volume (${valid.length} swaps).`,
     };
   }
-  return { suspect: false, uniqueSenders, top2SharePct: Number(top2SharePct.toFixed(1)) };
+  return { suspect: false, uniqueSenders, top2SharePct: roundedTop2 };
 }
 
 /** Rule 7: Clean Venue Naming + Effective Executable-Depth Score */
