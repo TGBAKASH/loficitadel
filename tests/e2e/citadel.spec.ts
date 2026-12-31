@@ -235,7 +235,7 @@ test.describe('LOFI CITADEL Cinematic Glass Deck E2E', () => {
     // Open dedicated `/tribunal` dark-fjord courtroom in 1 click!
     await page.getByRole('button', { name: 'Policy Firewall', exact: true }).click();
     await expect(page).toHaveURL(/\/tribunal$/);
-    await expect(page.getByRole('heading', { name: 'Policy Firewall' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pre-Sign Check Simulator' })).toBeVisible();
     await expect(page.getByText(/TESTNET (DEMO )?ONLY/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Run All 15 Checks/i }).click();
     await expect(page.getByText(/15 \/ 15 Policy Checks Blocked/i)).toBeVisible();

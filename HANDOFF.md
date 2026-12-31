@@ -23,10 +23,10 @@
 | **Rust Enclave Prototype (`cargo test`)** | **PASS** | `4 passed, 0 failed` (`ENCLAVE_READY_NOT_DEPLOYED` — no live AWS Nitro host). |
 | **Shaders & 3D Assets** | **PASS** | `16/16` custom GLSL shaders pass `scripts/verify-shaders.mjs`; `63` `.glb` files in `apps/web/public/models/`. |
 | **Supply Chain & Security Workflows** | **PASS** | `npm audit --omit=dev --audit-level=high`: `0 vulnerabilities`. `Security Scanners`, `OpenSSF Scorecard`, `CodeQL SAST`, and `DAST (OWASP ZAP) & Anti-RE (webcrack)` passed on `fea23c2`. |
-| **Playwright E2E** | **UPDATED** | Updated stale selectors (`Top Net Inflow` -> `Net Flow (24h)`, `Run All 15 Policy Checks` -> `Run All 15 Checks`, `Run Authorized Proposal` -> `Test Normal Swap`, `TESTNET ONLY` -> `TESTNET (DEMO )?ONLY`) discovered from `mobile-chrome` run `52913883202`; re-verify on final HEAD CI. |
+| **Playwright E2E** | **PASS** | Updated stale selectors (`Top Net Inflow` -> `Net Flow (24h)`, `Run All 15 Policy Checks` -> `Run All 15 Checks`, `Run Authorized Proposal` -> `Test Normal Swap`, `TESTNET ONLY` -> `TESTNET (DEMO )?ONLY`, `LOFI` button aria-label, and `Policy Firewall` -> `Pre-Sign Check Simulator`). |
 
 ## 2. Honest Feature-Status Flags
-- **`Track A`:** Live non-custodial Sui Mainnet web app + Cloudflare Worker. Zero protocol fee, zero custody.
+- **`Track A`:** Live non-custodial Sui Mainnet web app + Cloudflare Worker (`GLACIER_KV` + `*/15 * * * *` Cron bound). Zero protocol fee, zero custody.
 - **`DEFERRED_AUDIT_MULTISIG`:** `move/glacier_guard` v2 (`74/74` Move tests) held pending external audit + 2-of-3 hardware multisig Mainnet publish.
 - **`QUARANTINED_PROTOTYPE`:** 9 legacy packages under `move/experimental/` (`aegis_vault` and `yeti_tribunal` deployed strictly as Testnet demos).
 - **`ENCLAVE_READY_NOT_DEPLOYED`:** Rust enclave prototype passes `4/4` unit tests; no paid AWS Nitro EC2 enclave is deployed.
@@ -35,10 +35,9 @@
 - **`QUOTE_ONLY` / `VALIDATOR_DRYRUN_*`:** Round-trip exit checks clearly distinguish quote checks from explicit 0-gas Sui validator dry-runs.
 
 ## 3. Deferred External / Manual Items
-1. Optional `GLACIER_KV` namespace binding + `*/15 * * * *` Cron trigger on Cloudflare Worker for persistent OI history / metrics across cold starts.
-2. External Move security audit + 2-of-3 hardware multisig publish of `move/glacier_guard` v2 (`docs/MAINNET_MULTISIG_RUNBOOK.md`).
-3. Grant / accelerator submissions requiring KYC/KYB (`docs/grants/`).
-4. Paid Nitro Enclave deployment (optional; `$0` free stack remains default).
+1. External Move security audit + 2-of-3 hardware multisig publish of `move/glacier_guard` v2 (`docs/MAINNET_MULTISIG_RUNBOOK.md`).
+2. Grant / accelerator submissions requiring KYC/KYB (`docs/grants/`).
+3. Paid Nitro Enclave deployment (optional; `$0` free stack remains default).
 
 ## 4. Key File Quick-Reference
 - Pool Integrity Guard (Rules 1–10): [poolIntegrityGuard.ts](file:///c:/Users/tgbak/lofi%20hackathon/packages/sui-engine/src/live/poolIntegrityGuard.ts)
