@@ -75,13 +75,37 @@ export const MoveCapabilityAuditSchema = z.object({
 });
 export type MoveCapabilityAudit = z.infer<typeof MoveCapabilityAuditSchema>;
 
+export const HolderClusterMemberSchema = z.object({
+  address: z.string().min(1),
+  balanceRaw: z.string().optional(),
+  balanceFormatted: z.number().nonnegative().optional(),
+  shareOfTotalSupplyPct: z.number().min(0).max(100).nullable().optional(),
+  shareOfObservedSamplePct: z.number().min(0).max(100).optional(),
+  primaryCategory: z.string().optional(),
+  verificationStatus: z.string().optional(),
+  confidenceLevel: z.string().optional(),
+  evidenceSource: z.string().optional(),
+  evidenceRef: z.string().nullable().optional(),
+  edgeReason: z.string().optional(),
+});
+export type HolderClusterMember = z.infer<typeof HolderClusterMemberSchema>;
+
 export const HolderClusterNodeSchema = z.object({
   clusterId: z.string().min(1),
   label: z.string(),
   addresses: z.array(SuiObjectIdSchema),
   combinedSharePct: z.number().min(0).max(100),
+  denominatorBasis: z.enum(['total_supply', 'sample_only']).optional(),
+  shareOfTotalSupplyPct: z.number().min(0).max(100).nullable().optional(),
+  shareOfObservedSamplePct: z.number().min(0).max(100).optional(),
   sharedFunder: SuiObjectIdSchema.optional(),
   suspicious: z.boolean(),
+  isMixedClassification: z.boolean().optional(),
+  commonOwnershipProven: z.boolean().optional(),
+  relationshipBasis: z.string().optional(),
+  provesWhat: z.string().optional(),
+  doesNotProveWhat: z.string().optional(),
+  members: z.array(HolderClusterMemberSchema).optional(),
   position: z.tuple([z.number(), z.number(), z.number()]),
 });
 export type HolderClusterNode = z.infer<typeof HolderClusterNodeSchema>;

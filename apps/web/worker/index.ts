@@ -26,6 +26,7 @@ import {
   runContractInterrogation,
   runIntentToPtbPlanner,
   runRoastOrFlexCard,
+  type HolderAttributionEvidenceInput,
   type WorkersAiLike,
 } from './aiOrchestratorEdge.js';
 import {
@@ -1458,13 +1459,85 @@ export default {
 
     if (url.pathname === '/api/edge/intel/forensics-score' && request.method === 'POST') {
       try {
-        const bodyText = await readBoundedRequestText(request, 4096);
+        const bodyText = await readBoundedRequestText(request, 32_768);
         if (bodyText === null) {
           return edgeJsonResponse({ error: 'payload_too_large' }, 413, originHeader);
         }
         const parsed = JSON.parse(bodyText) as Partial<ForensicsScoreInput>;
         const safeNum = (v: unknown, fallback = 0) =>
           typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+        const safeOptNum = (v: unknown): number | null =>
+          typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
+        const rawAttr = parsed.attribution && typeof parsed.attribution === 'object' ? parsed.attribution : undefined;
+        const attribution = rawAttr
+          ? {
+              supplyBasis: (rawAttr.supplyBasis === 'sample_only' ? 'sample_only' : 'total_supply') as 'total_supply' | 'sample_only',
+              coverageOfTotalSupplyPct: safeOptNum(rawAttr.coverageOfTotalSupplyPct),
+              attributionConfidence: (
+                rawAttr.attributionConfidence === 'HIGH' ||
+                rawAttr.attributionConfidence === 'MEDIUM' ||
+                rawAttr.attributionConfidence === 'LOW' ||
+                rawAttr.attributionConfidence === 'INSUFFICIENT'
+                  ? rawAttr.attributionConfidence
+                  : 'INSUFFICIENT'
+              ) as 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT',
+              categories: Array.isArray(rawAttr.categories)
+                ? rawAttr.categories.slice(0, 16).map((c) => ({
+                    category: String(c?.category ?? '').slice(0, 48),
+                    sharePctOfTotalSupply: safeOptNum(c?.sharePctOfTotalSupply),
+                    sharePctOfObservedSample: Math.max(0, Math.min(100, safeNum(c?.sharePctOfObservedSample))),
+                    addressCount: Math.max(0, Math.round(safeNum(c?.addressCount))),
+                    addresses: Array.isArray(c?.addresses)
+                      ? c.addresses.filter((a): a is string => typeof a === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(a)).slice(0, 12)
+                      : [],
+                    verificationStatus: typeof c?.verificationStatus === 'string' ? c.verificationStatus.slice(0, 32) : undefined,
+                    hasUnlockedControl: Boolean(c?.hasUnlockedControl),
+                    hasVerifiedLock: Boolean(c?.hasVerifiedLock),
+                    multisigVerified: typeof c?.multisigVerified === 'boolean' ? c.multisigVerified : null,
+                    spendable: typeof c?.spendable === 'boolean' ? c.spendable : null,
+                    staleEvidence: Boolean(c?.staleEvidence),
+                  }))
+                : [],
+              deployerUnlockedPct: safeOptNum(rawAttr.deployerUnlockedPct),
+              teamInsiderUnlockedPct: safeOptNum(rawAttr.teamInsiderUnlockedPct),
+              unknownLargestSinglePct: safeOptNum(rawAttr.unknownLargestSinglePct),
+              unknownCombinedTopPct: safeOptNum(rawAttr.unknownCombinedTopPct),
+              deployerFundedHeuristicPct: safeOptNum(rawAttr.deployerFundedHeuristicPct),
+              deployerFundedAddresses: Array.isArray(rawAttr.deployerFundedAddresses)
+                ? rawAttr.deployerFundedAddresses.filter((a): a is string => typeof a === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(a)).slice(0, 12)
+                : [],
+              lpPoolPct: safeOptNum(rawAttr.lpPoolPct),
+              treasuryPct: safeOptNum(rawAttr.treasuryPct),
+              lockedVerifiedPct: safeOptNum(rawAttr.lockedVerifiedPct),
+              lockedUnverifiedPct: safeOptNum(rawAttr.lockedUnverifiedPct),
+              lockedUnverifiedAddresses: Array.isArray(rawAttr.lockedUnverifiedAddresses)
+                ? rawAttr.lockedUnverifiedAddresses.filter((a): a is string => typeof a === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(a)).slice(0, 12)
+                : [],
+              cexCustodyPct: safeOptNum(rawAttr.cexCustodyPct),
+              bridgeOrStakingPct: safeOptNum(rawAttr.bridgeOrStakingPct),
+              burnPct: safeOptNum(rawAttr.burnPct),
+              protocolSystemPct: safeOptNum(rawAttr.protocolSystemPct),
+              lpHasSinglePositionRisk: Boolean(rawAttr.lpHasSinglePositionRisk),
+              treasurySpendableUnrestricted: Boolean(rawAttr.treasurySpendableUnrestricted),
+              treasuryAuthorityUnverified: Boolean(rawAttr.treasuryAuthorityUnverified),
+              hasStaleEvidenceOnLargeHolder: Boolean(rawAttr.hasStaleEvidenceOnLargeHolder),
+              topLargeHolders: Array.isArray(rawAttr.topLargeHolders)
+                ? rawAttr.topLargeHolders.slice(0, 12).map((h) => ({
+                    address: typeof h?.address === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(h.address) ? h.address : '',
+                    sharePct: safeOptNum(h?.sharePct),
+                    primaryCategory: String(h?.primaryCategory ?? '').slice(0, 48),
+                    verificationStatus: String(h?.verificationStatus ?? '').slice(0, 32),
+                    evidenceSource: String(h?.evidenceSource ?? '').slice(0, 80),
+                    evidenceRef: typeof h?.evidenceRef === 'string' ? h.evidenceRef.slice(0, 120) : null,
+                    reason: String(h?.reason ?? '').slice(0, 200),
+                  })).filter((h) => Boolean(h.address))
+                : [],
+            }
+          : undefined;
+        const safeOptInt = (v: unknown): number | undefined =>
+          typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(100_000, Math.round(v)) : undefined;
+        const uniqueTradeWallets = safeOptInt(parsed.uniqueTradeWallets);
+        const sampledTradeCount = safeOptInt(parsed.sampledTradeCount);
         const verdict = classifyForensicsServer({
           coverageOfTotalSupplyPct: safeNum(parsed.coverageOfTotalSupplyPct),
           largestNonPoolHolderPct: safeNum(parsed.largestNonPoolHolderPct),
@@ -1472,12 +1545,15 @@ export default {
           pingPongVolumeSharePct: safeNum(parsed.pingPongVolumeSharePct),
           top3WalletVolumeSharePct: safeNum(parsed.top3WalletVolumeSharePct),
           sameBlockBurstCount: Math.max(0, Math.round(safeNum(parsed.sameBlockBurstCount))),
+          ...(uniqueTradeWallets !== undefined ? { uniqueTradeWallets } : {}),
+          ...(sampledTradeCount !== undefined ? { sampledTradeCount } : {}),
           hasActiveDenyCap: Boolean(parsed.hasActiveDenyCap),
           hasMutableTreasuryCap: Boolean(parsed.hasMutableTreasuryCap),
           sellBackRetentionPct:
             typeof parsed.sellBackRetentionPct === 'number' && Number.isFinite(parsed.sellBackRetentionPct)
               ? parsed.sellBackRetentionPct
               : null,
+          ...(attribution ? { attribution } : {}),
         });
         await bumpAggregateMetric(env, 'coinsScanned');
         if (verdict.category === 'HIGH_RISK') await bumpAggregateMetric(env, 'threatsFlagged');
@@ -3698,29 +3774,78 @@ export default {
       }
 
       if (url.pathname === '/api/edge/ai/interrogate' && request.method === 'POST') {
-        const parsed = await readJsonBounded<{ target?: string; coinType?: string; packageId?: string; network?: 'mainnet' | 'testnet' }>(request, 8_192);
+        const parsed = await readJsonBounded<{
+          target?: string;
+          coinType?: string;
+          packageId?: string;
+          network?: 'mainnet' | 'testnet';
+          holderAttribution?: HolderAttributionEvidenceInput | null;
+        }>(request, 24_576);
         if (!parsed.ok) return edgeJsonResponse({ error: parsed.code }, parsed.status, originHeader);
         const body = parsed.data;
         const target = String(body.target ?? body.coinType ?? body.packageId ?? '').trim();
         const network = body.network === 'testnet' ? 'testnet' : 'mainnet';
         if (!target || target.length > 220) return edgeJsonResponse({ error: 'invalid_target' }, 400, originHeader);
 
+        const rawHa = body.holderAttribution && typeof body.holderAttribution === 'object' ? body.holderAttribution : null;
+        const holderAttribution: HolderAttributionEvidenceInput | null = rawHa
+          ? {
+              supplyBasis: rawHa.supplyBasis === 'sample_only' ? 'sample_only' : 'total_supply',
+              coverageOfTotalSupplyPct:
+                typeof rawHa.coverageOfTotalSupplyPct === 'number' && Number.isFinite(rawHa.coverageOfTotalSupplyPct)
+                  ? Math.max(0, Math.min(100, rawHa.coverageOfTotalSupplyPct))
+                  : null,
+              attributionStatus: typeof rawHa.attributionStatus === 'string' ? rawHa.attributionStatus.slice(0, 40) : undefined,
+              attributionConfidence: typeof rawHa.attributionConfidence === 'string' ? rawHa.attributionConfidence.slice(0, 24) : undefined,
+              categories: Array.isArray(rawHa.categories)
+                ? rawHa.categories.slice(0, 12).map((c) => ({
+                    category: String(c?.category ?? '').slice(0, 48),
+                    sharePctOfTotalSupply:
+                      typeof c?.sharePctOfTotalSupply === 'number' && Number.isFinite(c.sharePctOfTotalSupply)
+                        ? Math.max(0, Math.min(100, c.sharePctOfTotalSupply))
+                        : null,
+                    sharePctOfObservedSample:
+                      typeof c?.sharePctOfObservedSample === 'number' && Number.isFinite(c.sharePctOfObservedSample)
+                        ? Math.max(0, Math.min(100, c.sharePctOfObservedSample))
+                        : 0,
+                    addressCount: Math.max(0, Math.round(Number(c?.addressCount ?? 0) || 0)),
+                  }))
+                : undefined,
+              topWarnings: Array.isArray(rawHa.topWarnings)
+                ? rawHa.topWarnings.slice(0, 6).map((w) => ({
+                    code: String(w?.code ?? '').slice(0, 48),
+                    severity: w?.severity === 'high' || w?.severity === 'medium' ? w.severity : 'info',
+                    whatWasDetected: String(w?.whatWasDetected ?? '').slice(0, 200),
+                    classification: String(w?.classification ?? '').slice(0, 80),
+                    supportingEvidence: String(w?.supportingEvidence ?? '').slice(0, 160),
+                    whatRemainsUnknown: String(w?.whatRemainsUnknown ?? '').slice(0, 160),
+                  }))
+                : undefined,
+            }
+          : null;
+
+        // Do not serve cached no-attribution responses when caller supplies live attribution context.
         const cacheKeyUrl = buildCanonicalCacheKey(url.origin, '/api/edge/ai/interrogate', [
           ['net', network],
           ['t', target.toLowerCase()],
         ]);
         const cacheStore = getCacheStore();
-        if (cacheStore) {
+        if (cacheStore && !holderAttribution) {
           const hit = await cacheStore.match(new Request(cacheKeyUrl, { method: 'GET' }));
           if (hit) return withCorsHeaders(hit, originHeader);
         }
 
         try {
-          const report = await runContractInterrogation(env, target, network);
+          const report = await runContractInterrogation(env, target, network, holderAttribution);
           await bumpAggregateMetric(env, 'coinsScanned');
           if (report.verdict === 'EXPLOIT_OR_RUG_VECTOR') await bumpAggregateMetric(env, 'threatsFlagged');
-          const res = edgeJsonResponse(report, 200, originHeader, 'public, max-age=60, s-maxage=60');
-          if (cacheStore) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
+          const res = edgeJsonResponse(
+            report,
+            200,
+            originHeader,
+            holderAttribution ? 'no-store' : 'public, max-age=60, s-maxage=60',
+          );
+          if (cacheStore && !holderAttribution) await cacheStore.put(new Request(cacheKeyUrl, { method: 'GET' }), res.clone());
           return res;
         } catch (err) {
           const mapped = edgeErrorCode(err);
@@ -4821,29 +4946,14 @@ export default {
         return edgeJsonResponse({ error: 'invalid_coin_type' }, 400, originHeader);
       }
       const normType = normalizeCanonicalCoinType(coinType);
+      const padAddr64 = (raw: string): string => {
+        const clean = raw.trim().toLowerCase();
+        if (!/^0x[0-9a-f]{1,64}$/.test(clean)) return clean;
+        return `0x${clean.slice(2).padStart(64, '0')}`;
+      };
       const inodraKey = env.INODRA_API_KEY?.trim();
-      if (inodraKey) {
-        try {
-          const r = await cachedCoalescedUpstreamJson(
-            buildCanonicalCacheKey(url.origin, url.pathname, [
-              ['limit', String(limit)],
-              ['src', 'inodra'],
-              ['type', normType],
-            ]),
-            `https://mainnet-api.inodra.com/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
-            originHeader,
-            300,
-            { headers: { Authorization: `Bearer ${inodraKey}` } },
-            env,
-          );
-          if (r.ok) return r;
-          // On 404 from Inodra, fall through to Tide so valid coin-holder data isn't hidden!
-        } catch {
-          // Fall through to Tide on upstream failure/timeout or 404
-        }
-      }
-      try {
-        return await cachedCoalescedUpstreamJson(
+      const fetchTide = () =>
+        cachedCoalescedUpstreamJson(
           buildCanonicalCacheKey(url.origin, url.pathname, [
             ['limit', String(limit)],
             ['src', 'tide'],
@@ -4855,6 +4965,96 @@ export default {
           { headers: tideHeaders(env) },
           env,
         );
+      if (inodraKey) {
+        // Fetch Inodra balances AND Tide entity labels in parallel so CEX/burn labels are
+        // NEVER dropped on coins indexed by both providers (e.g. DEEP, CETUS, NS, WAL, LOFI, BLUB).
+        const [inodraRes, tideRes] = await Promise.allSettled([
+          cachedCoalescedUpstreamJson(
+            buildCanonicalCacheKey(url.origin, url.pathname, [
+              ['limit', String(limit)],
+              ['src', 'inodra'],
+              ['type', normType],
+            ]),
+            `https://mainnet-api.inodra.com/v1/coins/${encodeURIComponent(coinType)}/holders?limit=${limit}`,
+            originHeader,
+            300,
+            { headers: { Authorization: `Bearer ${inodraKey}` } },
+            env,
+          ),
+          fetchTide(),
+        ]);
+        const inodraOk = inodraRes.status === 'fulfilled' && inodraRes.value.ok ? inodraRes.value : null;
+        const tideOk = tideRes.status === 'fulfilled' && tideRes.value.ok ? tideRes.value : null;
+        if (inodraOk && tideOk) {
+          try {
+            const inodraJson = (await inodraOk.clone().json()) as {
+              data?: { holders?: Array<Record<string, unknown>>; holderCount?: number };
+              holders?: Array<Record<string, unknown>>;
+              [k: string]: unknown;
+            };
+            const tideJson = (await tideOk.clone().json()) as {
+              items?: Array<{
+                owner?: { address?: string; label?: string | null; name?: string | null };
+                kind?: string | null;
+                parts?: unknown;
+              }>;
+              top10Pct?: number;
+              asOf?: { checkpoint?: number; timestamp?: string };
+            };
+            const tideMeta = new Map<string, { label: string | null; name: string | null; kind: string | null; parts: unknown }>();
+            for (const item of tideJson.items ?? []) {
+              const addr = item.owner?.address;
+              if (typeof addr !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(addr.trim())) continue;
+              const lbl = typeof item.owner?.label === 'string' && item.owner.label.trim() ? item.owner.label.trim() : null;
+              const nm = typeof item.owner?.name === 'string' && item.owner.name.trim() ? item.owner.name.trim() : null;
+              const knd = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : null;
+              if (lbl || nm || knd || item.parts) {
+                tideMeta.set(padAddr64(addr), { label: lbl, name: nm, kind: knd, parts: item.parts ?? null });
+              }
+            }
+            const enrichRows = (rows: Array<Record<string, unknown>>) =>
+              rows.map((row) => {
+                const rawAddr =
+                  typeof row.address === 'string'
+                    ? row.address
+                    : row.owner && typeof row.owner === 'object' && typeof (row.owner as { address?: unknown }).address === 'string'
+                      ? String((row.owner as { address?: string }).address)
+                      : '';
+                const hit = rawAddr ? tideMeta.get(padAddr64(rawAddr)) : undefined;
+                if (!hit) return row;
+                return {
+                  ...row,
+                  ...(hit.label ? { label: hit.label } : {}),
+                  ...(hit.name ? { name: hit.name } : {}),
+                  ...(hit.kind ? { kind: hit.kind } : {}),
+                  ...(hit.parts ? { parts: hit.parts } : {}),
+                  labelSource: 'tide_merged',
+                };
+              });
+            const mergedPayload: Record<string, unknown> = {
+              ...inodraJson,
+              ...(inodraJson.data && Array.isArray(inodraJson.data.holders)
+                ? { data: { ...inodraJson.data, holders: enrichRows(inodraJson.data.holders) } }
+                : {}),
+              ...(Array.isArray(inodraJson.holders)
+                ? { holders: enrichRows(inodraJson.holders) }
+                : {}),
+              ...(typeof tideJson.top10Pct === 'number' && Number.isFinite(tideJson.top10Pct)
+                ? { top10Pct: tideJson.top10Pct }
+                : {}),
+              ...(tideJson.asOf ? { labelAsOf: tideJson.asOf } : {}),
+              labelProvider: 'tide',
+            };
+            return edgeJsonResponse(mergedPayload, 200, originHeader, 'public, max-age=300, s-maxage=300');
+          } catch {
+            return inodraOk;
+          }
+        }
+        if (inodraOk) return inodraOk;
+        if (tideOk) return tideOk;
+      }
+      try {
+        return await fetchTide();
       } catch (err) {
         const mapped = edgeErrorCode(err, 'holders_upstream_error');
         return edgeJsonResponse({ error: mapped.code }, mapped.status, originHeader);

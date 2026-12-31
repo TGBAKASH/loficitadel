@@ -16,10 +16,12 @@ import {
 } from 'lucide-react';
 import {
   SUPPORTED_SWAP_TOKENS,
+  SUPPLY_CATEGORY_LABELS,
   buildOfficialDexSwapUrl,
   checkImpostorTicker,
   classifyForensicsViaEdge,
   compileAndSimulateSwapPtb,
+  enrichHolderReportWithExternalEvidence,
   fetchWalletCoinInventory,
   formatTokenPriceUsd,
   formatUsdCompact,
@@ -29,15 +31,19 @@ import {
   inspectUpgradeCapAndVersionsLive,
   lookupPublishedTokenomics,
   normalizeCoinTypeLookupKey,
+  padSuiHex64,
   probeHolderCustodyOnChainLive,
   type DeepCoinSecurityReport,
   type DirectPoolXrayReport,
+  type ForensicsAttributionPayload,
   type ForensicsEdgeVerdict,
   type HolderCustodyProbeResult,
+  type HolderDirectObjectInfo,
   type LiveHolderAndLpReport,
   type MoveBytecodeAuditReport,
   type OhlcvCandle,
   type PoolTapeForensicsReport,
+  type SupplyCategory,
   type UpgradeCapInspection,
 } from '@lofi-citadel/sui-engine';
 import { runMoveBytecodeAnalysisOffThread } from '../../lib/forensicsWorkerClient';
@@ -51,7 +57,7 @@ import {
   inspectHoldersAndLpDirect,
 } from '../../lib/liveDataClient';
 import { TokenAvatar } from '../../components/TokenAvatar';
-import { AiInterrogationCard } from '../../components/AiInterrogationCard';
+import { AiInterrogationCard, type AiHolderAttributionProp } from '../../components/AiInterrogationCard';
 import { ArcticVerdictCardModal, type VerdictCardInput } from '../../components/ArcticVerdictCardModal';
 import { ScrollReveal, SpotlightCard } from '../../components/ScrollMotion';
 import { HairlineLedger, ThermalCoreBar } from '../../design-system';
@@ -123,7 +129,7 @@ function dedupeCoinName(rep: DeepCoinSecurityReport): string {
  * Goes beyond generic checkers / AI summaries with 4 visible forensic sections:
  *   A. Sui Move Authority & `UpgradeCap` X-Ray (caps, versions/diffs, ABI entry traps)
  *   B. Live 24h Candles, Wash-Trading Detector & Whale Flow (GeckoTerminal 300-trade tape)
- *   C. Insider Bubble Cluster Map & Deployer Bag (Bubblemaps-style click-to-inspect canvas)
+ *   C. Holder Attribution, Bubble Map & Supply Breakdown (reconciled 12-category explorer)
  *   D. Multi-Size Exit Liquidity Cliff Test ($25 / $250 / $1,000 / $5,000 live sell quotes)
  *
  * Zero letter grades (`A+`, `100/100`), zero raw JSON dumps, zero third-party swap signing.
@@ -452,41 +458,246 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     [net, setLastLiveAuditReport, runExitCliffTest, loadWalletHoldings],
   );
 
+  // Post-enrich holder report with late-arriving on-chain directPools & custody probe (0 extra calls)
+  const enrichedHolderReport = React.useMemo(() => {
+    if (!holderReport?.live) return holderReport;
+    const verifiedPools = (directPools?.live ? directPools.pools : []).map((p) => ({
+      poolId: p.poolId,
+      dex: p.dex,
+      coinType: holderReport.coinType,
+      verifiedOnChain: true,
+      lpPositionCount: p.lpPositionCount,
+      quoteReserveUsd: p.quoteReserveUsd,
+      isPaused: p.isPaused,
+    }));
+    const custodyProbes = new Map<string, HolderDirectObjectInfo>();
+    if (topCustodyProbe?.address) {
+      custodyProbes.set(padSuiHex64(topCustodyProbe.address), {
+        isMoveObject: topCustodyProbe.isMoveObject,
+        ownerKind: topCustodyProbe.objectOwnerKind,
+        objectType: topCustodyProbe.objectType,
+        sigScheme: topCustodyProbe.sigScheme,
+        walletAgeDays: topCustodyProbe.walletAgeDays,
+        suiBalanceSui: topCustodyProbe.suiBalanceSui,
+      });
+    }
+    return enrichHolderReportWithExternalEvidence(holderReport, {
+      verifiedPools,
+      custodyProbes,
+    });
+  }, [holderReport, directPools, topCustodyProbe]);
+
+  const forensicsAttribution = React.useMemo<ForensicsAttributionPayload | undefined>(() => {
+    if (!enrichedHolderReport?.live || !enrichedHolderReport.supplyBreakdown) return undefined;
+    const sb = enrichedHolderReport.supplyBreakdown;
+    const isTotal = sb.denominatorBasis === 'total_supply';
+    const pctOf = (h: LiveHolderAndLpReport['holders'][number]) =>
+      isTotal
+        ? (h.shareOfTotalSupplyPctOrNull !== undefined ? h.shareOfTotalSupplyPctOrNull : h.shareOfTotalSupplyPct)
+        : null;
+    const sumCat = (pred: (h: LiveHolderAndLpReport['holders'][number]) => boolean) => {
+      if (!isTotal) return null;
+      return Number(
+        enrichedHolderReport.holders
+          .filter(pred)
+          .reduce((a, h) => a + (pctOf(h) ?? 0), 0)
+          .toFixed(4),
+      );
+    };
+    const unknownHolders = enrichedHolderReport.holders.filter(
+      (h) => (h.primaryCategory ?? 'UNKNOWN_UNVERIFIED') === 'UNKNOWN_UNVERIFIED',
+    );
+    const unknownLargestSinglePct = isTotal
+      ? Math.max(0, ...unknownHolders.map((h) => pctOf(h) ?? 0))
+      : null;
+    const unknownCombinedTopPct = isTotal
+      ? Number(
+          unknownHolders
+            .slice(0, 10)
+            .reduce((a, h) => a + (pctOf(h) ?? 0), 0)
+            .toFixed(4),
+        )
+      : null;
+    const lpHasSinglePositionRisk = Boolean(
+      directPools?.live &&
+      directPools.pools.some(
+        (p) => p.lpPositionCount === 1 && p.quoteReserveUsd < 50_000 && !(p.quoteSymbol === 'SUI' && directPools.suiUsdUsed === 0),
+      ),
+    );
+    const treasurySpendableUnrestricted = enrichedHolderReport.holders.some(
+      (h) =>
+        h.primaryCategory === 'PROTOCOL_TREASURY' &&
+        (pctOf(h) ?? 0) >= 10 &&
+        h.treasuryDetails?.spendable === true &&
+        h.treasuryDetails?.multisigVerified !== true,
+    );
+    const treasuryAuthorityUnverified = enrichedHolderReport.holders.some(
+      (h) =>
+        h.primaryCategory === 'PROTOCOL_TREASURY' &&
+        (pctOf(h) ?? 0) >= 10 &&
+        (h.treasuryDetails?.spendable === null ||
+          h.treasuryDetails?.spendable === undefined ||
+          h.treasuryDetails?.multisigVerified === null ||
+          h.treasuryDetails?.multisigVerified === undefined),
+    );
+    const deployerFundedAddresses = enrichedHolderReport.holders
+      .filter((h) => h.relationshipLabel === 'DEPLOYER_FUNDED')
+      .map((h) => h.address)
+      .slice(0, 12);
+    const lockedUnverifiedAddresses = enrichedHolderReport.holders
+      .filter(
+        (h) =>
+          (h.primaryCategory ?? 'UNKNOWN_UNVERIFIED') === 'UNKNOWN_UNVERIFIED' &&
+          Boolean(h.secondaryLabels?.includes('PROVIDER_TAG_LOCKED_UNVERIFIED')),
+      )
+      .map((h) => h.address)
+      .slice(0, 12);
+    const hasStaleEvidenceOnLargeHolder = enrichedHolderReport.holders.some(
+      (h) => Boolean(h.evidenceStale) && (pctOf(h) ?? 0) >= 10,
+    );
+    return {
+      supplyBasis: isTotal ? 'total_supply' : 'sample_only',
+      coverageOfTotalSupplyPct: sb.coverageOfTotalSupplyPct,
+      attributionConfidence: sb.attributionConfidence,
+      categories: sb.categories
+        .filter((c) => c.addressCount > 0)
+        .map((c) => ({
+          category: c.category,
+          sharePctOfTotalSupply: c.shareOfTotalSupplyPct,
+          sharePctOfObservedSample: c.shareOfObservedSamplePct,
+          addressCount: c.addressCount,
+          addresses: c.addresses.slice(0, 10),
+          hasUnlockedControl: enrichedHolderReport.holders.some(
+            (h) => h.primaryCategory === c.category && h.isUnlockedControl,
+          ),
+          hasVerifiedLock: enrichedHolderReport.holders.some(
+            (h) => h.primaryCategory === c.category && h.isLockedVerified,
+          ),
+          staleEvidence: enrichedHolderReport.holders.some(
+            (h) => h.primaryCategory === c.category && Boolean(h.evidenceStale),
+          ),
+        })),
+      deployerUnlockedPct: sumCat((h) => h.primaryCategory === 'DEPLOYER_CREATOR' && h.isUnlockedControl !== false),
+      teamInsiderUnlockedPct: sumCat((h) => h.primaryCategory === 'TEAM_INSIDER' && h.isUnlockedControl !== false),
+      unknownLargestSinglePct,
+      unknownCombinedTopPct,
+      deployerFundedHeuristicPct: sumCat((h) => h.relationshipLabel === 'DEPLOYER_FUNDED'),
+      deployerFundedAddresses,
+      lpPoolPct: sumCat((h) => h.primaryCategory === 'DEX_LIQUIDITY_POOL'),
+      treasuryPct: sumCat((h) => h.primaryCategory === 'PROTOCOL_TREASURY'),
+      lockedVerifiedPct: sumCat((h) => h.primaryCategory === 'LOCKED_VESTING_CONTRACT' && h.isLockedVerified === true),
+      lockedUnverifiedPct: sumCat(
+        (h) =>
+          (h.primaryCategory ?? 'UNKNOWN_UNVERIFIED') === 'UNKNOWN_UNVERIFIED' &&
+          Boolean(h.secondaryLabels?.includes('PROVIDER_TAG_LOCKED_UNVERIFIED')),
+      ),
+      lockedUnverifiedAddresses,
+      cexCustodyPct: sumCat((h) => h.primaryCategory === 'CEX_CUSTODY'),
+      bridgeOrStakingPct: sumCat(
+        (h) => h.primaryCategory === 'BRIDGE_ESCROW' || h.primaryCategory === 'STAKING_REWARD_CONTRACT',
+      ),
+      burnPct: sumCat((h) => h.primaryCategory === 'BURN_DEAD_ADDRESS'),
+      protocolSystemPct: sumCat((h) => h.primaryCategory === 'PROTOCOL_SYSTEM_CONTRACT'),
+      lpHasSinglePositionRisk,
+      treasurySpendableUnrestricted,
+      treasuryAuthorityUnverified,
+      hasStaleEvidenceOnLargeHolder,
+      topLargeHolders: enrichedHolderReport.holders.slice(0, 8).map((h) => ({
+        address: h.address,
+        sharePct: pctOf(h),
+        primaryCategory: h.primaryCategory ?? 'UNKNOWN_UNVERIFIED',
+        verificationStatus: h.verificationStatus ?? 'UNVERIFIED',
+        evidenceSource: h.evidenceSource ?? 'None',
+        evidenceRef: h.evidenceRef ?? h.proofTxDigest ?? null,
+        reason: h.classificationReason ?? h.relationshipExplanation.reasonSummary,
+      })),
+    };
+  }, [enrichedHolderReport, directPools]);
+
+  const aiHolderAttribution = React.useMemo<AiHolderAttributionProp | null>(() => {
+    if (!forensicsAttribution) return null;
+    return {
+      supplyBasis: forensicsAttribution.supplyBasis,
+      coverageOfTotalSupplyPct: forensicsAttribution.coverageOfTotalSupplyPct,
+      attributionStatus: edgeVerdict?.attributionStatus,
+      attributionConfidence: forensicsAttribution.attributionConfidence,
+      categories: forensicsAttribution.categories.map((c) => ({
+        category: c.category,
+        sharePctOfTotalSupply: c.sharePctOfTotalSupply,
+        sharePctOfObservedSample: c.sharePctOfObservedSample,
+        addressCount: c.addressCount,
+      })),
+      topWarnings: (edgeVerdict?.warnings ?? []).slice(0, 5).map((w) => ({
+        code: w.code,
+        severity: w.severity,
+        whatWasDetected: w.whatWasDetected,
+        classification: w.classification,
+        supportingEvidence: w.supportingEvidence,
+        whatRemainsUnknown: w.whatRemainsUnknown,
+      })),
+    };
+  }, [forensicsAttribution, edgeVerdict?.attributionStatus, edgeVerdict?.warnings]);
+
   React.useEffect(() => {
     if (!result || result.kind !== 'coin') return;
-    if (!holderReport?.live && !poolTape?.live) return;
+    if (!enrichedHolderReport?.live && !poolTape?.live) return;
     let active = true;
     const tCap = result.report.capOwnership.find((c) => c.capType === 'TreasuryCap');
     const dCap = result.report.capOwnership.find((c) => c.capType === 'DenyCap' || c.capType === 'DenyCapV2');
-    const nonPool = (holderReport?.holders ?? []).filter((h) => !h.isPool);
-    const largestNonPool = nonPool[0]?.shareOfTotalSupplyPct ?? 0;
+    const hasExactSupply = enrichedHolderReport?.supplyBasis === 'total_supply';
+    const nonPool = (enrichedHolderReport?.holders ?? []).filter((h) => !h.isPool);
+    const largestNonPool = hasExactSupply
+      ? (nonPool[0]?.shareOfTotalSupplyPctOrNull !== undefined
+          ? (nonPool[0].shareOfTotalSupplyPctOrNull ?? 0)
+          : (nonPool[0]?.shareOfTotalSupplyPct ?? 0))
+      : 0;
     void classifyForensicsViaEdge({
-      coverageOfTotalSupplyPct: holderReport?.coverageOfTotalSupplyPct ?? 0,
+      coverageOfTotalSupplyPct: hasExactSupply ? (enrichedHolderReport?.coverageOfTotalSupplyPct ?? 0) : 0,
       largestNonPoolHolderPct: largestNonPool,
-      deployerCoFundedCount: holderReport?.deployerSharedFunderCount ?? 0,
+      deployerCoFundedCount: enrichedHolderReport?.deployerSharedFunderCount ?? 0,
       pingPongVolumeSharePct: poolTape?.tradesLive ? poolTape.pingPongVolumeSharePct : 0,
       top3WalletVolumeSharePct: poolTape?.tradesLive ? poolTape.top3WalletVolumeSharePct : 0,
       sameBlockBurstCount: poolTape?.tradesLive ? poolTape.sameBlockBurstCount : 0,
+      ...(poolTape?.tradesLive ? { uniqueTradeWallets: poolTape.uniqueWallets, sampledTradeCount: poolTape.totalTrades } : {}),
       hasActiveDenyCap: Boolean(dCap && dCap.ownerKind !== 'Immutable'),
       hasMutableTreasuryCap: Boolean(tCap && tCap.ownerKind !== 'Immutable' && !tCap.wrappedImmutableBurnOnly),
       sellBackRetentionPct: result.report.honeypot.tested ? result.report.honeypot.retentionPct : null,
+      attribution: forensicsAttribution,
     }).then((v) => {
       if (active && v) setEdgeVerdict(v);
     }).catch(() => {});
-    const topNonPool = nonPool[0];
-    if (topNonPool && (topNonPool.shareOfTotalSupplyPct ?? 0) >= 10 && topNonPool.address) {
-      void probeHolderCustodyOnChainLive(topNonPool.address, net)
-        .then((p) => {
-          if (active) setTopCustodyProbe(p);
-        })
-        .catch(() => {});
-    } else {
-      setTopCustodyProbe(null);
-    }
     return () => {
       active = false;
     };
-  }, [result, holderReport, poolTape, net]);
+  }, [result, enrichedHolderReport, forensicsAttribution, poolTape]);
+
+  // Separate effect for custody probe on the largest unverified/non-pool holder (avoids feedback loop with enrichedHolderReport)
+  React.useEffect(() => {
+    if (!result || result.kind !== 'coin' || !holderReport?.live) {
+      setTopCustodyProbe(null);
+      return;
+    }
+    const hasExactSupply = holderReport.supplyBasis === 'total_supply';
+    const topNonPool = holderReport.holders.find((h) => !h.isPool && h.primaryCategory !== 'CEX_CUSTODY');
+    const share = hasExactSupply
+      ? (topNonPool?.shareOfTotalSupplyPctOrNull !== undefined
+          ? (topNonPool.shareOfTotalSupplyPctOrNull ?? 0)
+          : (topNonPool?.shareOfTotalSupplyPct ?? 0))
+      : 0;
+    if (!topNonPool?.address || !hasExactSupply || share < 10) {
+      setTopCustodyProbe(null);
+      return;
+    }
+    let active = true;
+    void probeHolderCustodyOnChainLive(topNonPool.address, result.report.network)
+      .then((p) => {
+        if (active) setTopCustodyProbe(p);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [result, holderReport]);
 
   const handleValidatorDryRun = React.useCallback(async () => {
     if (!result || result.kind !== 'coin' || !result.report.coinType) return;
@@ -591,9 +802,9 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
     if (!result || result.kind !== 'coin') return null;
     return evaluateTokenLpConcentration({
       directPools,
-      holderReport,
+      holderReport: enrichedHolderReport,
     });
-  }, [result, directPools, holderReport]);
+  }, [result, directPools, enrichedHolderReport]);
 
   const integrityFlags = React.useMemo(() => {
     const extra: string[] = [];
@@ -908,7 +1119,18 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             }
 
             if ((tone === 'verified' || tone === 'tradeable') && !/^SAFE\b/i.test(badge)) {
-              badge = `SAFE — ${badge}`;
+              const attrIncomplete =
+                edgeVerdict?.attributionStatus === 'INSUFFICIENT_ATTRIBUTION' ||
+                enrichedHolderReport?.supplyBreakdown?.attributionConfidence === 'INSUFFICIENT' ||
+                (Boolean(enrichedHolderReport?.live) && enrichedHolderReport?.supplyBasis === 'sample_only');
+              if (attrIncomplete) {
+                badge = `${badge} · Attribution Incomplete`;
+                if (!explanation.includes('INSUFFICIENT ATTRIBUTION')) {
+                  explanation += ' Note: Large holder entity attribution is incomplete or total supply is unverified — see Section C and warnings below.';
+                }
+              } else {
+                badge = `SAFE — ${badge}`;
+              }
             }
           } else if (result?.kind === 'wallet') {
             const reb = result.rebate;
@@ -1030,7 +1252,57 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
               <span className="tabular-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 Confidence: {edgeVerdict.confidenceLabel}
               </span>
+              {edgeVerdict.attributionStatus === 'INSUFFICIENT_ATTRIBUTION' && (
+                <span
+                  className="tabular-mono rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                  style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn)', color: 'var(--warn)' }}
+                >
+                  UNKNOWN / INSUFFICIENT ATTRIBUTION
+                </span>
+              )}
               <span style={{ color: 'var(--text-secondary)' }}>{edgeVerdict.note}</span>
+            </div>
+          )}
+          {edgeVerdict?.warnings && edgeVerdict.warnings.length > 0 && (
+            <div className="space-y-1.5 border-t pt-1.5" style={{ borderColor: 'var(--line)' }}>
+              {edgeVerdict.warnings
+                .filter((w) => w.severity !== 'info' || w.code === 'CEX_CUSTODY_NOTE' || w.code === 'LOCKED_SUPPLY_NOTE' || w.code === 'LP_CONTROL_REVIEW' || w.code === 'TREASURY_AUTHORITY_REVIEW' || w.code === 'BRIDGE_STAKING_NOTE' || w.code === 'PARTIAL_SUPPLY_COVERAGE' || w.code === 'TWO_SIDED_ARB_BOT_FLOW')
+                .slice(0, 8)
+                .map((w) => (
+                  <div
+                    key={w.code}
+                    className="rounded-md p-2 text-[10px]"
+                    style={{
+                      background: w.severity === 'high' ? 'var(--danger-bg)' : w.severity === 'medium' ? 'var(--warn-bg)' : 'var(--surface)',
+                      border: '1px solid var(--line)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="rounded px-1 py-0.5 text-[8.5px] font-semibold uppercase"
+                        style={{
+                          background: 'var(--surface-inset)',
+                          color: w.severity === 'high' ? 'var(--danger)' : w.severity === 'medium' ? 'var(--warn)' : 'var(--accent)',
+                        }}
+                      >
+                        {w.severity}
+                      </span>
+                      <strong style={{ color: 'var(--text-primary)' }}>{w.whatWasDetected}</strong>
+                    </div>
+                    <p className="mt-0.5">
+                      <strong>Category:</strong> {w.classification}
+                      {w.supplyPct !== null ? ` · ${w.supplyPct.toFixed(2)}% ${w.supplyBasis === 'total_supply' ? 'of total supply' : 'of sample'}` : ''}
+                      {w.addresses.length > 0 ? ` · Addr: ${w.addresses.slice(0, 2).map((a) => `${a.slice(0, 6)}…${a.slice(-4)}`).join(', ')}${w.addresses.length > 2 ? ` (+${w.addresses.length - 2})` : ''}` : ''}
+                    </p>
+                    <p className="mt-0.5">
+                      <strong>Evidence:</strong> {w.supportingEvidence} · <strong>Unknown:</strong> {w.whatRemainsUnknown}
+                    </p>
+                    <p className="mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      <strong>Risk impact:</strong> {w.riskImpact}
+                    </p>
+                  </div>
+                ))}
             </div>
           )}
           {(() => {
@@ -1222,7 +1494,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             </div>
 
             {/* Pillar 1: Adversarial Workers AI Move Contract Interrogation */}
-            <AiInterrogationCard target={coinType} network={rep.network} />
+            <AiInterrogationCard target={coinType} network={rep.network} holderAttribution={aiHolderAttribution} />
 
             {/* Thermal Core Liquidity Bar — Amber real cash vs. frosted paper side */}
             <ThermalCoreBar
@@ -1472,13 +1744,17 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                       </p>
                     </div>
                     <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Ping-Pong Wash</p>
-                      <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.pingPongVolumeSharePct >= 55 ? 'var(--danger)' : poolTape.pingPongVolumeSharePct >= 30 ? 'var(--warn)' : 'var(--ok)' }}>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {poolTape.flowVerdict === 'WASH_RISK' ? 'Ping-Pong Wash' : 'Two-Sided Bot/Arb'}
+                      </p>
+                      <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.flowVerdict === 'WASH_RISK' ? 'var(--danger)' : poolTape.pingPongVolumeSharePct >= 30 ? 'var(--warn)' : 'var(--ok)' }}>
                         {poolTape.pingPongVolumeSharePct}%
                       </p>
                     </div>
                     <div className="rounded-lg p-2.5" style={{ background: 'var(--surface-inset)', border: '1px solid var(--line)' }}>
-                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Sniper Bursts</p>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {poolTape.flowVerdict === 'WASH_RISK' ? 'Sniper Bursts' : 'Same-Blk Bursts'}
+                      </p>
                       <p className="tabular-mono text-sm font-semibold" style={{ color: poolTape.sameBlockBurstCount >= 2 ? 'var(--warn)' : 'var(--text-primary)' }}>
                         {poolTape.sameBlockBurstCount} blk
                       </p>
@@ -1562,7 +1838,7 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             )}
           </section>
 
-          {/* SECTION C: Insider Bubble Cluster Map & Deployer Bag */}
+          {/* SECTION C: Holder Attribution, Bubble Map & Supply Breakdown */}
           <section
             className="space-y-3 rounded-xl p-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
@@ -1570,48 +1846,70 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                 <Network className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                C. Insider Bubble Cluster Map &amp; Deployer Bag
+                C. Holder Attribution, Bubble Map &amp; Supply Breakdown
               </h4>
-              {holderReport?.live && (
-                <span className="tabular-mono text-[10px]" style={{ color: holderReport.deployerSharedFunderCount > 0 ? 'var(--warn)' : 'var(--ok)' }}>
-                  {holderReport.deployerSharedFunderCount} co-funded insider(s)
+              {enrichedHolderReport?.live && (
+                <span className="tabular-mono text-[10px]" style={{ color: enrichedHolderReport.deployerSharedFunderCount > 0 ? 'var(--warn)' : 'var(--text-muted)' }}>
+                  {enrichedHolderReport.deployerSharedFunderCount} deployer-funded link(s) (heuristic)
                 </span>
               )}
             </div>
 
-            {holdersBusy && !holderReport?.live ? (
+            {holdersBusy && !enrichedHolderReport?.live ? (
               <p className="py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                Loading indexed top holders &amp; checking deployer funding lineage…
+                Loading indexed top holders, verifying entities &amp; checking deployer funding lineage…
               </p>
-            ) : !holderReport?.live ? (
+            ) : !enrichedHolderReport?.live ? (
               <p className="py-6 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                 {holdersError ?? 'Holder distribution unavailable right now — try re-checking shortly.'}
               </p>
             ) : (
               <>
                 <HolderBubbleClusterCanvas
-                  report={holderReport}
+                  report={enrichedHolderReport}
                   network={result.report.network}
                   onSelectAddress={(addr) => void runCheck(addr, result.report.network)}
-                  height={240}
+                  height={250}
                 />
-                <HolderDistributionBar report={holderReport} />
+                <HolderDistributionBar
+                  report={enrichedHolderReport}
+                  network={result.report.network}
+                  onSelectAddress={(addr) => void runCheck(addr, result.report.network)}
+                />
                 <div className="divide-y pt-1 text-[11px]" style={{ borderColor: 'var(--line)' }}>
-                  {holderReport.holders.slice(0, 8).map((h) => {
-                    const pct = holderReport.supplyBasis === 'total_supply' ? h.shareOfTotalSupplyPct : h.shareOfSamplePct;
+                  {enrichedHolderReport.holders.slice(0, 12).map((h) => {
+                    const isTotal = enrichedHolderReport.supplyBasis === 'total_supply';
+                    const pct = isTotal
+                      ? (h.shareOfTotalSupplyPctOrNull !== undefined ? (h.shareOfTotalSupplyPctOrNull ?? 0) : h.shareOfTotalSupplyPct)
+                      : h.shareOfSamplePct;
+                    const cat: SupplyCategory = h.primaryCategory ?? 'UNKNOWN_UNVERIFIED';
+                    const isCreatorOrTeam = cat === 'DEPLOYER_CREATOR' || cat === 'TEAM_INSIDER';
                     return (
                       <div key={h.address} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => void runCheck(h.address, result.report.network)}
                             className="tabular-mono truncate text-left hover:underline"
-                            style={{ color: h.isDeployer ? 'var(--danger)' : h.isPool ? 'var(--accent)' : h.deployerCoFunded ? 'var(--warn)' : 'var(--text-primary)' }}
+                            style={{ color: isCreatorOrTeam ? 'var(--danger)' : h.isPool ? 'var(--accent)' : h.deployerCoFunded ? 'var(--warn)' : 'var(--text-primary)' }}
                           >
-                            {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
+                            {h.entityLabel ?? h.providerLabel ?? h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
                           </button>
-                          {h.isDeployer && <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>Deployer</span>}
-                          {h.isPool && <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>Pool</span>}
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[8.5px] font-semibold"
+                            style={{
+                              background: isCreatorOrTeam ? 'var(--danger-bg)' : h.isPool ? 'var(--accent-soft)' : 'var(--surface-inset)',
+                              color: isCreatorOrTeam ? 'var(--danger)' : h.isPool ? 'var(--accent)' : 'var(--text-secondary)',
+                              border: '1px solid var(--line)',
+                            }}
+                          >
+                            {SUPPLY_CATEGORY_LABELS[cat]}
+                          </span>
+                          {h.verificationStatus && (
+                            <span className="text-[9px]" style={{ color: 'var(--text-muted)' }}>
+                              {h.verificationStatus.replace(/_/g, ' ')}
+                            </span>
+                          )}
                           {h.deployerCoFunded && h.proofTxDigest && (
                             <a
                               href={`https://suiscan.xyz/${result.report.network}/tx/${h.proofTxDigest}`}
@@ -1619,14 +1917,14 @@ export const UniversalCheckBar: React.FC<{ onLaunch3DSwarm?: () => void }> = ({ 
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-semibold hover:underline"
                               style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}
-                              title="Open exact proof transaction on SuiScan"
+                              title="Open heuristic funding proof transaction on SuiScan (does not prove common ownership)"
                             >
-                              Proof Tx <ExternalLink className="h-2.5 w-2.5" />
+                              Funding Tx <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
                         </div>
                         <span className="shrink-0 font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
-                          {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({pct < 0.01 && pct > 0 ? '<0.01%' : `${pct.toFixed(2)}%`})
+                          {h.balanceFormatted.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({pct < 0.01 && pct > 0 ? '<0.01%' : `${pct.toFixed(2)}%`} {isTotal ? 'total' : 'sample'})
                         </span>
                       </div>
                     );

@@ -82,4 +82,25 @@ describe('analyzeExecutedPoolTrades (GeckoTerminal wash-trade & sniper forensics
     expect(res.netWhaleFlowUsd).toBe(280);
     expect(res.largestTradeUsd).toBe(800);
   });
+
+  it('classifies broad multi-wallet two-sided arbitrage/MM pools as BOT_HEAVY (NOT WASH_RISK)', () => {
+    const trades: RawGeckoTradeItem[] = [];
+    // Simulate a liquid blue-chip pool (DEEP / CETUS): 20 unique wallets, 1 top MM bot trading both sides (~45%), rest <5%
+    for (let i = 0; i < 10; i += 1) {
+      trades.push(makeTrade({ maker: '0xmmbot', kind: 'buy', vol: 200, block: 100 + i }));
+      trades.push(makeTrade({ maker: '0xmmbot', kind: 'sell', vol: 200, block: 101 + i }));
+    }
+    for (let i = 0; i < 19; i += 1) {
+      trades.push(makeTrade({ maker: `0xtrader_${i}`, kind: i % 2 === 0 ? 'buy' : 'sell', vol: 120, block: 200 + i }));
+      if (i < 5) {
+        trades.push(makeTrade({ maker: `0xtrader_${i}`, kind: i % 2 === 0 ? 'sell' : 'buy', vol: 120, block: 220 + i }));
+      }
+    }
+    const res = analyzeExecutedPoolTrades(trades);
+    expect(res.uniqueWallets).toBeGreaterThanOrEqual(15);
+    expect(res.top3WalletVolumeSharePct).toBeLessThan(75);
+    expect(res.pingPongVolumeSharePct).toBeGreaterThan(55);
+    expect(res.flowVerdict).toBe('BOT_HEAVY');
+    expect(res.flowSummary).toMatch(/not proof of wash trading/i);
+  });
 });

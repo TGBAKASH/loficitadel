@@ -263,9 +263,30 @@ function resolveTargetCoinType(raw: string): string | null {
   return null;
 }
 
+export interface HolderAttributionEvidenceInput {
+  readonly supplyBasis: 'total_supply' | 'sample_only';
+  readonly coverageOfTotalSupplyPct: number | null;
+  readonly attributionStatus?: string;
+  readonly attributionConfidence?: string;
+  readonly categories?: ReadonlyArray<{
+    readonly category: string;
+    readonly sharePctOfTotalSupply: number | null;
+    readonly sharePctOfObservedSample: number;
+    readonly addressCount: number;
+  }>;
+  readonly topWarnings?: ReadonlyArray<{
+    readonly code: string;
+    readonly severity: 'high' | 'medium' | 'info';
+    readonly whatWasDetected: string;
+    readonly classification: string;
+    readonly supportingEvidence: string;
+    readonly whatRemainsUnknown: string;
+  }>;
+}
+
 export interface EvidenceLedgerItem {
   id: string;
-  kind: 'blocklist' | 'capability' | 'abi_critical' | 'abi_caution' | 'abi_info' | 'liquidity' | 'truncation' | 'injection';
+  kind: 'blocklist' | 'capability' | 'abi_critical' | 'abi_caution' | 'abi_info' | 'liquidity' | 'truncation' | 'injection' | 'attribution';
   severity: 'high' | 'medium' | 'info';
   title: string;
   citation: string;
@@ -296,6 +317,7 @@ export interface LiveCoinEvidence {
   liquidityUsd: number | null;
   priceUsd: number | null;
   volume24hUsd: number | null;
+  holderAttribution?: HolderAttributionEvidenceInput | null;
 }
 
 export function buildEvidenceLedger(ev: LiveCoinEvidence): EvidenceLedgerItem[] {
@@ -428,10 +450,45 @@ export function buildEvidenceLedger(ev: LiveCoinEvidence): EvidenceLedgerItem[] 
       detail: 'Package has more modules/structs/functions than the single GraphQL page limit — treat ABI scan as partial coverage.',
     });
   }
+  if (ev.holderAttribution) {
+    let attrIdx = 1;
+    const ha = ev.holderAttribution;
+    const basisNote = ha.supplyBasis === 'total_supply'
+      ? `${(ha.coverageOfTotalSupplyPct ?? 0).toFixed(1)}% of total supply mapped`
+      : 'sample only (total supply unavailable)';
+    if (ha.categories && ha.categories.length > 0) {
+      for (const cat of ha.categories.filter((c) => c.addressCount > 0).slice(0, 6)) {
+        const pct = ha.supplyBasis === 'total_supply'
+          ? (cat.sharePctOfTotalSupply !== null ? `${cat.sharePctOfTotalSupply.toFixed(2)}% of total supply` : 'unverified total supply share')
+          : `${cat.sharePctOfObservedSample.toFixed(2)}% of observed sample`;
+        ledger.push({
+          id: `ATTR-${attrIdx++}`,
+          kind: 'attribution',
+          severity: cat.category === 'DEPLOYER_CREATOR' || cat.category === 'TEAM_INSIDER'
+            ? (cat.sharePctOfTotalSupply !== null && cat.sharePctOfTotalSupply >= 20 ? 'medium' : 'info')
+            : 'info',
+          title: `Supply Category: ${sanitizeUntrustedOnchainText(cat.category, 40)}`,
+          citation: `${pct} (${cat.addressCount} addr)`,
+          detail: `Reconciled from structured holder attribution (${basisNote}).`,
+        });
+      }
+    }
+    for (const w of (ha.topWarnings ?? []).slice(0, 4)) {
+      ledger.push({
+        id: `ATTR-${attrIdx++}`,
+        kind: 'attribution',
+        severity: w.severity,
+        title: sanitizeUntrustedOnchainText(w.code.replace(/_/g, ' '), 60),
+        citation: sanitizeUntrustedOnchainText(w.classification, 80),
+        detail: sanitizeUntrustedOnchainText(`${w.whatWasDetected} Unknown: ${w.whatRemainsUnknown}`, 240),
+      });
+    }
+  }
   return ledger;
 }
 
 const BAD_CITATION_RE = /\b(none|null|undefined|false|n\/a|unknown)\b/i;
+const BAD_ATTR_CITATION_RE = /^(none|null|undefined|false|n\/a)$/i;
 
 /**
  * Deterministic server-side citation validator.
@@ -473,7 +530,12 @@ export function validateAttackHypotheses(
     const scenario = sanitizeUntrustedOnchainText(String(item.scenario ?? matched.detail), 240);
     const vector = sanitizeUntrustedOnchainText(String(item.vector ?? matched.title), 80);
 
-    if (!citation || BAD_CITATION_RE.test(citation.replace(/^\S+:\s*/i, ''))) continue;
+    if (
+      !citation ||
+      (matched.kind === 'attribution'
+        ? BAD_ATTR_CITATION_RE.test(citation.trim())
+        : BAD_CITATION_RE.test(citation.replace(/^\S+:\s*/i, '')))
+    ) continue;
     if (/\b(?:UnauthedOracleFns|PublicFlashNoReceipt|MutableGetters|CoinDrainFns|VaultMutators)\s*:\s*(none|false|0)\b/i.test(`${vector} ${citation} ${scenario}`)) continue;
     if (/\bMutableTreasuryCap\s*:\s*false\b/i.test(`${vector} ${citation} ${scenario}`)) continue;
 
@@ -883,8 +945,12 @@ export async function runContractInterrogation(
   env: AiEdgeEnv,
   targetRaw: string,
   network: 'mainnet' | 'testnet' = 'mainnet',
+  holderAttribution?: HolderAttributionEvidenceInput | null,
 ): Promise<InterrogationReport> {
   const ev = await gatherLiveCoinEvidence(targetRaw, network);
+  if (holderAttribution) {
+    ev.holderAttribution = holderAttribution;
+  }
   const ledger = buildEvidenceLedger(ev);
   const baseVerdict = classifyEvidenceVerdict(ev);
   const abiFlagsCount =
@@ -895,7 +961,7 @@ export async function runContractInterrogation(
     ev.unauthedCoinDrainFns.length;
 
   // Deterministic hypotheses derived STRICTLY from real ledger items (zero `"none"` or marketing echoes!)
-  const deterministicHypotheses = ledger
+  const rawDeterministic = ledger
     .filter((l) => l.kind !== 'liquidity' && l.kind !== 'truncation')
     .map((l) => ({
       evidenceId: l.id,
@@ -904,6 +970,9 @@ export async function runContractInterrogation(
       scenario: l.detail,
       severity: l.severity,
     }));
+  const priorityAttr = rawDeterministic.filter((h) => h.evidenceId.startsWith('ATTR-') && h.severity !== 'info').slice(0, 2);
+  const nonAttr = rawDeterministic.filter((h) => !priorityAttr.some((p) => p.evidenceId === h.evidenceId));
+  const deterministicHypotheses = [...nonAttr.slice(0, 6 - priorityAttr.length), ...priorityAttr];
 
   // IMPORTANT: Marketing `description` is intentionally EXCLUDED from the LLM evidence block!
   const evidencePrompt = [
@@ -920,7 +989,7 @@ export async function runContractInterrogation(
     ledger.length > 0 && !ev.injectionDetected
       ? await runEdgeLlm(env, {
           system:
-            'You are GLACIER Adversarial Move Prosecutor. Respond ONLY with compact valid JSON: {"plainSummary": string (max 2 plain-English sentences), "attackHypotheses": [{"evidenceId": string (MUST match an exact [ID] from EvidenceLedger), "vector": string, "citation": string, "scenario": string, "severity": "high"|"medium"|"info"}], "mitigations": [string]}. NEVER invent functions, prices, or marketing claims. If EvidenceLedger has only info items, keep attackHypotheses concise or empty. NEVER cite "none" or "false".',
+            'You are GLACIER Adversarial Move Prosecutor. Respond ONLY with compact valid JSON: {"plainSummary": string (max 2 plain-English sentences), "attackHypotheses": [{"evidenceId": string (MUST match an exact [ID] from EvidenceLedger), "vector": string, "citation": string, "scenario": string, "severity": "high"|"medium"|"info"}], "mitigations": [string]}. NEVER invent functions, wallet identities, lock claims, prices, percentages, or marketing claims. Use ONLY the exact holder attribution percentages and categories listed in [ATTR-*] ledger items. If a large holder is UNKNOWN_UNVERIFIED, state that its identity is unknown rather than calling it safe or malicious. If EvidenceLedger has only info items, keep attackHypotheses concise or empty. NEVER cite "none" or "false".',
           user: evidencePrompt,
           maxTokens: 420,
           temperature: 0.1,
@@ -939,7 +1008,7 @@ export async function runContractInterrogation(
     ev.description,
   );
   const attackHypotheses =
-    validatedLlmHypotheses.length > 0 ? validatedLlmHypotheses.slice(0, 5) : deterministicHypotheses.slice(0, 6);
+    validatedLlmHypotheses.length > 0 ? validatedLlmHypotheses.slice(0, 6) : deterministicHypotheses;
 
   const symSafe = sanitizeUntrustedOnchainText(ev.symbol, 16);
   const rawSummary = parsed?.plainSummary

@@ -114,7 +114,11 @@ export interface TokenLpConcentrationInput {
       readonly isDeployer: boolean;
       readonly deployerCoFunded: boolean;
       readonly relationshipLabel?: string;
+      readonly primaryCategory?: string;
+      readonly isLockedVerified?: boolean;
+      readonly isUnlockedControl?: boolean;
       readonly shareOfTotalSupplyPct: number;
+      readonly shareOfTotalSupplyPctOrNull?: number | null;
     }>;
   } | null;
 }
@@ -147,27 +151,50 @@ export function evaluateTokenLpConcentration(
       ? 100
       : null;
 
+  const NON_INSIDER_CATEGORIES = new Set<string>([
+    'DEX_LIQUIDITY_POOL',
+    'PROTOCOL_TREASURY',
+    'LOCKED_VESTING_CONTRACT',
+    'CEX_CUSTODY',
+    'BRIDGE_ESCROW',
+    'STAKING_REWARD_CONTRACT',
+    'BURN_DEAD_ADDRESS',
+    'PROTOCOL_SYSTEM_CONTRACT',
+    'INDIVIDUAL_PUBLIC_HOLDER',
+  ]);
+
   const creatorHolderSharePct =
     input.holderReport?.live && input.holderReport.supplyBasis === 'total_supply'
       ? Math.min(
           100,
           Number(
             input.holderReport.holders
-              .filter(
-                (h) =>
-                  !h.isPool &&
-                  !h.isVerifiedEntity &&
-                  h.relationshipLabel !== 'PROTOCOL_POOL_INFRA' &&
-                  h.relationshipLabel !== 'VERIFIED_ENTITY' &&
-                  (h.relationshipLabel === 'CREATOR_PUBLISHER' ||
-                    h.relationshipLabel === 'DEPLOYER_FUNDED' ||
-                    (!h.relationshipLabel && (h.isDeployer || h.deployerCoFunded))),
-              )
-              .reduce(
-                (sum, h) =>
-                  sum + (Number.isFinite(h.shareOfTotalSupplyPct) && h.shareOfTotalSupplyPct > 0 ? h.shareOfTotalSupplyPct : 0),
-                0,
-              )
+              .filter((h) => {
+                if (h.primaryCategory && NON_INSIDER_CATEGORIES.has(h.primaryCategory)) return false;
+                if (h.isLockedVerified === true) return false;
+                if (h.isPool || h.isVerifiedEntity) return false;
+                if (
+                  h.relationshipLabel === 'PROTOCOL_POOL_INFRA' ||
+                  h.relationshipLabel === 'VERIFIED_ENTITY'
+                ) {
+                  return false;
+                }
+                if (h.primaryCategory === 'DEPLOYER_CREATOR' || h.primaryCategory === 'TEAM_INSIDER') {
+                  return h.isUnlockedControl !== false;
+                }
+                return (
+                  h.relationshipLabel === 'CREATOR_PUBLISHER' ||
+                  h.relationshipLabel === 'DEPLOYER_FUNDED' ||
+                  (!h.relationshipLabel && (h.isDeployer || h.deployerCoFunded))
+                );
+              })
+              .reduce((sum, h) => {
+                const pct =
+                  h.shareOfTotalSupplyPctOrNull !== undefined
+                    ? (h.shareOfTotalSupplyPctOrNull ?? 0)
+                    : h.shareOfTotalSupplyPct;
+                return sum + (Number.isFinite(pct) && pct > 0 ? pct : 0);
+              }, 0)
               .toFixed(2),
           ),
         )

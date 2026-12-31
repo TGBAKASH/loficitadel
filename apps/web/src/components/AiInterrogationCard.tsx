@@ -32,15 +32,57 @@ interface InterrogationResponse {
   disclaimer: string;
 }
 
+export interface AiHolderAttributionProp {
+  supplyBasis: 'total_supply' | 'sample_only';
+  coverageOfTotalSupplyPct: number | null;
+  attributionStatus?: string;
+  attributionConfidence?: string;
+  categories?: ReadonlyArray<{
+    category: string;
+    sharePctOfTotalSupply: number | null;
+    sharePctOfObservedSample: number;
+    addressCount: number;
+  }>;
+  topWarnings?: ReadonlyArray<{
+    code: string;
+    severity: 'high' | 'medium' | 'info';
+    whatWasDetected: string;
+    classification: string;
+    supportingEvidence: string;
+    whatRemainsUnknown: string;
+  }>;
+}
+
 export const AiInterrogationCard: React.FC<{
   target: string;
   network: 'mainnet' | 'testnet';
-}> = ({ target, network }) => {
+  holderAttribution?: AiHolderAttributionProp | null;
+}> = ({ target, network, holderAttribution = null }) => {
   const [open, setOpen] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [data, setData] = React.useState<InterrogationResponse | null>(null);
   const [directCheck, setDirectCheck] = React.useState<IndependentVerificationResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const attrKey = React.useMemo(
+    () =>
+      holderAttribution
+        ? JSON.stringify({
+            b: holderAttribution.supplyBasis,
+            c: holderAttribution.coverageOfTotalSupplyPct,
+            s: holderAttribution.attributionStatus ?? '',
+            cf: holderAttribution.attributionConfidence ?? '',
+            cats: (holderAttribution.categories ?? []).map((cat) => [
+              cat.category,
+              cat.sharePctOfTotalSupply,
+              cat.sharePctOfObservedSample,
+              cat.addressCount,
+            ]),
+            warn: (holderAttribution.topWarnings ?? []).map((w) => [w.code, w.severity]),
+          })
+        : '',
+    [holderAttribution],
+  );
 
   React.useEffect(() => {
     if (!target) return;
@@ -52,7 +94,11 @@ export const AiInterrogationCard: React.FC<{
     fetch('/api/edge/ai/interrogate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, network }),
+      body: JSON.stringify({
+        target,
+        network,
+        ...(holderAttribution ? { holderAttribution } : {}),
+      }),
       signal: ac.signal,
     })
       .then(async (r) => {
@@ -86,7 +132,7 @@ export const AiInterrogationCard: React.FC<{
         if (!ac.signal.aborted) setBusy(false);
       });
     return () => ac.abort();
-  }, [target, network]);
+  }, [target, network, attrKey]);
 
   if (error) return null;
 

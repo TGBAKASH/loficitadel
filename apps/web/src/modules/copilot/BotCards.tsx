@@ -698,20 +698,27 @@ export const BotCardView: React.FC<{ card: BotCard; actions: BotCardActions }> =
           <ProvenanceTag value={card.provenance} />
         </div>
         <div className="tabular-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-          Sampled {card.report.sampledNonZeroHolders} accounts · Gini {card.report.sampledGini} · LP {formatUsdCompact(card.report.liquiditySummary.totalLiquidityUsd)}
+          {card.report.supplyBasis === 'total_supply' ? 'Real % of total supply' : 'Sample only (total supply unverified)'} · Sampled {card.report.sampledNonZeroHolders} accounts · Gini {card.report.sampledGini} · LP {formatUsdCompact(card.report.liquiditySummary.totalLiquidityUsd)}
         </div>
         <div className="divide-y" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', borderColor: 'var(--line)' }}>
-          {card.report.holders.slice(0, 5).map((h) => (
-            <div key={h.address} className="flex items-center justify-between py-1 text-[11px]">
-              <span className="tabular-mono truncate" style={{ color: h.isDeployer ? 'var(--warn)' : 'var(--text-secondary)' }}>
-                {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
-                {h.isDeployer ? ' (deployer)' : ''}
-              </span>
-              <span className="tabular-mono" style={{ color: 'var(--text-primary)' }}>
-                {h.shareOfSamplePct.toFixed(1)}%
-              </span>
-            </div>
-          ))}
+          {card.report.holders.slice(0, 5).map((h) => {
+            const isTotal = card.report.supplyBasis === 'total_supply';
+            const pct = isTotal
+              ? (h.shareOfTotalSupplyPctOrNull !== undefined ? (h.shareOfTotalSupplyPctOrNull ?? 0) : h.shareOfTotalSupplyPct)
+              : h.shareOfSamplePct;
+            const tag = h.entityLabel ?? h.providerLabel ?? (h.isDeployer ? 'deployer' : h.primaryCategory === 'UNKNOWN_UNVERIFIED' ? 'unverified' : '');
+            return (
+              <div key={h.address} className="flex items-center justify-between gap-2 py-1 text-[11px]">
+                <span className="tabular-mono truncate" style={{ color: h.isDeployer ? 'var(--warn)' : h.isPool ? 'var(--accent)' : 'var(--text-secondary)' }}>
+                  {h.suins ?? `${h.address.slice(0, 8)}…${h.address.slice(-6)}`}
+                  {tag ? ` (${tag})` : ''}
+                </span>
+                <span className="tabular-mono shrink-0" style={{ color: 'var(--text-primary)' }}>
+                  {pct.toFixed(1)}% {isTotal ? 'total' : 'sample'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     );

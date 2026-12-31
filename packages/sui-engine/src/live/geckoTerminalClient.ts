@@ -929,12 +929,19 @@ export function analyzeExecutedPoolTrades(rawTrades: readonly RawGeckoTradeItem[
   let flowVerdict: PoolFlowVerdict = 'ORGANIC_FLOW';
   let flowSummary = `Healthy trade mix across ${walletStats.size} unique wallets in the last ${trades.length} executed trades.`;
 
-  if (trades.length >= 12 && (pingPongVolumeSharePct >= 55 || (pingPongWalletCount >= 3 && top3WalletVolumeSharePct >= 75))) {
+  if (
+    trades.length >= 12 &&
+    ((walletStats.size <= 5 && pingPongVolumeSharePct >= 55) ||
+      (pingPongWalletCount <= 3 && pingPongVolumeSharePct >= 55 && top3WalletVolumeSharePct >= 75))
+  ) {
     flowVerdict = 'WASH_RISK';
-    flowSummary = `${pingPongWalletCount} wallet(s) both bought and sold back-and-forth, accounting for ${pingPongVolumeSharePct}% of sampled volume.`;
+    flowSummary = `${pingPongWalletCount} wallet(s) concentrated inside ${walletStats.size} total traders both bought and sold back-and-forth, accounting for ${pingPongVolumeSharePct}% of sampled volume.`;
   } else if (trades.length >= 8 && (pingPongVolumeSharePct >= 30 || sameBlockBurstCount >= 2 || top3WalletVolumeSharePct >= 60)) {
     flowVerdict = 'BOT_HEAVY';
-    flowSummary = `Elevated bot/arb activity: top 3 wallets drive ${top3WalletVolumeSharePct}% of volume${sameBlockBurstCount > 0 ? ` with ${sameBlockBurstCount} same-block buy burst(s)` : ''}.`;
+    flowSummary =
+      walletStats.size >= 12 && top3WalletVolumeSharePct < 75
+        ? `Active two-sided bot/arbitrage flow across ${walletStats.size} unique wallets (${pingPongVolumeSharePct}% two-sided volume; top 3 drive ${top3WalletVolumeSharePct}%) — common for market-making/arbitrage bots on liquid pools and not proof of wash trading.`
+        : `Elevated bot/arb activity: top 3 wallets drive ${top3WalletVolumeSharePct}% of volume${sameBlockBurstCount > 0 ? ` with ${sameBlockBurstCount} same-block buy burst(s)` : ''}.`;
   }
 
   return {

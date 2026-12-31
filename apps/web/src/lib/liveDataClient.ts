@@ -585,6 +585,15 @@ export async function inspectHoldersAndLpDirect(params: {
   deployerAddress?: string | null;
   network?: SuiNetwork;
   dexMarket?: DexScreenerTokenSummary | null;
+  verifiedPools?: ReadonlyArray<{
+    poolId: string;
+    dex: string;
+    coinType?: string | null;
+    verifiedOnChain: boolean;
+    lpPositionCount?: number | null;
+    quoteReserveUsd?: number | null;
+    isPaused?: boolean;
+  }>;
 }): Promise<LiveHolderAndLpReport> {
   return inspectCoinHoldersAndLpLive(params);
 }

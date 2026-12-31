@@ -146,8 +146,8 @@ export const ShieldGraphWorld: React.FC<{
                 </mesh>
                 <WorldAnchorCallout
                   position={[0, rad + 0.35, 0]}
-                  label={cluster.suspicious ? 'CLUSTER' : 'HOLDER'}
-                  value={`${cluster.combinedSharePct}%`}
+                  label={cluster.isMixedClassification ? 'MIXED CLUSTER' : cluster.suspicious ? 'CLUSTER' : cluster.label.slice(0, 14).toUpperCase()}
+                  value={`${cluster.combinedSharePct}% ${cluster.denominatorBasis === 'sample_only' ? '(sample)' : ''}`.trim()}
                   color={color}
                   visible={showCallouts && !cinemaMode}
                 />
